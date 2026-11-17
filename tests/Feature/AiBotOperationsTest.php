@@ -3,6 +3,7 @@
 use App\Filament\Resources\PlatformAiBots\Pages\BotOperations;
 use App\Filament\Resources\PlatformAiBots\Pages\ListPlatformAiBots;
 use App\Filament\Resources\PlatformAiBots\PlatformAiBotResource;
+use App\Jobs\RunAiBotRoutine;
 use App\Models\AiBot;
 use App\Models\AiBotHandoff;
 use App\Models\AiBotRoutine;
@@ -13,6 +14,8 @@ use App\Models\PendingAiAction;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\AiBotOperationsDashboardService;
+use App\Services\PendingAiActionService;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 
@@ -67,12 +70,13 @@ beforeEach(function () {
     };
 });
 
-it('lets super admins open the read-only operations page and blocks everyone else', function () {
+it('lets super admins open the interactive operations page and blocks everyone else', function () {
     $this->actingAs($this->superAdmin)
         ->get(PlatformAiBotResource::getUrl('operations'))
         ->assertOk()
         ->assertSee('Bot Operations')
-        ->assertSee('Read-only');
+        ->assertSee('Interactive')
+        ->assertSee('Live workspace floor');
 
     $this->actingAs(User::factory()->admin()->create())
         ->get(PlatformAiBotResource::getUrl('operations'))
@@ -440,4 +444,82 @@ it('never opens a bot that is outside the selected workspace', function () {
     $this->get(PlatformAiBotResource::getUrl('operations', ['bot' => $this->otherBot->id]))
         ->assertOk()
         ->assertDontSee('Recent assistant messages');
+});
+
+it('derives live floor stations and supports wake/pause, routine trigger, and approval actions', function () {
+    Bus::fake();
+    $this->actingAs($this->superAdmin);
+
+    $routine = AiBotRoutine::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'bot_id' => $this->registrar->id,
+        'name' => 'Enrollment check',
+        'is_active' => true,
+        'last_status' => null,
+    ]);
+
+    AiBotHandoff::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'from_bot_id' => $this->chief->id,
+        'to_bot_id' => $this->registrar->id,
+        'requested_by_user_id' => $this->superAdmin->id,
+        'status' => AiBotHandoff::STATUS_RUNNING,
+        'task' => 'Checking section capacity',
+    ]);
+
+    $approval = app(PendingAiActionService::class)->stage(
+        type: 'post_announcement',
+        title: 'Publish enrollment reminder',
+        summary: 'Announcement for continuing students.',
+        payload: ['title' => 'Reminder', 'body' => 'Enrollment closes Friday.'],
+        preview: ['changes' => []],
+        workspaceId: $this->workspace->id,
+        botId: $this->chief->id,
+    );
+
+    Livewire::test(BotOperations::class)
+        ->assertSee('Working')
+        ->assertSee('Checking section capacity')
+        ->assertSee('Waiting')
+        ->call('runRoutineNow', $routine->id)
+        ->call('toggleBotActive', $this->registrar->id)
+        ->call('rejectAction', $approval->id);
+
+    Bus::assertDispatched(RunAiBotRoutine::class, function ($job) use ($routine): bool {
+        return $job->routineId === $routine->id;
+    });
+
+    expect($this->registrar->fresh()->is_active)->toBeFalse()
+        ->and($approval->fresh()->status)->toBe(PendingAiAction::STATUS_REJECTED);
+
+    Livewire::test(BotOperations::class)
+        ->call('toggleBotActive', $this->registrar->id);
+
+    expect($this->registrar->fresh()->is_active)->toBeTrue();
+
+    // Drag-and-drop station transitions
+    Livewire::test(BotOperations::class)
+        ->call('moveBotToStation', $this->registrar->id, 'attention');
+
+    expect($this->registrar->fresh()->is_active)->toBeFalse();
+
+    Livewire::test(BotOperations::class)
+        ->call('moveBotToStation', $this->registrar->id, 'sleeping');
+
+    expect($this->registrar->fresh()->is_active)->toBeTrue();
+
+    $chiefRoutine = AiBotRoutine::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'bot_id' => $this->chief->id,
+        'name' => 'Chief patrol',
+        'is_active' => true,
+        'last_status' => null,
+    ]);
+
+    Livewire::test(BotOperations::class)
+        ->call('moveBotToStation', $this->chief->id, 'working');
+
+    Bus::assertDispatched(RunAiBotRoutine::class, function ($job) use ($chiefRoutine): bool {
+        return $job->routineId === $chiefRoutine->id;
+    });
 });
