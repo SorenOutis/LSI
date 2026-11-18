@@ -460,6 +460,39 @@
     --color-sidebar-ring: #d4c8c0;
 }
 
+/* ════════════════════════════════════════════════════
+   Seasonal Theme — Christmas (Frosted Pine & Cranberry)
+   ════════════════════════════════════════════════════ */
+html.theme-christmas {
+    --color-brand: #c43b3b;
+    --color-background: #f6f4ef;
+    --color-card: #fcfbf8;
+    --color-popover: #fcfbf8;
+    --color-secondary: #e8ede9;
+    --color-muted: #e8ede9;
+    --color-accent: #e5efe9;
+    --color-border: #d5dfd8;
+    --color-input: #d5dfd8;
+    --color-sidebar: #f4f7f4;
+    --color-sidebar-accent: #e3ece5;
+    --color-sidebar-border: #d5dfd8;
+}
+
+html.dark.theme-christmas {
+    --color-brand: #e05a5a;
+    --color-background: #111a17;
+    --color-card: #17231f;
+    --color-popover: #17231f;
+    --color-secondary: #1e2d27;
+    --color-muted: #1e2d27;
+    --color-accent: #22352d;
+    --color-border: #2a3f36;
+    --color-input: #2a3f36;
+    --color-sidebar: #101815;
+    --color-sidebar-accent: #1d2c26;
+    --color-sidebar-border: #283c34;
+}
+
 .theme-neutral-page .rounded-md,
 .theme-neutral-page .rounded-lg,
 .theme-neutral-page .rounded-xl,
