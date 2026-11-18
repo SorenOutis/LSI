@@ -40,13 +40,6 @@ export function useSeasonalTheme() {
         return /^\/exams?(\/|$|\?)/i.test(url);
     });
 
-    const isLowEndDevice = computed(() => {
-        if (typeof document === 'undefined') {
-            return false;
-        }
-        return document.documentElement.hasAttribute('data-low-end');
-    });
-
     const isServerActive = computed(
         () =>
             serverTheme.value.active &&
@@ -64,8 +57,7 @@ export function useSeasonalTheme() {
         () =>
             isChristmasActive.value &&
             serverTheme.value.snow &&
-            !prefersReducedMotion.value &&
-            !isLowEndDevice.value,
+            !prefersReducedMotion.value,
     );
 
     const greeting = computed(() =>
