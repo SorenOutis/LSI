@@ -17,7 +17,10 @@ import WelcomeFooter from '@/components/welcome/WelcomeFooter.vue';
 import WelcomeHeader from '@/components/welcome/WelcomeHeader.vue';
 import WelcomeHero from '@/components/welcome/WelcomeHero.vue';
 import WelcomeManifesto from '@/components/welcome/WelcomeManifesto.vue';
+import ChristmasGarland from '@/components/seasonal/ChristmasGarland.vue';
+import SnowfallOverlay from '@/components/seasonal/SnowfallOverlay.vue';
 import { useMobile } from '@/composables/useMobile';
+import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
 import { dashboard, login, register } from '@/routes';
 
 const props = withDefaults(
@@ -30,6 +33,7 @@ const props = withDefaults(
 );
 
 const { prefersReducedMotion, isLowEndDevice } = useMobile();
+const { isChristmasActive, isSnowActive } = useSeasonalTheme();
 const effectiveReducedMotion = computed(
     () => prefersReducedMotion.value || isLowEndDevice.value,
 );
@@ -168,6 +172,9 @@ const webSiteJsonLd = [
             :branding="$page.props.schoolBranding"
             :is-booted="true"
         />
+
+        <ChristmasGarland v-if="isChristmasActive" />
+        <SnowfallOverlay v-if="isSnowActive" />
 
         <main
             class="mx-auto flex max-w-[1440px] flex-col px-4 pt-2 pb-16 sm:px-6 sm:pt-4 sm:pb-24 lg:px-8 lg:pt-4 lg:pb-32 xl:px-12"
