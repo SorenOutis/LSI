@@ -21,7 +21,13 @@ let flakes: Flake[] = [];
 let width = 0;
 let height = 0;
 
-const FLAKE_COUNT = 40;
+const getFlakeCount = (): number => {
+    const isNarrow = typeof window !== 'undefined' && window.innerWidth < 768;
+    const isLowEnd =
+        typeof document !== 'undefined' &&
+        document.documentElement.hasAttribute('data-low-end');
+    return isNarrow || isLowEnd ? 22 : 40;
+};
 
 const createFlake = (randomY = false): Flake => {
     const crystal = Math.random() < 0.65;
@@ -174,7 +180,7 @@ const tick = (): void => {
 
 onMounted(() => {
     resize();
-    flakes = Array.from({ length: FLAKE_COUNT }, () => createFlake(true));
+    flakes = Array.from({ length: getFlakeCount() }, () => createFlake(true));
 
     if (typeof ResizeObserver !== 'undefined') {
         resizeObserver = new ResizeObserver(resize);
