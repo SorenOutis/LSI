@@ -23,10 +23,10 @@ const FLAKE_COUNT = 42;
 const createFlake = (randomY = false): Flake => ({
     x: Math.random() * (width || 1200),
     y: randomY ? Math.random() * (height || 800) : -10,
-    radius: 1.4 + Math.random() * 2.4,
+    radius: 1.8 + Math.random() * 2.6,
     speedY: 0.45 + Math.random() * 0.85,
     speedX: (Math.random() - 0.5) * 0.3,
-    opacity: 0.35 + Math.random() * 0.45,
+    opacity: 0.55 + Math.random() * 0.4,
     phase: Math.random() * Math.PI * 2,
 });
 
@@ -65,8 +65,8 @@ const tick = (): void => {
     ctx.clearRect(0, 0, width, height);
 
     const isDark = document.documentElement.classList.contains('dark');
-    const baseRgb = isDark ? '248, 250, 252' : '255, 255, 255';
-    const strokeRgb = isDark ? '226, 232, 240' : '148, 163, 184';
+    const baseRgb = isDark ? '248, 250, 252' : '186, 222, 252';
+    const strokeRgb = isDark ? '226, 232, 240' : '96, 148, 204';
 
     for (let i = 0; i < flakes.length; i++) {
         const flake = flakes[i];
@@ -90,8 +90,8 @@ const tick = (): void => {
         ctx.fill();
 
         if (!isDark) {
-            ctx.strokeStyle = `rgba(${strokeRgb}, ${flake.opacity * 0.35})`;
-            ctx.lineWidth = 0.6;
+            ctx.strokeStyle = `rgba(${strokeRgb}, ${Math.min(1, flake.opacity * 0.7)})`;
+            ctx.lineWidth = 0.85;
             ctx.stroke();
         }
     }
