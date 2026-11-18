@@ -5,10 +5,18 @@ import { ArrowRight } from 'lucide-vue-next';
 import ChatAiOrb from '@/components/ChatAiOrb.vue';
 import HeroDemoWindow from '@/components/welcome/HeroDemoWindow.vue';
 
+type BotProfileOverride = {
+    name?: string;
+    role?: string | null;
+    avatarUrl?: string | null;
+    avatar?: string | null;
+};
+
 withDefaults(
     defineProps<{
         canRegister: boolean;
         botAvatars?: Record<string, string>;
+        botProfiles?: Record<string, BotProfileOverride>;
         auth?: { user?: any };
         dashboard: () => string;
         login: () => string;
@@ -154,6 +162,7 @@ withDefaults(
                 <HeroDemoWindow
                     :prefers-reduced-motion="prefersReducedMotion"
                     :bot-avatars="botAvatars"
+                    :bot-profiles="botProfiles"
                 />
 
                 <p
