@@ -9,6 +9,9 @@ interface Flake {
     speedX: number;
     opacity: number;
     phase: number;
+    rotation: number;
+    spin: number;
+    crystal: boolean;
 }
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
@@ -18,17 +21,74 @@ let flakes: Flake[] = [];
 let width = 0;
 let height = 0;
 
-const FLAKE_COUNT = 42;
+const FLAKE_COUNT = 40;
 
-const createFlake = (randomY = false): Flake => ({
-    x: Math.random() * (width || 1200),
-    y: randomY ? Math.random() * (height || 800) : -10,
-    radius: 1.8 + Math.random() * 2.6,
-    speedY: 0.45 + Math.random() * 0.85,
-    speedX: (Math.random() - 0.5) * 0.3,
-    opacity: 0.55 + Math.random() * 0.4,
-    phase: Math.random() * Math.PI * 2,
-});
+const createFlake = (randomY = false): Flake => {
+    const crystal = Math.random() < 0.65;
+    return {
+        x: Math.random() * (width || 1200),
+        y: randomY ? Math.random() * (height || 800) : -14,
+        radius: crystal ? 4.5 + Math.random() * 4.5 : 1.8 + Math.random() * 2.0,
+        speedY: 0.45 + Math.random() * 0.85,
+        speedX: (Math.random() - 0.5) * 0.3,
+        opacity: 0.55 + Math.random() * 0.4,
+        phase: Math.random() * Math.PI * 2,
+        rotation: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 0.015,
+        crystal,
+    };
+};
+
+const drawCrystal = (
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    r: number,
+    rotation: number,
+    color: string,
+): void => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(0.9, r * 0.16);
+    ctx.lineCap = 'round';
+
+    const armStep = Math.PI / 3;
+    const branchAt = r * 0.55;
+    const branchLen = r * 0.32;
+
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+        const angle = i * armStep;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+
+        // Main arm
+        ctx.moveTo(0, 0);
+        ctx.lineTo(cos * r, sin * r);
+
+        // Side chevrons on each arm
+        const bx = cos * branchAt;
+        const by = sin * branchAt;
+        const leftAngle = angle - Math.PI / 4;
+        const rightAngle = angle + Math.PI / 4;
+
+        ctx.moveTo(bx, by);
+        ctx.lineTo(
+            bx + Math.cos(leftAngle) * branchLen,
+            by + Math.sin(leftAngle) * branchLen,
+        );
+
+        ctx.moveTo(bx, by);
+        ctx.lineTo(
+            bx + Math.cos(rightAngle) * branchLen,
+            by + Math.sin(rightAngle) * branchLen,
+        );
+    }
+    ctx.stroke();
+    ctx.restore();
+};
 
 const resize = (): void => {
     const canvas = canvasRef.value;
@@ -65,34 +125,47 @@ const tick = (): void => {
     ctx.clearRect(0, 0, width, height);
 
     const isDark = document.documentElement.classList.contains('dark');
-    const baseRgb = isDark ? '248, 250, 252' : '186, 222, 252';
-    const strokeRgb = isDark ? '226, 232, 240' : '96, 148, 204';
+    const baseRgb = isDark ? '248, 250, 252' : '116, 172, 226';
+    const dotRgb = isDark ? '248, 250, 252' : '186, 222, 252';
+    const dotStrokeRgb = '96, 148, 204';
 
     for (let i = 0; i < flakes.length; i++) {
         const flake = flakes[i];
         flake.phase += 0.015;
         flake.y += flake.speedY;
         flake.x += flake.speedX + Math.sin(flake.phase) * 0.25;
+        flake.rotation += flake.spin;
 
-        if (flake.y > height + 10) {
+        if (flake.y > height + 16) {
             flakes[i] = createFlake(false);
             continue;
         }
-        if (flake.x > width + 10) {
-            flake.x = -10;
-        } else if (flake.x < -10) {
-            flake.x = width + 10;
+        if (flake.x > width + 16) {
+            flake.x = -16;
+        } else if (flake.x < -16) {
+            flake.x = width + 16;
         }
 
-        ctx.beginPath();
-        ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${baseRgb}, ${flake.opacity})`;
-        ctx.fill();
+        if (flake.crystal) {
+            drawCrystal(
+                ctx,
+                flake.x,
+                flake.y,
+                flake.radius,
+                flake.rotation,
+                `rgba(${baseRgb}, ${flake.opacity})`,
+            );
+        } else {
+            ctx.beginPath();
+            ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(${dotRgb}, ${flake.opacity})`;
+            ctx.fill();
 
-        if (!isDark) {
-            ctx.strokeStyle = `rgba(${strokeRgb}, ${Math.min(1, flake.opacity * 0.7)})`;
-            ctx.lineWidth = 0.85;
-            ctx.stroke();
+            if (!isDark) {
+                ctx.strokeStyle = `rgba(${dotStrokeRgb}, ${Math.min(1, flake.opacity * 0.7)})`;
+                ctx.lineWidth = 0.85;
+                ctx.stroke();
+            }
         }
     }
 
