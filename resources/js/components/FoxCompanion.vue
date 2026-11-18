@@ -73,7 +73,14 @@ const toggleMessage = (): void => {
             >
                 <path d="M12 32 C18 8, 42 4, 52 24 L46 32 Z" fill="#dc2626" />
                 <circle cx="52" cy="24" r="5" fill="#ffffff" />
-                <rect x="8" y="29" width="40" height="8" rx="4" fill="#ffffff" />
+                <rect
+                    x="8"
+                    y="29"
+                    width="40"
+                    height="8"
+                    rx="4"
+                    fill="#ffffff"
+                />
             </svg>
             <img
                 :src="src"
