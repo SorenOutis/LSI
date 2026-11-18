@@ -26,6 +26,7 @@ import StreakHeatmap from '@/components/StreakHeatmap.vue';
 import { useDashboardLayoutBreakpoint } from '@/composables/useBreakpoint';
 import { useLoader } from '@/composables/useLoader';
 import { useMobile } from '@/composables/useMobile';
+import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { getTourStatus, resetTourStatus } from '@/lib/onboarding';
 import type { TourStep } from '@/lib/onboarding';
@@ -45,6 +46,7 @@ const { prefersReducedMotion } = useMobile();
 const { isMdUp } = useDashboardLayoutBreakpoint();
 
 const { isVisible: isLoaderVisible } = useLoader();
+const { isChristmasActive, greeting: seasonalGreeting } = useSeasonalTheme();
 
 const breadcrumbs: BreadcrumbItem[] = [];
 
@@ -217,8 +219,11 @@ const personalizedGreeting = computed(() => {
     const pick = (pool: string[]): string =>
         pool[daySeedFor(pool.length)] ?? pool[0];
 
-    // Context takes priority over the clock: overdue > streak > due-today.
+    // Context takes priority over the clock: overdue > seasonal > streak > due-today.
     if (overdue > 0) return pick(GREETING_POOLS.overdue);
+    if (isChristmasActive.value && seasonalGreeting.value) {
+        return seasonalGreeting.value;
+    }
     if (streak >= 7) return pick(GREETING_POOLS.champion);
     if (streak >= 3) return pick(GREETING_POOLS.streak);
     if (dueToday > 0) return pick(GREETING_POOLS.dueToday);
