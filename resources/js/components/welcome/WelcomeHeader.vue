@@ -4,6 +4,8 @@ import { Motion } from '@motionone/vue';
 import { Sun, Moon, Menu, X } from 'lucide-vue-next';
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import PublicBrandMark from '@/components/PublicBrandMark.vue';
+import ChristmasGarland from '@/components/seasonal/ChristmasGarland.vue';
+import SnowfallOverlay from '@/components/seasonal/SnowfallOverlay.vue';
 import {
     Sheet,
     SheetClose,
@@ -12,6 +14,7 @@ import {
 } from '@/components/ui/sheet';
 import { useAppearance } from '@/composables/useAppearance';
 import { useMobile } from '@/composables/useMobile';
+import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
 import type { SchoolBranding } from '@/types/branding';
 
 const props = defineProps<{
@@ -33,6 +36,7 @@ const props = defineProps<{
 
 const { appearance, toggleTheme } = useAppearance();
 const { prefersReducedMotion, isLowEndDevice } = useMobile();
+const { isChristmasActive, isSnowActive } = useSeasonalTheme();
 const liteMotion = computed(
     () => prefersReducedMotion.value || isLowEndDevice.value,
 );
@@ -377,6 +381,8 @@ const handleNavClick = (e: MouseEvent, targetId: string) => {
             </template>
         </Motion>
     </header>
+    <ChristmasGarland v-if="isChristmasActive" />
+    <SnowfallOverlay v-if="isSnowActive" />
 </template>
 
 <style scoped>
