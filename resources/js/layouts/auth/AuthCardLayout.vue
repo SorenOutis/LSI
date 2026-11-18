@@ -2,6 +2,8 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import CookieConsentBanner from '@/components/CookieConsentBanner.vue';
+import ChristmasGarland from '@/components/seasonal/ChristmasGarland.vue';
+import SnowfallOverlay from '@/components/seasonal/SnowfallOverlay.vue';
 import SeoHead from '@/components/Seo/SeoHead.vue';
 import {
     Card,
@@ -10,6 +12,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
 import { home } from '@/routes';
 
 defineProps<{
@@ -26,6 +29,7 @@ interface SchoolBranding {
 
 const page = usePage();
 const branding = (page.props.schoolBranding ?? {}) as SchoolBranding;
+const { isChristmasActive, isSnowActive } = useSeasonalTheme();
 </script>
 
 <template>
@@ -33,6 +37,13 @@ const branding = (page.props.schoolBranding ?? {}) as SchoolBranding;
     <div
         class="theme-neutral-page relative flex min-h-svh flex-col items-center justify-center overflow-hidden bg-background p-6 md:p-10"
     >
+        <div
+            v-if="isChristmasActive"
+            class="pointer-events-none absolute inset-x-0 top-0 z-20"
+        >
+            <ChristmasGarland />
+        </div>
+        <SnowfallOverlay v-if="isSnowActive" />
         <!-- Ambient radial glow behind the card -->
         <div
             class="pointer-events-none absolute -top-24 left-1/2 -z-0 h-[480px] w-[480px] -translate-x-1/2 rounded-full bg-brand/[0.06] blur-[110px]"
