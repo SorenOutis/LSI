@@ -13,16 +13,28 @@ import ChatAiOrb from '@/components/ChatAiOrb.vue';
 import QuizDraftPreview from '@/components/welcome/QuizDraftPreview.vue';
 import { useDemoLoop, useInView } from '@/composables/useDemoLoop';
 
+interface BotProfileOverride {
+    name?: string;
+    role?: string | null;
+    avatarUrl?: string | null;
+    avatar?: string | null;
+}
+
 const props = withDefaults(
     defineProps<{
         prefersReducedMotion?: boolean;
         botAvatars?: Record<string, string>;
+        botProfiles?: Record<string, BotProfileOverride>;
     }>(),
-    { prefersReducedMotion: false, botAvatars: () => ({}) },
+    {
+        prefersReducedMotion: false,
+        botAvatars: () => ({}),
+        botProfiles: () => ({}),
+    },
 );
 
 const botAvatarUrl = (slug: string): string | null =>
-    props.botAvatars?.[slug] ?? null;
+    props.botProfiles?.[slug]?.avatarUrl ?? props.botAvatars?.[slug] ?? null;
 
 /**
  * Scripted vignette, seen from the teacher's console: Maria asks the Echo team
@@ -551,10 +563,27 @@ const assignedWorkerSlugs = computed(() =>
 const focusedWorkerSlug = ref<TeamWorkerSlug>('chief');
 const activeWorkerSlug = ref<TeamWorkerSlug | null>(null);
 
-function botFor(slug: TeamWorkerSlug): (typeof TEAM_WORKERS)[number] {
-    return (
-        TEAM_WORKERS.find((worker) => worker.slug === slug) ?? TEAM_WORKERS[0]
-    );
+function botFor(slug: TeamWorkerSlug): {
+    slug: TeamWorkerSlug;
+    name: string;
+    shortName: string;
+    avatar: string;
+    role: string;
+} {
+    const base =
+        TEAM_WORKERS.find((worker) => worker.slug === slug) ?? TEAM_WORKERS[0];
+    const override = props.botProfiles?.[slug];
+    if (!override) {
+        return base;
+    }
+
+    return {
+        ...base,
+        name: override.name?.trim() || base.name,
+        shortName: override.name?.trim() || base.shortName,
+        role: override.role?.trim() || base.role,
+        avatar: override.avatar?.trim() || base.avatar,
+    };
 }
 
 function workerStatus(slug: TeamWorkerSlug): string {
@@ -1699,7 +1728,11 @@ watch(
                                     <span class="flex items-center gap-2">
                                         <span
                                             class="min-w-0 flex-1 truncate text-[11.5px] font-medium tracking-[-0.01em]"
-                                            >{{ conv.topic }}</span
+                                            >{{
+                                                props.botProfiles?.[
+                                                    conv.botSlug
+                                                ]?.name?.trim() || conv.topic
+                                            }}</span
                                         >
                                         <span
                                             v-if="
@@ -1786,7 +1819,11 @@ watch(
                             >
                             <span
                                 class="font-medium text-foreground dark:text-[#f5f0eb]"
-                                >{{ activeScenario.topic }}</span
+                                >{{
+                                    props.botProfiles?.[
+                                        activeScenario.botSlug
+                                    ]?.name?.trim() || activeScenario.topic
+                                }}</span
                             >
                         </div>
                         <span

@@ -19,14 +19,23 @@ import WelcomeManifesto from '@/components/welcome/WelcomeManifesto.vue';
 import { useMobile } from '@/composables/useMobile';
 import { dashboard, login, register } from '@/routes';
 
+type BotProfileOverride = {
+    name?: string;
+    role?: string | null;
+    avatarUrl?: string | null;
+    avatar?: string | null;
+};
+
 const props = withDefaults(
     defineProps<{
         canRegister: boolean;
         botAvatars?: Record<string, string>;
+        botProfiles?: Record<string, BotProfileOverride>;
     }>(),
     {
         canRegister: true,
         botAvatars: () => ({}),
+        botProfiles: () => ({}),
     },
 );
 
@@ -174,6 +183,7 @@ const webSiteJsonLd = [
             <WelcomeHero
                 :can-register="props.canRegister"
                 :bot-avatars="props.botAvatars"
+                :bot-profiles="props.botProfiles"
                 :auth="$page.props.auth"
                 :dashboard="() => dashboard().url"
                 :login="() => login().url"

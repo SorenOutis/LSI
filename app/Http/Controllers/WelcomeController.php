@@ -10,22 +10,39 @@ class WelcomeController extends Controller
 {
     public function __invoke()
     {
-        $botAvatars = AiBot::query()
+        $botProfiles = AiBot::query()
             ->where('is_active', true)
-            ->whereNotNull('avatar')
             ->orderByRaw('workspace_id IS NULL DESC')
-            ->orderBy('id')
-            ->get(['slug', 'avatar'])
+            ->orderByDesc('updated_at')
+            ->get(['slug', 'name', 'title', 'avatar', 'policy'])
+            ->unique('slug')
             ->mapWithKeys(function (AiBot $bot): array {
-                $url = $bot->avatarUrl();
+                $avatarUrl = $bot->avatarUrl();
+                $emoji = is_string($bot->avatar) && $avatarUrl === null && trim($bot->avatar) !== ''
+                    ? trim($bot->avatar)
+                    : null;
+                $role = $bot->title ?: ($bot->policy['identity']['role'] ?? null);
 
-                return $url ? [$bot->slug => $url] : [];
+                return [
+                    $bot->slug => [
+                        'name' => $bot->name,
+                        'role' => is_string($role) && trim($role) !== '' ? trim($role) : null,
+                        'avatarUrl' => $avatarUrl,
+                        'avatar' => $emoji,
+                    ],
+                ];
             })
+            ->all();
+
+        $botAvatars = collect($botProfiles)
+            ->map(fn (array $profile): ?string => $profile['avatarUrl'])
+            ->filter()
             ->all();
 
         return inertia('Welcome', [
             'canRegister' => Features::enabled(Features::registration()) && (bool) Setting::get('registration_enabled', true),
             'botAvatars' => $botAvatars,
+            'botProfiles' => $botProfiles,
         ]);
     }
 }
