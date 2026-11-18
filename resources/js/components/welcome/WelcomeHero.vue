@@ -8,6 +8,7 @@ import HeroDemoWindow from '@/components/welcome/HeroDemoWindow.vue';
 withDefaults(
     defineProps<{
         canRegister: boolean;
+        botAvatars?: Record<string, string>;
         auth?: { user?: any };
         dashboard: () => string;
         login: () => string;
@@ -152,6 +153,7 @@ withDefaults(
             >
                 <HeroDemoWindow
                     :prefers-reduced-motion="prefersReducedMotion"
+                    :bot-avatars="botAvatars"
                 />
 
                 <p

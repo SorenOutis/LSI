@@ -532,8 +532,12 @@
                 <div class="max-h-[36rem] divide-y divide-gray-100 overflow-y-auto dark:divide-white/5">
                     @foreach ($team_room['items'] as $entry)
                         <div class="flex gap-3 px-5 py-3">
-                            <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-sm font-semibold text-gray-700 dark:bg-white/5 dark:text-gray-300">
-                                {{ $entry['bot']['avatar'] ?? ($entry['bot']['name'][0] ?? '?') }}
+                            <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100 text-sm font-semibold text-gray-700 dark:bg-white/5 dark:text-gray-300">
+                                @if (! empty($entry['bot']['avatar_url']))
+                                    <img src="{{ $entry['bot']['avatar_url'] }}" alt="{{ $entry['bot']['name'] ?? 'Bot' }}" class="h-full w-full object-cover" />
+                                @else
+                                    {{ $entry['bot']['avatar'] ?? ($entry['bot']['name'][0] ?? '?') }}
+                                @endif
                             </div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1">

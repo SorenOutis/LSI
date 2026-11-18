@@ -6,6 +6,7 @@ use App\Http\Data\AuthUserData;
 use App\Models\Setting;
 use App\Models\Workspace;
 use App\Support\PublicFileUrl;
+use App\Support\SeasonalTheme;
 use App\Support\StudentPageRegistry;
 use App\Support\WorkspaceContext;
 use Illuminate\Http\Request;
@@ -135,6 +136,7 @@ class HandleInertiaRequests extends Middleware
                 'logoUrl' => PublicFileUrl::resolve(Setting::get('school_logo_path')),
                 'accentColor' => Setting::get('school_accent_color', '#f59e0b'),
             ],
+            'seasonalTheme' => fn () => SeasonalTheme::sharedProps(),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'sectionName' => fn () => $request->user()?->sections->pluck('name')->join(', '),
         ];

@@ -10,19 +10,24 @@ import {
 } from 'vue';
 import type { Ref } from 'vue';
 import ChatAiOrb from '@/components/ChatAiOrb.vue';
+import QuizDraftPreview from '@/components/welcome/QuizDraftPreview.vue';
 import { useDemoLoop, useInView } from '@/composables/useDemoLoop';
 
 const props = withDefaults(
     defineProps<{
         prefersReducedMotion?: boolean;
+        botAvatars?: Record<string, string>;
     }>(),
-    { prefersReducedMotion: false },
+    { prefersReducedMotion: false, botAvatars: () => ({}) },
 );
 
+const botAvatarUrl = (slug: string): string | null =>
+    props.botAvatars?.[slug] ?? null;
+
 /**
- * Scripted vignette, seen from the teacher's console: Maria asks Echo to
- * build a quiz / check the roster / read the scores / export grades → Echo
- * works → Echo types its answer line by line → the teacher confirms and it
+ * Scripted vignette, seen from the teacher's console: Maria asks the Echo team
+ * to build a quiz / check the roster / read the scores / export grades → the
+ * Chief of Staff dispatches specialists → Maria reviews and approves the answer
  * goes out to the class. The script stays parked behind a boot placeholder
  * until the hero window's entrance animation has finished, so the
  * conversation never plays underneath the fade-in. Runs only while visible;
@@ -46,8 +51,8 @@ const PRESS_MS = 280;
 const POINTER_SWEEP_MS = 700;
 /** Phase 1 — the request lands and the header confirms it was sent. */
 const ANSWERED_MS = 1900;
-/** Phase 2 — Echo works; the skeleton holds the bubble. */
-const THINKING_MS = 2100;
+/** Phase 2 — the Chief dispatches up to three specialists, one at a time. */
+const THINKING_MS = 3200;
 /** Phase 3 — Echo streams its answer, one line breathing at a time. */
 const ECHO_LEAD_MS = 420;
 const ECHO_MS_PER_CHAR = 33;
@@ -98,8 +103,79 @@ const ENTRANCE_ANIMATION = 'hero-window-in';
 /** 500ms animation-delay + 950ms duration from app.css, plus slack. */
 const ENTRANCE_FALLBACK_MS = 1600;
 
+const TEAM_WORKERS = [
+    {
+        slug: 'chief',
+        name: 'Chief of Staff',
+        shortName: 'Chief of Staff',
+        avatar: '🎯',
+        role: 'Plans the request, routes each stage, and reviews the final answer.',
+    },
+    {
+        slug: 'registrar',
+        name: 'Registrar',
+        shortName: 'Registrar',
+        avatar: '📋',
+        role: 'Owns enrollment, sections, and learner records.',
+    },
+    {
+        slug: 'curriculum-designer',
+        name: 'Curriculum Designer',
+        shortName: 'Curriculum',
+        avatar: '📚',
+        role: 'Builds lessons, learning materials, and assignments.',
+    },
+    {
+        slug: 'assessment-officer',
+        name: 'Assessment Officer',
+        shortName: 'Assessment',
+        avatar: '📝',
+        role: 'Prepares exams, reviews submissions, and checks grades.',
+    },
+    {
+        slug: 'student-success-coach',
+        name: 'Student Success Coach',
+        shortName: 'Success Coach',
+        avatar: '🌱',
+        role: 'Finds learners who need support and drafts next steps.',
+    },
+    {
+        slug: 'communications-lead',
+        name: 'Communications Lead',
+        shortName: 'Comms Lead',
+        avatar: '📣',
+        role: 'Drafts clear announcements, notifications, and replies.',
+    },
+    {
+        slug: 'operations-controller',
+        name: 'Operations Controller',
+        shortName: 'Operations',
+        avatar: '⚙️',
+        role: 'Checks workspace readiness and everyday operations.',
+    },
+    {
+        slug: 'data-steward',
+        name: 'Data Steward',
+        shortName: 'Data Steward',
+        avatar: '📊',
+        role: 'Checks reporting, data quality, and exports.',
+    },
+    {
+        slug: 'engagement-manager',
+        name: 'Engagement Manager',
+        shortName: 'Engagement',
+        avatar: '🏆',
+        role: 'Designs seasons, badges, rewards, and student motivation.',
+    },
+] as const;
+
+type TeamWorkerSlug = (typeof TEAM_WORKERS)[number]['slug'];
+
 interface Scenario {
     id: string;
+    /** The bot whose conversation this is. */
+    botSlug: TeamWorkerSlug;
+    /** Thread label as it reads in the conversation list. */
     topic: string;
     /** Left half of the chat header, e.g. `Draft · 15 items`. */
     contextLabel: string;
@@ -107,11 +183,22 @@ interface Scenario {
     alignment: string;
     /** Last line of the exchange, as the history list shows it. */
     historyPreview: string;
+    /** The bot greets the teacher first — every thread opens with this. */
     echoGreeting: string;
+    /**
+     * A group thread: several bots reply in order inside this conversation.
+     * The Chief of Staff's team chat uses it; a specialist DM leaves it unset.
+     */
+    thread?: { botSlug: TeamWorkerSlug; text: string }[];
     /** What the teacher types into the composer. */
     teacherRequest: string;
     /** Value shown in the active conversation's history preview. */
     resultValue: string;
+    /**
+     * Only the Chief of Staff routes work: the specialists engaged for this
+     * request, keyed by slug, with the stage each one owns.
+     */
+    workerAssignments: Partial<Record<TeamWorkerSlug, string>>;
     echoThinking: string;
     echoSteps: {
         /** The one-line takeaway. */
@@ -121,7 +208,7 @@ interface Scenario {
         /** Leads into the highlighted values. */
         resultIntro: string;
         resultValues: string[];
-        /** Provenance / what Echo can do next. */
+        /** Provenance / what the bot can do next. */
         note: string;
     };
     /** Footer telemetry under the progress rail. */
@@ -131,58 +218,115 @@ interface Scenario {
 
 const scenarios: Scenario[] = [
     {
-        id: 'quiz-builder',
-        topic: 'Quadratics · Quiz Builder',
-        contextLabel: 'Draft · 15 items',
-        alignment: 'Standards Aligned · Quadratics',
-        historyPreview: 'Drafted 15 items across three difficulty tiers.',
+        id: 'chief',
+        botSlug: 'chief',
+        topic: 'Chief of Staff',
+        contextLabel: 'Queue · 1 request',
+        alignment: 'Section Diamond · Term 2',
+        historyPreview: 'Routed the quadratics quiz to three specialists.',
         echoGreeting:
-            'Hi Maria! Ready to build tomorrow’s quiz? I can draft it from your syllabus.',
-        teacherRequest: 'Build me a 15-item quiz on quadratics for tomorrow.',
-        resultValue: '15 items ready',
-        echoThinking: 'Echo is aligning items to your syllabus',
+            'Morning, Maria. Tell me what you need and I’ll give each stage to the right specialist.',
+        thread: [
+            {
+                botSlug: 'chief',
+                text: 'On it. Curriculum drafts the items, Assessment verifies them, Data checks the item bank.',
+            },
+            {
+                botSlug: 'curriculum-designer',
+                text: 'Drafted 15 items across three difficulty tiers, every one mapped to a quadratics objective.',
+            },
+            {
+                botSlug: 'assessment-officer',
+                text: 'Distractors and the key check out — 14 auto-scored, 1 free response.',
+            },
+            {
+                botSlug: 'data-steward',
+                text: 'Compared with last term’s bank: no overlap with released items.',
+            },
+            {
+                botSlug: 'chief',
+                text: 'Draft is ready for you, Maria. Approve it and I’ll publish it to Section Diamond.',
+            },
+        ],
+        teacherRequest:
+            'Create a 15-item quiz on quadratics for Section Diamond.',
+        resultValue: 'Draft ready for review',
+        workerAssignments: {
+            'curriculum-designer': 'Maps every item to a quadratics objective',
+            'assessment-officer': 'Checks difficulty, distractors, and the key',
+            'data-steward': 'Compares it with last term’s item bank',
+        },
+        echoThinking:
+            'The Chief of Staff is assigning this request to three specialists',
         echoSteps: {
-            bold: 'Drafted 15 items across three difficulty tiers.',
-            detail: 'Every item maps directly to quadratic equations.',
-            resultIntro: 'Assessment mix — ',
-            resultValues: ['14 auto-scored', '1 free response'],
-            note: '“Checked against last term’s item bank.”',
+            bold: 'Curriculum, Assessment, and Data finished the draft.',
+            detail: 'Every item maps to a quadratics objective and the key is verified.',
+            resultIntro: 'Handed back to you — ',
+            resultValues: ['15 items drafted', '3 specialists'],
+            note: '“Approve it and I’ll publish it to Section Diamond.”',
         },
         footNote: '28 learners · Section Diamond',
         progressWidth: '86%',
     },
     {
-        id: 'roster',
-        topic: 'Section Diamond · Roster',
-        contextLabel: 'Live · 28 enrolled',
-        alignment: 'Today · Term 2',
-        historyPreview: '21 of 28 learners opened a task today.',
+        id: 'registrar',
+        botSlug: 'registrar',
+        topic: 'Registrar',
+        contextLabel: 'Roster · 28 enrolled',
+        alignment: 'Section Diamond · Term 2',
+        historyPreview: 'Checked the Section Diamond roster.',
         echoGreeting:
-            'Hi Maria! Want a live look at Section Diamond? I can pull it right now.',
-        teacherRequest: 'Who has actually logged in today?',
-        resultValue: '21 of 28 active',
-        echoThinking: 'Echo is reading today’s activity log',
+            'Hi Maria! I look after enrolment and learner records. What do you need?',
+        teacherRequest: 'Who is enrolled in Section Diamond this term?',
+        resultValue: '28 learners · 3 new',
+        workerAssignments: {},
+        echoThinking: 'The Registrar is checking the section roster',
         echoSteps: {
-            bold: '21 of 28 learners opened a task today.',
-            detail: 'Last activity: Reyes, Aquino, and Limbu, six minutes ago.',
-            resultIntro: 'Worth a nudge — ',
-            resultValues: ['5 not yet opened', '2 flagged offline'],
-            note: '“I can export these names to CSV if you follow up.”',
+            bold: '28 learners are enrolled in Section Diamond.',
+            detail: 'Three joined this week; one is still missing a guardian email.',
+            resultIntro: 'Record check — ',
+            resultValues: ['25 verified', '3 pending'],
+            note: '“I can send the three enrolment follow-ups for you.”',
         },
-        footNote: 'Last synced 6 min ago',
-        progressWidth: '90%',
+        footNote: '28 enrolled · Term 2',
+        progressWidth: '80%',
     },
     {
-        id: 'scores',
-        topic: 'Grade 8 · Analytics',
+        id: 'curriculum-designer',
+        botSlug: 'curriculum-designer',
+        topic: 'Curriculum Designer',
+        contextLabel: 'Lesson · Quadratics',
+        alignment: 'Grade 8 · Term 2',
+        historyPreview: 'Drafted a 45-minute factoring lesson.',
+        echoGreeting:
+            'Hi Maria! Ready to plan the next quadratics lesson whenever you are.',
+        teacherRequest: 'Draft a lesson plan for factoring quadratics.',
+        resultValue: '45-minute plan',
+        workerAssignments: {},
+        echoThinking: 'The Curriculum Designer is outlining the lesson',
+        echoSteps: {
+            bold: 'Drafted a 45-minute lesson on factoring quadratics.',
+            detail: 'Warm-up, worked examples, and an exit ticket are included.',
+            resultIntro: 'Structure — ',
+            resultValues: ['12 min teaching', '25 min practice'],
+            note: '“Want me to attach last term’s slides too?”',
+        },
+        footNote: 'Grade 8 · Quadratics',
+        progressWidth: '84%',
+    },
+    {
+        id: 'assessment-officer',
+        botSlug: 'assessment-officer',
+        topic: 'Assessment Officer',
         contextLabel: 'Term 2 · Item analysis',
-        alignment: 'Quadratic Equations · 6 at risk',
+        alignment: 'Quadratic equations · 6 at risk',
         historyPreview: '6 of 28 learners sit below 70% on quadratics.',
         echoGreeting:
-            'Hi Maria! I’ve finished scoring Term 2 — want the item analysis?',
+            'Hi Maria! Term 2 scoring is ready — ask me about any item or learner.',
         teacherRequest: 'Which students are struggling with quadratics?',
         resultValue: '6 flagged at risk',
-        echoThinking: 'Echo is cross-referencing item scores',
+        workerAssignments: {},
+        echoThinking: 'The Assessment Officer is reading item-level scores',
         echoSteps: {
             bold: '6 of 28 learners sit below 70% on quadratics.',
             detail: 'All six missed the same factoring items in Item 3.',
@@ -194,19 +338,91 @@ const scenarios: Scenario[] = [
         progressWidth: '93%',
     },
     {
-        id: 'export',
-        topic: 'Grade 8 · Reports',
-        contextLabel: 'Report · Term 2',
-        alignment: 'Official Records · School year 2026',
-        historyPreview: 'Compiled 28 learners across your three sections.',
+        id: 'student-success-coach',
+        botSlug: 'student-success-coach',
+        topic: 'Student Success Coach',
+        contextLabel: 'Support · 5 quiet',
+        alignment: 'This week · Section Diamond',
+        historyPreview: 'Flagged five learners who went quiet.',
         echoGreeting:
-            'Hi Maria! Term 2 reporting is packaged whenever you’re ready for it.',
+            'Hi Maria! I keep an eye on learners who go quiet. Want the list?',
+        teacherRequest: 'Who needs support this week?',
+        resultValue: '5 need a nudge',
+        workerAssignments: {},
+        echoThinking: 'The Success Coach is checking activity and scores',
+        echoSteps: {
+            bold: 'Five learners have gone quiet since Monday.',
+            detail: 'Two missed the last quiz; three have not opened the reviewer.',
+            resultIntro: 'Outreach prepared — ',
+            resultValues: ['5 check-ins', '2 guardian notes'],
+            note: '“Approve them and I’ll send them after class.”',
+        },
+        footNote: '5 learners · Section Diamond',
+        progressWidth: '88%',
+    },
+    {
+        id: 'communications-lead',
+        botSlug: 'communications-lead',
+        topic: 'Communications Lead',
+        contextLabel: 'Draft · Parent note',
+        alignment: 'Section Diamond · Friday',
+        historyPreview: 'Drafted a parent note about Friday’s quiz.',
+        echoGreeting:
+            'Hi Maria! Give me the message and the audience, and I’ll write the draft.',
+        teacherRequest: 'Announce Friday’s quiz to the parents.',
+        resultValue: 'Draft ready to send',
+        workerAssignments: {},
+        echoThinking: 'The Communications Lead is drafting the announcement',
+        echoSteps: {
+            bold: 'Drafted a parent note about Friday’s quadratics quiz.',
+            detail: 'Plain language, 90 words, with the reviewer link included.',
+            resultIntro: 'Audience — ',
+            resultValues: ['28 guardians', '1 section'],
+            note: '“Read it once and I’ll schedule it for 4pm.”',
+        },
+        footNote: '28 guardians · Section Diamond',
+        progressWidth: '90%',
+    },
+    {
+        id: 'operations-controller',
+        botSlug: 'operations-controller',
+        topic: 'Operations Controller',
+        contextLabel: 'Readiness · Week 6',
+        alignment: '3 courses · 1 issue',
+        historyPreview: 'Checked Section Diamond readiness for the week.',
+        echoGreeting:
+            'Hi Maria! I check sections and courses so nothing slips on Monday.',
+        teacherRequest: 'Is Section Diamond ready for the week?',
+        resultValue: 'Ready · 1 issue',
+        workerAssignments: {},
+        echoThinking:
+            'The Operations Controller is running the readiness checks',
+        echoSteps: {
+            bold: 'Section Diamond is ready for the week.',
+            detail: 'One course is still missing its Thursday material.',
+            resultIntro: 'Checklist — ',
+            resultValues: ['3 courses live', '1 item missing'],
+            note: '“I can queue the missing material for your approval.”',
+        },
+        footNote: '3 courses · Week 6',
+        progressWidth: '82%',
+    },
+    {
+        id: 'data-steward',
+        botSlug: 'data-steward',
+        topic: 'Data Steward',
+        contextLabel: 'Report · Term 2',
+        alignment: 'Official records · 2026',
+        historyPreview: 'Compiled 28 learners across three sections.',
+        echoGreeting:
+            'Hi Maria! Reports, exports, or a data check — I have the numbers.',
         teacherRequest: 'Export Grade 8 term grades.',
         resultValue: '3 files ready',
-        echoThinking: 'Echo is preparing the grade report',
+        workerAssignments: {},
+        echoThinking: 'The Data Steward is compiling the term report',
         echoSteps: {
             bold: 'Compiled 28 learners across your three sections.',
-            detail: 'Included item-level scores, standards breakdown, and rubric ratings.',
+            detail: 'Included item-level scores, standards, and rubric ratings.',
             resultIntro: 'Attached — ',
             resultValues: ['grades-g8.csv', 'report-g8.pdf'],
             note: '“Add your signature and it is ready to submit.”',
@@ -214,18 +430,36 @@ const scenarios: Scenario[] = [
         footNote: '84 learners · all sections',
         progressWidth: '96%',
     },
+    {
+        id: 'engagement-manager',
+        botSlug: 'engagement-manager',
+        topic: 'Engagement Manager',
+        contextLabel: 'Season · Week 6',
+        alignment: 'Levels, badges, XP',
+        historyPreview: 'Found nine learners close to their next badge.',
+        echoGreeting:
+            'Hi Maria! The Week 6 season is live — want a quick look at momentum?',
+        teacherRequest: 'Which learners are close to the next badge?',
+        resultValue: '9 close to a badge',
+        workerAssignments: {},
+        echoThinking:
+            'The Engagement Manager is checking XP and badge progress',
+        echoSteps: {
+            bold: 'Nine learners are one quiz away from Level 5.',
+            detail: 'The leaderboard moved twice since Monday’s XP drop.',
+            resultIntro: 'Suggested nudge — ',
+            resultValues: ['+120 XP', '9 badges'],
+            note: '“Approve the XP bump and I’ll post it to the section.”',
+        },
+        footNote: '28 learners · Week 6',
+        progressWidth: '87%',
+    },
 ];
 
 /**
  * Per-scenario budgets, sized from its own copy so every typewriter lands
  * just before its phase flips — no rushed stream, no dead air.
  */
-const quizDraftOptions = [
-    { label: 'A', text: 'x = 2, x = 6', isCorrect: false },
-    { label: 'B', text: 'x = 3, x = 4', isCorrect: true },
-    { label: 'C', text: 'x = −3, x = −4', isCorrect: false },
-    { label: 'D', text: 'x = −2, x = −6', isCorrect: false },
-];
 
 const SCENARIO_TIMINGS = scenarios.map((scenario) => {
     const promptChars = scenario.teacherRequest.length;
@@ -290,12 +524,83 @@ let entranceTimer: ReturnType<typeof setTimeout> | undefined;
 const booted = computed(() => !enabled.value || entranceDone.value);
 
 const activeScenarioIndex = computed(() => {
-    return enabled.value ? cycle.value % scenarios.length : 0;
+    return cycle.value % scenarios.length;
 });
 
 const activeScenario = computed(() => {
     return scenarios[activeScenarioIndex.value];
 });
+
+/** The bot that owns the open conversation. */
+const activeBot = computed(() => botFor(activeScenario.value.botSlug));
+
+const activeBotRole = computed(
+    () =>
+        activeScenario.value.workerAssignments[activeBot.value.slug] ??
+        activeBot.value.role,
+);
+
+const assignedWorkerSlugs = computed(() =>
+    TEAM_WORKERS.filter(
+        (worker) =>
+            worker.slug !== 'chief' &&
+            activeScenario.value.workerAssignments[worker.slug],
+    ).map((worker) => worker.slug),
+);
+
+const focusedWorkerSlug = ref<TeamWorkerSlug>('chief');
+const activeWorkerSlug = ref<TeamWorkerSlug | null>(null);
+
+function botFor(slug: TeamWorkerSlug): (typeof TEAM_WORKERS)[number] {
+    return (
+        TEAM_WORKERS.find((worker) => worker.slug === slug) ?? TEAM_WORKERS[0]
+    );
+}
+
+function workerStatus(slug: TeamWorkerSlug): string {
+    if (slug === 'chief') {
+        if (phase.value === 0) return 'Ready';
+        if (phase.value === 1) return 'Planning';
+        if (phase.value === 2) return 'Routing';
+        if (phase.value === 3) return 'Reviewing';
+        return 'Approved';
+    }
+
+    if (!assignedWorkerSlugs.value.includes(slug)) {
+        return 'Available';
+    }
+
+    if (phase.value === 1) {
+        return 'Queued';
+    }
+
+    if (phase.value === 2 && activeWorkerSlug.value === slug) {
+        return 'Working';
+    }
+
+    if (phase.value === 3 && !draftReady.value) {
+        return 'Working';
+    }
+
+    if (phase.value >= 3) {
+        return phase.value >= 4 ? 'Sent' : 'Complete';
+    }
+
+    return phase.value === 2 ? 'Up next' : 'Ready';
+}
+
+/** Dot colour for a sidebar worker row, mirroring the status text above. */
+function workerRowDot(slug: TeamWorkerSlug): string {
+    const status = workerStatus(slug);
+
+    if (status === 'Working') return 'bg-brand';
+    if (status === 'Complete' || status === 'Sent' || status === 'Approved') {
+        return 'bg-emerald-500';
+    }
+    if (status === 'Queued' || status === 'Up next') return 'bg-amber-500';
+
+    return 'bg-muted-foreground/35';
+}
 
 const answered = computed(() => phase.value >= 1);
 const drafting = computed(() => phase.value === 2);
@@ -401,7 +706,7 @@ const activePreview = computed(() => {
     }
 
     if (echoWorking.value) {
-        return 'Echo is typing…';
+        return `${activeBot.value.name} is typing…`;
     }
 
     if (phase.value === 0) {
@@ -594,6 +899,7 @@ function beginConversationSwitch() {
     const current = activeScenarioIndex.value;
     const next = (current + 1) % scenarios.length;
 
+    focusedWorkerSlug.value = 'chief';
     cursor.travel = SWITCH_TRAVEL_MS;
     cursor.pressing = false;
     cursor.visible = true;
@@ -663,6 +969,7 @@ function clearTypingTimers() {
         clearTimeout(cursorTimer);
         cursorTimer = undefined;
     }
+    activeWorkerSlug.value = null;
     if (approvalTimer !== undefined) {
         clearTimeout(approvalTimer);
         approvalTimer = undefined;
@@ -780,7 +1087,15 @@ const line3FullText = computed(() => {
 });
 const line4Text = computed(() => activeScenario.value.echoSteps.note);
 
+const threadText = computed(() =>
+    (activeScenario.value.thread ?? []).map((turn) => turn.text),
+);
+
 const totalEchoChars = computed(() => {
+    if (threadText.value.length > 0) {
+        return threadText.value.reduce((sum, text) => sum + text.length, 0);
+    }
+
     return (
         line1Text.value.length +
         line2Text.value.length +
@@ -795,12 +1110,15 @@ const totalEchoChars = computed(() => {
  * an extra beat so the caret visibly hops between lines.
  */
 const echoWeights = computed(() => {
-    const lines = [
-        line1Text.value,
-        line2Text.value,
-        line3FullText.value,
-        line4Text.value,
-    ];
+    const lines =
+        threadText.value.length > 0
+            ? threadText.value
+            : [
+                  line1Text.value,
+                  line2Text.value,
+                  line3FullText.value,
+                  line4Text.value,
+              ];
 
     return lines.flatMap((line, lineIndex) =>
         Array.from(line, (char, charIndex) =>
@@ -809,6 +1127,62 @@ const echoWeights = computed(() => {
                 : charWeight(char),
         ),
     );
+});
+
+/** Group-thread turns, revealed by the same typed-character counter. */
+const renderedThread = computed(() => {
+    const turns = activeScenario.value.thread;
+
+    if (!turns || turns.length === 0) {
+        return [];
+    }
+
+    const rendered: {
+        key: string;
+        slug: string;
+        name: string;
+        role: string;
+        avatar: string;
+        text: string;
+        active: boolean;
+        showChips: boolean;
+    }[] = [];
+
+    let start = 0;
+
+    turns.forEach((turn, index) => {
+        const end = start + turn.text.length;
+        const typed = Math.max(
+            0,
+            Math.min(currentEchoChars.value - start, turn.text.length),
+        );
+
+        if (typed > 0) {
+            const bot = botFor(turn.botSlug);
+
+            rendered.push({
+                key: `${turn.botSlug}-${index}`,
+                slug: turn.botSlug,
+                name: bot.name,
+                role: bot.role,
+                avatar: bot.avatar,
+                text: turn.text.slice(0, typed),
+                active:
+                    isEchoTyping.value &&
+                    currentEchoChars.value > start &&
+                    currentEchoChars.value < end,
+                showChips:
+                    index === turns.length - 1 &&
+                    (typed >= turn.text.length ||
+                        phase.value >= 4 ||
+                        !enabled.value),
+            });
+        }
+
+        start = end;
+    });
+
+    return rendered;
 });
 
 const promptWeights = computed(() => {
@@ -894,6 +1268,14 @@ const isLine3Active = computed(() => {
 });
 
 const line3Complete = computed(() => {
+    if (threadText.value.length > 0) {
+        return (
+            currentEchoChars.value >= totalEchoChars.value ||
+            phase.value >= 4 ||
+            !enabled.value
+        );
+    }
+
     return (
         line3Chars.value >= line3FullText.value.length ||
         phase.value >= 4 ||
@@ -930,6 +1312,8 @@ watch(
         resetCursor();
 
         if (!isEnabled) {
+            activeWorkerSlug.value = null;
+            focusedWorkerSlug.value = 'chief';
             hideCursor();
             greetingReady.value = true;
             typedGreetingChars.value = activeScenario.value.echoGreeting.length;
@@ -948,7 +1332,10 @@ watch(
             return;
         }
 
+        activeWorkerSlug.value = null;
+
         if (newPhase === 0) {
+            focusedWorkerSlug.value = 'chief';
             greetingReady.value = false;
             typedGreetingChars.value = 0;
             typedPromptChars.value = 0;
@@ -992,7 +1379,10 @@ watch(
             typedGreetingChars.value = activeScenario.value.echoGreeting.length;
             typedPromptChars.value = activeScenario.value.teacherRequest.length;
             typedEchoChars.value = 0;
+            focusedWorkerSlug.value = 'chief';
         } else if (newPhase === 3) {
+            activeWorkerSlug.value = null;
+            focusedWorkerSlug.value = 'chief';
             greetingReady.value = true;
             typedGreetingChars.value = activeScenario.value.echoGreeting.length;
             typedPromptChars.value = activeScenario.value.teacherRequest.length;
@@ -1013,12 +1403,13 @@ watch(
                     ECHO_TAIL_MS,
             );
         } else if (newPhase >= 4) {
+            activeWorkerSlug.value = null;
             greetingReady.value = true;
             typedGreetingChars.value = activeScenario.value.echoGreeting.length;
             typedPromptChars.value = activeScenario.value.teacherRequest.length;
             typedEchoChars.value = totalEchoChars.value;
 
-            // 4. Maria moves on: the pointer crosses to the next thread
+            // 4. The reviewed request moves to the next conversation.
             switchTimer = setTimeout(beginConversationSwitch, APPROVED_MS);
         }
     },
@@ -1043,6 +1434,8 @@ watch(
         if (visible) {
             start();
         } else {
+            activeWorkerSlug.value = null;
+            cursor.visible = false;
             stop();
         }
     },
@@ -1082,7 +1475,16 @@ function scrollToBottom(smooth = true) {
  * instead of inheriting the leftover of the phase it replaced.
  */
 function selectScenario(index: number) {
-    if (!enabled.value) return;
+    // Reduced motion still lets the teacher open a bot's thread; it just opens
+    // on the finished frame instead of replaying the script.
+    if (!enabled.value) {
+        cycle.value = index;
+        replay.value += 1;
+        set(STATIC_PHASE);
+
+        return;
+    }
+
     cycle.value = index;
     replay.value += 1;
     set(0);
@@ -1102,6 +1504,7 @@ function handleSendPrompt() {
 function handleConfirmSend() {
     if (!enabled.value || !draftReady.value) return;
 
+    clearTypingTimers();
     set(4);
 }
 
@@ -1143,7 +1546,7 @@ watch(
         class="hero-window-in relative w-full scroll-mt-32"
         :data-phase="phase"
         @animationend="onEntranceEnd"
-        aria-label="Live preview: a teacher asks Echo to build a quiz, check the roster, read the scores, or export grades, then confirms it goes to the class"
+        aria-label="Interactive preview of the nine-worker Echo team. The Chief of Staff delegates classroom requests to eight specialists, and Maria approves every result before it reaches students."
     >
         <div
             class="overflow-hidden rounded-2xl border border-border/80 bg-card text-foreground shadow-[0_24px_70px_rgba(40,30,20,0.08),0_2px_8px_rgba(40,30,20,0.04)] sm:rounded-3xl dark:border-[#2c2520] dark:bg-[#14100d] dark:text-[#f5f0eb] dark:shadow-[0_24px_70px_rgba(0,0,0,0.45),0_2px_8px_rgba(0,0,0,0.3)]"
@@ -1173,8 +1576,7 @@ watch(
                         ></span>
                         <span
                             class="font-medium text-foreground dark:text-[#f5f0eb]"
-                            >LSI ·
-                            {{ activeScenario.topic.split(' · ')[0] }}</span
+                            >LSI · Section Diamond</span
                         >
                         <span
                             class="text-muted-foreground/60 dark:text-[#72695f]"
@@ -1182,7 +1584,7 @@ watch(
                         >
                         <span
                             class="font-mono text-[11px] text-muted-foreground dark:text-[#a1968a]"
-                            >Echo 2.5 Active</span
+                            >{{ activeBot.name }}</span
                         >
                     </div>
                 </div>
@@ -1238,57 +1640,67 @@ watch(
 
                 <!-- Sidebar: previous conversations -->
                 <aside
-                    class="hdw-stage hidden w-full shrink-0 flex-col justify-between border-b border-border/80 bg-[#f0ebe1]/90 p-4 text-xs sm:flex md:w-56 md:border-r md:border-b-0 dark:border-[#2c2520] dark:bg-[#17120e]"
+                    class="hdw-stage hidden w-full shrink-0 flex-col gap-3 border-b border-border/80 bg-[#f0ebe1]/90 p-4 text-xs sm:flex md:w-[15.5rem] md:border-r md:border-b-0 dark:border-[#2c2520] dark:bg-[#17120e]"
                     :class="{ 'is-hidden': !booted }"
                 >
-                    <div class="space-y-4">
-                        <div class="flex items-center justify-between">
+                    <div class="flex min-h-0 flex-col gap-2">
+                        <div class="flex items-center justify-between px-2">
                             <span
-                                class="font-mono text-[10px] font-semibold tracking-wider text-muted-foreground uppercase dark:text-[#a1968a]"
+                                class="font-mono text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase dark:text-[#a1968a]"
                             >
                                 Conversations
                             </span>
                             <span
-                                class="font-mono text-[10px] text-muted-foreground dark:text-[#a1968a]"
-                                >{{ scenarios.length + 1 }}</span
+                                class="font-mono text-[10px] text-muted-foreground/70 tabular-nums dark:text-[#72695f]"
+                                >{{ scenarios.length }}</span
                             >
                         </div>
                         <nav
                             ref="conversationNavRef"
-                            class="space-y-1.5"
+                            class="space-y-0.5"
                             aria-label="Demo conversations"
+                            data-testid="worker-conversations"
                         >
                             <button
                                 v-for="(conv, i) in scenarios"
                                 :key="conv.id"
                                 :data-conversation="i"
+                                :data-worker-row="conv.botSlug"
                                 type="button"
-                                class="flex w-full cursor-pointer items-start gap-2 rounded-lg px-3 py-2 text-left transition-all duration-300"
+                                class="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-[5px] text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
                                 :class="[
                                     activeScenarioIndex === i
-                                        ? 'border border-border/80 bg-card shadow-xs dark:border-[#2c2520] dark:bg-[#221b15] dark:shadow-none'
-                                        : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground dark:text-[#a1968a] dark:hover:bg-[#1f1914] dark:hover:text-[#f5f0eb]',
+                                        ? 'bg-card text-foreground shadow-xs ring-1 ring-border/70 dark:bg-[#221b15] dark:text-[#f5f0eb] dark:ring-[#2c2520]'
+                                        : 'text-muted-foreground hover:bg-secondary/55 hover:text-foreground dark:text-[#a1968a] dark:hover:bg-[#1f1914] dark:hover:text-[#f5f0eb]',
                                     pointedIndex === i &&
                                     activeScenarioIndex !== i
                                         ? 'bg-secondary/50 text-foreground dark:bg-[#1f1914] dark:text-[#f5f0eb]'
                                         : '',
                                 ]"
+                                :title="`${botFor(conv.botSlug).name} — ${workerStatus(conv.botSlug)}`"
+                                :aria-pressed="activeScenarioIndex === i"
                                 @click="selectScenario(i)"
                             >
+                                <span
+                                    class="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/60 bg-secondary/60 text-[12px] leading-none"
+                                    aria-hidden="true"
+                                >
+                                    <img
+                                        v-if="botAvatarUrl(conv.botSlug)"
+                                        :src="botAvatarUrl(conv.botSlug)!"
+                                        :alt="botFor(conv.botSlug).name"
+                                        class="h-full w-full object-cover"
+                                    />
+                                    <template v-else>{{
+                                        botFor(conv.botSlug).avatar
+                                    }}</template>
+                                </span>
                                 <span class="min-w-0 flex-1">
-                                    <span
-                                        class="flex items-center gap-1.5 text-xs"
-                                    >
+                                    <span class="flex items-center gap-2">
                                         <span
-                                            class="min-w-0 truncate font-medium"
-                                            :class="
-                                                activeScenarioIndex === i
-                                                    ? 'text-foreground dark:text-[#f5f0eb]'
-                                                    : ''
-                                            "
+                                            class="min-w-0 flex-1 truncate text-[11.5px] font-medium tracking-[-0.01em]"
                                             >{{ conv.topic }}</span
                                         >
-                                        <!-- Echo is mid-turn in the open thread. -->
                                         <span
                                             v-if="
                                                 activeScenarioIndex === i &&
@@ -1309,40 +1721,35 @@ watch(
                                             ></span>
                                         </span>
                                         <span
-                                            v-else-if="
-                                                activeScenarioIndex === i
-                                            "
-                                            class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-500"
+                                            v-else
+                                            class="h-1.5 w-1.5 shrink-0 rounded-full"
+                                            :class="workerRowDot(conv.botSlug)"
                                             aria-hidden="true"
                                         ></span>
                                     </span>
-                                    <!-- The stacked sidebar below md has no room
-                                         for a second line. -->
                                     <span
-                                        class="mt-0.5 hidden truncate text-[11px] text-muted-foreground/80 md:block dark:text-[#7d736a]"
+                                        v-if="activeScenarioIndex === i"
+                                        class="mt-0.5 block truncate text-[10px] leading-snug text-muted-foreground dark:text-[#7d736a]"
                                     >
-                                        {{
-                                            activeScenarioIndex === i
-                                                ? activePreview
-                                                : conv.historyPreview
-                                        }}
+                                        {{ activePreview }}
                                     </span>
                                 </span>
                             </button>
-                            <div
-                                class="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground hover:text-foreground dark:text-[#a1968a] dark:hover:text-[#f5f0eb]"
-                            >
-                                <span class="truncate">Review Queue</span>
-                                <span
-                                    class="py-0.2 ml-auto rounded-full bg-amber-500/20 px-1.5 font-mono text-[9px] text-amber-800 dark:text-amber-300"
-                                    >1</span
-                                >
-                            </div>
                         </nav>
+
+                        <div
+                            class="mt-2 flex items-center gap-2 border-t border-border/60 px-2 pt-2.5 text-[11px] text-muted-foreground dark:border-[#2c2520] dark:text-[#a1968a]"
+                        >
+                            <span class="truncate">Review Queue</span>
+                            <span
+                                class="ml-auto rounded-full bg-amber-500/20 px-1.5 py-0.5 font-mono text-[9px] text-amber-800 tabular-nums dark:text-amber-300"
+                                >1</span
+                            >
+                        </div>
                     </div>
 
                     <div
-                        class="space-y-1 border-t border-border/80 pt-3 text-[11px] text-muted-foreground dark:border-[#2c2520] dark:text-[#a1968a]"
+                        class="mt-auto space-y-1 border-t border-border/80 pt-3 text-[11px] text-muted-foreground dark:border-[#2c2520] dark:text-[#a1968a]"
                     >
                         <p
                             class="font-medium text-foreground dark:text-[#f5f0eb]"
@@ -1366,7 +1773,9 @@ watch(
                     <div
                         class="flex shrink-0 items-center justify-between border-b border-border/80 pb-3 text-xs dark:border-[#2c2520]"
                     >
-                        <div class="flex items-center gap-2">
+                        <div
+                            class="flex flex-wrap items-center gap-x-2 gap-y-0.5"
+                        >
                             <span
                                 class="font-mono text-[11px] font-medium text-brand uppercase"
                                 >{{ activeScenario.contextLabel }}</span
@@ -1377,10 +1786,7 @@ watch(
                             >
                             <span
                                 class="font-medium text-foreground dark:text-[#f5f0eb]"
-                                >{{
-                                    activeScenario.topic.split(' · ')[1] ||
-                                    activeScenario.topic
-                                }}</span
+                                >{{ activeScenario.topic }}</span
                             >
                         </div>
                         <span
@@ -1411,15 +1817,18 @@ watch(
                             </div>
 
                             <div
-                                class="w-full max-w-xl space-y-1.5 sm:max-w-2xl"
+                                class="max-w-xl min-w-0 flex-1 space-y-1.5 sm:max-w-2xl"
                             >
-                                <div class="flex items-center gap-2">
-                                    <span class="text-xs font-medium text-brand"
-                                        >Echo</span
+                                <div
+                                    class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
+                                >
+                                    <span
+                                        class="text-xs font-medium text-brand"
+                                        >{{ activeBot.name }}</span
                                     >
                                     <span
                                         class="font-mono text-[10px] text-muted-foreground dark:text-[#a1968a]"
-                                        >Teaching Copilot</span
+                                        >{{ activeBotRole }}</span
                                     >
                                     <span
                                         class="text-[10px] text-muted-foreground/50 dark:text-[#524b44]"
@@ -1551,15 +1960,18 @@ watch(
                                     />
                                 </div>
 
-                                <div class="w-full max-w-2xl space-y-2">
-                                    <div class="flex items-center gap-2">
+                                <div class="max-w-2xl min-w-0 flex-1 space-y-2">
+                                    <div
+                                        v-if="!activeScenario.thread"
+                                        class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
+                                    >
                                         <span
                                             class="text-xs font-medium text-brand"
-                                            >Echo</span
+                                            >{{ activeBot.name }}</span
                                         >
                                         <span
                                             class="font-mono text-[10px] text-muted-foreground dark:text-[#a1968a]"
-                                            >Teaching Copilot</span
+                                            >{{ activeBotRole }}</span
                                         >
                                         <span
                                             class="text-[10px] text-muted-foreground/50 dark:text-[#524b44]"
@@ -1619,8 +2031,103 @@ watch(
                                             ></div>
                                         </div>
 
-                                        <!-- Final Echo answer (Phase 3+) -->
+                                        <!-- Team chat: every bot answers in turn -->
                                         <div
+                                            v-if="activeScenario.thread"
+                                            class="hdw-draft space-y-3"
+                                            :class="{ 'is-on': draftVisible }"
+                                            data-testid="team-thread"
+                                        >
+                                            <div
+                                                v-for="turn in renderedThread"
+                                                :key="turn.key"
+                                                class="hdw-thread-turn flex items-start gap-2.5"
+                                                :data-speaker="turn.name"
+                                            >
+                                                <span
+                                                    class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-brand/20 bg-brand/10 text-[13px] leading-none"
+                                                    aria-hidden="true"
+                                                >
+                                                    <img
+                                                        v-if="
+                                                            botAvatarUrl(
+                                                                turn.slug,
+                                                            )
+                                                        "
+                                                        :src="
+                                                            botAvatarUrl(
+                                                                turn.slug,
+                                                            )!
+                                                        "
+                                                        :alt="turn.name"
+                                                        class="h-full w-full object-cover"
+                                                    />
+                                                    <template v-else>{{
+                                                        turn.avatar
+                                                    }}</template>
+                                                </span>
+                                                <div class="min-w-0 flex-1">
+                                                    <div
+                                                        class="flex flex-wrap items-baseline gap-x-2"
+                                                    >
+                                                        <span
+                                                            class="text-xs font-medium text-brand"
+                                                            >{{
+                                                                turn.name
+                                                            }}</span
+                                                        >
+                                                        <span
+                                                            class="truncate font-mono text-[10px] text-muted-foreground dark:text-[#a1968a]"
+                                                            >{{
+                                                                turn.role
+                                                            }}</span
+                                                        >
+                                                    </div>
+                                                    <div
+                                                        class="mt-1 rounded-2xl rounded-tl-xs border border-border/80 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-foreground shadow-xs dark:border-[#2c2520] dark:bg-[#1a1410] dark:text-[#f5f0eb]"
+                                                    >
+                                                        <span>{{
+                                                            turn.text
+                                                        }}</span>
+                                                        <span
+                                                            v-if="turn.active"
+                                                            class="typing-cursor ml-0.5"
+                                                            aria-hidden="true"
+                                                        ></span>
+                                                        <template
+                                                            v-if="
+                                                                turn.showChips
+                                                            "
+                                                        >
+                                                            <div
+                                                                class="mt-2 flex flex-wrap items-center gap-1.5"
+                                                            >
+                                                                <span
+                                                                    v-for="val in activeScenario
+                                                                        .echoSteps
+                                                                        .resultValues"
+                                                                    :key="val"
+                                                                    class="hdw-result-chip inline-block rounded border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400"
+                                                                    >{{
+                                                                        val
+                                                                    }}</span
+                                                                >
+                                                            </div>
+                                                            <QuizDraftPreview
+                                                                v-if="
+                                                                    activeScenario.botSlug ===
+                                                                    'chief'
+                                                                "
+                                                            />
+                                                        </template>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Specialist DM: one answer bubble (Phase 3+) -->
+                                        <div
+                                            v-else
                                             class="hdw-draft rounded-2xl rounded-tl-xs border border-border/80 bg-white p-4 text-sm leading-relaxed text-foreground shadow-xs dark:border-[#2c2520] dark:bg-[#1a1410] dark:text-[#f5f0eb]"
                                             :class="{ 'is-on': draftVisible }"
                                         >
@@ -1698,71 +2205,6 @@ watch(
                                                 ></span>
                                             </p>
 
-                                            <div
-                                                v-if="
-                                                    activeScenario.id ===
-                                                        'quiz-builder' &&
-                                                    line3Complete
-                                                "
-                                                data-testid="quiz-draft-preview"
-                                                role="group"
-                                                aria-label="Preview of quiz item 1 of 15"
-                                                class="mt-3 rounded-xl border border-border/70 bg-secondary/30 p-3 dark:border-[#2c2520] dark:bg-[#17120e]"
-                                            >
-                                                <div
-                                                    class="flex items-center justify-between gap-3 font-mono text-[9px] tracking-wider text-muted-foreground uppercase dark:text-[#a1968a]"
-                                                >
-                                                    <span>Quiz item 01</span>
-                                                    <span>Multiple choice</span>
-                                                </div>
-                                                <p
-                                                    class="mt-2 text-xs font-medium text-foreground dark:text-[#f5f0eb]"
-                                                >
-                                                    Solve x² − 7x + 12 = 0.
-                                                </p>
-                                                <ul
-                                                    aria-label="Answer choices"
-                                                    class="mt-2 grid grid-cols-2 gap-1.5 text-[10px]"
-                                                >
-                                                    <li
-                                                        v-for="option in quizDraftOptions"
-                                                        :key="option.label"
-                                                        :aria-label="
-                                                            option.isCorrect
-                                                                ? `Option ${option.label}, correct answer`
-                                                                : `Option ${option.label}`
-                                                        "
-                                                        class="flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1.5"
-                                                        :class="
-                                                            option.isCorrect
-                                                                ? 'border-brand/35 bg-brand/10 text-foreground dark:border-brand/40 dark:bg-brand/10 dark:text-[#f5f0eb]'
-                                                                : 'border-border/70 bg-background/60 text-muted-foreground dark:border-[#2c2520] dark:bg-[#120e0b] dark:text-[#a1968a]'
-                                                        "
-                                                    >
-                                                        <span
-                                                            class="font-mono text-[9px] opacity-70"
-                                                            >{{
-                                                                option.label
-                                                            }}</span
-                                                        >
-                                                        <span
-                                                            class="truncate"
-                                                            >{{
-                                                                option.text
-                                                            }}</span
-                                                        >
-                                                    </li>
-                                                </ul>
-                                                <p
-                                                    class="mt-2 flex items-center gap-1.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400"
-                                                >
-                                                    <span aria-hidden="true"
-                                                        >✓</span
-                                                    >
-                                                    Answer key verified
-                                                </p>
-                                            </div>
-
                                             <!-- Line 4: Provenance / next step -->
                                             <p
                                                 v-if="line4Chars > 0"
@@ -1780,51 +2222,70 @@ watch(
 
                                     <!-- Teacher confirmation action swap -->
                                     <div
-                                        class="hdw-swap justify-items-start pt-1"
+                                        class="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:justify-between"
                                     >
-                                        <button
-                                            ref="approveButtonRef"
-                                            data-testid="approve-draft-button"
-                                            type="button"
-                                            class="hdw-approve hdw-approve--pending inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/15 px-4 text-xs font-semibold text-amber-800 transition-transform active:scale-95 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
-                                            :class="{
-                                                'is-on':
-                                                    draftReady && !confirmed,
-                                                'is-pressing':
-                                                    cursor.pressing &&
-                                                    phase === 3,
-                                            }"
-                                            @click="handleConfirmSend"
+                                        <p
+                                            class="flex min-w-0 items-center gap-1.5 text-[10px] leading-relaxed text-muted-foreground dark:text-[#a1968a]"
+                                            data-testid="team-human-gate"
                                         >
-                                            <span>Needs your OK</span>
                                             <span
-                                                class="text-muted-foreground/60 dark:text-[#72695f]"
-                                                >·</span
-                                            >
-                                            <span>Confirm &amp; send</span>
-                                            <span
-                                                class="hdw-nudge h-1.5 w-1.5 rounded-full bg-current"
+                                                class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand/10 text-[11px]"
                                                 aria-hidden="true"
-                                            ></span>
-                                        </button>
-                                        <span
-                                            class="hdw-approve hdw-approve--done inline-flex min-h-11 items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400"
-                                            :class="{ 'is-on': confirmed }"
+                                                >👩‍🏫</span
+                                            >
+                                            Every AI draft still needs Maria’s
+                                            OK.
+                                        </p>
+                                        <div
+                                            class="hdw-swap shrink-0 justify-items-start sm:justify-items-end"
                                         >
-                                            <svg
-                                                viewBox="0 0 16 16"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                stroke-width="2"
-                                                stroke-linecap="round"
-                                                stroke-linejoin="round"
-                                                class="h-3.5 w-3.5"
-                                                aria-hidden="true"
+                                            <button
+                                                ref="approveButtonRef"
+                                                data-testid="approve-draft-button"
+                                                type="button"
+                                                class="hdw-approve hdw-approve--pending inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/15 px-4 text-xs font-semibold text-amber-800 transition-transform active:scale-95 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
+                                                :class="{
+                                                    'is-on':
+                                                        draftReady &&
+                                                        !confirmed,
+                                                    'is-pressing':
+                                                        cursor.pressing &&
+                                                        phase === 3,
+                                                }"
+                                                @click="handleConfirmSend"
                                             >
-                                                <path d="m3.5 8.5 3 3 6-6" />
-                                            </svg>
-                                            Sent to class
-                                        </span>
+                                                <span>Needs your OK</span>
+                                                <span
+                                                    class="text-muted-foreground/60 dark:text-[#72695f]"
+                                                    >·</span
+                                                >
+                                                <span>Confirm &amp; send</span>
+                                                <span
+                                                    class="hdw-nudge h-1.5 w-1.5 rounded-full bg-current"
+                                                    aria-hidden="true"
+                                                ></span>
+                                            </button>
+                                            <span
+                                                class="hdw-approve hdw-approve--done inline-flex min-h-11 items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400"
+                                                :class="{ 'is-on': confirmed }"
+                                            >
+                                                <svg
+                                                    viewBox="0 0 16 16"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    stroke-width="2"
+                                                    stroke-linecap="round"
+                                                    stroke-linejoin="round"
+                                                    class="h-3.5 w-3.5"
+                                                    aria-hidden="true"
+                                                >
+                                                    <path
+                                                        d="m3.5 8.5 3 3 6-6"
+                                                    />
+                                                </svg>
+                                                Sent to class
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1860,7 +2321,11 @@ watch(
                                     v-else
                                     class="truncate text-muted-foreground dark:text-[#72695f]"
                                 >
-                                    Ask Echo anything about your class...
+                                    {{
+                                        activeBot.slug === 'chief'
+                                            ? 'Ask the team anything about your class…'
+                                            : `Message ${activeBot.name}…`
+                                    }}
                                 </span>
                             </div>
                             <button
@@ -1928,9 +2393,12 @@ watch(
                     100% human-verified AI actions
                 </span>
             </div>
+            <span class="sr-only" data-testid="team-worker-count">
+                {{ TEAM_WORKERS.length }} workers
+            </span>
         </div>
 
-        <!-- Scripted pointer — Maria's hand on the keyboard. -->
+        <!-- Scripted pointer — Chief assignments, then Maria's review. -->
         <div
             data-testid="demo-cursor"
             class="hdw-cursor pointer-events-none absolute top-0 left-0 z-20"
@@ -1965,10 +2433,12 @@ watch(
 <style scoped>
 .hdw-swap {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .hdw-swap > * {
     grid-area: 1 / 1;
+    min-width: 0;
     transition: opacity var(--dur-hover) var(--ease-out-expo);
 }
 

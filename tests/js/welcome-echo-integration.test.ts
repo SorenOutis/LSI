@@ -214,14 +214,14 @@ describe('Welcome page Echo AI integration', () => {
         await releaseEntrance(wrapper);
 
         expect(wrapper.text()).toContain('Echo is thinking');
-        expect(wrapper.text()).not.toContain('Hi Maria!');
+        expect(wrapper.text()).not.toContain('Morning, Maria.');
         expect(wrapper.find('.wolf-persona').attributes('data-motion')).toBe(
             'thinking',
         );
 
         await vi.advanceTimersByTimeAsync(800);
         expect(wrapper.text()).toContain(
-            'Hi Maria! Ready to build tomorrow’s quiz?',
+            'Morning, Maria. Tell me what you need and I’ll give each stage to the right specialist.',
         );
         expect(wrapper.text()).not.toContain('Echo is thinking');
 
@@ -234,7 +234,7 @@ describe('Welcome page Echo AI integration', () => {
 
         expect(wrapper.text()).toContain('Maria Santos · Teacher');
         expect(wrapper.text()).toContain('Grade 8 · 3 sections · 84 learners');
-        expect(wrapper.text()).toContain('Teaching Copilot');
+        expect(wrapper.text()).toContain('Chief of Staff');
         expect(wrapper.text()).not.toContain('Maria Santos · Student');
         expect(wrapper.text()).not.toContain('Formative Companion');
 
@@ -250,7 +250,7 @@ describe('Welcome page Echo AI integration', () => {
         await vi.advanceTimersByTimeAsync(GREETING_PLUS_START_MS);
 
         const promptInput = wrapper.get('[data-testid="prompt-input"]');
-        const total = 'Build me a 15-item quiz on quadratics for tomorrow.'
+        const total = 'Create a 15-item quiz on quadratics for Section Diamond.'
             .length;
 
         // A believable hand: a fraction of the line per 200ms, never a flood.
@@ -269,7 +269,7 @@ describe('Welcome page Echo AI integration', () => {
         // And it does finish inside the phase.
         await advanceToPhase(wrapper, 1);
         expect(wrapper.text()).toContain(
-            'Build me a 15-item quiz on quadratics for tomorrow.',
+            'Create a 15-item quiz on quadratics for Section Diamond.',
         );
 
         vi.useRealTimers();
@@ -285,7 +285,7 @@ describe('Welcome page Echo AI integration', () => {
         // Phase 2 — Echo is visibly working, skeleton on, answer off.
         await advanceToPhase(wrapper, 2);
         expect(wrapper.text()).toContain(
-            'Echo is aligning items to your syllabus',
+            'The Chief of Staff is assigning this request to three specialists',
         );
         expect(wrapper.find('.hdw-skeleton.is-hidden').exists()).toBe(false);
         expect(wrapper.find('.hdw-draft.is-on').exists()).toBe(false);
@@ -301,46 +301,146 @@ describe('Welcome page Echo AI integration', () => {
         expect(wrapper.find('.hdw-draft.is-on').exists()).toBe(true);
         expect(wrapper.find('.hdw-skeleton.is-hidden').exists()).toBe(true);
 
-        const firstLine = wrapper.find('.hdw-type-line').text();
-        expect(firstLine.startsWith('Drafted 15')).toBe(true);
-        expect(firstLine.length).toBeLessThan(
-            'Drafted 15 items across three difficulty tiers.'.length,
+        const firstTurn = wrapper.find('[data-speaker]');
+        expect(firstTurn.exists()).toBe(true);
+        expect(firstTurn.attributes('data-speaker')).toBe('Chief of Staff');
+        expect(firstTurn.text()).toContain('On it. Curriculu');
+
+        vi.useRealTimers();
+        wrapper.unmount();
+    });
+
+    it('lets every bot answer in turn inside the team chat', async () => {
+        vi.useFakeTimers();
+        const wrapper = mount(HeroDemoWindow);
+
+        await releaseEntrance(wrapper);
+        await advanceToPhase(wrapper, 3);
+        const speakers = () =>
+            wrapper
+                .findAll('[data-speaker]')
+                .map((turn) => turn.attributes('data-speaker'));
+
+        await advanceUntil(() => speakers().length >= 1);
+        expect(speakers()[0]).toBe('Chief of Staff');
+
+        await advanceUntil(() => speakers().length >= 3);
+        expect(speakers()).toContain('Curriculum Designer');
+
+        await advanceToPhase(wrapper, 4);
+        expect(speakers()).toEqual([
+            'Chief of Staff',
+            'Curriculum Designer',
+            'Assessment Officer',
+            'Data Steward',
+            'Chief of Staff',
+        ]);
+        expect(
+            wrapper.find('[data-testid="quiz-draft-preview"]').exists(),
+        ).toBe(true);
+
+        vi.useRealTimers();
+        wrapper.unmount();
+    });
+
+    it('renders the Chief of Staff and all eight distinct specialist roles', () => {
+        const wrapper = mount(HeroDemoWindow, {
+            props: { prefersReducedMotion: true },
+        });
+        const workers = wrapper.findAll('[data-worker-row]');
+
+        expect(workers).toHaveLength(9);
+        expect(
+            wrapper.get('[data-testid="team-worker-count"]').text(),
+        ).toContain('9 workers');
+        expect(
+            wrapper.get('[data-worker-row="chief"]').attributes('title'),
+        ).toContain('Chief of Staff');
+        expect(
+            workers.map((worker) => worker.attributes('data-worker-row')),
+        ).toEqual([
+            'chief',
+            'registrar',
+            'curriculum-designer',
+            'assessment-officer',
+            'student-success-coach',
+            'communications-lead',
+            'operations-controller',
+            'data-steward',
+            'engagement-manager',
+        ]);
+
+        wrapper.unmount();
+    });
+
+    it('keeps the human approval gate beside the team answer', async () => {
+        vi.useFakeTimers();
+        const wrapper = mount(HeroDemoWindow);
+
+        await releaseEntrance(wrapper);
+        await advanceToPhase(wrapper, 4);
+
+        expect(wrapper.find('[data-testid="team-thread"]').exists()).toBe(true);
+        expect(
+            wrapper.find('[data-testid="team-human-gate"]').text(),
+        ).toContain('Maria’s OK');
+        expect(wrapper.find('.hdw-approve--done.is-on').exists()).toBe(true);
+
+        vi.useRealTimers();
+        wrapper.unmount();
+    });
+
+    it('marks the engaged workers as they move through the request', async () => {
+        vi.useFakeTimers();
+        const wrapper = mount(HeroDemoWindow);
+        const row = (slug: string) =>
+            wrapper.get(`[data-worker-row="${slug}"]`);
+
+        await releaseEntrance(wrapper);
+
+        // Idle: everyone is available, the Chief is planning.
+        expect(row('registrar').attributes('title')).toContain('Available');
+
+        // Request sent: the assigned specialists queue up.
+        await advanceToPhase(wrapper, 1);
+        expect(row('curriculum-designer').attributes('title')).toContain(
+            'Queued',
+        );
+        expect(row('data-steward').attributes('title')).toContain('Queued');
+        expect(row('communications-lead').attributes('title')).toContain(
+            'Available',
+        );
+
+        // Echo streams its answer, then the engaged team flips to complete.
+        await advanceToPhase(wrapper, 3);
+        expect(row('curriculum-designer').attributes('title')).toContain(
+            'Working',
+        );
+        await advanceUntil(() =>
+            (row('curriculum-designer').attributes('title') ?? '').includes(
+                'Complete',
+            ),
+        );
+
+        // Delivered.
+        await advanceToPhase(wrapper, 4);
+        expect(row('curriculum-designer').attributes('title')).toContain(
+            'Sent',
         );
 
         vi.useRealTimers();
         wrapper.unmount();
     });
 
-    it('streams Echo’s answer line by line instead of flooding the bubble', async () => {
-        vi.useFakeTimers();
-        const wrapper = mount(HeroDemoWindow);
+    it('lets visitors inspect a worker role using pointer and keyboard focus', async () => {
+        const wrapper = mount(HeroDemoWindow, {
+            props: { prefersReducedMotion: true },
+        });
+        const registrar = wrapper.get('[data-worker-row="registrar"]');
+        expect(registrar.attributes('title')).toContain('Registrar');
+        await registrar.trigger('click');
+        expect(registrar.attributes('aria-pressed')).toBe('true');
 
-        await releaseEntrance(wrapper);
-        await advanceToPhase(wrapper, 3);
-        await vi.advanceTimersByTimeAsync(700);
-
-        const landed = () =>
-            wrapper.findAll('.hdw-type-line').map((line) => line.text());
-
-        expect(landed()).toHaveLength(1);
-        expect(wrapper.text()).not.toContain('Every item maps to');
-
-        // The next line only appears once the first has finished streaming.
-        let previous = landed()[0].length;
-        let guard = 0;
-        while (landed().length === 1 && guard < 200) {
-            await vi.advanceTimersByTimeAsync(100);
-            guard += 1;
-            previous = previous + 1;
-        }
-
-        expect(landed().length).toBeGreaterThan(1);
-        expect(landed()[0].length).toBe(
-            'Drafted 15 items across three difficulty tiers.'.length,
-        );
-        expect(previous).toBeGreaterThan(0);
-
-        vi.useRealTimers();
         wrapper.unmount();
     });
 
@@ -359,12 +459,12 @@ describe('Welcome page Echo AI integration', () => {
             'Request sent',
         );
         expect(wrapper.find('.hdw-answer').text()).not.toContain(
-            '15 items ready',
+            'Draft ready for review',
         );
         expect(
             wrapper.find('[data-testid="quiz-draft-preview"]').exists(),
         ).toBe(false);
-        expect(wrapper.text()).toContain('15 items ready');
+        expect(wrapper.text()).toContain('Draft ready for review');
 
         // Echo starts working — orb switches to thinking.
         await advanceToPhase(wrapper, 2);
@@ -388,7 +488,7 @@ describe('Welcome page Echo AI integration', () => {
         );
         expect(wrapper.text()).toContain('Delivered to class ✓');
         expect(wrapper.text()).toContain(
-            '“Checked against last term’s item bank.”',
+            'Draft is ready for you, Maria. Approve it and I’ll publish it to Section Diamond.',
         );
 
         vi.useRealTimers();
@@ -421,7 +521,7 @@ describe('Welcome page Echo AI integration', () => {
         await vi.advanceTimersByTimeAsync(1600);
         expect(wrapper.text()).not.toContain('Echo is thinking');
         expect(wrapper.get('[data-testid="greeting-text"]').text()).toBe(
-            'Hi Maria! Want a live look at Section Diamond? I can pull it right now.',
+            'Hi Maria! I look after enrolment and learner records. What do you need?',
         );
 
         // Then Maria types her request, letter by letter.
@@ -430,7 +530,7 @@ describe('Welcome page Echo AI integration', () => {
         const firstTick = promptInput.text().trim();
         expect(firstTick.length).toBeGreaterThan(0);
         expect(firstTick.length).toBeLessThan(
-            'Who has actually logged in today?'.length / 2,
+            'Who is enrolled in Section Diamond this term?'.length / 2,
         );
         expect(wrapper.find('.typing-cursor').exists()).toBe(true);
 
@@ -444,8 +544,10 @@ describe('Welcome page Echo AI integration', () => {
         ).toBe(false);
 
         await advanceToPhase(wrapper, 1);
-        expect(wrapper.text()).toContain('21 of 28 active');
-        expect(wrapper.text()).toContain('Who has actually logged in today?');
+        expect(wrapper.text()).toContain('28 learners · 3 new');
+        expect(wrapper.text()).toContain(
+            'Who is enrolled in Section Diamond this term?',
+        );
 
         vi.useRealTimers();
         wrapper.unmount();
@@ -550,7 +652,7 @@ describe('Welcome page Echo AI integration', () => {
 
         // It clicks, and the next conversation opens.
         await advanceUntil(() => activeRow() === 1);
-        expect(wrapper.text()).toContain('Section Diamond · Roster');
+        expect(wrapper.text()).toContain('Registrar');
 
         // The pointer goes back to the keyboard for the next request.
         expect(pointer.classes()).toContain('is-visible');
@@ -571,18 +673,12 @@ describe('Welcome page Echo AI integration', () => {
         const activeRow = () => rows[0].text();
 
         // Echo is thinking, and the history says so.
-        expect(activeRow()).toContain('Echo is typing…');
+        expect(activeRow()).toContain('Chief of Staff is typing…');
 
-        // The closed conversations keep their own last line.
-        expect(rows[1].text()).toContain(
-            '21 of 28 learners opened a task today.',
-        );
-        expect(rows[2].text()).toContain(
-            '6 of 28 learners sit below 70% on quadratics.',
-        );
-        expect(rows[3].text()).toContain(
-            'Compiled 28 learners across your three sections.',
-        );
+        // Closed threads collapse to their title; only the open one keeps a line.
+        expect(rows[1].text()).toContain('Registrar');
+        expect(rows[2].text()).toContain('Curriculum Designer');
+        expect(rows[3].text()).toContain('Assessment Officer');
 
         // Once Maria is typing, the history follows her request live.
         await vi.advanceTimersByTimeAsync(2000);
@@ -603,10 +699,15 @@ describe('Welcome page Echo AI integration', () => {
         await releaseEntrance(wrapper);
 
         const sidebar = wrapper.find('nav[aria-label="Demo conversations"]');
-        expect(sidebar.text()).toContain('Quadratics · Quiz Builder');
-        expect(sidebar.text()).toContain('Section Diamond · Roster');
-        expect(sidebar.text()).toContain('Grade 8 · Analytics');
-        expect(sidebar.text()).toContain('Grade 8 · Reports');
+        expect(sidebar.text()).toContain('Chief of Staff');
+        expect(sidebar.text()).toContain('Registrar');
+        expect(sidebar.text()).toContain('Curriculum Designer');
+        expect(sidebar.text()).toContain('Assessment Officer');
+        expect(sidebar.text()).toContain('Student Success Coach');
+        expect(sidebar.text()).toContain('Communications Lead');
+        expect(sidebar.text()).toContain('Operations Controller');
+        expect(sidebar.text()).toContain('Data Steward');
+        expect(sidebar.text()).toContain('Engagement Manager');
 
         vi.useRealTimers();
         wrapper.unmount();

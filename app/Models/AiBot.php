@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Ai\Support\BotPolicy;
 use App\Ai\Support\ToolRegistry;
 use App\Models\Concerns\BelongsToWorkspace;
+use App\Support\PublicFileUrl;
 use Database\Factories\AiBotFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -54,6 +55,20 @@ class AiBot extends Model
             'is_active' => 'boolean',
             'max_steps' => 'integer',
         ];
+    }
+
+    public function avatarUrl(): ?string
+    {
+        if (! is_string($this->avatar)) {
+            return null;
+        }
+
+        $value = trim($this->avatar);
+        if ($value === '' || (! str_contains($value, '/') && ! str_starts_with($value, 'http'))) {
+            return null;
+        }
+
+        return PublicFileUrl::resolve($value);
     }
 
     protected static function booted(): void

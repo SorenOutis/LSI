@@ -8,8 +8,11 @@ import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
 import CookieConsentBanner from '@/components/CookieConsentBanner.vue';
 import FloatingWidget from '@/components/FloatingWidget.vue';
 import MobileNav from '@/components/MobileNav.vue';
+import ChristmasGarland from '@/components/seasonal/ChristmasGarland.vue';
+import SnowfallOverlay from '@/components/seasonal/SnowfallOverlay.vue';
 import SeoHead from '@/components/Seo/SeoHead.vue';
 import WhatsNewModal from '@/components/WhatsNewModal.vue';
+import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
 import type { BreadcrumbItem } from '@/types';
 
 type Props = {
@@ -23,6 +26,8 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const slots = useSlots();
+
+const { isChristmasActive, isSnowActive } = useSeasonalTheme();
 
 const page = usePage();
 const currentStudentPage = computed(
@@ -57,6 +62,7 @@ const contentClass = computed(() =>
                 v-if="!props.hideSidebar"
                 :breadcrumbs="props.breadcrumbs"
             />
+            <ChristmasGarland v-if="isChristmasActive" />
             <div class="relative min-h-0 flex-1">
                 <div
                     :class="{
@@ -91,6 +97,7 @@ const contentClass = computed(() =>
             <FloatingWidget />
             <CookieConsentBanner />
             <WhatsNewModal />
+            <SnowfallOverlay v-if="isSnowActive" />
         </AppContent>
     </AppShell>
 </template>
