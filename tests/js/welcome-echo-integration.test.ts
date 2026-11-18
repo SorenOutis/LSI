@@ -699,7 +699,7 @@ describe('Welcome page Echo AI integration', () => {
         await releaseEntrance(wrapper);
 
         const sidebar = wrapper.find('nav[aria-label="Demo conversations"]');
-        expect(sidebar.text()).toContain('Team chat');
+        expect(sidebar.text()).toContain('Chief of Staff');
         expect(sidebar.text()).toContain('Registrar');
         expect(sidebar.text()).toContain('Curriculum Designer');
         expect(sidebar.text()).toContain('Assessment Officer');

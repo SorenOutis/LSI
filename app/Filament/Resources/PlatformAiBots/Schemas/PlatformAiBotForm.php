@@ -5,6 +5,7 @@ namespace App\Filament\Resources\PlatformAiBots\Schemas;
 use App\Ai\Support\ToolRegistry;
 use App\Models\AiBot;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
@@ -15,6 +16,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Validation\Rules\Unique;
 
 class PlatformAiBotForm
 {
@@ -52,13 +54,27 @@ class PlatformAiBotForm
                         TextInput::make('slug')
                             ->maxLength(64)
                             ->helperText('Stable delegation key. Leave blank to derive it from the name.')
-                            ->unique(ignoreRecord: true),
+                            ->unique(
+                                ignoreRecord: true,
+                                modifyRuleUsing: fn (Unique $rule, Get $get): Unique => $rule->where(
+                                    'workspace_id',
+                                    $get('workspace_id') ?: null,
+                                ),
+                            ),
                         TextInput::make('title')
                             ->maxLength(255)
                             ->columnSpanFull(),
-                        TextInput::make('avatar')
-                            ->maxLength(255)
-                            ->helperText('Emoji or image path.'),
+                        FileUpload::make('avatar')
+                            ->label('Bot Picture')
+                            ->image()
+                            ->avatar()
+                            ->disk('public')
+                            ->directory('ai-bots')
+                            ->visibility('public')
+                            ->maxSize(5120)
+                            ->formatStateUsing(fn (?string $state): ?string => $state && str_contains($state, '/') ? $state : null)
+                            ->dehydrated(fn (mixed $state, ?AiBot $record): bool => filled($state) || ($record && is_string($record->avatar) && str_contains($record->avatar, '/')))
+                            ->helperText('Upload a square profile picture for this bot. Used on the Welcome page, Bot Control Center, and chats.'),
                         Hidden::make('created_by')
                             ->default(fn (): ?int => auth()->id()),
                         Textarea::make('instructions')

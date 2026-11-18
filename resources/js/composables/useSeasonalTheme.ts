@@ -1,4 +1,4 @@
-import { usePage } from '@inertiajs/vue3';
+import * as inertiaVue3 from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useMobile } from '@/composables/useMobile';
 import type { SeasonalTheme } from '@/types/seasonalTheme';
@@ -21,13 +21,29 @@ const readStoredPreference = (): boolean => {
 
 const seasonalEffectsEnabled = ref<boolean>(readStoredPreference());
 
+const readInertiaPage = () => {
+    try {
+        const getPage = (
+            inertiaVue3 as {
+                usePage?: () => {
+                    props?: Record<string, unknown>;
+                    url?: string;
+                };
+            }
+        ).usePage;
+        return typeof getPage === 'function' ? getPage() : null;
+    } catch {
+        return null;
+    }
+};
+
 export function useSeasonalTheme() {
-    const page = usePage();
+    const page = readInertiaPage();
     const { prefersReducedMotion } = useMobile();
 
     const serverTheme = computed<SeasonalTheme>(
         () =>
-            page.props.seasonalTheme ?? {
+            (page?.props?.seasonalTheme as SeasonalTheme | undefined) ?? {
                 active: false,
                 theme: null,
                 snow: false,
@@ -36,14 +52,13 @@ export function useSeasonalTheme() {
     );
 
     const isExamRoute = computed(() => {
-        const url = page.url ?? '';
+        const url = page?.url ?? '';
         return /^\/exams?(\/|$|\?)/i.test(url);
     });
 
     const isServerActive = computed(
         () =>
-            serverTheme.value.active &&
-            serverTheme.value.theme === 'christmas',
+            serverTheme.value.active && serverTheme.value.theme === 'christmas',
     );
 
     const isChristmasActive = computed(

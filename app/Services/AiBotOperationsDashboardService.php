@@ -9,11 +9,14 @@ use App\Models\AiBot;
 use App\Models\AiBotHandoff;
 use App\Models\AiBotPolicyRevision;
 use App\Models\AiBotRoutine;
+use App\Models\AiBotTeamMessage;
 use App\Models\AiUsageLog;
 use App\Models\ChatMessage;
 use App\Models\ChatSession;
 use App\Models\PendingAiAction;
 use App\Models\Workspace;
+use App\Support\AiBotsGate;
+use App\Support\AiBotWatchers;
 use App\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
 use Cron\CronExpression;
@@ -56,6 +59,8 @@ class AiBotOperationsDashboardService
 
     public const APPROVAL_EXPIRY_WINDOW_HOURS = 24;
 
+    public const TEAM_ROOM_ITEMS = 30;
+
     public function __construct(
         private readonly WorkspaceContext $workspaceContext,
     ) {}
@@ -81,12 +86,16 @@ class AiBotOperationsDashboardService
 
         $usageByBot = $this->usageByBot($botIds, $range['from']);
         $routineRunsToday = $this->routineRunsToday($botIds);
+        $pendingApprovalsByBot = $this->pendingApprovalsByBot($botIds);
+        $activeHandoffTasks = $this->activeHandoffTasksByBot($botIds);
 
         $botCards = $bots
             ->map(fn (AiBot $bot): array => $this->botCard(
                 $bot,
                 $usageByBot->get((int) $bot->id, self::emptyUsage()),
                 (int) $routineRunsToday->get((int) $bot->id, 0),
+                (int) $pendingApprovalsByBot->get((int) $bot->id, 0),
+                $activeHandoffTasks->get((int) $bot->id),
                 $range['from'],
             ))
             ->values();
@@ -121,6 +130,7 @@ class AiBotOperationsDashboardService
             'sessions' => $this->sessionSection($workspaceId, $range['from'], $botMap),
             'usage' => $this->usageSection($botCards, $usageByBot),
             'health' => $this->healthWarnings($bots, $botCards, $workspaceId, $range['from']),
+            'team_room' => $this->teamRoom($workspaceId),
             'selected_bot' => $selectedBotId
                 ? $this->botDetail($selectedBotId, $botMap, $botCards, $range['from'])
                 : null,
@@ -280,6 +290,11 @@ class AiBotOperationsDashboardService
             ])
             ->withCount([
                 'handoffsTo as open_handoffs_to_count' => fn (Builder $query): Builder => $query->pending(),
+                'handoffsTo as running_handoffs_count' => fn (Builder $query): Builder => $query->where('status', AiBotHandoff::STATUS_RUNNING),
+                'handoffsTo as queued_handoffs_count' => fn (Builder $query): Builder => $query->where('status', AiBotHandoff::STATUS_QUEUED),
+                'handoffsTo as failed_handoffs_count' => fn (Builder $query): Builder => $query
+                    ->where('status', AiBotHandoff::STATUS_FAILED)
+                    ->where('created_at', '>=', $from),
                 'handoffsFrom as open_handoffs_from_count' => fn (Builder $query): Builder => $query->pending(),
                 'messages as period_message_count' => fn (Builder $query): Builder => $query
                     ->where('role', 'assistant')
@@ -297,8 +312,14 @@ class AiBotOperationsDashboardService
      * @param  array{requests: int, tokens: int, cost_micros: int}  $usage
      * @return array<string, mixed>
      */
-    private function botCard(AiBot $bot, array $usage, int $runsToday, CarbonImmutable $from): array
-    {
+    private function botCard(
+        AiBot $bot,
+        array $usage,
+        int $runsToday,
+        int $pendingApprovalsCount,
+        ?string $activeHandoffTask,
+        CarbonImmutable $from,
+    ): array {
         $lastRoutine = $bot->routines
             ->filter(fn (AiBotRoutine $routine): bool => $routine->last_run_at !== null)
             ->sortByDesc(fn (AiBotRoutine $routine): int => $routine->last_run_at->getTimestamp())
@@ -314,8 +335,11 @@ class AiBotOperationsDashboardService
             ->sortBy(fn (array $entry): int => $entry['next_run_at']->getTimestamp())
             ->first();
 
+        $primaryRoutine = $nextRoutine['routine'] ?? $bot->routines->firstWhere('is_active', true);
+
+        $lastMessageAt = $this->toCarbon($bot->last_message_at);
         $lastActivity = collect([
-            $this->toCarbon($bot->last_message_at),
+            $lastMessageAt,
             $this->toCarbon($bot->last_handoff_from_at),
             $this->toCarbon($bot->last_handoff_to_at),
             $lastRoutine?->last_run_at,
@@ -325,17 +349,36 @@ class AiBotOperationsDashboardService
             ->first();
 
         $periodMessages = (int) $bot->period_message_count;
+        $runningHandoffs = (int) ($bot->running_handoffs_count ?? 0);
+        $queuedHandoffs = (int) ($bot->queued_handoffs_count ?? 0);
+        $failedHandoffs = (int) ($bot->failed_handoffs_count ?? 0);
+
+        $operationalStatus = $this->resolveOperationalState(
+            isActive: (bool) $bot->is_active,
+            runningHandoffs: $runningHandoffs,
+            queuedHandoffs: $queuedHandoffs,
+            failedHandoffs: $failedHandoffs,
+            pendingApprovals: $pendingApprovalsCount,
+            lastMessageAt: $lastMessageAt,
+            lastRoutine: $lastRoutine,
+            nextRoutineAt: $nextRoutine['next_run_at'] ?? null,
+            activeHandoffTask: $activeHandoffTask,
+        );
 
         return [
             'id' => (int) $bot->id,
             'name' => $bot->name,
             'title' => $bot->title ?: ($bot->policy['identity']['role'] ?? null),
             'avatar' => $bot->avatar,
+            'avatar_url' => $bot->avatarUrl(),
             'initials' => Str::upper(Str::substr($bot->name, 0, 1)),
             'kind' => $bot->kind,
             'kind_label' => $bot->isCoordinator() ? 'Coordinator' : 'Specialist',
             'is_coordinator' => $bot->isCoordinator(),
             'is_active' => (bool) $bot->is_active,
+            'op_state' => $operationalStatus['state'],
+            'op_label' => $operationalStatus['label'],
+            'op_detail' => $operationalStatus['detail'],
             'workspace_name' => $bot->workspace?->name ?? 'Platform',
             'model' => $bot->model,
             'model_label' => $bot->model ?: 'Platform default',
@@ -343,11 +386,17 @@ class AiBotOperationsDashboardService
             'memory_scope' => $bot->memory_scope === AiBot::MEMORY_BOT ? 'Bot memory' : 'Session memory',
             'period_messages' => $periodMessages,
             'open_handoffs' => (int) $bot->open_handoffs_to_count,
+            'running_handoffs' => $runningHandoffs,
+            'queued_handoffs' => $queuedHandoffs,
+            'failed_handoffs' => $failedHandoffs,
+            'pending_approvals' => $pendingApprovalsCount,
             'delegating_handoffs' => (int) $bot->open_handoffs_from_count,
             'last_activity_at' => $lastActivity,
             'last_activity_label' => $lastActivity?->diffForHumans() ?? 'No activity yet',
             'has_period_activity' => $periodMessages > 0 || ($lastActivity && $lastActivity->gte($from)),
             'drift_warnings' => $bot->driftWarnings(),
+            'primary_routine_id' => $primaryRoutine ? (int) $primaryRoutine->id : null,
+            'primary_routine_name' => $primaryRoutine?->name,
             'next_routine_name' => $nextRoutine['routine']->name ?? null,
             'next_routine_at' => $nextRoutine['next_run_at'] ?? null,
             'next_routine_label' => ($nextRoutine['next_run_at'] ?? null)?->diffForHumans() ?? 'No routine scheduled',
@@ -362,6 +411,130 @@ class AiBotOperationsDashboardService
             'usage_cost_micros' => $usage['cost_micros'],
             'usage_requests' => $usage['requests'],
         ];
+    }
+
+    /**
+     * Derive a human-readable live station for the interactive 2D floor.
+     *
+     * @return array{state: string, label: string, detail: string}
+     */
+    private function resolveOperationalState(
+        bool $isActive,
+        int $runningHandoffs,
+        int $queuedHandoffs,
+        int $failedHandoffs,
+        int $pendingApprovals,
+        ?CarbonImmutable $lastMessageAt,
+        ?AiBotRoutine $lastRoutine,
+        ?CarbonImmutable $nextRoutineAt,
+        ?string $activeHandoffTask,
+    ): array {
+        if (! $isActive) {
+            return [
+                'state' => 'paused',
+                'label' => 'Paused',
+                'detail' => 'Bot is offline until woken up',
+            ];
+        }
+
+        if ($lastRoutine?->last_status === AiBotRoutine::STATUS_FAILED || $failedHandoffs > 0) {
+            $errorDetail = $lastRoutine?->last_error
+                ? $this->excerpt($lastRoutine->last_error, 80)
+                : ($failedHandoffs > 0 ? "{$failedHandoffs} failed handoff(s)" : 'Routine failed');
+
+            return [
+                'state' => 'error',
+                'label' => 'Needs help',
+                'detail' => $errorDetail,
+            ];
+        }
+
+        if ($runningHandoffs > 0) {
+            return [
+                'state' => 'working',
+                'label' => 'Working',
+                'detail' => $activeHandoffTask
+                    ? $this->excerpt($activeHandoffTask, 80)
+                    : "Executing {$runningHandoffs} active task(s)",
+            ];
+        }
+
+        if ($lastMessageAt !== null && $lastMessageAt->gte(now()->subMinutes(2))) {
+            return [
+                'state' => 'working',
+                'label' => 'Working',
+                'detail' => 'Active in conversation '.$lastMessageAt->diffForHumans(),
+            ];
+        }
+
+        if ($queuedHandoffs > 0 || $pendingApprovals > 0) {
+            $parts = [];
+
+            if ($queuedHandoffs > 0) {
+                $parts[] = "{$queuedHandoffs} queued";
+            }
+
+            if ($pendingApprovals > 0) {
+                $parts[] = "{$pendingApprovals} approval".($pendingApprovals === 1 ? '' : 's');
+            }
+
+            return [
+                'state' => 'queued',
+                'label' => 'Waiting',
+                'detail' => implode(' · ', $parts),
+            ];
+        }
+
+        return [
+            'state' => 'sleeping',
+            'label' => 'Sleeping',
+            'detail' => $nextRoutineAt
+                ? 'Next patrol '.$nextRoutineAt->diffForHumans()
+                : 'Idle — ready for tasks',
+        ];
+    }
+
+    /**
+     * @param  array<int, int>  $botIds
+     * @return Collection<int, int>
+     */
+    private function pendingApprovalsByBot(array $botIds): Collection
+    {
+        if ($botIds === []) {
+            return collect();
+        }
+
+        return PendingAiAction::query()
+            ->withoutGlobalScope('workspace')
+            ->whereIn('bot_id', $botIds)
+            ->where('status', PendingAiAction::STATUS_PENDING)
+            ->select('bot_id')
+            ->selectRaw('COUNT(*) as total')
+            ->groupBy('bot_id')
+            ->pluck('total', 'bot_id')
+            ->mapWithKeys(fn (mixed $total, mixed $botId): array => [(int) $botId => (int) $total]);
+    }
+
+    /**
+     * @param  array<int, int>  $botIds
+     * @return Collection<int, string>
+     */
+    private function activeHandoffTasksByBot(array $botIds): Collection
+    {
+        if ($botIds === []) {
+            return collect();
+        }
+
+        return AiBotHandoff::query()
+            ->withoutGlobalScope('workspace')
+            ->whereIn('to_bot_id', $botIds)
+            ->whereIn('status', [AiBotHandoff::STATUS_RUNNING, AiBotHandoff::STATUS_QUEUED])
+            ->latest('created_at')
+            ->get(['to_bot_id', 'task'])
+            ->unique('to_bot_id')
+            ->mapWithKeys(fn (AiBotHandoff $handoff): array => [
+                (int) $handoff->to_bot_id => (string) $handoff->task,
+            ]);
     }
 
     /**
@@ -549,6 +722,63 @@ class AiBotOperationsDashboardService
         return AiBotRoutine::query()
             ->withoutGlobalScope('workspace')
             ->when($workspaceId, fn (Builder $query): Builder => $query->where('workspace_id', $workspaceId));
+    }
+
+    /**
+     * The internal Bot Team Room: watcher reasoning the specialists posted
+     * while patrolling. Bot-authored only; never user messages or raw payload
+     * contents, so the read-only dashboard can render it safely.
+     */
+    private function teamRoom(?int $workspaceId): array
+    {
+        if (! class_exists(AiBotTeamMessage::class) || ! class_exists(AiBotWatchers::class)) {
+            return [
+                'items' => [],
+                'total_today' => 0,
+                'watchers_enabled' => false,
+                'watchers_alert_email' => null,
+            ];
+        }
+
+        $items = AiBotTeamMessage::query()
+            ->withoutGlobalScope('workspace')
+            ->when($workspaceId, fn (Builder $query): Builder => $query->where('workspace_id', $workspaceId))
+            ->with(['bot:id,name,slug,avatar,kind', 'workspace:id,name'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(self::TEAM_ROOM_ITEMS)
+            ->get()
+            ->map(fn (AiBotTeamMessage $message): array => [
+                'id' => $message->id,
+                'bot' => $message->bot ? [
+                    'id' => $message->bot->id,
+                    'name' => $message->bot->name,
+                    'avatar' => $message->bot->avatar,
+                    'avatar_url' => $message->bot->avatarUrl(),
+                    'is_coordinator' => $message->bot->kind === AiBot::KIND_COORDINATOR,
+                ] : null,
+                'kind' => $message->kind,
+                'severity' => $message->severity,
+                'body' => $message->body,
+                'workspace_name' => $message->workspace?->name,
+                'posted_at' => $message->created_at,
+                'posted_at_label' => $message->created_at?->diffForHumans(),
+            ])
+            ->values()
+            ->all();
+
+        $todayCount = AiBotTeamMessage::query()
+            ->withoutGlobalScope('workspace')
+            ->when($workspaceId, fn (Builder $query): Builder => $query->where('workspace_id', $workspaceId))
+            ->where('created_at', '>=', now()->startOfDay())
+            ->count();
+
+        return [
+            'items' => $items,
+            'total_today' => $todayCount,
+            'watchers_enabled' => AiBotsGate::enabled() && AiBotWatchers::enabled(),
+            'watchers_alert_email' => AiBotWatchers::alertEmail(),
+        ];
     }
 
     /** @return Builder<PendingAiAction> */
@@ -1242,10 +1472,26 @@ class AiBotOperationsDashboardService
             ->map(fn (ChatSession $session): array => $this->sessionItem($session, $botMap))
             ->all();
 
+        $pendingApprovals = $this->approvalQuery(null)
+            ->where('bot_id', $bot->id)
+            ->where('status', PendingAiAction::STATUS_PENDING)
+            ->with([
+                'bot:id,name,workspace_id',
+                'bot.workspace:id,name',
+                'workspace:id,name',
+                'chatSession:id,uuid,user_id',
+            ])
+            ->latest('created_at')
+            ->limit(10)
+            ->get()
+            ->map(fn (PendingAiAction $action): array => $this->approvalItem($action))
+            ->all();
+
         return [
             'bot' => $card,
             'recent_messages' => $recentMessages,
             'handoffs' => $handoffs,
+            'pending_approvals' => $pendingApprovals,
             'routines' => $bot->routines
                 ->map(fn (AiBotRoutine $routine): array => $this->routineItem(
                     $routine,
@@ -1361,6 +1607,7 @@ class AiBotOperationsDashboardService
     {
         return [
             'id' => (int) $action->id,
+            'public_id' => $action->public_id,
             'title' => $action->title,
             'summary' => $this->excerpt($action->summary, 180),
             'status' => $action->status,
@@ -1375,6 +1622,8 @@ class AiBotOperationsDashboardService
             'session_uuid' => $action->chatSession?->uuid,
             'can_open_chat' => $action->chatSession
                 && (int) $action->chatSession->user_id === (int) auth()->id(),
+            'can_act' => $action->status === PendingAiAction::STATUS_PENDING
+                && (int) $action->user_id === (int) auth()->id(),
         ];
     }
 

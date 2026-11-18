@@ -18,9 +18,46 @@
             ? str_replace('_', ' ', ucfirst($status))
             : 'Unknown';
         $filterButton = 'rounded-lg px-3 py-1.5 text-xs font-semibold transition';
+        $allFloorBots = collect($team['coordinator'] ? [$team['coordinator']] : [])
+            ->merge($team['specialists'])
+            ->values();
+        $stationDefs = [
+            [
+                'key' => 'working',
+                'title' => 'Active Desk',
+                'subtitle' => 'Running tasks & live chats',
+                'badgeClass' => 'bg-success-50 text-success-700 ring-success-600/20 dark:bg-success-500/15 dark:text-success-300 dark:ring-success-400/20',
+                'zoneClass' => 'border-success-200/80 bg-success-50/40 dark:border-success-500/20 dark:bg-success-500/5',
+                'dotClass' => 'bg-success-500',
+            ],
+            [
+                'key' => 'queued',
+                'title' => 'Inbox & Queue',
+                'subtitle' => 'Waiting on handoffs or human approval',
+                'badgeClass' => 'bg-warning-50 text-warning-700 ring-warning-600/20 dark:bg-warning-500/15 dark:text-warning-300 dark:ring-warning-400/20',
+                'zoneClass' => 'border-warning-200/80 bg-warning-50/40 dark:border-warning-500/20 dark:bg-warning-500/5',
+                'dotClass' => 'bg-warning-500',
+            ],
+            [
+                'key' => 'sleeping',
+                'title' => 'Sleep Lounge',
+                'subtitle' => 'Idle & ready for next patrol',
+                'badgeClass' => 'bg-primary-50 text-primary-700 ring-primary-600/20 dark:bg-primary-500/15 dark:text-primary-300 dark:ring-primary-400/20',
+                'zoneClass' => 'border-primary-200/70 bg-primary-50/30 dark:border-primary-500/20 dark:bg-primary-500/5',
+                'dotClass' => 'bg-primary-500',
+            ],
+            [
+                'key' => 'attention',
+                'title' => 'Alert & Paused Bay',
+                'subtitle' => 'Needs help or manually paused',
+                'badgeClass' => 'bg-danger-50 text-danger-700 ring-danger-600/20 dark:bg-danger-500/15 dark:text-danger-300 dark:ring-danger-400/20',
+                'zoneClass' => 'border-gray-200 bg-gray-50/70 dark:border-white/10 dark:bg-white/[0.03]',
+                'dotClass' => 'bg-danger-500',
+            ],
+        ];
     @endphp
 
-    <div class="space-y-6" @if ($polling) wire:poll.15s @endif>
+    <div class="space-y-6" @if ($polling) wire:poll.4s @endif>
         @if (! $bots_enabled)
             <div class="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-800 dark:border-danger-500/20 dark:bg-danger-500/10 dark:text-danger-300" role="alert">
                 <strong>AI bots are disabled.</strong> {{ $bots_disabled_message }}
@@ -35,8 +72,8 @@
                         <h2 class="text-lg font-semibold text-gray-950 dark:text-white">
                             {{ $workspace['is_all'] ? 'All workspaces' : $workspace['name'] }}
                         </h2>
-                        <span class="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600 ring-1 ring-inset ring-gray-500/20 dark:bg-white/5 dark:text-gray-300 dark:ring-white/10">
-                            Read-only
+                        <span class="rounded-full bg-primary-50 px-2.5 py-1 text-xs font-semibold text-primary-700 ring-1 ring-inset ring-primary-600/20 dark:bg-primary-500/10 dark:text-primary-300 dark:ring-primary-400/20">
+                            Interactive
                         </span>
                         @if ($polling)
                             <span class="inline-flex items-center gap-1.5 rounded-full bg-success-50 px-2.5 py-1 text-xs font-semibold text-success-700 ring-1 ring-inset ring-success-600/20 dark:bg-success-500/10 dark:text-success-300 dark:ring-success-400/20">
@@ -152,77 +189,222 @@
             </section>
         @endif
 
-        {{-- Team map --}}
-        <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-gray-900">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+        {{-- Interactive 2D Workspace Floor --}}
+        <section
+            x-data="{
+                stationFilter: 'all',
+                draggingBotId: null,
+                draggingFromStation: null,
+                dragOverStation: null,
+                startDrag(e, botId, opState) {
+                    this.draggingBotId = botId;
+                    this.draggingFromStation = (opState === 'error' || opState === 'paused') ? 'attention' : opState;
+                    if (e.dataTransfer) {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', String(botId));
+                    }
+                },
+                endDrag() {
+                    this.draggingBotId = null;
+                    this.draggingFromStation = null;
+                    this.dragOverStation = null;
+                },
+                dropOnStation(stationKey) {
+                    const botId = this.draggingBotId;
+                    const from = this.draggingFromStation;
+                    this.endDrag();
+                    if (botId && from !== stationKey) {
+                        $wire.moveBotToStation(botId, stationKey);
+                    }
+                }
+            }"
+            class="overflow-hidden rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-gray-900"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h3 class="font-semibold text-gray-950 dark:text-white">Team map</h3>
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Click a bot to inspect its recent work without leaving the page.</p>
+                    <div class="flex items-center gap-2">
+                        <h3 class="font-semibold text-gray-950 dark:text-white">Live workspace floor</h3>
+                        <span class="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-white/10 dark:text-gray-300">
+                            {{ $allFloorBots->count() }} {{ $allFloorBots->count() === 1 ? 'bot' : 'bots' }}
+                        </span>
+                    </div>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        Drag any bot between stations to wake, pause, or dispatch a routine — or click an avatar to inspect.
+                    </p>
                 </div>
-                <span class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ count($team['specialists']) + ($team['coordinator'] ? 1 : 0) }} bots</span>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button
+                        type="button"
+                        @click="stationFilter = 'all'"
+                        :class="stationFilter === 'all' ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10'"
+                        class="{{ $filterButton }}"
+                    >
+                        All stations
+                    </button>
+                    @foreach ($stationDefs as $station)
+                        @php
+                            $stationCount = $allFloorBots->filter(fn (array $b): bool => $station['key'] === 'attention' ? in_array($b['op_state'], ['error', 'paused'], true) : $b['op_state'] === $station['key'])->count();
+                        @endphp
+                        <button
+                            type="button"
+                            @click="stationFilter = '{{ $station['key'] }}'"
+                            :class="stationFilter === '{{ $station['key'] }}' ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10'"
+                            class="{{ $filterButton }} inline-flex items-center gap-1.5"
+                        >
+                            <span class="h-2 w-2 rounded-full {{ $station['dotClass'] }}"></span>
+                            {{ $station['title'] }}
+                            <span class="opacity-70">({{ $stationCount }})</span>
+                        </button>
+                    @endforeach
+                </div>
             </div>
 
-            <div class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                @if ($team['coordinator'])
-                    @php($bot = $team['coordinator'])
-                    <button type="button" wire:click="openBot({{ $bot['id'] }})" class="group relative overflow-hidden rounded-xl border border-warning-200 bg-warning-50/60 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-warning-500/20 dark:bg-warning-500/5">
-                        <span class="absolute right-3 top-3 rounded-full bg-warning-100 px-2 py-0.5 text-[11px] font-semibold text-warning-800 dark:bg-warning-500/20 dark:text-warning-200">Chief</span>
-                        <div class="flex items-center gap-3">
-                            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warning-500 text-sm font-semibold text-white">{{ $bot['initials'] }}</span>
-                            <div class="min-w-0">
-                                <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $bot['name'] }}</p>
-                                <p class="truncate text-xs text-gray-600 dark:text-gray-400">{{ $bot['title'] ?: 'Coordinator' }}</p>
-                            </div>
-                        </div>
-                        <div class="mt-3 flex flex-wrap gap-1.5 text-[11px]">
-                            <span class="rounded-full px-2 py-0.5 font-semibold ring-1 ring-inset {{ $bot['is_active'] ? $toneClasses('success') : $toneClasses('danger') }}">{{ $bot['is_active'] ? 'Active' : 'Inactive' }}</span>
-                            @if ($workspace['is_all'])
-                                <span class="rounded-full bg-white px-2 py-0.5 font-medium text-gray-600 ring-1 ring-inset ring-gray-500/20 dark:bg-white/10 dark:text-gray-300 dark:ring-white/10">{{ $bot['workspace_name'] }}</span>
-                            @endif
-                            @if ($bot['drift_warnings'] !== [])
-                                <span class="rounded-full px-2 py-0.5 font-semibold ring-1 ring-inset {{ $toneClasses('warning') }}">Policy drift</span>
-                            @endif
-                        </div>
-                        <dl class="mt-3 grid grid-cols-3 gap-2 border-t border-warning-200/60 pt-3 text-xs dark:border-warning-500/10">
-                            <div><dt class="text-gray-500 dark:text-gray-400">Messages</dt><dd class="font-semibold text-gray-950 dark:text-white">{{ number_format($bot['period_messages']) }}</dd></div>
-                            <div><dt class="text-gray-500 dark:text-gray-400">Open handoffs</dt><dd class="font-semibold text-gray-950 dark:text-white">{{ $bot['open_handoffs'] }}</dd></div>
-                            <div><dt class="text-gray-500 dark:text-gray-400">Tokens</dt><dd class="font-semibold text-gray-950 dark:text-white">{{ number_format($bot['usage_tokens']) }}</dd></div>
-                        </dl>
-                        <p class="mt-3 text-[11px] text-gray-500 dark:text-gray-400">{{ $bot['last_activity_label'] }} · {{ $bot['next_routine_label'] }}</p>
-                    </button>
-                @endif
-
-                @foreach ($team['specialists'] as $bot)
-                    <button type="button" wire:click="openBot({{ $bot['id'] }})" class="group rounded-xl border border-gray-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary-300 hover:shadow-md dark:border-white/10 dark:bg-gray-900 dark:hover:border-primary-500/40">
-                        <div class="flex items-center gap-3">
-                            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-100 text-sm font-semibold text-primary-700 dark:bg-primary-500/20 dark:text-primary-200">{{ $bot['initials'] }}</span>
-                            <div class="min-w-0">
-                                <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $bot['name'] }}</p>
-                                <p class="truncate text-xs text-gray-600 dark:text-gray-400">{{ $bot['title'] ?: 'Specialist' }}</p>
-                            </div>
-                        </div>
-                        <div class="mt-3 flex flex-wrap gap-1.5 text-[11px]">
-                            <span class="rounded-full px-2 py-0.5 font-semibold ring-1 ring-inset {{ $bot['is_active'] ? $toneClasses('success') : $toneClasses('danger') }}">{{ $bot['is_active'] ? 'Active' : 'Inactive' }}</span>
-                            @if ($workspace['is_all'])
-                                <span class="rounded-full bg-gray-50 px-2 py-0.5 font-medium text-gray-600 ring-1 ring-inset ring-gray-500/20 dark:bg-white/5 dark:text-gray-300 dark:ring-white/10">{{ $bot['workspace_name'] }}</span>
-                            @endif
-                            @if ($bot['drift_warnings'] !== [])
-                                <span class="rounded-full px-2 py-0.5 font-semibold ring-1 ring-inset {{ $toneClasses('warning') }}">Policy drift</span>
-                            @endif
-                        </div>
-                        <dl class="mt-3 grid grid-cols-3 gap-2 border-t border-gray-100 pt-3 text-xs dark:border-white/5">
-                            <div><dt class="text-gray-500 dark:text-gray-400">Messages</dt><dd class="font-semibold text-gray-950 dark:text-white">{{ number_format($bot['period_messages']) }}</dd></div>
-                            <div><dt class="text-gray-500 dark:text-gray-400">Open handoffs</dt><dd class="font-semibold text-gray-950 dark:text-white">{{ $bot['open_handoffs'] }}</dd></div>
-                            <div><dt class="text-gray-500 dark:text-gray-400">Tokens</dt><dd class="font-semibold text-gray-950 dark:text-white">{{ number_format($bot['usage_tokens']) }}</dd></div>
-                        </dl>
-                        <p class="mt-3 text-[11px] text-gray-500 dark:text-gray-400">{{ $bot['last_activity_label'] }} · {{ $bot['next_routine_label'] }}</p>
-                    </button>
-                @endforeach
-            </div>
-
-            @if (! $team['coordinator'] && $team['specialists'] === [])
+            @if ($allFloorBots->isEmpty())
                 <div class="mt-4 rounded-lg border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-500 dark:border-white/10 dark:text-gray-400">
                     No bots configured for this scope yet.
+                </div>
+            @else
+                <div
+                    class="mt-4 grid gap-4 rounded-xl border border-gray-200/80 bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] p-4 [background-size:18px_18px] md:grid-cols-2 dark:border-white/10 dark:bg-[radial-gradient(rgba(255,255,255,0.06)_1px,transparent_1px)]"
+                >
+                    @foreach ($stationDefs as $station)
+                        @php
+                            $stationBots = $allFloorBots->filter(
+                                fn (array $b): bool => $station['key'] === 'attention'
+                                    ? in_array($b['op_state'], ['error', 'paused'], true)
+                                    : $b['op_state'] === $station['key'],
+                            )->values();
+                        @endphp
+                        <div
+                            x-show="stationFilter === 'all' || stationFilter === '{{ $station['key'] }}'"
+                            @dragover.prevent="if (draggingBotId && draggingFromStation !== '{{ $station['key'] }}') { dragOverStation = '{{ $station['key'] }}' }"
+                            @dragleave="if (dragOverStation === '{{ $station['key'] }}') { dragOverStation = null }"
+                            @drop.prevent="dropOnStation('{{ $station['key'] }}')"
+                            :class="{
+                                'ring-2 ring-primary-500 border-primary-400 scale-[1.01] shadow-md': dragOverStation === '{{ $station['key'] }}',
+                                'border-dashed border-primary-300/80 dark:border-primary-500/40': draggingBotId && draggingFromStation !== '{{ $station['key'] }}' && dragOverStation !== '{{ $station['key'] }}'
+                            }"
+                            class="flex min-h-[11rem] flex-col rounded-xl border p-3.5 backdrop-blur-[1px] transition {{ $station['zoneClass'] }}"
+                        >
+                            <div class="flex items-center justify-between gap-2 border-b border-black/5 pb-2.5 dark:border-white/10">
+                                <div class="flex items-center gap-2">
+                                    <span class="h-2.5 w-2.5 rounded-full {{ $station['dotClass'] }} @if ($station['key'] === 'working' && $stationBots->isNotEmpty()) animate-pulse @endif"></span>
+                                    <div>
+                                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-900 dark:text-white">{{ $station['title'] }}</p>
+                                        <p class="text-[11px] text-gray-500 dark:text-gray-400">{{ $station['subtitle'] }}</p>
+                                    </div>
+                                </div>
+                                <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset {{ $station['badgeClass'] }}">
+                                    {{ $stationBots->count() }}
+                                </span>
+                            </div>
+
+                            @if ($stationBots->isEmpty())
+                                <div class="flex flex-1 items-center justify-center py-6 text-center text-xs text-gray-400 dark:text-gray-500">
+                                    No bots at this station right now.
+                                </div>
+                            @else
+                                <div class="mt-3 grid gap-2.5 sm:grid-cols-2">
+                                    @foreach ($stationBots as $bot)
+                                        <div
+                                            wire:key="floor-bot-{{ $bot['id'] }}"
+                                            wire:click="openBot({{ $bot['id'] }})"
+                                            draggable="true"
+                                            @dragstart="startDrag($event, {{ $bot['id'] }}, '{{ $bot['op_state'] }}')"
+                                            @dragend="endDrag()"
+                                            :class="{ 'opacity-50 scale-95': draggingBotId === {{ $bot['id'] }} }"
+                                            role="button"
+                                            tabindex="0"
+                                            @keydown.enter.self="$wire.openBot({{ $bot['id'] }})"
+                                            class="group relative cursor-grab rounded-xl border bg-white/95 p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md active:cursor-grabbing dark:bg-gray-900/95 {{ $bot['is_coordinator'] ? 'border-warning-300 dark:border-warning-500/30' : 'border-gray-200 hover:border-primary-300 dark:border-white/10 dark:hover:border-primary-500/40' }}"
+                                        >
+                                            <div class="flex items-start justify-between gap-2">
+                                                <div class="flex min-w-0 items-center gap-2.5">
+                                                    <div class="relative shrink-0">
+                                                        @if ($bot['op_state'] === 'working')
+                                                            <span class="absolute -inset-1 animate-ping rounded-full bg-success-400/40"></span>
+                                                        @endif
+                                                        <span class="relative flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold {{ $bot['op_state'] === 'paused' ? 'bg-gray-200 text-gray-500 dark:bg-white/10 dark:text-gray-400' : ($bot['is_coordinator'] ? 'bg-warning-500 text-white' : 'bg-primary-100 text-primary-700 dark:bg-primary-500/20 dark:text-primary-200') }}">
+                                                            {{ $bot['initials'] }}
+                                                        </span>
+                                                        @if ($bot['op_state'] === 'sleeping')
+                                                            <span class="absolute -right-1.5 -top-1.5 rounded-full bg-primary-600 px-1 py-0.2 text-[9px] font-bold text-white shadow-sm animate-bounce">
+                                                                Zzz
+                                                            </span>
+                                                        @elseif ($bot['op_state'] === 'working')
+                                                            <span class="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-success-500 ring-2 ring-white dark:ring-gray-900">
+                                                                <span class="h-1.5 w-1.5 rounded-full bg-white"></span>
+                                                            </span>
+                                                        @elseif ($bot['op_state'] === 'error')
+                                                            <span class="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-danger-500 text-[9px] font-bold text-white ring-2 ring-white dark:ring-gray-900">
+                                                                !
+                                                            </span>
+                                                        @endif
+                                                    </div>
+
+                                                    <div class="min-w-0">
+                                                        <div class="flex items-center gap-1.5">
+                                                            <p class="truncate text-sm font-semibold text-gray-950 dark:text-white">{{ $bot['name'] }}</p>
+                                                            @if ($bot['is_coordinator'])
+                                                                <span class="shrink-0 rounded bg-warning-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-warning-800 dark:bg-warning-500/20 dark:text-warning-200">Chief</span>
+                                                            @endif
+                                                        </div>
+                                                        <p class="truncate text-[11px] text-gray-500 dark:text-gray-400">{{ $bot['title'] ?: $bot['kind_label'] }}</p>
+                                                    </div>
+                                                </div>
+
+                                                <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset {{ $toneClasses(match ($bot['op_state']) {
+                                                    'working' => 'success',
+                                                    'queued' => 'warning',
+                                                    'error' => 'danger',
+                                                    'sleeping' => 'primary',
+                                                    default => 'gray',
+                                                }) }}">
+                                                    {{ $bot['op_label'] }}
+                                                </span>
+                                            </div>
+
+                                            {{-- Live speech / activity bubble --}}
+                                            <div class="mt-2.5 rounded-lg bg-gray-50 px-2.5 py-1.5 text-[11px] text-gray-700 dark:bg-white/5 dark:text-gray-300">
+                                                <p class="line-clamp-2">{{ $bot['op_detail'] }}</p>
+                                            </div>
+
+                                            {{-- Quick telemetry + interactive controls --}}
+                                            <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-gray-100 pt-2 text-[11px] dark:border-white/5">
+                                                <div class="flex items-center gap-2 text-gray-500 dark:text-gray-400">
+                                                    <span>{{ number_format($bot['period_messages']) }} msg</span>
+                                                    @if ($bot['pending_approvals'] > 0)
+                                                        <span class="font-semibold text-warning-600 dark:text-warning-400">· {{ $bot['pending_approvals'] }} pending</span>
+                                                    @endif
+                                                </div>
+
+                                                <div class="flex items-center gap-1.5" @click.stop>
+                                                    @if ($bot['is_active'] && $bot['primary_routine_id'])
+                                                        <button
+                                                            type="button"
+                                                            wire:click.stop="runRoutineNow({{ $bot['primary_routine_id'] }})"
+                                                            class="rounded-md bg-primary-50 px-2 py-1 text-[10px] font-semibold text-primary-700 transition hover:bg-primary-100 dark:bg-primary-500/15 dark:text-primary-300 dark:hover:bg-primary-500/25"
+                                                            title="Trigger {{ $bot['primary_routine_name'] ?? 'routine' }} now"
+                                                        >
+                                                            Run
+                                                        </button>
+                                                    @endif
+                                                    <button
+                                                        type="button"
+                                                        wire:click.stop="toggleBotActive({{ $bot['id'] }})"
+                                                        class="rounded-md px-2 py-1 text-[10px] font-semibold transition {{ $bot['is_active'] ? 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/10 dark:text-gray-200 dark:hover:bg-white/20' : 'bg-success-50 text-success-700 hover:bg-success-100 dark:bg-success-500/15 dark:text-success-300 dark:hover:bg-success-500/25' }}"
+                                                    >
+                                                        {{ $bot['is_active'] ? 'Pause' : 'Wake' }}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @endforeach
                 </div>
             @endif
         </section>
@@ -322,6 +504,64 @@
                 </div>
             </section>
         </div>
+
+        {{-- Bot team room --}}
+        <section class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
+            <div class="border-b border-gray-200 px-5 py-4 dark:border-white/10">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-semibold text-gray-950 dark:text-white">Bot team room</h3>
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">How the specialists explain what they saw and suggest what happens next. Internal, super-admin only, and read-only — approval always stays with you.</p>
+                    </div>
+                    @if ($team_room['watchers_enabled'])
+                        <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $toneClasses('success') }}">Watchers on</span>
+                    @else
+                        <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $toneClasses('warning') }}">Watchers off</span>
+                    @endif
+                </div>
+            </div>
+            @if ($team_room['items'] === [])
+                <div class="px-5 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
+                    @if ($team_room['watchers_enabled'])
+                        Nothing posted yet — the first watcher pass arrives within 30 minutes.
+                    @else
+                        Watchers are currently disabled. Turn them on in Platform Settings to give the bots autonomous patrol shifts.
+                    @endif
+                </div>
+            @else
+                <div class="max-h-[36rem] divide-y divide-gray-100 overflow-y-auto dark:divide-white/5">
+                    @foreach ($team_room['items'] as $entry)
+                        <div class="flex gap-3 px-5 py-3">
+                            <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100 text-sm font-semibold text-gray-700 dark:bg-white/5 dark:text-gray-300">
+                                @if (! empty($entry['bot']['avatar_url']))
+                                    <img src="{{ $entry['bot']['avatar_url'] }}" alt="{{ $entry['bot']['name'] ?? 'Bot' }}" class="h-full w-full object-cover" />
+                                @else
+                                    {{ $entry['bot']['avatar'] ?? ($entry['bot']['name'][0] ?? '?') }}
+                                @endif
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <span class="text-sm font-semibold text-gray-950 dark:text-white">{{ $entry['bot']['name'] ?? 'Retired bot' }}</span>
+                                    <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ring-inset {{ match ($entry['kind']) {
+                                        'suggestion' => $toneClasses('primary'),
+                                        'all_clear' => $toneClasses('success'),
+                                        default => $toneClasses('gray'),
+                                    } }}">{{ str_replace('_', ' ', $entry['kind']) }}</span>
+                                    @if ($entry['severity'] === 'critical' || $entry['severity'] === 'warning')
+                                        <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ring-inset {{ $severityClasses($entry['severity']) }}">{{ $entry['severity'] }}</span>
+                                    @endif
+                                    @if ($workspace['is_all'] && $entry['workspace_name'])
+                                        <span class="rounded-full bg-gray-50 px-2 py-0.5 font-medium text-gray-600 ring-1 ring-inset ring-gray-500/20 dark:bg-white/5 dark:text-gray-300 dark:ring-white/10">{{ $entry['workspace_name'] }}</span>
+                                    @endif
+                                    <span class="ml-auto text-[11px] text-gray-500 dark:text-gray-400">{{ $entry['posted_at_label'] }}</span>
+                                </div>
+                                <p class="mt-1 whitespace-pre-line text-sm text-gray-700 dark:text-gray-300">{{ $entry['body'] }}</p>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </section>
 
         {{-- Handoffs --}}
         <section class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
@@ -445,7 +685,7 @@
                             {{ $approvals['counts']['pending'] ?? 0 }} pending
                         </span>
                     </div>
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Writes stay blocked until a human approves them in Echo.</p>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Approve or reject pending bot writes directly here or in Echo.</p>
                 </div>
                 <div class="max-h-[30rem] divide-y divide-gray-100 overflow-y-auto dark:divide-white/5">
                     @forelse ($approvals['items'] as $approval)
@@ -474,6 +714,26 @@
                                     <a href="{{ $chatUrl($approval['session_uuid']) }}" class="font-semibold text-primary-600 hover:text-primary-500 dark:text-primary-400">Open chat</a>
                                 @endif
                             </div>
+                            @if ($approval['can_act'])
+                                <div class="mt-2.5 flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        wire:click="approveAction({{ $approval['id'] }})"
+                                        wire:loading.attr="disabled"
+                                        class="rounded-lg bg-success-600 px-2.5 py-1 text-xs font-semibold text-white shadow-sm transition hover:bg-success-500 disabled:opacity-50"
+                                    >
+                                        Approve &amp; execute
+                                    </button>
+                                    <button
+                                        type="button"
+                                        wire:click="rejectAction({{ $approval['id'] }})"
+                                        wire:loading.attr="disabled"
+                                        class="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                                    >
+                                        Reject
+                                    </button>
+                                </div>
+                            @endif
                         </div>
                     @empty
                         <div class="px-5 py-10 text-center text-sm text-gray-500 dark:text-gray-400">No bot approvals in this period.</div>
@@ -615,10 +875,54 @@
                     </div>
                 @endif
 
-                <div class="flex items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-white/10">
-                    <p class="text-xs text-gray-500 dark:text-gray-400">Policy changes stay on the control-center editor.</p>
-                    <a href="{{ $edit_bot_url($detail['id']) }}" class="shrink-0 text-xs font-semibold text-primary-600 hover:text-primary-500 dark:text-primary-400">Edit bot</a>
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2.5 dark:border-white/10">
+                    <div>
+                        <p class="text-xs font-semibold text-gray-900 dark:text-white">Station: {{ $detail['op_label'] }}</p>
+                        <p class="text-[11px] text-gray-500 dark:text-gray-400">{{ $detail['op_detail'] }} · Policy changes stay on the control-center editor.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            wire:click="toggleBotActive({{ $detail['id'] }})"
+                            class="rounded-lg px-2.5 py-1 text-xs font-semibold transition {{ $detail['is_active'] ? 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/10 dark:text-gray-200 dark:hover:bg-white/20' : 'bg-success-600 text-white hover:bg-success-500' }}"
+                        >
+                            {{ $detail['is_active'] ? 'Pause bot' : 'Wake bot' }}
+                        </button>
+                        <a href="{{ $edit_bot_url($detail['id']) }}" class="shrink-0 text-xs font-semibold text-primary-600 hover:text-primary-500 dark:text-primary-400">Edit bot</a>
+                    </div>
                 </div>
+
+                @if ($selected_bot['pending_approvals'] !== [])
+                    <section>
+                        <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Pending approvals</h3>
+                        <div class="mt-2 space-y-2">
+                            @foreach ($selected_bot['pending_approvals'] as $approval)
+                                <div class="rounded-lg border border-warning-200 bg-warning-50/60 px-3 py-2.5 dark:border-warning-500/20 dark:bg-warning-500/5">
+                                    <p class="text-xs font-semibold text-gray-950 dark:text-white">{{ $approval['title'] }}</p>
+                                    <p class="mt-0.5 text-[11px] text-gray-600 dark:text-gray-300">{{ $approval['summary'] }}</p>
+                                    @if ($approval['can_act'])
+                                        <div class="mt-2 flex items-center gap-2">
+                                            <button
+                                                type="button"
+                                                wire:click="approveAction({{ $approval['id'] }})"
+                                                class="rounded-md bg-success-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-success-500"
+                                            >
+                                                Approve &amp; execute
+                                            </button>
+                                            <button
+                                                type="button"
+                                                wire:click="rejectAction({{ $approval['id'] }})"
+                                                class="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200"
+                                            >
+                                                Reject
+                                            </button>
+                                        </div>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    </section>
+                @endif
 
                 <section>
                     <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Recent assistant messages</h3>
@@ -674,12 +978,23 @@
                             <div class="rounded-lg border border-gray-100 px-3 py-2 dark:border-white/5">
                                 <div class="flex items-start justify-between gap-2">
                                     <p class="text-xs font-semibold text-gray-950 dark:text-white">{{ $routine['name'] }}</p>
-                                    <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset {{ $toneClasses(match ($routine['last_status']) {
-                                        'completed' => 'success',
-                                        'failed' => 'danger',
-                                        'skipped' => 'warning',
-                                        default => 'gray',
-                                    }) }}">{{ $routine['last_status'] ? $statusLabel($routine['last_status']) : 'Never' }}</span>
+                                    <div class="flex items-center gap-1.5">
+                                        @if ($detail['is_active'] && $routine['is_active'])
+                                            <button
+                                                type="button"
+                                                wire:click="runRoutineNow({{ $routine['id'] }})"
+                                                class="rounded bg-primary-50 px-1.5 py-0.5 text-[10px] font-semibold text-primary-700 transition hover:bg-primary-100 dark:bg-primary-500/15 dark:text-primary-300"
+                                            >
+                                                Run now
+                                            </button>
+                                        @endif
+                                        <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset {{ $toneClasses(match ($routine['last_status']) {
+                                            'completed' => 'success',
+                                            'failed' => 'danger',
+                                            'skipped' => 'warning',
+                                            default => 'gray',
+                                        }) }}">{{ $routine['last_status'] ? $statusLabel($routine['last_status']) : 'Never' }}</span>
+                                    </div>
                                 </div>
                                 <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
                                     {{ $routine['cron'] }} · next {{ $routine['next_run_at']?->diffForHumans() ?? 'invalid schedule' }} · {{ $routine['runs_today'] }} / {{ $routine['max_daily_runs'] }} today

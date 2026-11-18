@@ -16,9 +16,13 @@ import { useDemoLoop, useInView } from '@/composables/useDemoLoop';
 const props = withDefaults(
     defineProps<{
         prefersReducedMotion?: boolean;
+        botAvatars?: Record<string, string>;
     }>(),
-    { prefersReducedMotion: false },
+    { prefersReducedMotion: false, botAvatars: () => ({}) },
 );
+
+const botAvatarUrl = (slug: string): string | null =>
+    props.botAvatars?.[slug] ?? null;
 
 /**
  * Scripted vignette, seen from the teacher's console: Maria asks the Echo team
@@ -216,7 +220,7 @@ const scenarios: Scenario[] = [
     {
         id: 'chief',
         botSlug: 'chief',
-        topic: 'Team chat',
+        topic: 'Chief of Staff',
         contextLabel: 'Queue · 1 request',
         alignment: 'Section Diamond · Term 2',
         historyPreview: 'Routed the quadratics quiz to three specialists.',
@@ -1135,6 +1139,7 @@ const renderedThread = computed(() => {
 
     const rendered: {
         key: string;
+        slug: string;
         name: string;
         role: string;
         avatar: string;
@@ -1157,6 +1162,7 @@ const renderedThread = computed(() => {
 
             rendered.push({
                 key: `${turn.botSlug}-${index}`,
+                slug: turn.botSlug,
                 name: bot.name,
                 role: bot.role,
                 avatar: bot.avatar,
@@ -1676,10 +1682,19 @@ watch(
                                 @click="selectScenario(i)"
                             >
                                 <span
-                                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border/60 bg-secondary/60 text-[12px] leading-none"
+                                    class="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/60 bg-secondary/60 text-[12px] leading-none"
                                     aria-hidden="true"
-                                    >{{ botFor(conv.botSlug).avatar }}</span
                                 >
+                                    <img
+                                        v-if="botAvatarUrl(conv.botSlug)"
+                                        :src="botAvatarUrl(conv.botSlug)!"
+                                        :alt="botFor(conv.botSlug).name"
+                                        class="h-full w-full object-cover"
+                                    />
+                                    <template v-else>{{
+                                        botFor(conv.botSlug).avatar
+                                    }}</template>
+                                </span>
                                 <span class="min-w-0 flex-1">
                                     <span class="flex items-center gap-2">
                                         <span
@@ -1758,7 +1773,9 @@ watch(
                     <div
                         class="flex shrink-0 items-center justify-between border-b border-border/80 pb-3 text-xs dark:border-[#2c2520]"
                     >
-                        <div class="flex items-center gap-2">
+                        <div
+                            class="flex flex-wrap items-center gap-x-2 gap-y-0.5"
+                        >
                             <span
                                 class="font-mono text-[11px] font-medium text-brand uppercase"
                                 >{{ activeScenario.contextLabel }}</span
@@ -1800,9 +1817,11 @@ watch(
                             </div>
 
                             <div
-                                class="w-full max-w-xl space-y-1.5 sm:max-w-2xl"
+                                class="max-w-xl min-w-0 flex-1 space-y-1.5 sm:max-w-2xl"
                             >
-                                <div class="flex items-center gap-2">
+                                <div
+                                    class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
+                                >
                                     <span
                                         class="text-xs font-medium text-brand"
                                         >{{ activeBot.name }}</span
@@ -1941,10 +1960,10 @@ watch(
                                     />
                                 </div>
 
-                                <div class="w-full max-w-2xl space-y-2">
+                                <div class="max-w-2xl min-w-0 flex-1 space-y-2">
                                     <div
                                         v-if="!activeScenario.thread"
-                                        class="flex items-center gap-2"
+                                        class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
                                     >
                                         <span
                                             class="text-xs font-medium text-brand"
@@ -2026,10 +2045,27 @@ watch(
                                                 :data-speaker="turn.name"
                                             >
                                                 <span
-                                                    class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-brand/20 bg-brand/10 text-[13px] leading-none"
+                                                    class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-brand/20 bg-brand/10 text-[13px] leading-none"
                                                     aria-hidden="true"
-                                                    >{{ turn.avatar }}</span
                                                 >
+                                                    <img
+                                                        v-if="
+                                                            botAvatarUrl(
+                                                                turn.slug,
+                                                            )
+                                                        "
+                                                        :src="
+                                                            botAvatarUrl(
+                                                                turn.slug,
+                                                            )!
+                                                        "
+                                                        :alt="turn.name"
+                                                        class="h-full w-full object-cover"
+                                                    />
+                                                    <template v-else>{{
+                                                        turn.avatar
+                                                    }}</template>
+                                                </span>
                                                 <div class="min-w-0 flex-1">
                                                     <div
                                                         class="flex flex-wrap items-baseline gap-x-2"
@@ -2397,10 +2433,12 @@ watch(
 <style scoped>
 .hdw-swap {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .hdw-swap > * {
     grid-area: 1 / 1;
+    min-width: 0;
     transition: opacity var(--dur-hover) var(--ease-out-expo);
 }
 

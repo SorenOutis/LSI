@@ -2,6 +2,8 @@
 import { Head } from '@inertiajs/vue3';
 import { ArrowRight } from 'lucide-vue-next';
 import { computed } from 'vue';
+import ChristmasGarland from '@/components/seasonal/ChristmasGarland.vue';
+import SnowfallOverlay from '@/components/seasonal/SnowfallOverlay.vue';
 import SeoHead from '@/components/Seo/SeoHead.vue';
 import CapabilitiesBento from '@/components/welcome/CapabilitiesBento.vue';
 import EchoPromptCta from '@/components/welcome/EchoPromptCta.vue';
@@ -16,8 +18,6 @@ import WelcomeFooter from '@/components/welcome/WelcomeFooter.vue';
 import WelcomeHeader from '@/components/welcome/WelcomeHeader.vue';
 import WelcomeHero from '@/components/welcome/WelcomeHero.vue';
 import WelcomeManifesto from '@/components/welcome/WelcomeManifesto.vue';
-import ChristmasGarland from '@/components/seasonal/ChristmasGarland.vue';
-import SnowfallOverlay from '@/components/seasonal/SnowfallOverlay.vue';
 import { useMobile } from '@/composables/useMobile';
 import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
 import { dashboard, login, register } from '@/routes';
@@ -25,9 +25,11 @@ import { dashboard, login, register } from '@/routes';
 const props = withDefaults(
     defineProps<{
         canRegister: boolean;
+        botAvatars?: Record<string, string>;
     }>(),
     {
         canRegister: true,
+        botAvatars: () => ({}),
     },
 );
 
@@ -178,6 +180,7 @@ const webSiteJsonLd = [
         >
             <WelcomeHero
                 :can-register="props.canRegister"
+                :bot-avatars="props.botAvatars"
                 :auth="$page.props.auth"
                 :dashboard="() => dashboard().url"
                 :login="() => login().url"
