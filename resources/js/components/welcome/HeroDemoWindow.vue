@@ -1843,9 +1843,16 @@ watch(
                             class="flex items-start gap-3 transition-opacity duration-300"
                         >
                             <div
-                                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand/20 bg-brand/15 text-base leading-none shadow-xs"
+                                class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-brand/20 bg-brand/15 text-base leading-none shadow-xs"
                             >
+                                <img
+                                    v-if="botAvatarUrl(activeBot.slug)"
+                                    :src="botAvatarUrl(activeBot.slug)!"
+                                    :alt="activeBot.name"
+                                    class="h-full w-full object-cover"
+                                />
                                 <ChatAiOrb
+                                    v-else
                                     size="inline"
                                     variant="outline"
                                     :state="orbState"
@@ -1987,9 +1994,16 @@ watch(
                                 class="hdw-turn-inner flex items-start gap-3 pt-1"
                             >
                                 <div
-                                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand/20 bg-brand/15 text-base leading-none shadow-xs"
+                                    class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-brand/20 bg-brand/15 text-base leading-none shadow-xs"
                                 >
+                                    <img
+                                        v-if="botAvatarUrl(activeBot.slug)"
+                                        :src="botAvatarUrl(activeBot.slug)!"
+                                        :alt="activeBot.name"
+                                        class="h-full w-full object-cover"
+                                    />
                                     <ChatAiOrb
+                                        v-else
                                         size="inline"
                                         variant="outline"
                                         :state="orbState"
