@@ -10,10 +10,11 @@ class WelcomeController extends Controller
 {
     public function __invoke()
     {
-        $botProfiles = AiBot::query()
+        $botProfiles = AiBot::withoutGlobalScopes()
             ->where('is_active', true)
             ->orderByRaw('workspace_id IS NULL DESC')
             ->orderByDesc('updated_at')
+            ->orderBy('id')
             ->get(['slug', 'name', 'title', 'avatar', 'policy'])
             ->unique('slug')
             ->mapWithKeys(function (AiBot $bot): array {

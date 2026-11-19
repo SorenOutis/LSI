@@ -1,11 +1,14 @@
 <?php
 
 use App\Models\AiBot;
+use App\Models\Workspace;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('shares dynamic bot profiles from AiBot records to the welcome page', function () {
+    $workspace = Workspace::factory()->create();
+
     $bot = AiBot::factory()->create([
-        'workspace_id' => null,
+        'workspace_id' => $workspace->id,
         'kind' => AiBot::KIND_COORDINATOR,
         'slug' => 'chief',
         'name' => 'Holiday Chief',
