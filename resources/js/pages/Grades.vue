@@ -336,6 +336,12 @@ const formatGrade = (grade: number | null) => {
     return Number.isInteger(grade) ? String(grade) : grade.toFixed(2);
 };
 
+const formatFinalGrade = (grade: number | null) => {
+    if (grade === null) return '';
+
+    return String(Math.round(grade));
+};
+
 /**
  * Display a raw score without trailing float noise: "90.00" → "90",
  * "89.50" → "89.5". Display-only; grading math is untouched.
@@ -1509,7 +1515,7 @@ onMounted(() => {
                                                             "
                                                         >
                                                             {{
-                                                                formatGrade(
+                                                                formatFinalGrade(
                                                                     getSubjectFinalGrade(
                                                                         subjectGrade,
                                                                         semester.key,
@@ -1609,11 +1615,19 @@ onMounted(() => {
                                                     "
                                                 >
                                                     {{
-                                                        formatGrade(
-                                                            currentGrade(
-                                                                subjectGrade,
-                                                            ),
+                                                        isSubjectComplete(
+                                                            subjectGrade,
                                                         )
+                                                            ? formatFinalGrade(
+                                                                  currentGrade(
+                                                                      subjectGrade,
+                                                                  ),
+                                                              )
+                                                            : formatGrade(
+                                                                  currentGrade(
+                                                                      subjectGrade,
+                                                                  ),
+                                                              )
                                                     }}
                                                     <span
                                                         class="ml-1 text-[11px] font-normal text-muted-foreground"
@@ -1771,11 +1785,19 @@ onMounted(() => {
                                                         "
                                                     >
                                                         {{
-                                                            formatGrade(
-                                                                currentGrade(
-                                                                    subjectGrade,
-                                                                ),
+                                                            isSubjectComplete(
+                                                                subjectGrade,
                                                             )
+                                                                ? formatFinalGrade(
+                                                                      currentGrade(
+                                                                          subjectGrade,
+                                                                      ),
+                                                                  )
+                                                                : formatGrade(
+                                                                      currentGrade(
+                                                                          subjectGrade,
+                                                                      ),
+                                                                  )
                                                         }}
                                                     </span>
                                                     <span
