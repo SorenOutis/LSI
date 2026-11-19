@@ -83,3 +83,23 @@ it('keeps sections with duplicate display names as separate grade rows', functio
         ->assertOk()
         ->assertJsonCount(2, 'subjectGrades');
 });
+
+it('rounds half-up final grades like 97.50 to 98', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'Grade 11 - STEM',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+    ]);
+    $student = User::factory()->create();
+    $student->sections()->attach($section->id);
+
+    recordGrade($student, $admin, $section, 'First Semester - 1st Quarter Grade', 97);
+    recordGrade($student, $admin, $section, 'First Semester - 2nd Quarter Grade', 98);
+
+    $this->actingAs($student)
+        ->getJson(route('api.grades'))
+        ->assertOk()
+        ->assertJsonPath('subjectGrades.0.semesterGrades.0.finalGrade', 98);
+});

@@ -98,7 +98,7 @@ class GradeController extends Controller
                             'label' => $semester['label'],
                             'quarters' => $quarters,
                             'finalGrade' => count($scores) === 2
-                                ? round(array_sum($scores) / count($scores), 2)
+                                ? round(array_sum($scores) / count($scores), 0, PHP_ROUND_HALF_UP)
                                 : null,
                         ];
                     })
@@ -154,7 +154,9 @@ class GradeController extends Controller
                 // periods already entered. An official final grade is exposed
                 // only after every required period has been graded.
                 'currentAverage' => $currentAverage,
-                'semesterGrade' => $isComplete ? $currentAverage : null,
+                'semesterGrade' => $isComplete && $currentAverage !== null
+                    ? round($currentAverage, 0, PHP_ROUND_HALF_UP)
+                    : null,
             ];
         }
 
