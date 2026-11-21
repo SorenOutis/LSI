@@ -1,0 +1,801 @@
+<?php
+
+use App\Filament\Pages\GradingSheetWorkspace;
+use App\Filament\Resources\Grades\Pages\ListGrades;
+use App\Models\ActivityTask;
+use App\Models\ActivityTaskScore;
+use App\Models\Assignment;
+use App\Models\Exam;
+use App\Models\ExamPart;
+use App\Models\ExamSubmission;
+use App\Models\Grade;
+use App\Models\GradingSheet;
+use App\Models\Section;
+use App\Models\Setting;
+use App\Models\Submission;
+use App\Models\User;
+use App\Services\GradingSheets\AiGradingSheetAnalyzer;
+use App\Services\GradingSheets\GradingFormulaEngine;
+use App\Services\GradingSheets\GradingSheetExporter;
+use App\Services\GradingSheets\GradingSheetPublisher;
+use App\Services\GradingSheets\StudentRosterMatcher;
+use Filament\Actions\Testing\TestAction;
+use Livewire\Livewire;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+
+beforeEach(function () {
+    Setting::flushAllCaches();
+    Setting::setGlobal('ai_provider', 'none');
+});
+
+function createSampleGradingWorkbook(string $path): void
+{
+    $spreadsheet = new Spreadsheet;
+    $sheet = $spreadsheet->getActiveSheet();
+    $sheet->setTitle('Midterm');
+
+    $sheet->fromArray([
+        ['Student Name', 'Quiz 1', 'Performance Task 1', 'Midterm Exam', 'Final Grade'],
+        ['HPS', 20, 50, 100, 100],
+        ['Dela Cruz, Juan', 18, 45, 90, '=(B3/20)*30+(C3/50)*40+(D3/100)*30'],
+        ['Unknown Student', 15, 40, 80, '=(B4/20)*30+(C4/50)*40+(D4/100)*30'],
+    ]);
+
+    (new Xlsx($spreadsheet))->save($path);
+    $spreadsheet->disconnectWorksheets();
+}
+
+it('parses an Excel grading sheet with formulas, matches students, and keeps it as a draft without touching student grades', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'BSIT 2A',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+    $student = User::factory()->create(['name' => 'Juan Dela Cruz']);
+    $student->sections()->attach($section->id);
+
+    $tmpPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'test_grading_'.uniqid().'.xlsx';
+    createSampleGradingWorkbook($tmpPath);
+
+    try {
+        $result = app(AiGradingSheetAnalyzer::class)->analyze($tmpPath, $section, 'Midterm');
+    } finally {
+        @unlink($tmpPath);
+    }
+
+    expect($result['columns'])->toHaveCount(3)
+        ->and($result['columns'][1]['task_type'])->toBe('Performance Task')
+        ->and($result['rows'])->toHaveCount(2)
+        ->and($result['rows'][0]['user_id'])->toBe($student->id)
+        ->and($result['rows'][0]['computed_grade'])->toBe(90)
+        ->and($result['rows'][1]['user_id'])->toBeNull();
+
+    // Draft analysis must never write to student grades or activity tasks.
+    expect(Grade::query()->count())->toBe(0)
+        ->and(ActivityTask::query()->count())->toBe(0);
+});
+
+it('supports editing drafts, adding/deleting columns, publishing grades and per-activity performance tasks, and reverting to draft', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'Grade 11 - STEM',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+    ]);
+    $student = User::factory()->create(['name' => 'Maria Santos']);
+    $student->sections()->attach($section->id);
+
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'term' => 'First Semester - 1st Quarter Grade',
+        'status' => GradingSheet::STATUS_DRAFT,
+        'formula_spec' => [
+            'components' => [
+                ['key' => 'written_work', 'label' => 'Written Work', 'task_type' => 'Written Work', 'weight_percent' => 50],
+                ['key' => 'performance_task', 'label' => 'Performance Task', 'task_type' => 'Performance Task', 'weight_percent' => 50],
+            ],
+            'transmutation' => 'none',
+            'rounding_mode' => 'half_up',
+        ],
+        'columns' => [
+            [
+                'key' => 'quiz_1',
+                'col_letter' => 'B',
+                'title' => 'Quiz 1',
+                'task_type' => 'Written Work',
+                'weight_group' => 'written_work',
+                'max_points' => 100,
+                'activity_task_id' => null,
+            ],
+            [
+                'key' => 'pt_1',
+                'col_letter' => 'C',
+                'title' => 'Performance Task 1',
+                'task_type' => 'Performance Task',
+                'weight_group' => 'performance_task',
+                'max_points' => 100,
+                'activity_task_id' => null,
+            ],
+        ],
+        'rows' => [
+            [
+                'row_id' => 'row-1',
+                'raw_name' => 'Maria Santos',
+                'student_id_code' => null,
+                'user_id' => $student->id,
+                'matched_name' => $student->name,
+                'match_confidence' => 100,
+                'scores' => ['quiz_1' => 97, 'pt_1' => 98],
+                'initial_grade' => null,
+                'computed_grade' => null,
+                'excel_cached_grade' => null,
+                'delta_warning' => false,
+            ],
+        ],
+    ]);
+
+    // Verify 97.50 rounds up to 98 deterministically.
+    $recalculated = app(GradingFormulaEngine::class)->recalculateRows(
+        $sheet->formula_spec,
+        $sheet->columns,
+        $sheet->rows,
+    );
+    expect($recalculated[0]['computed_grade'])->toBe(98);
+
+    // Edit in Livewire workspace (add a column, save draft — still no student grades written).
+    Livewire::test(GradingSheetWorkspace::class)
+        ->call('openSheet', $sheet->id)
+        ->set('newColTitle', 'Performance Task 2')
+        ->set('newColTaskType', 'Performance Task')
+        ->set('newColWeightGroup', 'performance_task')
+        ->set('newColMaxPoints', 50)
+        ->call('addColumn')
+        ->call('saveDraft')
+        ->assertNotified();
+
+    $sheet->refresh();
+    expect($sheet->status)->toBe(GradingSheet::STATUS_DRAFT)
+        ->and($sheet->columns)->toHaveCount(3)
+        ->and(Grade::query()->count())->toBe(0)
+        ->and(ActivityTask::query()->count())->toBe(0);
+
+    // Publish both grades and per-activity tasks to Activity Record.
+    $summary = app(GradingSheetPublisher::class)->publish($sheet, syncGrades: true, syncActivities: true);
+
+    expect($summary['grades_synced'])->toBe(1)
+        ->and($summary['tasks_synced'])->toBe(3)
+        ->and($summary['scores_synced'])->toBe(2);
+
+    $sheet->refresh();
+    expect($sheet->isPublished())->toBeTrue();
+
+    // With Performance Task 2 (max 50) left blank, PT is 98/150 (65.33%) and WW is 97/100 (97%) => 81.17 => 81.
+    expect(Grade::query()->where('user_id', $student->id)->value('score'))->toEqual(81.0);
+    expect(ActivityTask::query()->where('section_id', $section->id)->where('task_type', 'Performance Task')->count())->toBe(2);
+    expect(ActivityTaskScore::query()->where('user_id', $student->id)->count())->toBe(2);
+
+    // Revert to Draft and remove synced records.
+    app(GradingSheetPublisher::class)->unpublish($sheet, removeSyncedRecords: true);
+    $sheet->refresh();
+    expect($sheet->isDraft())->toBeTrue()
+        ->and(Grade::query()->count())->toBe(0)
+        ->and(ActivityTask::query()->count())->toBe(0);
+});
+
+it('auto-detects header row, student name column, skips MALE/FEMALE dividers, and matches names with middle initials', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'Grade 11 - STEM',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+    ]);
+    $juan = User::factory()->create(['name' => 'Juan Dela Cruz']);
+    $maria = User::factory()->create(['name' => 'Maria Santos']);
+    $section->users()->attach([$juan->id, $maria->id]);
+
+    $spreadsheet = new Spreadsheet;
+    $sheet = $spreadsheet->getActiveSheet();
+    $sheet->setTitle('Q1');
+    $sheet->fromArray([
+        ['Republic of the Philippines'],
+        ['Department of Education'],
+        ['Senior High School Class Record'],
+        ['Grade & Section: Grade 11 - STEM'],
+        ['#', "Learners' Names", 'WW 1', 'PT 1', 'Quarterly Exam', 'Final Grade'],
+        ['', 'HIGHEST POSSIBLE SCORE', 20, 50, 100, 100],
+        ['', 'MALE', '', '', '', ''],
+        [1, '1. DELA CRUZ, JUAN M.', 18, 45, 90, 93],
+        ['', 'FEMALE', '', '', '', ''],
+        [2, 'Santos, Maria', 20, 50, 95, 98],
+    ]);
+
+    $tmpPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'test_deped_'.uniqid().'.xlsx';
+    (new Xlsx($spreadsheet))->save($tmpPath);
+    $spreadsheet->disconnectWorksheets();
+
+    try {
+        $result = app(AiGradingSheetAnalyzer::class)->analyze($tmpPath, $section, 'First Semester - 1st Quarter Grade');
+    } finally {
+        @unlink($tmpPath);
+    }
+
+    expect($result['columns'])->toHaveCount(3)
+        ->and($result['rows'])->toHaveCount(2)
+        ->and($result['rows'][0]['user_id'])->toBe($juan->id)
+        ->and($result['rows'][1]['user_id'])->toBe($maria->id);
+});
+
+it('links unmatched students whose platform nickname differs from Excel, enrolls them on publish, and remembers the link on future sheets', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'BSIT 3B',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+    $nicknameStudent = User::factory()->create([
+        'name' => 'ShadowFox99',
+        'email' => 'carlo.reyes@school.edu',
+    ]);
+
+    // Save a draft where the teacher manually links "Reyes, Carlo" -> ShadowFox99
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'term' => 'Prelim',
+        'columns' => [
+            [
+                'key' => 'quiz_1',
+                'col_letter' => 'B',
+                'title' => 'Quiz 1',
+                'task_type' => 'Activity',
+                'weight_group' => 'written_work',
+                'max_points' => 100,
+                'activity_task_id' => null,
+            ],
+        ],
+        'rows' => [
+            [
+                'row_id' => 'row-nick',
+                'raw_name' => 'Reyes, Carlo',
+                'student_id_code' => null,
+                'user_id' => $nicknameStudent->id,
+                'matched_name' => $nicknameStudent->name,
+                'match_confidence' => 100,
+                'scores' => ['quiz_1' => 92],
+                'initial_grade' => 92,
+                'computed_grade' => 92,
+                'excel_cached_grade' => 92,
+                'delta_warning' => false,
+            ],
+        ],
+    ]);
+
+    // Publishing automatically attaches the manually linked student to the section so /grades shows it.
+    app(GradingSheetPublisher::class)->publish($sheet, syncGrades: true, syncActivities: true);
+    expect($section->users()->where('users.id', $nicknameStudent->id)->exists())->toBeTrue();
+
+    // Future sheet with "Reyes, Carlo" automatically remembers the link to ShadowFox99.
+    $matched = app(StudentRosterMatcher::class)->matchRows($section, [
+        ['raw_name' => 'Reyes, Carlo', 'student_id_code' => null],
+    ]);
+    expect($matched[0]['user_id'])->toBe($nicknameStudent->id)
+        ->and($matched[0]['match_confidence'])->toBe(100);
+});
+
+it('syncs Exams, Assignments, and Performance Tasks from the platform into a grading sheet and supports adding columns on College sheets', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'BSBA 2-1',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+    $student = User::factory()->create(['name' => 'Alex Cruz']);
+    $section->users()->attach($student->id);
+
+    // 1. Create a graded Exam in Prelim
+    $exam = Exam::factory()->create([
+        'section_id' => $section->id,
+        'term' => 'Prelim',
+        'title' => 'Prelim Exam',
+        'status' => 'published',
+    ]);
+    $part = ExamPart::create([
+        'exam_id' => $exam->id,
+        'title' => 'Part 1',
+        'type' => 'section',
+        'points' => 50,
+        'order' => 1,
+    ]);
+    ExamSubmission::create([
+        'user_id' => $student->id,
+        'exam_id' => $exam->id,
+        'exam_part_id' => $part->id,
+        'answers' => [],
+        'status' => 'graded',
+        'score' => 45,
+    ]);
+
+    // 2. Create a graded Assignment in Prelim
+    $assignment = Assignment::create([
+        'title' => 'Lab Assignment 1',
+        'term' => 'Prelim',
+        'points_possible' => 50,
+        'admin_id' => $admin->id,
+        'workspace_id' => $section->workspace_id,
+    ]);
+    $assignment->sections()->attach($section->id);
+    Submission::create([
+        'user_id' => $student->id,
+        'assignment_id' => $assignment->id,
+        'submitted' => true,
+        'points' => 45,
+    ]);
+
+    // 3. Create a Performance Task in Prelim
+    $pt = ActivityTask::create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'term' => 'Prelim',
+        'title' => 'Practical Demo 1',
+        'task_type' => 'Performance Task',
+        'max_points' => 50,
+    ]);
+    ActivityTaskScore::create([
+        'workspace_id' => $section->workspace_id,
+        'activity_task_id' => $pt->id,
+        'user_id' => $student->id,
+        'score' => 48,
+    ]);
+
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'term' => 'Prelim',
+        'formula_spec' => [
+            'components' => [
+                ['key' => 'class_standing', 'label' => 'Class Standing', 'task_type' => 'Activity', 'weight_percent' => 60],
+                ['key' => 'exam', 'label' => 'Major Exam', 'task_type' => 'Major Exam', 'weight_percent' => 40],
+            ],
+            'transmutation' => 'dccp_college',
+            'rounding_mode' => 'half_up',
+        ],
+        'columns' => [],
+        'rows' => [],
+    ]);
+
+    Livewire::test(GradingSheetWorkspace::class)
+        ->call('openSheet', $sheet->id)
+        ->call('syncFromPlatform')
+        ->assertCount('columns', 3)
+        ->assertCount('rows', 1)
+        ->set('newColTitle', 'Extra Quiz')
+        ->set('newColTaskType', 'Quiz')
+        ->set('newColWeightGroup', 'class_standing')
+        ->set('newColMaxPoints', 20)
+        ->call('addColumn')
+        ->assertCount('columns', 4)
+        ->call('publishSheet');
+
+    // Exam & Assignment columns must NOT be duplicated into ActivityTask on publish!
+    expect(ActivityTask::query()->where('section_id', $section->id)->count())->toBe(2); // Practical Demo 1 + Extra Quiz
+    expect(Grade::query()->where('user_id', $student->id)->where('period', 'Prelim')->exists())->toBeTrue();
+
+    // Switching the term dropdown to Midterm creates a new Draft for the same section and preserves linked students.
+    Livewire::test(GradingSheetWorkspace::class)
+        ->call('openSheet', $sheet->id)
+        ->call('switchOrCreateTerm', 'Midterm')
+        ->assertSet('activeTerm', 'Midterm')
+        ->assertSet('activeStatus', GradingSheet::STATUS_DRAFT);
+
+    expect(GradingSheet::query()->where('section_id', $section->id)->where('term', 'Midterm')->exists())->toBeTrue();
+});
+
+it('displays the uploaded source filename and exports the grading sheet with recorded inputs as Excel', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'BSBA 2-1',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+    $student = User::factory()->create([
+        'name' => 'Ana Reyes',
+        'email' => 'ana.reyes@school.edu',
+    ]);
+    $section->users()->attach($student->id);
+
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'term' => 'Prelim',
+        'title' => 'BSBA 2-1 — Prelim',
+        'source_filename' => 'BSBA-2 Computer Application.xls',
+        'formula_spec' => [
+            'components' => [
+                ['key' => 'class_standing', 'label' => 'Class Standing', 'task_type' => 'Activity', 'weight_percent' => 60],
+                ['key' => 'exam', 'label' => 'Major Exam', 'task_type' => 'Major Exam', 'weight_percent' => 40],
+            ],
+            'transmutation' => 'dccp_college',
+            'rounding_mode' => 'half_up',
+        ],
+        'columns' => [
+            [
+                'key' => 'assign_1',
+                'col_letter' => 'C',
+                'title' => 'Assign1',
+                'task_type' => 'Activity',
+                'weight_group' => 'class_standing',
+                'max_points' => 50,
+                'activity_task_id' => null,
+            ],
+            [
+                'key' => 'prelim_exam',
+                'col_letter' => 'G',
+                'title' => 'Prelim Exam',
+                'task_type' => 'Major Exam',
+                'weight_group' => 'exam',
+                'max_points' => 100,
+                'activity_task_id' => null,
+            ],
+        ],
+        'rows' => [
+            [
+                'row_id' => 'row-1',
+                'raw_name' => 'Reyes, Ana',
+                'student_id_code' => null,
+                'user_id' => $student->id,
+                'matched_name' => $student->name,
+                'match_confidence' => 100,
+                'scores' => ['assign_1' => 45, 'prelim_exam' => 90],
+                'initial_grade' => 93.4,
+                'computed_grade' => 93,
+                'excel_cached_grade' => 93,
+                'delta_warning' => false,
+            ],
+        ],
+    ]);
+
+    Livewire::test(GradingSheetWorkspace::class)
+        ->call('openSheet', $sheet->id)
+        ->assertSet('activeSourceFilename', 'BSBA-2 Computer Application.xls')
+        ->assertSee('BSBA-2 Computer Application.xls')
+        ->set('rows.0.scores.assign_1', 50)
+        ->call('exportExcel')
+        ->assertFileDownloaded();
+
+    // Verify exported spreadsheet structure and recorded inputs directly.
+    $recalculated = app(GradingFormulaEngine::class)->recalculateRows(
+        $sheet->formula_spec,
+        $sheet->columns,
+        [array_merge($sheet->rows[0], ['scores' => ['assign_1' => 50, 'prelim_exam' => 90]])],
+    );
+
+    $spreadsheet = app(GradingSheetExporter::class)->buildSpreadsheet(
+        $sheet->load('section'),
+        $sheet->title,
+        $sheet->formula_spec,
+        $sheet->columns,
+        $recalculated,
+    );
+
+    $ws = $spreadsheet->getActiveSheet();
+    expect($ws->getTitle())->toBe('Prelim')
+        ->and($ws->getCell('A1')->getValue())->toBe('BSBA 2-1 — Prelim')
+        ->and((string) $ws->getCell('A2')->getValue())->toContain('BSBA-2 Computer Application.xls')
+        ->and($ws->getCell('D6')->getValue())->toEqual(50.0)
+        ->and($ws->getCell('E6')->getValue())->toEqual(100.0)
+        ->and($ws->getCell('B7')->getValue())->toBe('Reyes, Ana')
+        ->and((string) $ws->getCell('C7')->getValue())->toContain('Ana Reyes')
+        ->and($ws->getCell('D7')->getValue())->toEqual(50.0)
+        ->and($ws->getCell('E7')->getValue())->toEqual(90.0)
+        ->and($ws->getCell('G7')->getValue())->toEqual((float) $recalculated[0]['computed_grade']);
+});
+
+it('organizes sheets by section on the hub with Prelim/Midterm/Final inside each section and toggles the create drawer', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'BSBA 2-1',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+
+    GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'term' => 'Prelim',
+        'title' => 'BSBA 2-1 — Prelim',
+        'source_filename' => 'BSBA-2 Computer Application.xls',
+        'status' => GradingSheet::STATUS_PUBLISHED,
+    ]);
+
+    GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'term' => 'Midterm',
+        'title' => 'BSBA 2-1 — Midterm',
+        'source_filename' => 'BSBA-2 Computer Application.xls',
+        'status' => GradingSheet::STATUS_DRAFT,
+    ]);
+
+    $component = Livewire::test(GradingSheetWorkspace::class)
+        ->assertSet('activeSheetId', null)
+        ->assertSet('showCreateForm', false)
+        ->assertSee('Create Grading Sheet')
+        ->assertSee('BSBA 2-1')
+        ->assertSee('Prelim')
+        ->assertSee('Midterm')
+        ->assertSee('+ Final')
+        ->call('openCreateForm')
+        ->assertSet('showCreateForm', true)
+        ->call('closeCreateForm')
+        ->assertSet('showCreateForm', false)
+        ->call('openSectionTerm', $section->id, 'Final')
+        ->assertSet('activeSectionId', $section->id)
+        ->assertSet('activeTerm', 'Final')
+        ->assertSet('activeStatus', GradingSheet::STATUS_DRAFT)
+        ->call('closeSection')
+        ->assertSet('activeSheetId', null);
+
+    expect($component->instance()->sectionGroups)->toHaveCount(1)
+        ->and($component->instance()->sectionGroups[0]['terms'])->toHaveCount(3);
+
+    $latestId = $component->instance()->sectionGroups[0]['latest_sheet_id'];
+
+    $component
+        ->assertSee('Edit')
+        ->assertSee('Export')
+        ->assertSee('Delete')
+        ->call('exportSheetById', $latestId)
+        ->assertFileDownloaded()
+        ->call('deleteSectionSheets', $section->id);
+
+    expect(GradingSheet::query()->where('section_id', $section->id)->count())->toBe(0);
+});
+
+it('counts missing activity and exam scores as 0 against total HPS in DCCP College 60/40 formulas', function () {
+    $formulaSpec = [
+        'components' => [
+            ['key' => 'class_standing', 'label' => 'Class Standing', 'task_type' => 'Activity', 'weight_percent' => 60],
+            ['key' => 'exam', 'label' => 'Major Exam', 'task_type' => 'Major Exam', 'weight_percent' => 40],
+        ],
+        'transmutation' => 'dccp_college',
+        'rounding_mode' => 'half_up',
+    ];
+
+    $columns = [
+        ['key' => 'act_1', 'title' => 'Act 1', 'task_type' => 'Activity', 'weight_group' => 'class_standing', 'max_points' => 50],
+        ['key' => 'act_2', 'title' => 'Act 2', 'task_type' => 'Activity', 'weight_group' => 'class_standing', 'max_points' => 50],
+        ['key' => 'act_3', 'title' => 'Act 3', 'task_type' => 'Activity', 'weight_group' => 'class_standing', 'max_points' => 50],
+        ['key' => 'act_4', 'title' => 'Act 4', 'task_type' => 'Activity', 'weight_group' => 'class_standing', 'max_points' => 50],
+        ['key' => 'exam', 'title' => 'Exam', 'task_type' => 'Major Exam', 'weight_group' => 'exam', 'max_points' => 100],
+    ];
+
+    // Matches De Vera, Trixie on BSBA-2 MIDTERM: Act 1 = 45, Act 2-4 blank, Exam blank.
+    // CS = 45/200 => 70 + 10*(45/200) = 72.25; Exam = 0/100 => 70; Final = 72.25*0.6 + 70*0.4 = 71.35 => 71.
+    $rows = app(GradingFormulaEngine::class)->recalculateRows($formulaSpec, $columns, [
+        [
+            'row_id' => 'trixie',
+            'raw_name' => 'De Vera, Trixie',
+            'scores' => ['act_1' => 45, 'act_2' => null, 'act_3' => null, 'act_4' => null, 'exam' => null],
+            'excel_cached_grade' => 71.35,
+        ],
+        [
+            'row_id' => 'blank-student',
+            'raw_name' => 'Blank Student',
+            'scores' => ['act_1' => null, 'act_2' => null, 'act_3' => null, 'act_4' => null, 'exam' => null],
+            'excel_cached_grade' => null,
+        ],
+    ]);
+
+    expect($rows[0]['initial_grade'])->toBe(71.35)
+        ->and($rows[0]['computed_grade'])->toBe(71)
+        ->and($rows[0]['delta_warning'])->toBeFalse()
+        ->and($rows[1]['computed_grade'])->toBeNull();
+});
+
+it('resets a single student manual grade override back to their grading sheet without affecting other students', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'BSBA 2-1',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+    $studentA = User::factory()->create(['name' => 'Student Alpha']);
+    $studentB = User::factory()->create(['name' => 'Student Beta']);
+    $section->users()->attach([$studentA->id, $studentB->id]);
+
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'term' => 'Prelim',
+        'formula_spec' => [
+            'components' => [
+                ['key' => 'class_standing', 'label' => 'Class Standing', 'task_type' => 'Activity', 'weight_percent' => 60],
+                ['key' => 'exam', 'label' => 'Major Exam', 'task_type' => 'Major Exam', 'weight_percent' => 40],
+            ],
+            'transmutation' => 'none',
+            'rounding_mode' => 'half_up',
+        ],
+        'columns' => [
+            ['key' => 'act_1', 'title' => 'Act 1', 'task_type' => 'Activity', 'weight_group' => 'class_standing', 'max_points' => 100],
+            ['key' => 'exam', 'title' => 'Exam', 'task_type' => 'Major Exam', 'weight_group' => 'exam', 'max_points' => 100],
+        ],
+        'rows' => [
+            [
+                'row_id' => 'row-a',
+                'raw_name' => 'Alpha, Student',
+                'user_id' => $studentA->id,
+                'scores' => ['act_1' => 90, 'exam' => 95],
+                'computed_grade' => 92,
+            ],
+            [
+                'row_id' => 'row-b',
+                'raw_name' => 'Beta, Student',
+                'user_id' => $studentB->id,
+                'scores' => ['act_1' => 85, 'exam' => 95],
+                'computed_grade' => 89,
+            ],
+        ],
+    ]);
+
+    app(GradingSheetPublisher::class)->publish($sheet, syncGrades: true, syncActivities: false);
+
+    $gradeA = Grade::query()->where('user_id', $studentA->id)->firstOrFail();
+    $gradeB = Grade::query()->where('user_id', $studentB->id)->firstOrFail();
+
+    // Manually override both students on /admin/grades.
+    $gradeA->update(['score' => 75]);
+    $gradeB->update(['score' => 80]);
+
+    // Reset only Student A from the ListGrades table action.
+    Livewire::test(ListGrades::class)
+        ->callAction(TestAction::make('resetToSheet')->table($gradeA))
+        ->assertNotified();
+
+    expect((float) $gradeA->fresh()->score)->toEqual(92.0)
+        ->and((float) $gradeB->fresh()->score)->toEqual(80.0);
+});
+
+it('scopes student Activity Record to only activities, assignments, and exams in the published grading sheet', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $section = Section::factory()->create([
+        'name' => 'Drinks',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'activity_record_enabled' => true,
+    ]);
+    $student = User::factory()->create([
+        'name' => 'Bazan, Ryza',
+    ]);
+    if ($section->workspace_id) {
+        $student->workspaces()->syncWithoutDetaching([$section->workspace_id]);
+    }
+    $section->users()->attach($student->id);
+
+    // 1. An unrelated online Exam & Assignment in the same section+term NOT included in the Grading Sheet.
+    $unrelatedExam = Exam::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'section_id' => $section->id,
+        'term' => 'Prelim',
+        'title' => 'erty',
+        'status' => 'published',
+    ]);
+    ExamPart::create([
+        'exam_id' => $unrelatedExam->id,
+        'title' => 'Part 1',
+        'type' => 'section',
+        'points' => 10,
+        'order' => 1,
+    ]);
+
+    $unrelatedAssignment = Assignment::create([
+        'title' => 'Unrelated HW',
+        'term' => 'Prelim',
+        'points_possible' => 20,
+        'admin_id' => $admin->id,
+        'workspace_id' => $section->workspace_id,
+    ]);
+    $unrelatedAssignment->sections()->attach($section->id);
+
+    // 2. An online Exam that IS synced into the Grading Sheet.
+    $syncedExam = Exam::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'section_id' => $section->id,
+        'term' => 'Prelim',
+        'title' => 'Synced Online Exam',
+        'status' => 'published',
+    ]);
+    ExamPart::create([
+        'exam_id' => $syncedExam->id,
+        'title' => 'Part 1',
+        'type' => 'section',
+        'points' => 50,
+        'order' => 1,
+    ]);
+
+    // 3. Publish a GradingSheet containing Assign1 (ActivityTask) + Synced Online Exam (exam source).
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'term' => 'Prelim',
+        'formula_spec' => [
+            'components' => [
+                ['key' => 'class_standing', 'label' => 'Class Standing', 'task_type' => 'Activity', 'weight_percent' => 60],
+                ['key' => 'exam', 'label' => 'Major Exam', 'task_type' => 'Major Exam', 'weight_percent' => 40],
+            ],
+            'transmutation' => 'dccp_college',
+            'rounding_mode' => 'half_up',
+        ],
+        'columns' => [
+            [
+                'key' => 'assign1',
+                'title' => 'Assign1',
+                'task_type' => 'Activity',
+                'weight_group' => 'class_standing',
+                'max_points' => 50,
+                'activity_task_id' => null,
+            ],
+            [
+                'key' => 'synced_exam',
+                'title' => 'Synced Online Exam',
+                'task_type' => 'Major Exam',
+                'weight_group' => 'exam',
+                'max_points' => 50,
+                'source_type' => 'exam',
+                'source_id' => $syncedExam->id,
+                'activity_task_id' => null,
+            ],
+        ],
+        'rows' => [
+            [
+                'row_id' => 'row-1',
+                'raw_name' => 'Bazan, Ryza',
+                'user_id' => $student->id,
+                'scores' => ['assign1' => 45, 'synced_exam' => 48],
+                'computed_grade' => 95,
+            ],
+        ],
+    ]);
+
+    app(GradingSheetPublisher::class)->publish($sheet, syncGrades: true, syncActivities: true);
+
+    $response = $this->actingAs($student)->get('/activities');
+    $response->assertSuccessful();
+
+    $props = $response->original->getData()['page']['props'] ?? [];
+    $titles = collect($props['activityScores'] ?? [])
+        ->flatMap(fn (array $season) => $season['exams'] ?? [])
+        ->pluck('title')
+        ->all();
+
+    expect($titles)->toContain('Assign1')
+        ->toContain('Synced Online Exam')
+        ->not->toContain('erty')
+        ->not->toContain('Unrelated HW');
+});
