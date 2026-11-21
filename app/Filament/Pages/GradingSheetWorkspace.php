@@ -10,6 +10,8 @@ use App\Services\GradingSheets\GradingFormulaEngine;
 use App\Services\GradingSheets\GradingSheetExporter;
 use App\Services\GradingSheets\GradingSheetPublisher;
 use App\Services\GradingSheets\PlatformScoreSyncService;
+use App\Services\GradingSheets\StudentRosterMatcher;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Collection;
@@ -33,6 +35,18 @@ class GradingSheetWorkspace extends Page
     protected static ?string $navigationLabel = 'Grading Sheets';
 
     protected string $view = 'filament.pages.grading-sheet-workspace';
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('createGradingSheet')
+                ->label('Create Grading Sheet')
+                ->icon('heroicon-o-plus')
+                ->color('primary')
+                ->visible(fn (): bool => $this->activeSheetId === null)
+                ->action(fn () => $this->openCreateForm()),
+        ];
+    }
 
     // Organizer filters & UI toggles
     public string $search = '';
@@ -377,47 +391,78 @@ class GradingSheetWorkspace extends Page
     }
 
     /**
-     * @return array{section: array<int, string>, other: array<int, string>}
+     * @return array<int, string>
      */
     public function getActiveRosterOptionsProperty(): array
     {
-        $sheet = $this->activeSheetId ? GradingSheet::query()->with('section')->find($this->activeSheetId) : null;
-        if (! $sheet?->section) {
-            return ['section' => [], 'other' => []];
+        $sectionId = $this->activeSectionId;
+        if (! $sectionId && $this->activeSheetId) {
+            $sectionId = GradingSheet::query()->whereKey($this->activeSheetId)->value('section_id');
         }
 
-        $sectionUsers = $sheet->section->users()
+        $section = $sectionId ? Section::query()->find($sectionId) : null;
+        if (! $section) {
+            return [];
+        }
+
+        return $section->users()
             ->select(['users.id', 'users.name', 'users.email'])
             ->orderBy('users.name')
-            ->get();
-
-        $sectionIds = $sectionUsers->pluck('id')->all();
-
-        $formatLabel = fn (User $u): string => $u->email
-            ? "{$u->name} ({$u->email})"
-            : $u->name;
-
-        $sectionOptions = $sectionUsers
-            ->mapWithKeys(fn (User $u): array => [(int) $u->id => $formatLabel($u)])
-            ->all();
-
-        $otherOptions = User::query()
-            ->where('is_admin', false)
-            ->when($sectionIds !== [], fn ($q) => $q->whereNotIn('id', $sectionIds))
-            ->when($sheet->workspace_id, function ($q) use ($sheet): void {
-                $q->whereHas('workspaces', fn ($wq) => $wq->where('workspaces.id', $sheet->workspace_id));
-            })
-            ->select(['id', 'name', 'email'])
-            ->orderBy('name')
-            ->limit(250)
             ->get()
-            ->mapWithKeys(fn (User $u): array => [(int) $u->id => $formatLabel($u)])
+            ->mapWithKeys(fn (User $u): array => [
+                (int) $u->id => $u->email ? "{$u->name} ({$u->email})" : $u->name,
+            ])
             ->all();
+    }
 
-        return [
-            'section' => $sectionOptions,
-            'other' => $otherOptions,
-        ];
+    /** @return Collection<int, Section> */
+    public function getActiveSectionOptionsProperty(): Collection
+    {
+        return Section::query()
+            ->when(
+                $this->activeSchoolLevel !== '',
+                fn ($query) => $query->where('school_level', $this->activeSchoolLevel),
+            )
+            ->orderBy('name')
+            ->get(['id', 'name', 'school_level']);
+    }
+
+    public function changeActiveSection(int $sectionId, StudentRosterMatcher $matcher): void
+    {
+        $sheet = $this->activeSheetId ? GradingSheet::query()->with('section')->find($this->activeSheetId) : null;
+        $newSection = Section::query()->find($sectionId);
+        if (! $sheet || ! $newSection || (int) $sheet->section_id === (int) $newSection->id) {
+            return;
+        }
+
+        $oldSectionName = (string) ($sheet->section?->name ?? $this->activeSectionName);
+        if ($oldSectionName !== '' && str_starts_with($this->activeTitle, "{$oldSectionName} — ")) {
+            $this->activeTitle = $newSection->name.mb_substr($this->activeTitle, mb_strlen($oldSectionName));
+        } elseif ($this->activeTitle === '' || $this->activeTitle === $oldSectionName) {
+            $this->activeTitle = "{$newSection->name} — {$sheet->term}";
+        }
+
+        $rematchedRows = $matcher->matchRows($newSection, array_values($this->rows));
+
+        $sheet->update([
+            'section_id' => $newSection->id,
+            'school_level' => $newSection->school_level,
+            'title' => $this->activeTitle,
+            'rows' => $rematchedRows,
+        ]);
+
+        $this->activeSectionId = (int) $newSection->id;
+        $this->activeSectionName = $newSection->name;
+        $this->activeSchoolLevel = (string) $newSection->school_level;
+        $this->rows = $rematchedRows;
+
+        $matchedCount = collect($rematchedRows)->filter(fn (array $r): bool => ! empty($r['user_id']))->count();
+
+        Notification::make()
+            ->title("Switched section to {$newSection->name}")
+            ->body("Re-matched {$matchedCount} student ".Str::plural('account', $matchedCount)." from {$newSection->name}'s roster.")
+            ->success()
+            ->send();
     }
 
     /** @return array<string, string> */

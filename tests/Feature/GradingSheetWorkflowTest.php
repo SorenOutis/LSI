@@ -892,3 +892,76 @@ it('extracts and applies all 4 DepEd SHS track formulas on creation and allows s
     expect($gradingSheet->formula_spec['shs_track'] ?? null)->toBe('work_immersion')
         ->and($gradingSheet->rows[0]['computed_grade'])->toBe(86);
 });
+
+it('scopes student account assignment strictly to the selected section and rematches students when changing section', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $sectionAlpha = Section::factory()->create([
+        'name' => 'Section Alpha',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+    $sectionBeta = Section::factory()->create([
+        'name' => 'Section Beta',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'workspace_id' => $sectionAlpha->workspace_id,
+    ]);
+    $sectionShs = Section::factory()->create([
+        'name' => '12-ICT-A',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'workspace_id' => $sectionAlpha->workspace_id,
+    ]);
+
+    $studentAlpha = User::factory()->create(['name' => 'Juan Dela Cruz', 'email' => 'alpha@school.edu']);
+    $studentBeta = User::factory()->create(['name' => 'Maria Santos', 'email' => 'beta@school.edu']);
+    $studentShs = User::factory()->create(['name' => 'Pedro Reyes', 'email' => 'shs@school.edu']);
+
+    $sectionAlpha->users()->attach($studentAlpha->id);
+    $sectionBeta->users()->attach($studentBeta->id);
+    $sectionShs->users()->attach($studentShs->id);
+
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $sectionAlpha->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $sectionAlpha->id,
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'term' => 'Prelim',
+        'title' => 'Section Alpha — Prelim',
+        'rows' => [
+            [
+                'row_id' => 'row-1',
+                'raw_name' => 'Santos, Maria',
+                'user_id' => null,
+                'matched_name' => null,
+                'match_confidence' => 0,
+                'scores' => ['quiz_1' => 90],
+                'computed_grade' => 90,
+            ],
+        ],
+    ]);
+
+    $component = Livewire::test(GradingSheetWorkspace::class)
+        ->call('openSheet', $sheet->id);
+
+    // While assigned to Section Alpha, only Student Alpha appears in roster options.
+    $alphaRoster = $component->instance()->activeRosterOptions;
+    expect($alphaRoster)->toHaveKey($studentAlpha->id)
+        ->not->toHaveKey($studentBeta->id)
+        ->not->toHaveKey($studentShs->id);
+
+    // Switching section to Section Beta updates activeSectionId, scopes roster to Student Beta, and auto-matches Maria Santos.
+    $component->call('changeActiveSection', $sectionBeta->id)
+        ->assertSet('activeSectionId', $sectionBeta->id)
+        ->assertSet('activeSectionName', 'Section Beta')
+        ->assertSet('activeTitle', 'Section Beta — Prelim')
+        ->assertSet('rows.0.user_id', $studentBeta->id)
+        ->assertNotified();
+
+    $betaRoster = $component->instance()->activeRosterOptions;
+    expect($betaRoster)->toHaveKey($studentBeta->id)
+        ->not->toHaveKey($studentAlpha->id)
+        ->not->toHaveKey($studentShs->id);
+
+    $sheet->refresh();
+    expect($sheet->section_id)->toBe($sectionBeta->id);
+});

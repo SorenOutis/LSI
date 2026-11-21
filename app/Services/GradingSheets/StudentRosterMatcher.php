@@ -122,19 +122,14 @@ class StudentRosterMatcher
     }
 
     /**
-     * Load previously linked Excel names -> user accounts from earlier grading sheets in this section/workspace.
+     * Load previously linked Excel names -> user accounts from earlier grading sheets in this section.
      *
      * @return array<string, array{id: int, name: string}>
      */
     private function loadRememberedLinks(Section $section): array
     {
         $sheets = GradingSheet::query()
-            ->where(function ($query) use ($section): void {
-                $query->where('section_id', $section->id);
-                if ($section->workspace_id) {
-                    $query->orWhere('workspace_id', $section->workspace_id);
-                }
-            })
+            ->where('section_id', $section->id)
             ->latest('updated_at')
             ->limit(25)
             ->get(['rows']);

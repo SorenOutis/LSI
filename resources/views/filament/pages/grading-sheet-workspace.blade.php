@@ -2,7 +2,7 @@
     <div class="space-y-6">
         {{-- Collapsible Create / Upload Grading Sheet Drawer --}}
         @if ($showCreateForm)
-            <div class="rounded-xl border border-amber-500/40 bg-white p-5 shadow-sm dark:border-amber-500/30 dark:bg-gray-900">
+            <div class="rounded-xl border border-amber-500/40 bg-white p-4 shadow-sm sm:p-5 dark:border-amber-500/30 dark:bg-gray-900">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h2 class="text-base font-semibold text-gray-950 dark:text-white">Create Grading Sheet from Excel</h2>
@@ -15,47 +15,66 @@
                     </x-filament::button>
                 </div>
 
-                <form wire:submit="analyzeUpload" class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-6">
+                @php
+                    $uploadSectionOptions = ['' => 'Select section...'];
+                    foreach ($this->uploadSections as $sec) {
+                        $uploadSectionOptions[(string) $sec->id] = $sec->name;
+                    }
+                    $uploadShsTrackOptions = ['auto' => 'Auto-detect from Excel'] + $this->shsTrackOptions;
+                @endphp
+
+                <form wire:submit="analyzeUpload" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">School Level</label>
-                        <select wire:model.live="uploadSchoolLevel" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-gray-800 dark:text-white">
-                            <option value="college">College</option>
-                            <option value="senior_high">Senior High School</option>
-                        </select>
+                        <x-grading-select
+                            wire:key="upload-level-select-{{ $uploadSchoolLevel }}"
+                            :options="['college' => 'College', 'senior_high' => 'Senior High School']"
+                            :selected="$uploadSchoolLevel"
+                            :min-width="200"
+                            on-select="$wire.set('uploadSchoolLevel', value)"
+                        />
                     </div>
 
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Section</label>
-                        <select wire:model.live="uploadSectionId" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-gray-800 dark:text-white">
-                            <option value="">Select section...</option>
-                            @foreach ($this->uploadSections as $section)
-                                <option value="{{ $section->id }}">{{ $section->name }}</option>
-                            @endforeach
-                        </select>
+                        <x-grading-select
+                            wire:key="upload-section-select-{{ $uploadSchoolLevel }}-{{ $uploadSectionId ?? 'none' }}"
+                            :options="$uploadSectionOptions"
+                            :selected="$uploadSectionId !== null ? (string) $uploadSectionId : ''"
+                            placeholder="Select section..."
+                            :searchable="true"
+                            search-placeholder="Search section..."
+                            :min-width="220"
+                            on-select="$wire.set('uploadSectionId', value ? Number(value) : null)"
+                        />
                     </div>
 
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Term / Period</label>
-                        <select wire:model="uploadTerm" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-gray-800 dark:text-white">
-                            @foreach ($this->uploadTermOptions as $key => $label)
-                                <option value="{{ $key }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
+                        <x-grading-select
+                            wire:key="upload-term-select-{{ $uploadSectionId ?? 'none' }}-{{ $uploadTerm }}"
+                            :options="$this->uploadTermOptions"
+                            :selected="$uploadTerm"
+                            placeholder="Select term..."
+                            :min-width="240"
+                            on-select="$wire.set('uploadTerm', value)"
+                        />
                     </div>
 
                     @if ($uploadSchoolLevel === 'senior_high')
                         <div>
                             <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">SHS Track / Formula</label>
-                            <select wire:model="uploadShsTrack" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs dark:border-white/15 dark:bg-gray-800 dark:text-white">
-                                <option value="auto">Auto-detect from Excel</option>
-                                @foreach ($this->shsTrackOptions as $trackKey => $trackLabel)
-                                    <option value="{{ $trackKey }}">{{ $trackLabel }}</option>
-                                @endforeach
-                            </select>
+                            <x-grading-select
+                                wire:key="upload-shs-track-select-{{ $uploadShsTrack }}"
+                                :options="$uploadShsTrackOptions"
+                                :selected="$uploadShsTrack"
+                                :min-width="280"
+                                on-select="$wire.set('uploadShsTrack', value)"
+                            />
                         </div>
                     @endif
 
-                    <div class="{{ $uploadSchoolLevel === 'senior_high' ? '' : 'md:col-span-2' }}">
+                    <div class="{{ $uploadSchoolLevel === 'senior_high' ? '' : 'lg:col-span-2' }}">
                         <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Excel File (.xlsx / .xls / .csv)</label>
                         <input type="file" wire:model="uploadFile" accept=".xlsx,.xls,.csv" class="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-white/15 dark:bg-gray-800 dark:text-white" />
                         @error('uploadFile') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
@@ -80,35 +99,49 @@
             </div>
         @endif
 
-        {{-- VIEW 1: Grading Sheets Hub (Filament-style Section Table) --}}
+        {{-- VIEW 1: Grading Sheets Hub (Filament-style Section Table + Mobile Cards) --}}
         @if (! $activeSheetId)
+            @php
+                $filterSectionOptions = ['' => 'All Sections'];
+                foreach ($this->filterSections as $sec) {
+                    $filterSectionOptions[(string) $sec->id] = $sec->name;
+                }
+            @endphp
             <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
                 {{-- Table Header Toolbar --}}
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-4 dark:border-white/10">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <x-filament::button icon="heroicon-o-plus" wire:click="openCreateForm">
-                            Create Grading Sheet
-                        </x-filament::button>
-                        <select wire:model.live="filterSchoolLevel" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs dark:border-white/15 dark:bg-gray-800 dark:text-white">
-                            <option value="all">All Levels</option>
-                            <option value="college">College</option>
-                            <option value="senior_high">Senior High</option>
-                        </select>
-                        <select wire:model.live="filterSectionId" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs dark:border-white/15 dark:bg-gray-800 dark:text-white">
-                            <option value="">All Sections</option>
-                            @foreach ($this->filterSections as $sec)
-                                <option value="{{ $sec->id }}">{{ $sec->name }}</option>
-                            @endforeach
-                        </select>
+                <div class="flex flex-col gap-3 border-b border-gray-200 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-white/10">
+                    <div class="flex items-center gap-2 max-sm:w-full">
+                        <x-grading-select
+                            wire:key="hub-filter-level-{{ $filterSchoolLevel }}"
+                            class="min-w-0 max-sm:flex-1 sm:w-36"
+                            :options="['all' => 'All Levels', 'college' => 'College', 'senior_high' => 'Senior High']"
+                            :selected="$filterSchoolLevel"
+                            button-class="!py-1.5"
+                            :min-width="160"
+                            on-select="$wire.set('filterSchoolLevel', value)"
+                        />
+                        <x-grading-select
+                            wire:key="hub-filter-section-{{ $filterSchoolLevel }}-{{ $filterSectionId ?? 'all' }}"
+                            class="min-w-0 max-sm:flex-1 sm:w-44"
+                            :options="$filterSectionOptions"
+                            :selected="$filterSectionId !== null ? (string) $filterSectionId : ''"
+                            placeholder="All Sections"
+                            :searchable="true"
+                            search-placeholder="Search section..."
+                            button-class="!py-1.5"
+                            :min-width="200"
+                            on-select="$wire.set('filterSectionId', value ? Number(value) : null)"
+                        />
                     </div>
 
-                    <div class="flex w-full items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 sm:w-64 dark:border-white/15 dark:bg-gray-800">
+                    <div class="flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 max-sm:w-full sm:w-64 dark:border-white/15 dark:bg-white/5">
                         <x-filament::icon icon="heroicon-m-magnifying-glass" class="h-4 w-4 shrink-0 text-gray-400" />
                         <input
                             type="search"
                             wire:model.live.debounce.300ms="search"
                             placeholder="Search section or file..."
-                            class="w-full border-0 bg-transparent p-0 text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0 dark:text-white dark:placeholder:text-gray-500"
+                            style="background-color: transparent;"
+                            class="w-full border-0 !bg-transparent p-0 text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0 dark:text-white dark:placeholder:text-gray-500"
                         />
                     </div>
                 </div>
@@ -121,7 +154,83 @@
                         </p>
                     </div>
                 @else
-                    <div class="overflow-x-auto">
+                    {{-- Mobile List View (Zero Horizontal Scroll) --}}
+                    <div class="divide-y divide-gray-200 md:hidden dark:divide-white/10">
+                        @foreach ($this->sectionGroups as $group)
+                            <div class="space-y-3 p-4">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="min-w-0 space-y-1">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <button
+                                                type="button"
+                                                wire:click="openSheet({{ $group['latest_sheet_id'] }})"
+                                                class="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                                            >
+                                                {{ $group['section_name'] }}
+                                            </button>
+                                            <span class="inline-flex items-center rounded-md border border-gray-200 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-300">
+                                                {{ $group['school_level'] === 'senior_high' ? 'Senior High' : 'College' }}
+                                            </span>
+                                        </div>
+                                        @if ($group['latest_source_filename'] !== '')
+                                            <p class="flex items-center gap-1 truncate text-[11px] text-gray-500 dark:text-gray-400">
+                                                <x-filament::icon icon="heroicon-o-document-text" class="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                                                <span class="truncate">{{ $group['latest_source_filename'] }}</span>
+                                            </p>
+                                        @endif
+                                    </div>
+
+                                    <span class="shrink-0 rounded-md border border-gray-200 bg-gray-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-300">
+                                        {{ $group['matched_rows'] }} / {{ $group['total_rows'] }} students
+                                    </span>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    @foreach ($group['terms'] as $termItem)
+                                        @if ($termItem['sheet_id'])
+                                            <button
+                                                type="button"
+                                                wire:click="openSheet({{ $termItem['sheet_id'] }})"
+                                                class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition {{ $termItem['status'] === 'published' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300' }}"
+                                            >
+                                                <span>{{ $termItem['short_label'] }}</span>
+                                                <span class="text-[10px] opacity-80">{{ $termItem['status'] === 'published' ? '●' : '○' }}</span>
+                                            </button>
+                                        @else
+                                            <button
+                                                type="button"
+                                                wire:click="openSectionTerm({{ $group['section_id'] }}, '{{ addslashes($termItem['key']) }}')"
+                                                class="inline-flex items-center rounded-md border border-dashed border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-500 dark:border-white/15 dark:text-gray-400"
+                                            >
+                                                + {{ $termItem['short_label'] }}
+                                            </button>
+                                        @endif
+                                    @endforeach
+                                </div>
+
+                                <div class="flex items-center justify-between pt-1 text-xs">
+                                    <span class="text-[11px] text-gray-500 dark:text-gray-400">{{ $group['updated_at']?->diffForHumans() ?? '—' }}</span>
+                                    <div class="flex items-center gap-4">
+                                        <button type="button" wire:click="openSheet({{ $group['latest_sheet_id'] }})" class="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
+                                            <x-filament::icon icon="heroicon-m-pencil-square" class="h-4 w-4" />
+                                            <span>Edit</span>
+                                        </button>
+                                        <button type="button" wire:click="exportSheetById({{ $group['latest_sheet_id'] }})" class="inline-flex items-center gap-1 font-semibold text-gray-600 dark:text-gray-300">
+                                            <x-filament::icon icon="heroicon-m-arrow-down-tray" class="h-4 w-4" />
+                                            <span>Export</span>
+                                        </button>
+                                        <button type="button" wire:click="deleteSectionSheets({{ $group['section_id'] }})" wire:confirm="Delete all grading sheets for {{ $group['section_name'] }}?" class="inline-flex items-center gap-1 font-semibold text-red-600 dark:text-red-400">
+                                            <x-filament::icon icon="heroicon-m-trash" class="h-4 w-4" />
+                                            <span>Delete</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    {{-- Desktop Filament-style Table --}}
+                    <div class="overflow-x-auto max-md:hidden">
                         <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-white/10">
                             <thead class="bg-gray-50 dark:bg-white/5">
                                 <tr>
@@ -240,7 +349,7 @@
 
         {{-- VIEW 2: Inside a Section (Term Tabs + Interactive Editor) --}}
         @if ($activeSheetId)
-            <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-gray-900 space-y-5">
+            <div class="space-y-5 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5 dark:border-white/10 dark:bg-gray-900">
                 {{-- Section Breadcrumb & Term Tabs --}}
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4 dark:border-white/10">
                     <div class="flex flex-wrap items-center gap-3">
@@ -248,7 +357,59 @@
                             All Grading Sheets
                         </x-filament::button>
                         <div class="flex items-center gap-2">
-                            <h2 class="text-base font-bold text-gray-950 dark:text-white">{{ $activeSectionName ?: $activeTitle }}</h2>
+                            <div
+                                x-data="{ open: false, q: '' }"
+                                x-on:keydown.escape.window="open = false"
+                                class="relative"
+                            >
+                                <button
+                                    type="button"
+                                    x-on:click="open = ! open; if (open) { q = ''; $nextTick(() => $refs.secSearch?.focus()); }"
+                                    class="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-900 shadow-sm transition hover:border-amber-500/60 dark:border-white/15 dark:bg-gray-800 dark:text-white dark:hover:border-amber-500/60"
+                                    title="Assign this grading sheet to a section"
+                                    aria-haspopup="listbox"
+                                    :aria-expanded="open"
+                                >
+                                    <span>{{ $activeSectionName ?: 'Select Section' }}</span>
+                                    <x-filament::icon icon="heroicon-m-chevron-down" class="h-4 w-4 text-gray-400 transition" ::class="open ? 'rotate-180' : ''" />
+                                </button>
+
+                                <div
+                                    x-show="open"
+                                    x-cloak
+                                    x-on:click.outside="open = false"
+                                    class="absolute left-0 z-40 mt-1.5 w-64 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-white/10 dark:bg-gray-900"
+                                >
+                                    <div class="border-b border-gray-200 p-2 dark:border-white/10">
+                                        <div class="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 dark:border-white/10 dark:bg-white/5">
+                                            <x-filament::icon icon="heroicon-m-magnifying-glass" class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                                            <input
+                                                x-ref="secSearch"
+                                                type="search"
+                                                x-model="q"
+                                                placeholder="Search section..."
+                                                style="background-color: transparent;"
+                                                class="w-full border-0 !bg-transparent p-0 text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0 dark:text-white dark:placeholder:text-gray-500"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div class="max-h-60 overflow-y-auto py-1">
+                                        @foreach ($this->activeSectionOptions as $secOption)
+                                            <button
+                                                type="button"
+                                                x-show="! q.trim() || {{ Illuminate\Support\Js::from(mb_strtolower($secOption->name)) }}.includes(q.trim().toLowerCase())"
+                                                x-on:click="open = false; $wire.changeActiveSection({{ (int) $secOption->id }})"
+                                                class="flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs transition hover:bg-gray-100 dark:hover:bg-white/5 {{ (int) $activeSectionId === (int) $secOption->id ? 'bg-amber-500/10 font-semibold text-amber-700 dark:text-amber-300' : 'font-medium text-gray-700 dark:text-gray-200' }}"
+                                            >
+                                                <span class="truncate">{{ $secOption->name }}</span>
+                                                @if ((int) $activeSectionId === (int) $secOption->id)
+                                                    <x-filament::icon icon="heroicon-m-check" class="h-4 w-4 shrink-0 text-amber-500" />
+                                                @endif
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            </div>
                             <span class="rounded bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-white/10 dark:text-gray-300">
                                 {{ $activeSchoolLevel === 'senior_high' ? 'Senior High' : 'College' }}
                             </span>
@@ -287,7 +448,7 @@
                 </div>
 
                 {{-- Sheet Identity & Clean Action Toolbar --}}
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4 dark:border-white/10">
+                <div class="flex flex-col gap-3 border-b border-gray-200 pb-4 lg:flex-row lg:items-center lg:justify-between dark:border-white/10">
                     <div class="flex flex-wrap items-center gap-2.5">
                         <span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase {{ $activeStatus === 'published' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300' }}">
                             {{ $activeStatus === 'published' ? 'Published' : 'Draft' }}
@@ -295,7 +456,7 @@
                         <input
                             type="text"
                             wire:model="activeTitle"
-                            class="rounded-lg border border-gray-300 bg-transparent px-2.5 py-1 text-sm font-semibold focus:border-amber-500 focus:outline-none dark:border-white/15 dark:text-white"
+                            class="w-full rounded-lg border border-gray-300 bg-transparent px-2.5 py-1 text-sm font-semibold focus:border-amber-500 focus:outline-none sm:w-56 dark:border-white/15 dark:text-white"
                         />
                         @if ($activeSourceFilename !== '')
                             <span
@@ -405,24 +566,26 @@
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <p class="font-semibold text-gray-900 dark:text-white">AI Formula Translation</p>
                             @if ($activeSchoolLevel === 'senior_high')
-                                <div class="flex items-center gap-1.5">
-                                    <span class="text-[11px] font-medium text-gray-500 dark:text-gray-400">SHS Track:</span>
-                                    <select
-                                        wire:change="applyShsTrack($event.target.value)"
-                                        class="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-medium dark:border-white/15 dark:bg-gray-800 dark:text-white"
-                                        title="Switch official DepEd SHS Track formula"
-                                    >
-                                        <option value="" @selected($activeShsTrack === '')>Custom Weights</option>
-                                        @foreach ($this->shsTrackOptions as $trackKey => $trackLabel)
-                                            <option value="{{ $trackKey }}" @selected($activeShsTrack === $trackKey)>{{ $trackLabel }}</option>
-                                        @endforeach
-                                    </select>
+                                @php
+                                    $editorShsTrackOptions = ['' => 'Custom Weights'] + $this->shsTrackOptions;
+                                @endphp
+                                <div class="flex w-full items-center gap-1.5 sm:w-auto">
+                                    <span class="shrink-0 text-[11px] font-medium text-gray-500 dark:text-gray-400">SHS Track:</span>
+                                    <x-grading-select
+                                        wire:key="editor-shs-track-{{ $activeSheetId }}-{{ $activeShsTrack }}"
+                                        class="min-w-0 flex-1 sm:w-72"
+                                        :options="$editorShsTrackOptions"
+                                        :selected="$activeShsTrack"
+                                        button-class="!py-1"
+                                        :min-width="280"
+                                        on-select="if (value) { $wire.applyShsTrack(value); }"
+                                    />
                                 </div>
                             @endif
                         </div>
                         <p class="mt-1 text-gray-600 dark:text-gray-300">{{ $activeAiSummary }}</p>
                         @if (! empty($formulaSpec['components']))
-                            <div class="mt-3 flex flex-wrap gap-2">
+                            <div class="mt-3 flex flex-wrap items-center gap-2">
                                 @foreach ($formulaSpec['components'] as $cIdx => $comp)
                                     <label class="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2 py-1 dark:border-white/10 dark:bg-gray-800">
                                         <span>{{ $comp['label'] }}</span>
@@ -438,11 +601,19 @@
                                         <span>%</span>
                                     </label>
                                 @endforeach
-                                <select wire:model="formulaSpec.transmutation" wire:change="recalculate" class="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs dark:border-white/15 dark:bg-gray-800">
-                                    <option value="none">Direct Weighted %</option>
-                                    <option value="deped_shs">DepEd SHS Transmutation</option>
-                                    <option value="dccp_college">DCCP College Equivalent (60/40)</option>
-                                </select>
+                                <x-grading-select
+                                    wire:key="editor-transmutation-{{ $activeSheetId }}-{{ $formulaSpec['transmutation'] ?? 'none' }}"
+                                    class="w-full sm:w-56"
+                                    :options="[
+                                        'none' => 'Direct Weighted %',
+                                        'deped_shs' => 'DepEd SHS Transmutation',
+                                        'dccp_college' => 'DCCP College Equivalent (60/40)',
+                                    ]"
+                                    :selected="$formulaSpec['transmutation'] ?? 'none'"
+                                    button-class="!py-1"
+                                    :min-width="240"
+                                    on-select="$wire.set('formulaSpec.transmutation', value).then(() => $wire.recalculate())"
+                                />
                             </div>
                         @endif
                     </div>
@@ -466,42 +637,71 @@
                     </div>
                 </div>
 
+                @php
+                    $weightGroupOptions = [];
+                    if (! empty($formulaSpec['components'])) {
+                        foreach ($formulaSpec['components'] as $comp) {
+                            $weightGroupOptions[(string) $comp['key']] = "{$comp['label']} ({$comp['weight_percent']}%)";
+                        }
+                    } else {
+                        $weightGroupOptions = [
+                            'written_work' => 'Written Work / Activities',
+                            'performance_task' => 'Performance Task',
+                            'quarterly_assessment' => 'Exam / Quarterly Assessment',
+                        ];
+                    }
+                @endphp
+
                 {{-- Add Activity / Performance Task Column --}}
-                <div class="flex flex-wrap items-end gap-2 rounded-lg border border-dashed border-gray-300 p-3 dark:border-white/15">
-                    <div class="min-w-[160px] flex-1">
+                <div class="flex flex-col gap-3 rounded-lg border border-dashed border-gray-300 p-3 sm:flex-row sm:flex-wrap lg:items-end dark:border-white/15">
+                    <div class="w-full lg:min-w-[180px] lg:flex-1">
                         <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-400">New Activity / PT Title</label>
                         <input type="text" wire:model="newColTitle" placeholder="e.g. Performance Task 2" class="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-white/15 dark:bg-gray-800" />
                     </div>
-                    <div>
+                    <div class="w-full sm:w-44">
                         <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-400">Category</label>
-                        <select wire:model="newColTaskType" class="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-white/15 dark:bg-gray-800">
-                            <option value="Written Work">Written Work</option>
-                            <option value="Performance Task">Performance Task</option>
-                            <option value="Quarterly Assessment">Quarterly Assessment</option>
-                            <option value="Activity">Activity</option>
-                            <option value="Laboratory">Laboratory</option>
-                            <option value="Major Exam">Major Exam</option>
-                        </select>
+                        <x-grading-select
+                            wire:key="add-col-category-{{ $activeSheetId }}-{{ $newColTaskType }}"
+                            class="w-full"
+                            :options="[
+                                'Written Work' => 'Written Work',
+                                'Performance Task' => 'Performance Task',
+                                'Quarterly Assessment' => 'Quarterly Assessment',
+                                'Activity' => 'Activity',
+                                'Laboratory' => 'Laboratory',
+                                'Major Exam' => 'Major Exam',
+                            ]"
+                            :selected="$newColTaskType"
+                            button-class="!py-1.5"
+                            :min-width="200"
+                            on-select="$wire.set('newColTaskType', value)"
+                        />
                     </div>
-                    <div>
+                    <div class="w-full sm:w-56">
                         <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-400">Weight Group</label>
-                        <select wire:model="newColWeightGroup" class="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-white/15 dark:bg-gray-800">
-                            @forelse ($formulaSpec['components'] ?? [] as $comp)
-                                <option value="{{ $comp['key'] }}">{{ $comp['label'] }} ({{ $comp['weight_percent'] }}%)</option>
-                            @empty
-                                <option value="written_work">Written Work / Activities</option>
-                                <option value="performance_task">Performance Task</option>
-                                <option value="quarterly_assessment">Exam / Quarterly Assessment</option>
-                            @endforelse
-                        </select>
+                        <x-grading-select
+                            wire:key="add-col-weight-{{ $activeSheetId }}-{{ $newColWeightGroup }}"
+                            class="w-full"
+                            :options="$weightGroupOptions"
+                            :selected="$newColWeightGroup"
+                            button-class="!py-1.5"
+                            :min-width="240"
+                            on-select="$wire.set('newColWeightGroup', value)"
+                        />
                     </div>
-                    <div>
+                    <div class="w-full sm:w-20">
                         <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-400">Max Points</label>
-                        <input type="number" step="1" min="1" wire:model="newColMaxPoints" class="w-20 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-white/15 dark:bg-gray-800" />
+                        <input type="number" step="1" min="1" wire:model="newColMaxPoints" class="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-white/15 dark:bg-gray-800" />
                     </div>
-                    <x-filament::button size="sm" color="gray" wire:click="addColumn">+ Add Column</x-filament::button>
-                    <x-filament::button size="sm" color="gray" wire:click="addRow">+ Add Student Row</x-filament::button>
+                    <div class="flex w-full items-center gap-2 lg:w-auto">
+                        <x-filament::button size="sm" color="gray" wire:click="addColumn" class="flex-1 justify-center whitespace-nowrap lg:flex-none">+ Add Column</x-filament::button>
+                        <x-filament::button size="sm" color="gray" wire:click="addRow" class="flex-1 justify-center whitespace-nowrap lg:flex-none">+ Add Student Row</x-filament::button>
+                    </div>
                 </div>
+
+                <p class="text-[11px] text-gray-500 sm:hidden dark:text-gray-400">
+                    Swipe left/right on the table below to view and edit all activity &amp; exam scores →
+                </p>
 
                 {{-- Editable Spreadsheet Table --}}
                 <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-white/10">
@@ -542,29 +742,124 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100 dark:divide-white/5">
+                            @php
+                                $rosterOptions = $this->activeRosterOptions;
+                            @endphp
                             @foreach ($rows as $rIdx => $row)
-                                <tr>
+                                @php
+                                    $selectedUserId = ! empty($row['user_id']) ? (int) $row['user_id'] : null;
+                                    $selectedUserLabel = ($selectedUserId && isset($rosterOptions[$selectedUserId]))
+                                        ? $rosterOptions[$selectedUserId]
+                                        : ($selectedUserId ? ($row['matched_name'] ?? "Student #{$selectedUserId}") : '-- Unmatched ('.($activeSectionName ?: 'section').') --');
+                                @endphp
+                                <tr wire:key="sheet-row-{{ $activeSheetId }}-{{ $row['row_id'] ?? $rIdx }}">
                                     <td class="px-3 py-2">
-                                        <input type="text" wire:model="rows.{{ $rIdx }}.raw_name" class="w-40 rounded border border-gray-200 bg-transparent px-2 py-1 text-xs dark:border-white/10" />
+                                        <input type="text" wire:model="rows.{{ $rIdx }}.raw_name" class="w-32 rounded border border-gray-200 bg-transparent px-2 py-1 text-xs sm:w-40 dark:border-white/10" />
                                     </td>
                                     <td class="px-3 py-2">
-                                        <select wire:model="rows.{{ $rIdx }}.user_id" class="w-56 rounded border px-2 py-1 text-xs {{ ! empty($row['user_id']) ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-amber-500/50 bg-amber-500/10' }} dark:bg-gray-800">
-                                            <option value="">-- Unmatched (link student account) --</option>
-                                            @if (! empty($this->activeRosterOptions['section']))
-                                                <optgroup label="Enrolled in this Section">
-                                                    @foreach ($this->activeRosterOptions['section'] as $uId => $uLabel)
-                                                        <option value="{{ $uId }}">{{ $uLabel }}</option>
-                                                    @endforeach
-                                                </optgroup>
-                                            @endif
-                                            @if (! empty($this->activeRosterOptions['other']))
-                                                <optgroup label="Other Student Accounts">
-                                                    @foreach ($this->activeRosterOptions['other'] as $uId => $uLabel)
-                                                        <option value="{{ $uId }}">{{ $uLabel }}</option>
-                                                    @endforeach
-                                                </optgroup>
-                                            @endif
-                                        </select>
+                                        <div
+                                            x-data="{
+                                                open: false,
+                                                q: '',
+                                                top: 0,
+                                                left: 0,
+                                                menuWidth: 288,
+                                                toggle() {
+                                                    if (this.open) {
+                                                        this.open = false;
+                                                        return;
+                                                    }
+                                                    const rect = this.$refs.trigger.getBoundingClientRect();
+                                                    const width = Math.min(288, window.innerWidth - 16);
+                                                    const spaceBelow = window.innerHeight - rect.bottom;
+                                                    this.menuWidth = width;
+                                                    this.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+                                                    this.top = spaceBelow < 260 ? Math.max(8, rect.top - 252) : rect.bottom + 6;
+                                                    this.q = '';
+                                                    this.open = true;
+                                                    this.$nextTick(() => this.$refs.studentSearch?.focus());
+                                                },
+                                            }"
+                                            x-on:keydown.escape.window="open = false"
+                                            x-on:scroll.window="open = false"
+                                        >
+                                            <button
+                                                x-ref="trigger"
+                                                type="button"
+                                                x-on:click="toggle()"
+                                                class="flex w-44 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition sm:w-56 {{ $selectedUserId ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 hover:border-emerald-500/70 dark:text-emerald-200' : 'border-amber-500/40 bg-amber-500/10 text-amber-800 hover:border-amber-500/70 dark:text-amber-200' }}"
+                                                aria-haspopup="listbox"
+                                                :aria-expanded="open"
+                                            >
+                                                <span class="truncate font-medium">
+                                                    {{ empty($rosterOptions) && ! $selectedUserId ? '-- No students in '.($activeSectionName ?: 'section').' --' : $selectedUserLabel }}
+                                                </span>
+                                                <x-filament::icon icon="heroicon-m-chevron-down" class="h-3.5 w-3.5 shrink-0 opacity-70" />
+                                            </button>
+
+                                            <template x-teleport="body">
+                                                <div
+                                                    x-show="open"
+                                                    x-cloak
+                                                    x-on:click.outside="if (! $refs.trigger.contains($event.target)) open = false"
+                                                    :style="`position: fixed; top: ${top}px; left: ${left}px; width: ${menuWidth}px;`"
+                                                    class="z-50 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900"
+                                                >
+                                                    <div class="border-b border-gray-200 p-2 dark:border-white/10">
+                                                        <div class="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 dark:border-white/10 dark:bg-white/5">
+                                                            <x-filament::icon icon="heroicon-m-magnifying-glass" class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                                                            <input
+                                                                x-ref="studentSearch"
+                                                                type="search"
+                                                                x-model="q"
+                                                                placeholder="Search student in {{ $activeSectionName }}..."
+                                                                style="background-color: transparent;"
+                                                                class="w-full border-0 !bg-transparent p-0 text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0 dark:text-white dark:placeholder:text-gray-500"
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="max-h-56 overflow-y-auto py-1">
+                                                        <button
+                                                            type="button"
+                                                            x-on:click="open = false; $wire.set('rows.{{ $rIdx }}.user_id', null)"
+                                                            class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition hover:bg-gray-100 dark:hover:bg-white/5 {{ ! $selectedUserId ? 'bg-amber-500/10 font-semibold text-amber-700 dark:text-amber-300' : 'text-gray-500 dark:text-gray-400' }}"
+                                                        >
+                                                            <span class="truncate">-- Unmatched ({{ $activeSectionName ?: 'section' }}) --</span>
+                                                            @if (! $selectedUserId)
+                                                                <x-filament::icon icon="heroicon-m-check" class="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                                                            @endif
+                                                        </button>
+
+                                                        @forelse ($rosterOptions as $uId => $uLabel)
+                                                            @php
+                                                                $parts = preg_match('/^(.*?)\s*\(([^)]+)\)$/', $uLabel, $m) ? [$m[1], $m[2]] : [$uLabel, null];
+                                                            @endphp
+                                                            <button
+                                                                type="button"
+                                                                x-show="! q.trim() || {{ Illuminate\Support\Js::from(mb_strtolower($uLabel)) }}.includes(q.trim().toLowerCase())"
+                                                                x-on:click="open = false; $wire.set('rows.{{ $rIdx }}.user_id', {{ (int) $uId }})"
+                                                                class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition hover:bg-gray-100 dark:hover:bg-white/5 {{ $selectedUserId === (int) $uId ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'text-gray-800 dark:text-gray-200' }}"
+                                                            >
+                                                                <div class="min-w-0">
+                                                                    <p class="truncate font-medium">{{ $parts[0] }}</p>
+                                                                    @if ($parts[1])
+                                                                        <p class="truncate text-[11px] text-gray-500 dark:text-gray-400">{{ $parts[1] }}</p>
+                                                                    @endif
+                                                                </div>
+                                                                @if ($selectedUserId === (int) $uId)
+                                                                    <x-filament::icon icon="heroicon-m-check" class="h-4 w-4 shrink-0 text-emerald-500" />
+                                                                @endif
+                                                            </button>
+                                                        @empty
+                                                            <p class="px-3 py-3 text-center text-xs text-gray-500 dark:text-gray-400">
+                                                                No students enrolled in {{ $activeSectionName ?: 'this section' }} yet.
+                                                            </p>
+                                                        @endforelse
+                                                    </div>
+                                                </div>
+                                            </template>
+                                        </div>
                                     </td>
                                     @foreach ($columns as $col)
                                         <td class="px-2 py-2 text-center">
