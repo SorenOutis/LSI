@@ -58,9 +58,13 @@ class GradingSheetExporter
             'dccp_college' => 'DCCP College Equivalent',
             default => 'Direct Weighted %',
         };
+        $trackKey = (string) ($formulaSpec['shs_track'] ?? '');
+        $trackSuffix = isset(GradingFormulaEngine::SHS_TRACKS[$trackKey])
+            ? ' | Track: '.GradingFormulaEngine::SHS_TRACKS[$trackKey]['label']
+            : '';
         $worksheet->setCellValue(
             'A3',
-            'Formula: '.($componentSummary !== '' ? $componentSummary : 'Direct Total')." | Scale: {$transmutationLabel}"
+            'Formula: '.($componentSummary !== '' ? $componentSummary : 'Direct Total')." | Scale: {$transmutationLabel}{$trackSuffix}"
         );
         $worksheet->getStyle('A3')->getFont()->setSize(10);
 

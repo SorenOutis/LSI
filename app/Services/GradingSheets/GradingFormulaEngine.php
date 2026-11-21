@@ -54,6 +54,151 @@ class GradingFormulaEngine
     ];
 
     /**
+     * Official DepEd Senior High School subject tracks and their Written Work / Performance Task /
+     * Quarterly Assessment weights (extracted from DepEd SHS E-Class Record Helper!AQ2:AW5).
+     *
+     * @var array<string, array{label: string, ww: float, pt: float, qa: float}>
+     */
+    public const SHS_TRACKS = [
+        'core_subject' => [
+            'label' => 'Core Subject (All Tracks)',
+            'ww' => 25.0,
+            'pt' => 50.0,
+            'qa' => 25.0,
+        ],
+        'academic_track' => [
+            'label' => 'Academic Track (except Immersion)',
+            'ww' => 25.0,
+            'pt' => 45.0,
+            'qa' => 30.0,
+        ],
+        'work_immersion' => [
+            'label' => 'Work Immersion / Culminating Activity (Academic)',
+            'ww' => 35.0,
+            'pt' => 40.0,
+            'qa' => 25.0,
+        ],
+        'tvl_sports_arts' => [
+            'label' => 'TVL / Sports / Arts and Design Track',
+            'ww' => 20.0,
+            'pt' => 60.0,
+            'qa' => 20.0,
+        ],
+    ];
+
+    /**
+     * Return dropdown options `[key => "Label (WW/PT/QA)"]` for the 4 DepEd SHS tracks.
+     *
+     * @return array<string, string>
+     */
+    public static function shsTrackOptions(): array
+    {
+        $options = [];
+        foreach (self::SHS_TRACKS as $key => $track) {
+            $options[$key] = "{$track['label']} ({$track['ww']}% WW / {$track['pt']}% PT / {$track['qa']}% QA)";
+        }
+
+        return $options;
+    }
+
+    /**
+     * Match a raw DepEd track name (e.g. from `'INPUT DATA'!AE8`) or exact `(WW, PT, QA)` weights
+     * to one of the 4 canonical `SHS_TRACKS` keys.
+     */
+    public static function resolveShsTrackKey(
+        ?string $rawTrackLabel = null,
+        ?float $ww = null,
+        ?float $pt = null,
+        ?float $qa = null,
+    ): ?string {
+        $label = mb_strtolower(trim((string) $rawTrackLabel));
+
+        if ($label !== '') {
+            if (str_contains($label, 'tvl') || str_contains($label, 'sports') || str_contains($label, 'arts')) {
+                return 'tvl_sports_arts';
+            }
+
+            if (str_contains($label, 'immersion') || str_contains($label, 'culminating')) {
+                return 'work_immersion';
+            }
+
+            if (str_contains($label, 'academic')) {
+                return 'academic_track';
+            }
+
+            if (str_contains($label, 'core')) {
+                return 'core_subject';
+            }
+        }
+
+        if ($ww !== null && $pt !== null && $qa !== null) {
+            foreach (self::SHS_TRACKS as $key => $track) {
+                if (
+                    abs($ww - $track['ww']) < 0.01
+                    && abs($pt - $track['pt']) < 0.01
+                    && abs($qa - $track['qa']) < 0.01
+                ) {
+                    return $key;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Apply one of the 4 official DepEd SHS track presets to a `formula_spec` array.
+     *
+     * @param  array<string, mixed>  $formulaSpec
+     * @return array<string, mixed>
+     */
+    public static function applyShsTrack(array $formulaSpec, string $trackKey): array
+    {
+        if (! isset(self::SHS_TRACKS[$trackKey])) {
+            return $formulaSpec;
+        }
+
+        $track = self::SHS_TRACKS[$trackKey];
+
+        $formulaSpec['shs_track'] = $trackKey;
+        $formulaSpec['transmutation'] = 'deped_shs';
+        $formulaSpec['rounding_mode'] = 'half_up';
+        $formulaSpec['components'] = [
+            [
+                'key' => 'written_work',
+                'label' => 'Written Work',
+                'task_type' => 'Written Work',
+                'weight_percent' => $track['ww'],
+            ],
+            [
+                'key' => 'performance_task',
+                'label' => 'Performance Task',
+                'task_type' => 'Performance Task',
+                'weight_percent' => $track['pt'],
+            ],
+            [
+                'key' => 'quarterly_assessment',
+                'label' => 'Quarterly Assessment',
+                'task_type' => 'Quarterly Assessment',
+                'weight_percent' => $track['qa'],
+            ],
+        ];
+
+        return $formulaSpec;
+    }
+
+    public static function shsTrackSummary(string $trackKey): string
+    {
+        if (! isset(self::SHS_TRACKS[$trackKey])) {
+            return 'DepEd Senior High School Grading Formula with DepEd transmutation.';
+        }
+
+        $track = self::SHS_TRACKS[$trackKey];
+
+        return "DepEd SHS — {$track['label']}: Written Work ({$track['ww']}%) + Performance Tasks ({$track['pt']}%) + Quarterly Assessment ({$track['qa']}%) with DepEd transmutation.";
+    }
+
+    /**
      * Recalculate every row in a grading sheet deterministically from formula_spec + columns + scores.
      *
      * @param  array<string, mixed>  $formulaSpec

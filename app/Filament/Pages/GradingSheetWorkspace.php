@@ -50,6 +50,8 @@ class GradingSheetWorkspace extends Page
 
     public string $uploadTerm = '';
 
+    public string $uploadShsTrack = 'auto';
+
     public string $uploadTitle = '';
 
     public mixed $uploadFile = null;
@@ -62,6 +64,8 @@ class GradingSheetWorkspace extends Page
     public string $activeSectionName = '';
 
     public string $activeSchoolLevel = '';
+
+    public string $activeShsTrack = '';
 
     public string $activeStatus = GradingSheet::STATUS_DRAFT;
 
@@ -140,6 +144,7 @@ class GradingSheetWorkspace extends Page
         $this->activeSectionId = null;
         $this->activeSectionName = '';
         $this->activeSchoolLevel = '';
+        $this->activeShsTrack = '';
         $this->activeSourceFilename = '';
         $this->activeTitle = '';
         $this->activeTerm = '';
@@ -204,6 +209,12 @@ class GradingSheetWorkspace extends Page
             ->where('school_level', $this->uploadSchoolLevel)
             ->orderBy('name')
             ->get(['id', 'name', 'school_level']);
+    }
+
+    /** @return array<string, string> */
+    public function getShsTrackOptionsProperty(): array
+    {
+        return GradingFormulaEngine::shsTrackOptions();
     }
 
     /** @return array<string, string> */
@@ -542,7 +553,11 @@ class GradingSheetWorkspace extends Page
             $absolutePath = storage_path('app/'.$storedPath);
         }
 
-        $result = $analyzer->analyze($absolutePath, $section, $this->uploadTerm);
+        $shsTrackOverride = ($section->school_level === Section::SCHOOL_LEVEL_SENIOR_HIGH && $this->uploadShsTrack !== 'auto')
+            ? $this->uploadShsTrack
+            : null;
+
+        $result = $analyzer->analyze($absolutePath, $section, $this->uploadTerm, $shsTrackOverride);
 
         $title = trim($this->uploadTitle) !== ''
             ? trim($this->uploadTitle)
@@ -570,6 +585,7 @@ class GradingSheetWorkspace extends Page
 
         $this->uploadFile = null;
         $this->uploadTitle = '';
+        $this->uploadShsTrack = 'auto';
         $this->showCreateForm = false;
         $this->openSheet((int) $sheet->id);
 
@@ -599,6 +615,7 @@ class GradingSheetWorkspace extends Page
         $this->activeSourceFilename = (string) ($sheet->source_filename ?? '');
         $this->activeAiSummary = (string) ($sheet->ai_summary ?? '');
         $this->formulaSpec = is_array($sheet->formula_spec) ? $sheet->formula_spec : [];
+        $this->activeShsTrack = $this->resolveActiveShsTrack($this->formulaSpec);
         $this->columns = is_array($sheet->columns) ? $sheet->columns : [];
         $this->rows = app(GradingFormulaEngine::class)->recalculateRows(
             $this->formulaSpec,
@@ -630,9 +647,72 @@ class GradingSheetWorkspace extends Page
             ->send();
     }
 
+    public function applyShsTrack(string $trackKey, GradingFormulaEngine $engine): void
+    {
+        if (! isset(GradingFormulaEngine::SHS_TRACKS[$trackKey])) {
+            return;
+        }
+
+        $this->formulaSpec = GradingFormulaEngine::applyShsTrack($this->formulaSpec, $trackKey);
+        $this->activeShsTrack = $trackKey;
+        $this->activeAiSummary = GradingFormulaEngine::shsTrackSummary($trackKey);
+        $this->recalculate($engine);
+
+        $label = GradingFormulaEngine::SHS_TRACKS[$trackKey]['label'];
+
+        Notification::make()
+            ->title("Applied {$label}")
+            ->body('Weights and final grades updated. Click Save Draft or Publish to Students to save.')
+            ->success()
+            ->send();
+    }
+
     public function recalculate(GradingFormulaEngine $engine): void
     {
         $this->rows = $engine->recalculateRows($this->formulaSpec, $this->columns, $this->rows);
+        if ($this->activeSchoolLevel === Section::SCHOOL_LEVEL_SENIOR_HIGH) {
+            $matchedTrack = $this->inferTrackFromWeights($this->formulaSpec);
+            $this->formulaSpec['shs_track'] = $matchedTrack ?? 'custom';
+            $this->activeShsTrack = $matchedTrack ?? '';
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $formulaSpec
+     */
+    private function resolveActiveShsTrack(array $formulaSpec): string
+    {
+        if ($this->activeSchoolLevel !== Section::SCHOOL_LEVEL_SENIOR_HIGH) {
+            return '';
+        }
+
+        $stored = (string) ($formulaSpec['shs_track'] ?? '');
+        if ($stored !== '' && isset(GradingFormulaEngine::SHS_TRACKS[$stored])) {
+            return $stored;
+        }
+
+        return $this->inferTrackFromWeights($formulaSpec) ?? '';
+    }
+
+    /**
+     * @param  array<string, mixed>  $formulaSpec
+     */
+    private function inferTrackFromWeights(array $formulaSpec): ?string
+    {
+        $weights = [];
+        foreach ($formulaSpec['components'] ?? [] as $comp) {
+            $key = (string) ($comp['key'] ?? '');
+            if ($key !== '') {
+                $weights[$key] = (float) ($comp['weight_percent'] ?? 0);
+            }
+        }
+
+        return GradingFormulaEngine::resolveShsTrackKey(
+            null,
+            $weights['written_work'] ?? null,
+            $weights['performance_task'] ?? null,
+            $weights['quarterly_assessment'] ?? null,
+        );
     }
 
     public function addColumn(GradingFormulaEngine $engine): void

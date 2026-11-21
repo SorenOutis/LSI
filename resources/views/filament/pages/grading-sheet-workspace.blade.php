@@ -15,7 +15,7 @@
                     </x-filament::button>
                 </div>
 
-                <form wire:submit="analyzeUpload" class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-5">
+                <form wire:submit="analyzeUpload" class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-6">
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">School Level</label>
                         <select wire:model.live="uploadSchoolLevel" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-gray-800 dark:text-white">
@@ -43,7 +43,19 @@
                         </select>
                     </div>
 
-                    <div>
+                    @if ($uploadSchoolLevel === 'senior_high')
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">SHS Track / Formula</label>
+                            <select wire:model="uploadShsTrack" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs dark:border-white/15 dark:bg-gray-800 dark:text-white">
+                                <option value="auto">Auto-detect from Excel</option>
+                                @foreach ($this->shsTrackOptions as $trackKey => $trackLabel)
+                                    <option value="{{ $trackKey }}">{{ $trackLabel }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endif
+
+                    <div class="{{ $uploadSchoolLevel === 'senior_high' ? '' : 'md:col-span-2' }}">
                         <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Excel File (.xlsx / .xls / .csv)</label>
                         <input type="file" wire:model="uploadFile" accept=".xlsx,.xls,.csv" class="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-white/15 dark:bg-gray-800 dark:text-white" />
                         @error('uploadFile') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
@@ -390,7 +402,24 @@
                 {{-- Publish Options + AI Formula Summary --}}
                 <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     <div class="rounded-lg border border-gray-200 bg-gray-50 p-3.5 text-xs dark:border-white/10 dark:bg-white/5">
-                        <p class="font-semibold text-gray-900 dark:text-white">AI Formula Translation</p>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="font-semibold text-gray-900 dark:text-white">AI Formula Translation</p>
+                            @if ($activeSchoolLevel === 'senior_high')
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-[11px] font-medium text-gray-500 dark:text-gray-400">SHS Track:</span>
+                                    <select
+                                        wire:change="applyShsTrack($event.target.value)"
+                                        class="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-medium dark:border-white/15 dark:bg-gray-800 dark:text-white"
+                                        title="Switch official DepEd SHS Track formula"
+                                    >
+                                        <option value="" @selected($activeShsTrack === '')>Custom Weights</option>
+                                        @foreach ($this->shsTrackOptions as $trackKey => $trackLabel)
+                                            <option value="{{ $trackKey }}" @selected($activeShsTrack === $trackKey)>{{ $trackLabel }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            @endif
+                        </div>
                         <p class="mt-1 text-gray-600 dark:text-gray-300">{{ $activeAiSummary }}</p>
                         @if (! empty($formulaSpec['components']))
                             <div class="mt-3 flex flex-wrap gap-2">

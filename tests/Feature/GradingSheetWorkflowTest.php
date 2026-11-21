@@ -799,3 +799,96 @@ it('scopes student Activity Record to only activities, assignments, and exams in
         ->not->toContain('erty')
         ->not->toContain('Unrelated HW');
 });
+
+it('extracts and applies all 4 DepEd SHS track formulas on creation and allows switching tracks live in the editor', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'Grade 12 - ICT A',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+    ]);
+    $juan = User::factory()->create(['name' => 'Juan Dela Cruz']);
+    $section->users()->attach($juan->id);
+
+    $columns = [
+        ['key' => 'ww_1', 'col_letter' => 'F', 'title' => 'WW 1', 'task_type' => 'Written Work', 'weight_group' => 'written_work', 'max_points' => 100],
+        ['key' => 'pt_1', 'col_letter' => 'S', 'title' => 'PT 1', 'task_type' => 'Performance Task', 'weight_group' => 'performance_task', 'max_points' => 100],
+        ['key' => 'qa_1', 'col_letter' => 'AF', 'title' => 'Quarterly Exam', 'task_type' => 'Quarterly Assessment', 'weight_group' => 'quarterly_assessment', 'max_points' => 100],
+    ];
+    $rawRow = [
+        'row_id' => 'row-shs',
+        'raw_name' => 'Dela Cruz, Juan',
+        'user_id' => $juan->id,
+        'scores' => ['ww_1' => 95, 'pt_1' => 60, 'qa_1' => 85],
+    ];
+
+    $expectedByTrack = [
+        'tvl_sports_arts' => ['initial' => 72.0, 'grade' => 82],
+        'core_subject' => ['initial' => 75.0, 'grade' => 84],
+        'academic_track' => ['initial' => 76.25, 'grade' => 85],
+        'work_immersion' => ['initial' => 78.5, 'grade' => 86],
+    ];
+
+    $engine = app(GradingFormulaEngine::class);
+    foreach ($expectedByTrack as $trackKey => $expected) {
+        $spec = GradingFormulaEngine::applyShsTrack([], $trackKey);
+        $recalculated = $engine->recalculateRow($spec, $columns, $rawRow);
+        expect($recalculated['initial_grade'])->toBe($expected['initial'])
+            ->and($recalculated['computed_grade'])->toBe($expected['grade']);
+    }
+
+    // Build an SHS DepEd workbook and analyze with an explicit track override ('academic_track').
+    $spreadsheet = new Spreadsheet;
+    $sheet = $spreadsheet->getActiveSheet();
+    $sheet->setTitle('Q1');
+    $sheet->fromArray([
+        ['Department of Education'],
+        ["Learners' Names", 'WW 1', 'PT 1', 'Quarterly Exam', 'Final Grade'],
+        ['HPS', 100, 100, 100, 100],
+        ['Dela Cruz, Juan', 95, 60, 85, 84],
+    ]);
+
+    $tmpPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'test_shs_tracks_'.uniqid().'.xlsx';
+    (new Xlsx($spreadsheet))->save($tmpPath);
+    $spreadsheet->disconnectWorksheets();
+
+    try {
+        $result = app(AiGradingSheetAnalyzer::class)->analyze(
+            $tmpPath,
+            $section,
+            'First Semester - 1st Quarter Grade',
+            'academic_track',
+        );
+    } finally {
+        @unlink($tmpPath);
+    }
+
+    expect($result['formula_spec']['shs_track'] ?? null)->toBe('academic_track')
+        ->and($result['rows'][0]['computed_grade'])->toBe(85);
+
+    $gradingSheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'term' => 'First Semester - 1st Quarter Grade',
+        'formula_spec' => $result['formula_spec'],
+        'columns' => $result['columns'],
+        'rows' => $result['rows'],
+    ]);
+
+    // Switching the SHS track live in the editor updates weights, recalculates, and persists.
+    Livewire::test(GradingSheetWorkspace::class)
+        ->call('openSheet', $gradingSheet->id)
+        ->assertSet('activeShsTrack', 'academic_track')
+        ->call('applyShsTrack', 'work_immersion')
+        ->assertSet('activeShsTrack', 'work_immersion')
+        ->assertSet('rows.0.computed_grade', 86)
+        ->call('saveDraft')
+        ->assertNotified();
+
+    $gradingSheet->refresh();
+    expect($gradingSheet->formula_spec['shs_track'] ?? null)->toBe('work_immersion')
+        ->and($gradingSheet->rows[0]['computed_grade'])->toBe(86);
+});

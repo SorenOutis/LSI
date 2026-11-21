@@ -31,7 +31,7 @@ class AiGradingSheetAnalyzer
      *     sheet_name: string,
      * }
      */
-    public function analyze(string $absolutePath, Section $section, string $term): array
+    public function analyze(string $absolutePath, Section $section, string $term, ?string $shsTrackOverride = null): array
     {
         $workbook = $this->reader->read($absolutePath);
         $sheets = $workbook['sheets'] ?? [];
@@ -47,18 +47,33 @@ class AiGradingSheetAnalyzer
         $selectedSheet = collect($sheets)->firstWhere('name', $blueprint['selected_sheet'] ?? '') ?? $sheets[0];
 
         $extracted = $this->extractColumnsAndRows($selectedSheet, $blueprint, $section, $sheets);
+        $formulaSpec = $extracted['formula_spec'];
+        $aiSummary = $blueprint['plain_english_summary'] ?? $this->defaultSummary($formulaSpec);
+
+        if ($section->school_level === Section::SCHOOL_LEVEL_SENIOR_HIGH) {
+            if ($shsTrackOverride !== null && isset(GradingFormulaEngine::SHS_TRACKS[$shsTrackOverride])) {
+                $formulaSpec = GradingFormulaEngine::applyShsTrack($formulaSpec, $shsTrackOverride);
+                $aiSummary = GradingFormulaEngine::shsTrackSummary($shsTrackOverride);
+            } elseif (empty($formulaSpec['shs_track'])) {
+                $detectedTrack = $this->detectDepEdTrackFromWorkbook($sheets, $formulaSpec['components'] ?? []);
+                if ($detectedTrack !== null) {
+                    $formulaSpec['shs_track'] = $detectedTrack;
+                }
+            }
+        }
+
         $matchedRows = $this->matcher->matchRows($section, $extracted['rows']);
         $computedRows = $this->engine->recalculateRows(
-            $extracted['formula_spec'],
+            $formulaSpec,
             $extracted['columns'],
             $matchedRows,
         );
 
         return [
-            'formula_spec' => $extracted['formula_spec'],
+            'formula_spec' => $formulaSpec,
             'columns' => $extracted['columns'],
             'rows' => $computedRows,
-            'ai_summary' => $blueprint['plain_english_summary'] ?? $this->defaultSummary($extracted['formula_spec']),
+            'ai_summary' => $aiSummary,
             'analyzed_with_ai' => $analyzedWithAi,
             'sheet_name' => $selectedSheet['name'],
         ];
@@ -795,11 +810,60 @@ PROMPT;
             'rounding_mode' => 'half_up',
         ];
 
+        $detectedTrack = $section->school_level === Section::SCHOOL_LEVEL_SENIOR_HIGH
+            ? $this->detectDepEdTrackFromWorkbook($allSheets, $components)
+            : null;
+        if ($detectedTrack !== null) {
+            $formulaSpec['shs_track'] = $detectedTrack;
+        }
+
         return [
             'formula_spec' => $formulaSpec,
             'columns' => $columns,
             'rows' => $rows,
         ];
+    }
+
+    /**
+     * Detect one of the 4 official DepEd SHS tracks from `'INPUT DATA'!AE8` or component weights.
+     *
+     * @param  list<array<string, mixed>>  $allSheets
+     * @param  list<array<string, mixed>>  $components
+     */
+    private function detectDepEdTrackFromWorkbook(array $allSheets, array $components): ?string
+    {
+        $rawTrackLabel = null;
+        foreach ($allSheets as $sheet) {
+            if (strcasecmp((string) ($sheet['name'] ?? ''), 'INPUT DATA') !== 0) {
+                continue;
+            }
+
+            foreach ($sheet['rows'] ?? [] as $r) {
+                if ((int) ($r['row'] ?? 0) === 8) {
+                    $cell = $r['cells']['AE'] ?? null;
+                    $candidate = trim((string) ($cell['value'] ?? $cell['raw'] ?? ''));
+                    if ($candidate !== '') {
+                        $rawTrackLabel = $candidate;
+                    }
+                    break 2;
+                }
+            }
+        }
+
+        $weights = [];
+        foreach ($components as $comp) {
+            $key = (string) ($comp['key'] ?? '');
+            if ($key !== '') {
+                $weights[$key] = (float) ($comp['weight_percent'] ?? 0);
+            }
+        }
+
+        return GradingFormulaEngine::resolveShsTrackKey(
+            $rawTrackLabel,
+            $weights['written_work'] ?? null,
+            $weights['performance_task'] ?? null,
+            $weights['quarterly_assessment'] ?? null,
+        );
     }
 
     /**
