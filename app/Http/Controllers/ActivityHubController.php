@@ -8,6 +8,7 @@ use App\Models\Assignment;
 use App\Models\Exam;
 use App\Models\ExamPart;
 use App\Models\ExamSubmission;
+use App\Models\GradingSheet;
 use App\Models\Season;
 use App\Models\Section;
 use App\Models\Submission;
@@ -196,6 +197,68 @@ class ActivityHubController extends Controller
             return [];
         }
 
+        // When a (section, term) has a published GradingSheet with activity sync enabled,
+        // scope Activity Record rows for that (section, term) strictly to items in that sheet.
+        $publishedSheets = ! empty($userSectionIds)
+            ? GradingSheet::withoutGlobalScope('workspace')
+                ->whereIn('section_id', $userSectionIds)
+                ->where('status', GradingSheet::STATUS_PUBLISHED)
+                ->latest('published_at')
+                ->get(['id', 'section_id', 'term', 'columns', 'publish_options'])
+            : collect();
+
+        $sheetScopeByKey = [];
+        foreach ($publishedSheets as $sheet) {
+            if (! ($sheet->publish_options['sync_activities'] ?? true)) {
+                continue;
+            }
+
+            $scopeKey = $sheet->section_id.'|'.mb_strtolower(trim((string) $sheet->term));
+            if (isset($sheetScopeByKey[$scopeKey])) {
+                continue;
+            }
+
+            $cols = is_array($sheet->columns) ? $sheet->columns : [];
+            $examIds = [];
+            $assignmentIds = [];
+            $taskIds = [];
+            $taskTitles = [];
+
+            foreach ($cols as $col) {
+                $sourceType = $col['source_type'] ?? null;
+                $sourceId = isset($col['source_id']) && is_numeric($col['source_id']) ? (int) $col['source_id'] : null;
+
+                if ($sourceType === 'exam' && $sourceId) {
+                    $examIds[] = $sourceId;
+                } elseif ($sourceType === 'assignment' && $sourceId) {
+                    $assignmentIds[] = $sourceId;
+                } else {
+                    if (! empty($col['activity_task_id'])) {
+                        $taskIds[] = (int) $col['activity_task_id'];
+                    }
+                    $colTitle = mb_strtolower(trim((string) ($col['title'] ?? '')));
+                    if ($colTitle !== '') {
+                        $taskTitles[] = $colTitle;
+                    }
+                }
+            }
+
+            $sheetScopeByKey[$scopeKey] = [
+                'exam_ids' => array_values(array_unique($examIds)),
+                'assignment_ids' => array_values(array_unique($assignmentIds)),
+                'task_ids' => array_values(array_unique($taskIds)),
+                'task_titles' => array_values(array_unique($taskTitles)),
+            ];
+        }
+
+        $scopeFor = static function (?int $sectionId, ?string $term) use ($sheetScopeByKey): ?array {
+            if (! $sectionId || blank($term)) {
+                return null;
+            }
+
+            return $sheetScopeByKey[$sectionId.'|'.mb_strtolower(trim($term))] ?? null;
+        };
+
         $allSubmissions = $exams->isNotEmpty()
             ? ExamSubmission::query()
                 ->where('user_id', $user->id)
@@ -216,12 +279,21 @@ class ActivityHubController extends Controller
             : [];
 
         $examRows = $exams
-            ->filter(function (Exam $exam) {
+            ->filter(function (Exam $exam) use ($scopeFor) {
                 if (! $exam->section) {
                     return true;
                 }
 
-                return $exam->section->isTermAllowedForActivityRecord($exam->term);
+                if (! $exam->section->isTermAllowedForActivityRecord($exam->term)) {
+                    return false;
+                }
+
+                $scope = $scopeFor($exam->section_id, $exam->term);
+                if ($scope !== null) {
+                    return in_array((int) $exam->id, $scope['exam_ids'], true);
+                }
+
+                return true;
             })
             ->map(function (Exam $exam) use ($allSubmissions, $allParts, $summaries) {
                 $submissions = $allSubmissions->get($exam->id, collect());
@@ -284,12 +356,22 @@ class ActivityHubController extends Controller
             });
 
         $taskRows = $tasks
-            ->filter(function (ActivityTask $task) {
+            ->filter(function (ActivityTask $task) use ($scopeFor) {
                 if (! $task->section) {
                     return true;
                 }
 
-                return $task->section->isTermAllowedForActivityRecord($task->term);
+                if (! $task->section->isTermAllowedForActivityRecord($task->term)) {
+                    return false;
+                }
+
+                $scope = $scopeFor($task->section_id, $task->term);
+                if ($scope !== null) {
+                    return in_array((int) $task->id, $scope['task_ids'], true)
+                        || in_array(mb_strtolower(trim((string) $task->title)), $scope['task_titles'], true);
+                }
+
+                return true;
             })
             ->map(function (ActivityTask $task) {
                 $userScore = $task->scores->first();
@@ -336,7 +418,7 @@ class ActivityHubController extends Controller
                 ->keyBy('assignment_id')
             : collect();
 
-        $assignmentRows = $assignments->flatMap(function (Assignment $assignment) use ($assignmentSubmissions) {
+        $assignmentRows = $assignments->flatMap(function (Assignment $assignment) use ($assignmentSubmissions, $scopeFor) {
             $submission = $assignmentSubmissions->get($assignment->id);
             $isSubmitted = (bool) ($submission?->submitted ?? false);
             $isGraded = $submission !== null && $submission->status === 'Graded';
@@ -350,7 +432,18 @@ class ActivityHubController extends Controller
             $state = $isGraded ? 'completed' : ($isSubmitted ? 'in_progress' : (($isClosed || $isOverdue) ? 'closed' : 'open'));
 
             return $assignment->sections
-                ->filter(fn (Section $section) => $section->isTermAllowedForActivityRecord($assignment->term))
+                ->filter(function (Section $section) use ($assignment, $scopeFor): bool {
+                    if (! $section->isTermAllowedForActivityRecord($assignment->term)) {
+                        return false;
+                    }
+
+                    $scope = $scopeFor($section->id, $assignment->term);
+                    if ($scope !== null) {
+                        return in_array((int) $assignment->id, $scope['assignment_ids'], true);
+                    }
+
+                    return true;
+                })
                 ->map(function (Section $section) use (
                     $assignment,
                     $isSubmitted,

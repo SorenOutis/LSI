@@ -4,11 +4,15 @@ namespace App\Filament\Resources\Grades\Tables;
 
 use App\Filament\Support\WorkspaceTable;
 use App\Models\Grade;
+use App\Models\GradingSheet;
 use App\Models\Section;
+use App\Services\GradingSheets\GradingSheetPublisher;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
@@ -99,6 +103,34 @@ class GradesTable
                         ->toArray()),
             ])
             ->actions([
+                Action::make('resetToSheet')
+                    ->label('Reset to Sheet')
+                    ->icon('heroicon-m-arrow-uturn-left')
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->modalHeading('Reset grade to Grading Sheet?')
+                    ->modalDescription("This will replace this student's manual override with the calculated grade from their section's Grading Sheet.")
+                    ->visible(fn (Grade $record): bool => $record->section_id !== null
+                        && filled($record->period)
+                        && GradingSheet::query()
+                            ->where('section_id', $record->section_id)
+                            ->where('term', $record->period)
+                            ->exists())
+                    ->action(function (Grade $record): void {
+                        $restored = app(GradingSheetPublisher::class)->restoreStudentGrade($record);
+
+                        if ($restored !== null) {
+                            Notification::make()
+                                ->title("Grade reset to {$restored}")
+                                ->success()
+                                ->send();
+                        } else {
+                            Notification::make()
+                                ->title('No calculated grade found for this student in the grading sheet')
+                                ->warning()
+                                ->send();
+                        }
+                    }),
                 EditAction::make(),
                 DeleteAction::make(),
             ])

@@ -1,0 +1,39 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('grading_sheets', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('workspace_id')->nullable()->constrained()->cascadeOnDelete();
+            $table->foreignId('admin_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('section_id')->constrained()->cascadeOnDelete();
+            $table->string('school_level', 32)->default('college');
+            $table->string('term', 120);
+            $table->string('title', 160);
+            $table->string('source_filename')->nullable();
+            $table->string('source_path')->nullable();
+            $table->string('status', 24)->default('draft');
+            $table->json('formula_spec')->nullable();
+            $table->json('columns')->nullable();
+            $table->json('rows')->nullable();
+            $table->text('ai_summary')->nullable();
+            $table->json('publish_options')->nullable();
+            $table->timestamp('published_at')->nullable();
+            $table->timestamps();
+
+            $table->index(['workspace_id', 'school_level', 'section_id']);
+            $table->index(['status', 'updated_at']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('grading_sheets');
+    }
+};

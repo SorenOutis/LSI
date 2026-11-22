@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Grades\Pages;
 
+use App\Filament\Pages\GradingSheetWorkspace;
 use App\Filament\Resources\Grades\GradeResource;
 use App\Models\Grade;
 use App\Models\Section;
@@ -31,6 +32,11 @@ class ListGrades extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('openGradingSheets')
+                ->label('AI Grading Sheets (Excel)')
+                ->icon('heroicon-o-sparkles')
+                ->color('primary')
+                ->url(fn (): string => GradingSheetWorkspace::getUrl()),
             Action::make('downloadCollegeTemplate')
                 ->label('College CSV Template')
                 ->icon('heroicon-o-arrow-down-tray')

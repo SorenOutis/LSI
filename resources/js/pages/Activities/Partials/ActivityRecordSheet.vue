@@ -174,10 +174,20 @@ const resolveComponentCategory = (
     category: 'written' | 'performance';
     label: string;
 } => {
+    const rawType = activity.activity_type?.trim() || '';
+
+    if (/^(major\s*exams?|quarterly\s*assessments?)$/i.test(rawType)) {
+        return {
+            key: 'written:exam',
+            category: 'written',
+            label: 'Exams',
+        };
+    }
+
     const isWritten =
         activity.category === 'written' ||
-        /^(written(\s*work|\s*activities)?|exams?)$/i.test(
-            activity.activity_type?.trim() || '',
+        /^(written(\s*work|\s*activities)?|exams?|activit(y|ies)|quiz(zes)?)$/i.test(
+            rawType,
         );
 
     if (isWritten) {

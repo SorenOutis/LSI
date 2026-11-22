@@ -1,0 +1,262 @@
+<?php
+
+namespace App\Services\GradingSheets;
+
+use App\Models\ActivityTask;
+use App\Models\ActivityTaskScore;
+use App\Models\Grade;
+use App\Models\GradingSheet;
+use Illuminate\Support\Facades\DB;
+
+class GradingSheetPublisher
+{
+    public function __construct(
+        private readonly GradingFormulaEngine $engine,
+    ) {}
+
+    /**
+     * Publish a draft (or re-publish an updated) grading sheet into live student grades
+     * and/or per-activity ActivityTask / ActivityTaskScore records.
+     *
+     * @return array{
+     *     grades_synced: int,
+     *     tasks_synced: int,
+     *     scores_synced: int,
+     *     skipped_unmatched: int,
+     * }
+     */
+    public function publish(
+        GradingSheet $sheet,
+        bool $syncGrades = true,
+        bool $syncActivities = true,
+    ): array {
+        $sheet->loadMissing('section');
+        $subjectName = $sheet->section?->name ?? $sheet->title;
+        $formulaSpec = is_array($sheet->formula_spec) ? $sheet->formula_spec : [];
+        $columns = is_array($sheet->columns) ? $sheet->columns : [];
+        $rows = $this->engine->recalculateRows(
+            $formulaSpec,
+            $columns,
+            is_array($sheet->rows) ? $sheet->rows : [],
+        );
+
+        $gradesSynced = 0;
+        $tasksSynced = 0;
+        $scoresSynced = 0;
+        $skippedUnmatched = 0;
+
+        DB::transaction(function () use (
+            $sheet,
+            $subjectName,
+            $syncGrades,
+            $syncActivities,
+            &$columns,
+            $rows,
+            &$gradesSynced,
+            &$tasksSynced,
+            &$scoresSynced,
+            &$skippedUnmatched,
+        ): void {
+            $taskIdsByColKey = [];
+
+            if ($syncActivities) {
+                foreach ($columns as $idx => $col) {
+                    // Columns pulled directly from Exams or Assignments already live in those tables — don't duplicate them into ActivityTask.
+                    if (in_array($col['source_type'] ?? null, ['exam', 'assignment'], true)) {
+                        continue;
+                    }
+
+                    $existingId = $col['activity_task_id'] ?? null;
+                    $task = $existingId
+                        ? ActivityTask::query()->find($existingId)
+                        : null;
+
+                    if (! $task) {
+                        $task = ActivityTask::query()->firstOrNew([
+                            'section_id' => $sheet->section_id,
+                            'term' => $sheet->term,
+                            'title' => (string) ($col['title'] ?? 'Activity '.($idx + 1)),
+                        ]);
+                    }
+
+                    $task->workspace_id = $sheet->workspace_id;
+                    $task->admin_id = $sheet->admin_id ?? auth()->id();
+                    $task->section_id = $sheet->section_id;
+                    $task->term = $sheet->term;
+                    $task->title = (string) ($col['title'] ?? 'Activity '.($idx + 1));
+                    $task->task_type = (string) ($col['task_type'] ?? 'Activity');
+                    $task->max_points = max(1.0, (float) ($col['max_points'] ?? 100));
+                    $task->save();
+
+                    $columns[$idx]['activity_task_id'] = (int) $task->id;
+                    $taskIdsByColKey[(string) $col['key']] = (int) $task->id;
+                    $tasksSynced++;
+                }
+            }
+
+            foreach ($rows as $row) {
+                $userId = $row['user_id'] ?? null;
+                if (! $userId) {
+                    $skippedUnmatched++;
+
+                    continue;
+                }
+
+                // Ensure manually linked student accounts are enrolled in this section so their grades/activities appear.
+                $sheet->section?->users()->syncWithoutDetaching([(int) $userId]);
+
+                if ($syncGrades && isset($row['computed_grade']) && is_numeric($row['computed_grade'])) {
+                    Grade::query()->updateOrCreate(
+                        [
+                            'user_id' => (int) $userId,
+                            'section_id' => $sheet->section_id,
+                            'period' => $sheet->term,
+                        ],
+                        [
+                            'workspace_id' => $sheet->workspace_id,
+                            'admin_id' => $sheet->admin_id ?? auth()->id(),
+                            'subject' => $subjectName,
+                            'score' => (float) $row['computed_grade'],
+                            'max_score' => 100,
+                        ],
+                    );
+                    $gradesSynced++;
+                }
+
+                if ($syncActivities) {
+                    $scores = is_array($row['scores'] ?? null) ? $row['scores'] : [];
+                    foreach ($taskIdsByColKey as $colKey => $taskId) {
+                        $rawScore = $scores[$colKey] ?? null;
+                        if ($rawScore === null || $rawScore === '' || ! is_numeric($rawScore)) {
+                            continue;
+                        }
+
+                        ActivityTaskScore::query()->updateOrCreate(
+                            [
+                                'activity_task_id' => $taskId,
+                                'user_id' => (int) $userId,
+                            ],
+                            [
+                                'workspace_id' => $sheet->workspace_id,
+                                'score' => (float) $rawScore,
+                            ],
+                        );
+                        $scoresSynced++;
+                    }
+                }
+            }
+
+            $sheet->columns = $columns;
+            $sheet->rows = $rows;
+            $sheet->status = GradingSheet::STATUS_PUBLISHED;
+            $sheet->publish_options = [
+                'sync_grades' => $syncGrades,
+                'sync_activities' => $syncActivities,
+            ];
+            $sheet->published_at = now();
+            $sheet->save();
+        });
+
+        return [
+            'grades_synced' => $gradesSynced,
+            'tasks_synced' => $tasksSynced,
+            'scores_synced' => $scoresSynced,
+            'skipped_unmatched' => $skippedUnmatched,
+        ];
+    }
+
+    /**
+     * Revert a published grading sheet back to Draft, optionally removing previously synced records.
+     */
+    public function unpublish(GradingSheet $sheet, bool $removeSyncedRecords = false): void
+    {
+        DB::transaction(function () use ($sheet, $removeSyncedRecords): void {
+            if ($removeSyncedRecords) {
+                $columns = is_array($sheet->columns) ? $sheet->columns : [];
+                $taskIds = collect($columns)
+                    ->pluck('activity_task_id')
+                    ->filter()
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all();
+
+                if ($taskIds !== []) {
+                    ActivityTaskScore::query()->whereIn('activity_task_id', $taskIds)->delete();
+                    ActivityTask::query()->whereIn('id', $taskIds)->delete();
+                }
+
+                $columns = array_map(function (array $col): array {
+                    $col['activity_task_id'] = null;
+
+                    return $col;
+                }, $columns);
+                $sheet->columns = $columns;
+
+                $userIds = collect($sheet->rows ?? [])
+                    ->pluck('user_id')
+                    ->filter()
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all();
+
+                if ($userIds !== []) {
+                    Grade::query()
+                        ->where('section_id', $sheet->section_id)
+                        ->where('period', $sheet->term)
+                        ->whereIn('user_id', $userIds)
+                        ->delete();
+                }
+            }
+
+            $sheet->status = GradingSheet::STATUS_DRAFT;
+            $sheet->published_at = null;
+            $sheet->save();
+        });
+    }
+
+    /**
+     * Restore a single student's Grade record back to the calculated score from its section's Grading Sheet.
+     */
+    public function restoreStudentGrade(Grade $grade): ?float
+    {
+        if (! $grade->section_id || blank($grade->period)) {
+            return null;
+        }
+
+        $sheet = GradingSheet::query()
+            ->where('section_id', $grade->section_id)
+            ->where('term', $grade->period)
+            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [GradingSheet::STATUS_PUBLISHED])
+            ->latest('updated_at')
+            ->first();
+
+        if (! $sheet) {
+            return null;
+        }
+
+        $formulaSpec = is_array($sheet->formula_spec) ? $sheet->formula_spec : [];
+        $columns = is_array($sheet->columns) ? $sheet->columns : [];
+        $rows = is_array($sheet->rows) ? $sheet->rows : [];
+
+        foreach ($rows as $row) {
+            if ((int) ($row['user_id'] ?? 0) !== (int) $grade->user_id) {
+                continue;
+            }
+
+            $recalculated = $this->engine->recalculateRow($formulaSpec, $columns, $row);
+            if (! isset($recalculated['computed_grade']) || ! is_numeric($recalculated['computed_grade'])) {
+                return null;
+            }
+
+            $restoredScore = (float) $recalculated['computed_grade'];
+            $grade->update([
+                'score' => $restoredScore,
+                'max_score' => 100,
+            ]);
+
+            return $restoredScore;
+        }
+
+        return null;
+    }
+}
