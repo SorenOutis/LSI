@@ -213,50 +213,90 @@ class ActivityHubController extends Controller
                 continue;
             }
 
-            $scopeKey = $sheet->section_id.'|'.mb_strtolower(trim((string) $sheet->term));
+            $normalizedTerm = Section::normalizeTermKey((string) $sheet->term);
+            if ($normalizedTerm === '') {
+                continue;
+            }
+
+            $scopeKey = $sheet->section_id.'|'.$normalizedTerm;
             if (isset($sheetScopeByKey[$scopeKey])) {
                 continue;
             }
 
+            $displayTerm = Section::activityTermForPeriod((string) $sheet->term) ?: trim((string) $sheet->term);
             $cols = is_array($sheet->columns) ? $sheet->columns : [];
             $examIds = [];
+            $examTaskTypes = [];
+            $examOrder = [];
             $assignmentIds = [];
+            $assignmentTaskTypes = [];
+            $assignmentOrder = [];
             $taskIds = [];
             $taskTitles = [];
+            $taskOrder = [];
+            $taskTitleOrder = [];
 
-            foreach ($cols as $col) {
+            foreach (array_values($cols) as $colIndex => $col) {
                 $sourceType = $col['source_type'] ?? null;
                 $sourceId = isset($col['source_id']) && is_numeric($col['source_id']) ? (int) $col['source_id'] : null;
+                $colTaskType = trim((string) ($col['task_type'] ?? ''));
 
                 if ($sourceType === 'exam' && $sourceId) {
                     $examIds[] = $sourceId;
+                    if ($colTaskType !== '' && ! isset($examTaskTypes[$sourceId])) {
+                        $examTaskTypes[$sourceId] = $colTaskType;
+                    }
+                    if (! isset($examOrder[$sourceId])) {
+                        $examOrder[$sourceId] = $colIndex;
+                    }
                 } elseif ($sourceType === 'assignment' && $sourceId) {
                     $assignmentIds[] = $sourceId;
+                    if ($colTaskType !== '' && ! isset($assignmentTaskTypes[$sourceId])) {
+                        $assignmentTaskTypes[$sourceId] = $colTaskType;
+                    }
+                    if (! isset($assignmentOrder[$sourceId])) {
+                        $assignmentOrder[$sourceId] = $colIndex;
+                    }
                 } else {
                     if (! empty($col['activity_task_id'])) {
-                        $taskIds[] = (int) $col['activity_task_id'];
+                        $taskId = (int) $col['activity_task_id'];
+                        $taskIds[] = $taskId;
+                        if (! isset($taskOrder[$taskId])) {
+                            $taskOrder[$taskId] = $colIndex;
+                        }
                     }
                     $colTitle = mb_strtolower(trim((string) ($col['title'] ?? '')));
                     if ($colTitle !== '') {
                         $taskTitles[] = $colTitle;
+                        if (! isset($taskTitleOrder[$colTitle])) {
+                            $taskTitleOrder[$colTitle] = $colIndex;
+                        }
                     }
                 }
             }
 
             $sheetScopeByKey[$scopeKey] = [
+                'display_term' => $displayTerm,
                 'exam_ids' => array_values(array_unique($examIds)),
+                'exam_task_types' => $examTaskTypes,
+                'exam_order' => $examOrder,
                 'assignment_ids' => array_values(array_unique($assignmentIds)),
+                'assignment_task_types' => $assignmentTaskTypes,
+                'assignment_order' => $assignmentOrder,
                 'task_ids' => array_values(array_unique($taskIds)),
                 'task_titles' => array_values(array_unique($taskTitles)),
+                'task_order' => $taskOrder,
+                'task_title_order' => $taskTitleOrder,
             ];
         }
 
         $scopeFor = static function (?int $sectionId, ?string $term) use ($sheetScopeByKey): ?array {
-            if (! $sectionId || blank($term)) {
+            $termKey = Section::normalizeTermKey($term);
+            if (! $sectionId || $termKey === '') {
                 return null;
             }
 
-            return $sheetScopeByKey[$sectionId.'|'.mb_strtolower(trim($term))] ?? null;
+            return $sheetScopeByKey[$sectionId.'|'.$termKey] ?? null;
         };
 
         $allSubmissions = $exams->isNotEmpty()
@@ -295,7 +335,7 @@ class ActivityHubController extends Controller
 
                 return true;
             })
-            ->map(function (Exam $exam) use ($allSubmissions, $allParts, $summaries) {
+            ->map(function (Exam $exam) use ($allSubmissions, $allParts, $summaries, $scopeFor) {
                 $submissions = $allSubmissions->get($exam->id, collect());
                 $submittedPartsCount = $submissions->unique('exam_part_id')->count();
                 $totalParts = (int) ($summaries[$exam->id]['total_parts'] ?? 0);
@@ -328,18 +368,24 @@ class ActivityHubController extends Controller
                     $percentage = round(($score / $totalPoints) * 100, 1);
                 }
 
+                $scope = $scopeFor($exam->section_id, $exam->term);
+                $activityType = ($scope['exam_task_types'][(int) $exam->id] ?? null) ?: 'Written Work';
+                $term = $scope !== null ? $scope['display_term'] : ($exam->term ?: 'General');
+                $sheetOrder = $scope !== null ? ($scope['exam_order'][(int) $exam->id] ?? null) : null;
+
                 return [
                     'id' => $exam->id,
                     'title' => $exam->title,
-                    'activity_type' => 'Written Work',
+                    'activity_type' => $activityType,
                     'category' => 'written',
-                    'term' => $exam->term ?: 'General',
+                    'term' => $term,
                     'section_id' => $exam->section_id,
                     'section_name' => $exam->section?->name,
                     'school_level' => $exam->section?->school_level ?? Section::SCHOOL_LEVEL_COLLEGE,
                     'season_name' => $exam->section?->season?->name ?? 'Other',
                     'season_start' => $exam->section?->season?->start_date?->getTimestamp() ?? 0,
                     'created_at' => $exam->created_at?->getTimestamp() ?? 0,
+                    'sheet_order' => $sheetOrder,
                     'ends_at_iso' => $exam->ends_at?->toIso8601String(),
                     'score' => $score,
                     'total_points' => $totalPoints,
@@ -373,7 +419,7 @@ class ActivityHubController extends Controller
 
                 return true;
             })
-            ->map(function (ActivityTask $task) {
+            ->map(function (ActivityTask $task) use ($scopeFor) {
                 $userScore = $task->scores->first();
                 $hasScore = $userScore !== null && $userScore->score !== null;
                 $score = $hasScore ? (float) $userScore->score : null;
@@ -382,19 +428,26 @@ class ActivityHubController extends Controller
                 $pct = ($score !== null && $totalPoints > 0) ? round(($score / $totalPoints) * 100, 1) : null;
 
                 $state = $hasScore ? 'completed' : ($isMissed ? 'closed' : 'open');
+                $scope = $scopeFor($task->section_id, $task->term);
+                $term = $scope !== null ? $scope['display_term'] : ($task->term ?: 'General');
+                $lowerTitle = mb_strtolower(trim((string) $task->title));
+                $sheetOrder = $scope !== null
+                    ? ($scope['task_order'][(int) $task->id] ?? $scope['task_title_order'][$lowerTitle] ?? null)
+                    : null;
 
                 return [
                     'id' => 'task_'.$task->id,
                     'title' => $task->title,
                     'activity_type' => $task->task_type ?: 'Performance Task',
                     'category' => 'performance',
-                    'term' => $task->term ?: 'General',
+                    'term' => $term,
                     'section_id' => $task->section_id,
                     'section_name' => $task->section?->name,
                     'school_level' => $task->section?->school_level ?? Section::SCHOOL_LEVEL_COLLEGE,
                     'season_name' => $task->section?->season?->name ?? 'Other',
                     'season_start' => $task->section?->season?->start_date?->getTimestamp() ?? 0,
                     'created_at' => $task->created_at?->getTimestamp() ?? 0,
+                    'sheet_order' => $sheetOrder,
                     'ends_at_iso' => $task->due_date?->toIso8601String(),
                     'score' => $score,
                     'total_points' => $totalPoints,
@@ -446,6 +499,7 @@ class ActivityHubController extends Controller
                 })
                 ->map(function (Section $section) use (
                     $assignment,
+                    $scopeFor,
                     $isSubmitted,
                     $isMissed,
                     $isPendingReview,
@@ -454,18 +508,24 @@ class ActivityHubController extends Controller
                     $pct,
                     $state
                 ) {
+                    $scope = $scopeFor($section->id, $assignment->term);
+                    $activityType = ($scope['assignment_task_types'][(int) $assignment->id] ?? null) ?: 'Assignment';
+                    $term = $scope !== null ? $scope['display_term'] : ($assignment->term ?: 'General');
+                    $sheetOrder = $scope !== null ? ($scope['assignment_order'][(int) $assignment->id] ?? null) : null;
+
                     return [
                         'id' => 'assignment_'.$assignment->id.'_'.$section->id,
                         'title' => $assignment->title,
-                        'activity_type' => 'Assignment',
+                        'activity_type' => $activityType,
                         'category' => 'performance',
-                        'term' => $assignment->term ?: 'General',
+                        'term' => $term,
                         'section_id' => $section->id,
                         'section_name' => $section->name,
                         'school_level' => $section->school_level ?? Section::SCHOOL_LEVEL_COLLEGE,
                         'season_name' => $section->season?->name ?? 'Other',
                         'season_start' => $section->season?->start_date?->getTimestamp() ?? 0,
                         'created_at' => $assignment->created_at?->getTimestamp() ?? 0,
+                        'sheet_order' => $sheetOrder,
                         'ends_at_iso' => $assignment->due_date?->toIso8601String(),
                         'score' => $score,
                         'total_points' => $totalPoints,
@@ -493,9 +553,24 @@ class ActivityHubController extends Controller
             ->map(fn ($group, $seasonName) => [
                 'seasonName' => (string) $seasonName,
                 'exams' => $group
-                    ->sortByDesc('created_at')
+                    ->sort(function (array $a, array $b): int {
+                        $aHasOrder = $a['sheet_order'] !== null;
+                        $bHasOrder = $b['sheet_order'] !== null;
+                        if ($aHasOrder !== $bHasOrder) {
+                            return $aHasOrder ? -1 : 1;
+                        }
+
+                        if ($aHasOrder && $bHasOrder) {
+                            $orderCmp = (int) $a['sheet_order'] <=> (int) $b['sheet_order'];
+                            if ($orderCmp !== 0) {
+                                return $orderCmp;
+                            }
+                        }
+
+                        return (int) $b['created_at'] <=> (int) $a['created_at'];
+                    })
                     ->values()
-                    ->map(fn (array $row) => Arr::except($row, ['season_start', 'created_at']))
+                    ->map(fn (array $row) => Arr::except($row, ['season_start', 'created_at', 'sheet_order']))
                     ->all(),
             ])
             ->sortByDesc(fn (array $group) => $seasonStarts[$group['seasonName']] ?? PHP_INT_MIN)

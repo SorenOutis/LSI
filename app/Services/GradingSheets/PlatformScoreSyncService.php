@@ -11,6 +11,8 @@ use App\Models\GradingSheet;
 use App\Models\Section;
 use App\Models\Submission;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 class PlatformScoreSyncService
@@ -67,14 +69,20 @@ class PlatformScoreSyncService
         $assignmentsSynced = 0;
         $tasksSynced = 0;
 
+        $candidateTerms = array_values(array_unique(array_filter([
+            mb_strtolower(trim((string) $sheet->term)),
+            Section::normalizeTermKey((string) $sheet->term),
+        ])));
+
         // 1. Sync Exams matching this section & term
         $exams = Exam::query()
             ->with('parts:id,exam_id,points')
             ->where('section_id', $section->id)
-            ->where(function ($q) use ($sheet): void {
-                $q->where('term', $sheet->term)
-                    ->orWhereRaw('LOWER(term) = ?', [mb_strtolower($sheet->term)]);
-            })
+            ->when(
+                $candidateTerms !== [],
+                fn ($q) => $this->whereTermMatches($q, $candidateTerms),
+                fn ($q) => $q->whereRaw('1 = 0'),
+            )
             ->orderBy('id')
             ->get();
 
@@ -111,10 +119,11 @@ class PlatformScoreSyncService
                 $q->whereHas('sections', fn ($sq) => $sq->where('sections.id', $section->id))
                     ->orWhereDoesntHave('sections');
             })
-            ->where(function ($q) use ($sheet): void {
-                $q->where('term', $sheet->term)
-                    ->orWhereRaw('LOWER(term) = ?', [mb_strtolower($sheet->term)]);
-            })
+            ->when(
+                $candidateTerms !== [],
+                fn ($q) => $this->whereTermMatches($q, $candidateTerms),
+                fn ($q) => $q->whereRaw('1 = 0'),
+            )
             ->orderBy('id')
             ->get();
 
@@ -152,10 +161,11 @@ class PlatformScoreSyncService
 
         $tasks = ActivityTask::query()
             ->where('section_id', $section->id)
-            ->where(function ($q) use ($sheet): void {
-                $q->where('term', $sheet->term)
-                    ->orWhereRaw('LOWER(term) = ?', [mb_strtolower($sheet->term)]);
-            })
+            ->when(
+                $candidateTerms !== [],
+                fn ($q) => $this->whereTermMatches($q, $candidateTerms),
+                fn ($q) => $q->whereRaw('1 = 0'),
+            )
             ->when($existingTaskIdsOnSheet !== [], fn ($q) => $q->whereNotIn('id', $existingTaskIdsOnSheet))
             ->orderBy('id')
             ->get();
@@ -294,5 +304,24 @@ class PlatformScoreSyncService
             ];
             $rowIndexByUserId[$uid] = count($rows) - 1;
         }
+    }
+
+    /**
+     * Match normalized term candidates against a query's `term` column.
+     *
+     * @param  Builder<Model>  $query
+     * @param  list<string>  $candidateTerms
+     */
+    private function whereTermMatches(Builder $query, array $candidateTerms): void
+    {
+        $query->where(function (Builder $q) use ($candidateTerms): void {
+            foreach ($candidateTerms as $index => $candidate) {
+                if ($index === 0) {
+                    $q->whereRaw('LOWER(TRIM(term)) = ?', [$candidate]);
+                } else {
+                    $q->orWhereRaw('LOWER(TRIM(term)) = ?', [$candidate]);
+                }
+            }
+        });
     }
 }
