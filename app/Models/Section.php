@@ -224,6 +224,21 @@ class Section extends Model
         ];
     }
 
+    public static function activityTermForPeriod(?string $period): string
+    {
+        $trimmed = trim((string) $period);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        return trim((string) preg_replace('/\s+Grade$/i', '', $trimmed));
+    }
+
+    public static function normalizeTermKey(?string $term): string
+    {
+        return mb_strtolower(self::activityTermForPeriod($term));
+    }
+
     public function isTermAllowedForActivityRecord(?string $term): bool
     {
         if (! $this->activity_record_enabled) {

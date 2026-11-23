@@ -6,6 +6,7 @@ use App\Models\ActivityTask;
 use App\Models\ActivityTaskScore;
 use App\Models\Grade;
 use App\Models\GradingSheet;
+use App\Models\Section;
 use Illuminate\Support\Facades\DB;
 
 class GradingSheetPublisher
@@ -32,6 +33,7 @@ class GradingSheetPublisher
     ): array {
         $sheet->loadMissing('section');
         $subjectName = $sheet->section?->name ?? $sheet->title;
+        $activityTerm = Section::activityTermForPeriod($sheet->term) ?: (string) $sheet->term;
         $formulaSpec = is_array($sheet->formula_spec) ? $sheet->formula_spec : [];
         $columns = is_array($sheet->columns) ? $sheet->columns : [];
         $rows = $this->engine->recalculateRows(
@@ -48,6 +50,7 @@ class GradingSheetPublisher
         DB::transaction(function () use (
             $sheet,
             $subjectName,
+            $activityTerm,
             $syncGrades,
             $syncActivities,
             &$columns,
@@ -60,30 +63,44 @@ class GradingSheetPublisher
             $taskIdsByColKey = [];
 
             if ($syncActivities) {
+                $termCandidates = array_values(array_unique(array_filter([
+                    $activityTerm,
+                    (string) $sheet->term,
+                ])));
+
                 foreach ($columns as $idx => $col) {
                     // Columns pulled directly from Exams or Assignments already live in those tables — don't duplicate them into ActivityTask.
                     if (in_array($col['source_type'] ?? null, ['exam', 'assignment'], true)) {
                         continue;
                     }
 
+                    $colTitle = (string) ($col['title'] ?? 'Activity '.($idx + 1));
                     $existingId = $col['activity_task_id'] ?? null;
                     $task = $existingId
                         ? ActivityTask::query()->find($existingId)
                         : null;
 
                     if (! $task) {
-                        $task = ActivityTask::query()->firstOrNew([
+                        $task = ActivityTask::query()
+                            ->where('section_id', $sheet->section_id)
+                            ->where('title', $colTitle)
+                            ->whereIn('term', $termCandidates)
+                            ->first();
+                    }
+
+                    if (! $task) {
+                        $task = new ActivityTask([
                             'section_id' => $sheet->section_id,
-                            'term' => $sheet->term,
-                            'title' => (string) ($col['title'] ?? 'Activity '.($idx + 1)),
+                            'term' => $activityTerm,
+                            'title' => $colTitle,
                         ]);
                     }
 
                     $task->workspace_id = $sheet->workspace_id;
                     $task->admin_id = $sheet->admin_id ?? auth()->id();
                     $task->section_id = $sheet->section_id;
-                    $task->term = $sheet->term;
-                    $task->title = (string) ($col['title'] ?? 'Activity '.($idx + 1));
+                    $task->term = $activityTerm;
+                    $task->title = $colTitle;
                     $task->task_type = (string) ($col['task_type'] ?? 'Activity');
                     $task->max_points = max(1.0, (float) ($col['max_points'] ?? 100));
                     $task->save();
@@ -128,6 +145,11 @@ class GradingSheetPublisher
                     foreach ($taskIdsByColKey as $colKey => $taskId) {
                         $rawScore = $scores[$colKey] ?? null;
                         if ($rawScore === null || $rawScore === '' || ! is_numeric($rawScore)) {
+                            ActivityTaskScore::query()
+                                ->where('activity_task_id', $taskId)
+                                ->where('user_id', (int) $userId)
+                                ->delete();
+
                             continue;
                         }
 
@@ -137,8 +159,9 @@ class GradingSheetPublisher
                                 'user_id' => (int) $userId,
                             ],
                             [
-                                'workspace_id' => $sheet->workspace_id,
                                 'score' => (float) $rawScore,
+                                'is_missed' => false,
+                                'graded_by' => $sheet->admin_id ?? auth()->id(),
                             ],
                         );
                         $scoresSynced++;

@@ -18,6 +18,7 @@ use App\Services\GradingSheets\AiGradingSheetAnalyzer;
 use App\Services\GradingSheets\GradingFormulaEngine;
 use App\Services\GradingSheets\GradingSheetExporter;
 use App\Services\GradingSheets\GradingSheetPublisher;
+use App\Services\GradingSheets\PlatformScoreSyncService;
 use App\Services\GradingSheets\StudentRosterMatcher;
 use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
@@ -692,7 +693,7 @@ it('scopes student Activity Record to only activities, assignments, and exams in
         'name' => 'Bazan, Ryza',
     ]);
     if ($section->workspace_id) {
-        $student->workspaces()->syncWithoutDetaching([$section->workspace_id]);
+        $student->workspaces()->syncWithoutDetaching([$section->workspace_id => ['role' => 'student']]);
     }
     $section->users()->attach($student->id);
 
@@ -964,4 +965,209 @@ it('scopes student account assignment strictly to the selected section and remat
 
     $sheet->refresh();
     expect($sheet->section_id)->toBe($sectionBeta->id);
+});
+
+it('normalizes SHS quarter terms for Activity Record scoping, platform score sync, and stale score cleanup', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+    $section = Section::factory()->create([
+        'name' => '12-ICT-A',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'activity_record_enabled' => true,
+        'activity_record_terms' => ['First Semester - 1st Quarter'],
+    ]);
+    $student = User::factory()->create(['name' => 'Collin Abaya']);
+    if ($section->workspace_id) {
+        $student->workspaces()->syncWithoutDetaching([$section->workspace_id => ['role' => 'student']]);
+    }
+    $section->users()->attach($student->id);
+
+    // 1. Un-synced SHS Exam, Assignment, and pre-existing ActivityTask with "First Semester - 1st Quarter"
+    $unrelatedExam = Exam::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'section_id' => $section->id,
+        'term' => 'First Semester - 1st Quarter',
+        'title' => 'Unrelated SHS Quiz',
+        'status' => 'published',
+    ]);
+    ExamPart::create([
+        'exam_id' => $unrelatedExam->id,
+        'title' => 'Part 1',
+        'type' => 'section',
+        'points' => 20,
+        'order' => 1,
+    ]);
+
+    $unrelatedAssignment = Assignment::create([
+        'title' => 'Unrelated SHS Assignment',
+        'term' => 'First Semester - 1st Quarter',
+        'points_possible' => 30,
+        'admin_id' => $admin->id,
+        'workspace_id' => $section->workspace_id,
+    ]);
+    $unrelatedAssignment->sections()->attach($section->id);
+
+    ActivityTask::create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'term' => 'First Semester - 1st Quarter',
+        'title' => 'Old Manual PT',
+        'task_type' => 'Performance Task',
+        'max_points' => 50,
+    ]);
+
+    // 2. Synced SHS online Exam in "First Semester - 1st Quarter"
+    $syncedExam = Exam::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'section_id' => $section->id,
+        'term' => 'First Semester - 1st Quarter',
+        'title' => 'Q1 Online Exam',
+        'status' => 'published',
+    ]);
+    $syncedPart = ExamPart::create([
+        'exam_id' => $syncedExam->id,
+        'title' => 'Part 1',
+        'type' => 'section',
+        'points' => 50,
+        'order' => 1,
+    ]);
+    ExamSubmission::create([
+        'user_id' => $student->id,
+        'exam_id' => $syncedExam->id,
+        'exam_part_id' => $syncedPart->id,
+        'answers' => [],
+        'status' => 'graded',
+        'score' => 42,
+    ]);
+
+    $shsSpec = GradingFormulaEngine::applyShsTrack([], 'tvl_sports_arts');
+
+    // Verify PlatformScoreSyncService finds "First Semester - 1st Quarter" items when sheet term is "... Grade"
+    $probeSheet = GradingSheet::factory()->make([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'term' => 'First Semester - 1st Quarter Grade',
+    ]);
+    $syncResult = app(PlatformScoreSyncService::class)->syncIntoSheet($probeSheet, $shsSpec, [], []);
+    expect($syncResult['exams_synced'])->toBe(2)
+        ->and($syncResult['assignments_synced'])->toBe(1)
+        ->and($syncResult['tasks_synced'])->toBe(1);
+
+    // 3. Publish the main SHS GradingSheet (term = "... Grade") containing WW1, PT1, QA, and synced Q1 Online Exam
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'term' => 'First Semester - 1st Quarter Grade',
+        'formula_spec' => $shsSpec,
+        'columns' => [
+            [
+                'key' => 'ww_1',
+                'title' => 'Written Work 1',
+                'task_type' => 'Written Work',
+                'weight_group' => 'written_work',
+                'max_points' => 20,
+                'activity_task_id' => null,
+            ],
+            [
+                'key' => 'pt_1',
+                'title' => 'Performance Task 1',
+                'task_type' => 'Performance Task',
+                'weight_group' => 'performance_task',
+                'max_points' => 50,
+                'activity_task_id' => null,
+            ],
+            [
+                'key' => 'qa_1',
+                'title' => 'Quarterly Assessment',
+                'task_type' => 'Quarterly Assessment',
+                'weight_group' => 'quarterly_assessment',
+                'max_points' => 50,
+                'activity_task_id' => null,
+            ],
+            [
+                'key' => 'synced_qa',
+                'title' => 'Q1 Online Exam',
+                'task_type' => 'Quarterly Assessment',
+                'weight_group' => 'quarterly_assessment',
+                'max_points' => 50,
+                'source_type' => 'exam',
+                'source_id' => $syncedExam->id,
+                'activity_task_id' => null,
+            ],
+        ],
+        'rows' => [
+            [
+                'row_id' => 'row-1',
+                'raw_name' => 'Abaya, Collin',
+                'user_id' => $student->id,
+                'scores' => [
+                    'ww_1' => 15,
+                    'pt_1' => 45,
+                    'qa_1' => 37,
+                    'synced_qa' => 42,
+                ],
+                'computed_grade' => null,
+            ],
+        ],
+    ]);
+
+    app(GradingSheetPublisher::class)->publish($sheet, syncGrades: true, syncActivities: true);
+
+    expect(Grade::query()->where('user_id', $student->id)->where('section_id', $section->id)->value('period'))
+        ->toBe('First Semester - 1st Quarter Grade');
+
+    $syncedTaskTerms = ActivityTask::query()
+        ->where('section_id', $section->id)
+        ->whereIn('title', ['Written Work 1', 'Performance Task 1', 'Quarterly Assessment'])
+        ->pluck('term')
+        ->unique()
+        ->values()
+        ->all();
+    expect($syncedTaskTerms)->toBe(['First Semester - 1st Quarter']);
+
+    $response = $this->actingAs($student)->get('/activities');
+    $response->assertSuccessful();
+
+    $props = $response->original->getData()['page']['props'] ?? [];
+    $items = collect($props['activityScores'] ?? [])
+        ->flatMap(fn (array $season) => $season['exams'] ?? [])
+        ->values();
+
+    expect($items->pluck('title')->all())->toBe([
+        'Written Work 1',
+        'Performance Task 1',
+        'Quarterly Assessment',
+        'Q1 Online Exam',
+    ])
+        ->and($items->pluck('term')->unique()->values()->all())->toBe(['First Semester - 1st Quarter'])
+        ->and($items->firstWhere('title', 'Written Work 1')['activity_type'])->toBe('Written Work')
+        ->and($items->firstWhere('title', 'Performance Task 1')['activity_type'])->toBe('Performance Task')
+        ->and($items->firstWhere('title', 'Quarterly Assessment')['activity_type'])->toBe('Quarterly Assessment')
+        ->and($items->firstWhere('title', 'Q1 Online Exam')['activity_type'])->toBe('Quarterly Assessment')
+        ->and($items->pluck('title')->all())->not->toContain('Unrelated SHS Quiz')
+        ->and($items->pluck('title')->all())->not->toContain('Unrelated SHS Assignment')
+        ->and($items->pluck('title')->all())->not->toContain('Old Manual PT');
+
+    // Clearing Written Work 1 and re-publishing removes the stale ActivityTaskScore row.
+    $this->actingAs($admin);
+    $sheet->refresh();
+    $updatedRows = $sheet->rows;
+    $updatedRows[0]['scores']['ww_1'] = null;
+    $sheet->update(['rows' => $updatedRows]);
+
+    app(GradingSheetPublisher::class)->publish($sheet->fresh(), syncGrades: true, syncActivities: true);
+
+    $wwTaskId = (int) ($sheet->fresh()->columns[0]['activity_task_id'] ?? 0);
+    expect(ActivityTaskScore::query()->where('activity_task_id', $wwTaskId)->where('user_id', $student->id)->exists())->toBeFalse();
+
+    $afterClearResponse = $this->actingAs($student)->get('/activities');
+    $afterClearResponse->assertSuccessful();
+    $afterClearItems = collect($afterClearResponse->original->getData()['page']['props']['activityScores'] ?? [])
+        ->flatMap(fn (array $season) => $season['exams'] ?? []);
+    expect($afterClearItems->firstWhere('title', 'Written Work 1')['score'])->toBeNull();
 });
