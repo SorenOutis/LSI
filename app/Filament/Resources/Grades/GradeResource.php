@@ -25,9 +25,9 @@ class GradeResource extends Resource
         return parent::getEloquentQuery();
     }
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Learning';
+    protected static string|\UnitEnum|null $navigationGroup = 'Assessments & Grading';
 
-    protected static ?int $navigationSort = 8;
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $recordTitleAttribute = 'subject';
 

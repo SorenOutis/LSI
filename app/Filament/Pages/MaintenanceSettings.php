@@ -31,7 +31,7 @@ class MaintenanceSettings extends Page implements HasSchemas
 
     protected static string|\UnitEnum|null $navigationGroup = 'System';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $title = 'Maintenance Mode';
 

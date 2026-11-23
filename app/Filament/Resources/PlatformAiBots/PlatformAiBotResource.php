@@ -34,7 +34,7 @@ class PlatformAiBotResource extends Resource
 
     protected static string|\UnitEnum|null $navigationGroup = 'AI Studio';
 
-    protected static ?int $navigationSort = 10;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Bot Control Center';
 

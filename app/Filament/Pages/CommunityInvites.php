@@ -28,7 +28,7 @@ class CommunityInvites extends Page
 
     protected static string|\UnitEnum|null $navigationGroup = 'Community';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 7;
 
     protected static ?string $title = 'Lounge Invites';
 

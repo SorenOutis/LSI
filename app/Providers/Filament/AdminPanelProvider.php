@@ -23,6 +23,7 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -66,14 +67,14 @@ class AdminPanelProvider extends PanelProvider
                 'danger' => Color::Rose,
             ])
             ->navigationGroups([
-                'Learning',
-                'AI Studio',
-                'Community',
-                'Gamification',
-                'Shop',
-                'Games',
-                'Administration',
-                'System',
+                NavigationGroup::make('Academics'),
+                NavigationGroup::make('Assessments & Grading'),
+                NavigationGroup::make('AI Studio'),
+                NavigationGroup::make('Community'),
+                NavigationGroup::make('Gamification & Shop'),
+                NavigationGroup::make('Games')->collapsed(),
+                NavigationGroup::make('Administration'),
+                NavigationGroup::make('System')->collapsed(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

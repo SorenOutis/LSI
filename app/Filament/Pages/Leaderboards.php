@@ -28,9 +28,9 @@ class Leaderboards extends Page
 {
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-trophy';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Gamification';
+    protected static string|\UnitEnum|null $navigationGroup = 'Gamification & Shop';
 
-    protected static ?int $navigationSort = 0;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $title = 'Leaderboards';
 
