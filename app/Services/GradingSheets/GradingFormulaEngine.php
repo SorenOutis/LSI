@@ -57,29 +57,33 @@ class GradingFormulaEngine
      * Official DepEd Senior High School subject tracks and their Written Work / Performance Task /
      * Quarterly Assessment weights (extracted from DepEd SHS E-Class Record Helper!AQ2:AW5).
      *
-     * @var array<string, array{label: string, ww: float, pt: float, qa: float}>
+     * @var array<string, array{label: string, excel_label: string, ww: float, pt: float, qa: float}>
      */
     public const SHS_TRACKS = [
         'core_subject' => [
             'label' => 'Core Subject (All Tracks)',
+            'excel_label' => 'Core Subject (All Tracks)',
             'ww' => 25.0,
             'pt' => 50.0,
             'qa' => 25.0,
         ],
         'academic_track' => [
             'label' => 'Academic Track (except Immersion)',
+            'excel_label' => 'Academic Track (except Immersion)',
             'ww' => 25.0,
             'pt' => 45.0,
             'qa' => 30.0,
         ],
         'work_immersion' => [
             'label' => 'Work Immersion / Culminating Activity (Academic)',
+            'excel_label' => 'Work Immersion/ Culminating Activity (for Academic Track)',
             'ww' => 35.0,
             'pt' => 40.0,
             'qa' => 25.0,
         ],
         'tvl_sports_arts' => [
             'label' => 'TVL / Sports / Arts and Design Track',
+            'excel_label' => 'TVL/ Sports/ Arts and Design Track',
             'ww' => 20.0,
             'pt' => 60.0,
             'qa' => 20.0,
