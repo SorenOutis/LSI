@@ -22,6 +22,7 @@ use App\Services\GradingSheets\PlatformScoreSyncService;
 use App\Services\GradingSheets\StudentRosterMatcher;
 use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
@@ -1170,4 +1171,264 @@ it('normalizes SHS quarter terms for Activity Record scoping, platform score syn
     $afterClearItems = collect($afterClearResponse->original->getData()['page']['props']['activityScores'] ?? [])
         ->flatMap(fn (array $season) => $season['exams'] ?? []);
     expect($afterClearItems->firstWhere('title', 'Written Work 1')['score'])->toBeNull();
+});
+
+it('preserves a names-only uploaded Excel template and fills newly added columns, scores, and grades on export', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'BSIT 4A',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+    $juan = User::factory()->create(['name' => 'Juan Dela Cruz']);
+    $maria = User::factory()->create(['name' => 'Maria Santos']);
+    $section->users()->attach([$juan->id, $maria->id]);
+
+    $spreadsheet = new Spreadsheet;
+    $sheet = $spreadsheet->getActiveSheet();
+    $sheet->setTitle('Roster');
+    $sheet->fromArray([
+        ['Custom Class Roster 2026'],
+        [],
+        ['#', 'Student Name'],
+        [1, 'Dela Cruz, Juan'],
+        [2, 'Santos, Maria'],
+    ]);
+
+    $relPath = 'grading-sheets/test_names_only_'.uniqid().'.xlsx';
+    $absPath = storage_path('app/private/'.$relPath);
+    if (! is_dir(dirname($absPath))) {
+        mkdir(dirname($absPath), 0777, true);
+    }
+    (new Xlsx($spreadsheet))->save($absPath);
+    $spreadsheet->disconnectWorksheets();
+
+    $exportedPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'exported_names_only_'.uniqid().'.xlsx';
+
+    try {
+        $analyzed = app(AiGradingSheetAnalyzer::class)->analyze($absPath, $section, 'Prelim');
+
+        expect($analyzed['columns'])->toHaveCount(0)
+            ->and($analyzed['rows'])->toHaveCount(2)
+            ->and($analyzed['rows'][0]['source_row'])->toBe(4)
+            ->and($analyzed['rows'][1]['source_row'])->toBe(5)
+            ->and($analyzed['formula_spec']['source_layout']['layout_type'] ?? null)->toBe('generic');
+
+        $gradingSheet = GradingSheet::factory()->create([
+            'workspace_id' => $section->workspace_id,
+            'admin_id' => $admin->id,
+            'section_id' => $section->id,
+            'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+            'term' => 'Prelim',
+            'title' => 'BSIT 4A — Prelim',
+            'source_filename' => 'names-only-roster.xlsx',
+            'source_path' => $relPath,
+            'formula_spec' => $analyzed['formula_spec'],
+            'columns' => $analyzed['columns'],
+            'rows' => $analyzed['rows'],
+        ]);
+
+        // Teacher adds Quiz 1 (50) and Exam (100), enters scores, and saves in Livewire.
+        $component = Livewire::test(GradingSheetWorkspace::class)
+            ->call('openSheet', $gradingSheet->id)
+            ->set('newColTitle', 'Quiz 1')
+            ->set('newColTaskType', 'Activity')
+            ->set('newColWeightGroup', 'written_work')
+            ->set('newColMaxPoints', 50)
+            ->call('addColumn')
+            ->set('newColTitle', 'Exam')
+            ->set('newColTaskType', 'Major Exam')
+            ->set('newColWeightGroup', 'quarterly_assessment')
+            ->set('newColMaxPoints', 100)
+            ->call('addColumn')
+            ->assertCount('columns', 2);
+
+        $quizKey = $component->get('columns.0.key');
+        $examKey = $component->get('columns.1.key');
+
+        $component
+            ->set("rows.0.scores.{$quizKey}", 45)
+            ->set("rows.0.scores.{$examKey}", 90)
+            ->set("rows.1.scores.{$quizKey}", 50)
+            ->set("rows.1.scores.{$examKey}", 95)
+            ->call('saveDraft')
+            ->assertNotified()
+            ->call('exportExcel')
+            ->assertFileDownloaded();
+
+        $gradingSheet->refresh();
+
+        $exportedSpreadsheet = app(GradingSheetExporter::class)->buildSpreadsheet(
+            $gradingSheet->load('section'),
+            $gradingSheet->title,
+            $gradingSheet->formula_spec,
+            $gradingSheet->columns,
+            $gradingSheet->rows,
+        );
+        $writer = new Xlsx($exportedSpreadsheet);
+        $writer->setPreCalculateFormulas(false);
+        $writer->save($exportedPath);
+        $exportedSpreadsheet->disconnectWorksheets();
+
+        $reloaded = IOFactory::load($exportedPath);
+        $ws = $reloaded->getSheetByName('Roster');
+
+        expect($ws)->not->toBeNull()
+            ->and($ws->getCell('A1')->getValue())->toBe('Custom Class Roster 2026')
+            ->and($ws->getCell('B3')->getValue())->toBe('Student Name')
+            ->and($ws->getCell('C3')->getValue())->toBe('Quiz 1')
+            ->and($ws->getCell('D3')->getValue())->toBe('Exam')
+            ->and($ws->getCell('E3')->getValue())->toBe('Final Grade')
+            ->and($ws->getCell('B4')->getValue())->toBe('Dela Cruz, Juan')
+            ->and($ws->getCell('C4')->getValue())->toEqual(45.0)
+            ->and($ws->getCell('D4')->getValue())->toEqual(90.0)
+            ->and($ws->getCell('E4')->getValue())->toEqual((float) $gradingSheet->rows[0]['computed_grade'])
+            ->and($ws->getCell('B5')->getValue())->toBe('Santos, Maria')
+            ->and($ws->getCell('C5')->getValue())->toEqual(50.0)
+            ->and($ws->getCell('D5')->getValue())->toEqual(95.0)
+            ->and($ws->getCell('E5')->getValue())->toEqual((float) $gradingSheet->rows[1]['computed_grade']);
+
+        $reloaded->disconnectWorksheets();
+    } finally {
+        @unlink($absPath);
+        @unlink($exportedPath);
+    }
+});
+
+it('preserves multi-tab DepEd SHS workbooks and native formulas when inputting scores, adding columns, and switching tracks before export', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => '12-ICT-A',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+    ]);
+    $collin = User::factory()->create(['name' => 'Collin Abaya']);
+    $raeganne = User::factory()->create(['name' => 'Raeganne Amistad']);
+    $section->users()->attach([$collin->id, $raeganne->id]);
+
+    $spreadsheet = new Spreadsheet;
+
+    $inputSheet = $spreadsheet->getActiveSheet();
+    $inputSheet->setTitle('INPUT DATA');
+    $inputSheet->setCellValue('AE8', 'TVL/ Sports/ Arts and Design Track');
+    $inputSheet->setCellValue('B13', 'Abaya, Collin');
+    $inputSheet->setCellValue('B14', 'Amistad, Raeganne');
+
+    $q1Sheet = $spreadsheet->createSheet();
+    $q1Sheet->setTitle('1ST');
+    $q1Sheet->setCellValue('B9', "Learners' Names");
+    $q1Sheet->setCellValue('F9', 'WRITTEN WORK');
+    $q1Sheet->setCellValue('S9', 'PERFORMANCE TASKS');
+    $q1Sheet->setCellValue('AF9', 'QUARTERLY ASSESSMENT');
+    $q1Sheet->setCellValue('F10', '1');
+    $q1Sheet->setCellValue('G10', '2');
+    $q1Sheet->setCellValue('S10', '1');
+    $q1Sheet->setCellValue('B11', 'HIGHEST POSSIBLE SCORE');
+    $q1Sheet->setCellValue('F11', 20);
+    $q1Sheet->setCellValue('R11', 0.20);
+    $q1Sheet->setCellValue('S11', 50);
+    $q1Sheet->setCellValue('AE11', 0.60);
+    $q1Sheet->setCellValue('AF11', 50);
+    $q1Sheet->setCellValue('AH11', 0.20);
+
+    $q1Sheet->setCellValue('B13', "='INPUT DATA'!B13");
+    $q1Sheet->setCellValue('P13', '=SUM(F13:O13)');
+    $q1Sheet->setCellValue('AJ13', '=IF(AI13>=60,75,60)');
+    $q1Sheet->setCellValue('B14', "='INPUT DATA'!B14");
+
+    $relPath = 'grading-sheets/test_deped_export_'.uniqid().'.xlsx';
+    $absPath = storage_path('app/private/'.$relPath);
+    if (! is_dir(dirname($absPath))) {
+        mkdir(dirname($absPath), 0777, true);
+    }
+    (new Xlsx($spreadsheet))->save($absPath);
+    $spreadsheet->disconnectWorksheets();
+
+    $exportedPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'exported_deped_'.uniqid().'.xlsx';
+
+    try {
+        $analyzed = app(AiGradingSheetAnalyzer::class)->analyze($absPath, $section, 'First Semester - 1st Quarter Grade');
+
+        $gradingSheet = GradingSheet::factory()->create([
+            'workspace_id' => $section->workspace_id,
+            'admin_id' => $admin->id,
+            'section_id' => $section->id,
+            'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+            'term' => 'First Semester - 1st Quarter Grade',
+            'title' => '12-ICT-A — First Semester - 1st Quarter Grade',
+            'source_filename' => '12-ICT-A.xlsx',
+            'source_path' => $relPath,
+            'formula_spec' => $analyzed['formula_spec'],
+            'columns' => $analyzed['columns'],
+            'rows' => $analyzed['rows'],
+        ]);
+
+        // Add Written Work 2 (col G), switch track to Academic Track, fill scores for both students.
+        $component = Livewire::test(GradingSheetWorkspace::class)
+            ->call('openSheet', $gradingSheet->id)
+            ->set('newColTitle', 'Written Work 2')
+            ->set('newColTaskType', 'Written Work')
+            ->set('newColWeightGroup', 'written_work')
+            ->set('newColMaxPoints', 25)
+            ->call('addColumn')
+            ->call('applyShsTrack', 'academic_track')
+            ->assertSet('activeShsTrack', 'academic_track')
+            ->assertCount('columns', 4);
+
+        $ww2Key = $component->get('columns.3.key');
+
+        $component
+            ->set('rows.0.scores.written_work_1', 18)
+            ->set("rows.0.scores.{$ww2Key}", 22)
+            ->set('rows.0.scores.performance_task_1', 45)
+            ->set('rows.0.scores.quarterly_assessment', 40)
+            ->set('rows.1.scores.written_work_1', 15)
+            ->set("rows.1.scores.{$ww2Key}", 20)
+            ->set('rows.1.scores.performance_task_1', 42)
+            ->set('rows.1.scores.quarterly_assessment', 38)
+            ->call('saveDraft')
+            ->assertNotified();
+
+        $gradingSheet->refresh();
+
+        $exportedSpreadsheet = app(GradingSheetExporter::class)->buildSpreadsheet(
+            $gradingSheet->load('section'),
+            $gradingSheet->title,
+            $gradingSheet->formula_spec,
+            $gradingSheet->columns,
+            $gradingSheet->rows,
+        );
+        $writer = new Xlsx($exportedSpreadsheet);
+        $writer->setPreCalculateFormulas(false);
+        $writer->save($exportedPath);
+        $exportedSpreadsheet->disconnectWorksheets();
+
+        $reloaded = IOFactory::load($exportedPath);
+        $reloadedInput = $reloaded->getSheetByName('INPUT DATA');
+        $reloadedFirst = $reloaded->getSheetByName('1ST');
+
+        expect($reloaded->getSheetNames())->toBe(['INPUT DATA', '1ST'])
+            ->and($reloadedInput)->not->toBeNull()
+            ->and($reloadedInput->getCell('AE8')->getValue())->toBe('Academic Track (except Immersion)')
+            ->and($reloadedFirst)->not->toBeNull()
+            ->and($reloadedFirst->getCell('G11')->getValue())->toEqual(25.0)
+            ->and($reloadedFirst->getCell('F13')->getValue())->toEqual(18.0)
+            ->and($reloadedFirst->getCell('G13')->getValue())->toEqual(22.0)
+            ->and($reloadedFirst->getCell('S13')->getValue())->toEqual(45.0)
+            ->and($reloadedFirst->getCell('AF13')->getValue())->toEqual(40.0)
+            ->and($reloadedFirst->getCell('F14')->getValue())->toEqual(15.0)
+            ->and($reloadedFirst->getCell('G14')->getValue())->toEqual(20.0)
+            ->and($reloadedFirst->getCell('B13')->isFormula())->toBeTrue()
+            ->and($reloadedFirst->getCell('P13')->isFormula())->toBeTrue()
+            ->and($reloadedFirst->getCell('P13')->getValue())->toBe('=SUM(F13:O13)')
+            ->and($reloadedFirst->getCell('AJ13')->isFormula())->toBeTrue()
+            ->and($reloadedFirst->getCell('AJ13')->getValue())->toBe('=IF(AI13>=60,75,60)');
+
+        $reloaded->disconnectWorksheets();
+    } finally {
+        @unlink($absPath);
+        @unlink($exportedPath);
+    }
 });

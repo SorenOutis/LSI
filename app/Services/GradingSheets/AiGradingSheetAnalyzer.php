@@ -309,6 +309,7 @@ PROMPT;
 
         return [
             'selected_sheet' => $sheet['name'],
+            'layout_type' => 'generic',
             'header_row' => $headerRowNum,
             'max_score_row' => $maxScoreRowNum,
             'data_start_row' => $dataStartRow,
@@ -530,12 +531,9 @@ PROMPT;
             ];
         }
 
-        if ($columns === []) {
-            return null;
-        }
-
         return [
             'selected_sheet' => $sheet['name'],
+            'layout_type' => 'deped_shs',
             'header_row' => $catRowNum,
             'max_score_row' => $hpsRowNum,
             'data_start_row' => $hpsRowNum + 1,
@@ -618,6 +616,7 @@ PROMPT;
         $nameCol = 'B';
         $finalCol = null;
         $columns = [];
+        $fallbackColumns = [];
 
         foreach ($headerRow['cells'] as $colLetter => $cell) {
             $label = trim((string) ($cell['value'] ?? $cell['raw'] ?? ''));
@@ -646,26 +645,31 @@ PROMPT;
                 continue;
             }
 
-            if (! is_numeric($hpsVal) || (float) $hpsVal <= 0) {
-                continue;
-            }
-
             $isExam = str_contains($lower, 'exam');
-            $columns[] = [
+            $entry = [
                 'col_letter' => $colLetter,
                 'title' => $label,
                 'task_type' => $isExam ? 'Major Exam' : 'Activity',
                 'weight_group' => $isExam ? 'exam' : 'class_standing',
-                'max_points' => (float) $hpsVal,
+                'max_points' => (is_numeric($hpsVal) && (float) $hpsVal > 0) ? (float) $hpsVal : 100.0,
             ];
+
+            if (! is_numeric($hpsVal) || (float) $hpsVal <= 0) {
+                $fallbackColumns[] = $entry;
+
+                continue;
+            }
+
+            $columns[] = $entry;
         }
 
         if ($columns === []) {
-            return null;
+            $columns = $fallbackColumns;
         }
 
         return [
             'selected_sheet' => $sheet['name'],
+            'layout_type' => 'dccp_college',
             'header_row' => (int) $headerRow['row'],
             'max_score_row' => (int) $hpsRow['row'],
             'data_start_row' => (int) $hpsRow['row'] + 1,
@@ -790,6 +794,7 @@ PROMPT;
 
             $rows[] = [
                 'row_id' => (string) Str::uuid(),
+                'source_row' => (int) $rowObj['row'],
                 'raw_name' => $rawName,
                 'student_id_code' => $studentId !== '' ? $studentId : null,
                 'user_id' => null,
@@ -808,6 +813,17 @@ PROMPT;
             'components' => array_values($components),
             'transmutation' => (string) ($blueprint['transmutation'] ?? ($section->school_level === Section::SCHOOL_LEVEL_SENIOR_HIGH ? 'deped_shs' : 'none')),
             'rounding_mode' => 'half_up',
+            'source_layout' => [
+                'sheet_name' => (string) ($blueprint['selected_sheet'] ?? $sheet['name'] ?? ''),
+                'layout_type' => (string) ($blueprint['layout_type'] ?? 'generic'),
+                'header_row' => isset($blueprint['header_row']) ? (int) $blueprint['header_row'] : null,
+                'max_score_row' => isset($blueprint['max_score_row']) ? (int) $blueprint['max_score_row'] : null,
+                'data_start_row' => isset($blueprint['data_start_row']) ? (int) $blueprint['data_start_row'] : 2,
+                'student_name_col' => $nameCol,
+                'first_name_col' => $firstNameCol,
+                'last_name_col' => $lastNameCol,
+                'final_grade_col' => $finalCol,
+            ],
         ];
 
         $detectedTrack = $section->school_level === Section::SCHOOL_LEVEL_SENIOR_HIGH
