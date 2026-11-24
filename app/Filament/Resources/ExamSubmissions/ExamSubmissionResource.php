@@ -40,9 +40,9 @@ class ExamSubmissionResource extends Resource
         return $query;
     }
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Learning';
+    protected static string|\UnitEnum|null $navigationGroup = 'Assessments & Grading';
 
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 2;
 
     public static function form(Schema $schema): Schema
     {

@@ -31,7 +31,7 @@ class LoungeSettings extends Page implements HasSchemas
 
     protected static string|UnitEnum|null $navigationGroup = 'Community';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 8;
 
     protected static ?string $title = 'Community Lounge Settings';
 
