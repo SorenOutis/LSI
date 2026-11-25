@@ -278,6 +278,29 @@ class GradingSheetExporter
     ): Spreadsheet {
         $spreadsheet = IOFactory::load($sourcePath);
         $worksheet = $this->resolveTargetWorksheet($spreadsheet, $sheet, $formulaSpec);
+
+        $this->populateWorksheetFromSheet($spreadsheet, $worksheet, $sheet, $formulaSpec, $columns, $rows);
+
+        $spreadsheet->setActiveSheetIndex($spreadsheet->getIndex($worksheet));
+
+        return $spreadsheet;
+    }
+
+    /**
+     * Write updated scores, HPS, new columns, and fallback grades into one target worksheet in place.
+     *
+     * @param  array<string, mixed>  $formulaSpec
+     * @param  list<array<string, mixed>>  $columns
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function populateWorksheetFromSheet(
+        Spreadsheet $spreadsheet,
+        Worksheet $worksheet,
+        GradingSheet $sheet,
+        array $formulaSpec,
+        array $columns,
+        array $rows,
+    ): void {
         $layout = $this->resolveLayoutMetadata($worksheet, $formulaSpec, $sheet);
 
         $layoutType = $layout['layout_type'];
@@ -447,10 +470,6 @@ class GradingSheetExporter
                 }
             }
         }
-
-        $spreadsheet->setActiveSheetIndex($spreadsheet->getIndex($worksheet));
-
-        return $spreadsheet;
     }
 
     private function resolveSourceFilePath(GradingSheet $sheet): ?string
@@ -494,7 +513,7 @@ class GradingSheetExporter
         $needles = match (true) {
             str_contains($term, 'prelim') => ['prelim'],
             str_contains($term, 'midterm') => ['midterm', 'mid'],
-            str_contains($term, 'final') => ['final'],
+            str_contains($term, 'final') => ['final', 'tfg'],
             str_contains($normalized, 'first semester - 1st') => ['1st', 'q1', 'quarter 1'],
             str_contains($normalized, 'first semester - 2nd') => ['2nd', 'q2', 'quarter 2'],
             str_contains($normalized, 'second semester - 1st') => ['1st', 'q3', '3rd', 'quarter 3'],
@@ -504,14 +523,30 @@ class GradingSheetExporter
 
         $nonHelperSheets = [];
         foreach ($spreadsheet->getWorksheetIterator() as $ws) {
-            $lowerTitle = mb_strtolower($ws->getTitle());
-            if (str_contains($lowerTitle, 'helper') || str_contains($lowerTitle, 'input data') || str_contains($lowerTitle, 'summary')) {
+            $lowerTitle = mb_strtolower(trim($ws->getTitle()));
+            if (
+                $this->isSummaryFfgTitle($lowerTitle)
+                || str_contains($lowerTitle, 'final semestral')
+                || str_contains($lowerTitle, 'helper')
+                || str_contains($lowerTitle, 'input data')
+                || str_contains($lowerTitle, 'summary')
+            ) {
                 continue;
             }
             $nonHelperSheets[] = $ws;
+        }
 
-            foreach ($needles as $needle) {
-                if (str_contains($lowerTitle, $needle)) {
+        foreach ($needles as $needle) {
+            foreach ($nonHelperSheets as $ws) {
+                if (mb_strtolower(trim($ws->getTitle())) === $needle) {
+                    return $ws;
+                }
+            }
+        }
+
+        foreach ($needles as $needle) {
+            foreach ($nonHelperSheets as $ws) {
+                if (str_contains(mb_strtolower(trim($ws->getTitle())), $needle)) {
                     return $ws;
                 }
             }
@@ -633,7 +668,7 @@ class GradingSheetExporter
                 $lower = mb_strtolower($this->readInferenceCellValue($worksheet, "{$colLetter}{$dccpHeaderRow}"));
                 if (str_contains($lower, 'name of students') || $lower === 'name') {
                     $nameCol = $colLetter;
-                } elseif (str_contains($lower, '_grd') || str_contains($lower, 'final') || str_contains($lower, 'grade')) {
+                } elseif ($this->isSummaryGradeCellHeader($lower)) {
                     $finalCol = $colLetter;
                 }
             }
@@ -668,7 +703,7 @@ class GradingSheetExporter
                 $lastNameCol = $colLetter;
             } elseif (str_contains($lower, 'learner') || str_contains($lower, 'student name') || str_contains($lower, 'full name') || $lower === 'name' || $lower === 'names' || $lower === 'student') {
                 $nameCol = $colLetter;
-            } elseif (str_contains($lower, 'final') || str_contains($lower, 'grade') || str_contains($lower, 'average')) {
+            } elseif ($this->isSummaryGradeCellHeader($lower)) {
                 $finalCol = $colLetter;
             }
         }
@@ -815,6 +850,33 @@ class GradingSheetExporter
         return trim((string) preg_replace('/\s+/', ' ', mb_strtolower($name)));
     }
 
+    private function isSummaryFfgTitle(string $lowerTitle): bool
+    {
+        return $lowerTitle === 'ffg'
+            || str_contains($lowerTitle, 'final grade report')
+            || str_contains($lowerTitle, 'final final grade');
+    }
+
+    private function isSummaryGradeCellHeader(string $lowerHeader): bool
+    {
+        if (
+            str_contains($lowerHeader, 'exam')
+            || str_contains($lowerHeader, 'quiz')
+            || str_contains($lowerHeader, 'project')
+            || str_contains($lowerHeader, 'task')
+            || str_contains($lowerHeader, 'activity')
+        ) {
+            return false;
+        }
+
+        return str_contains($lowerHeader, '_grd')
+            || str_contains($lowerHeader, 'final')
+            || str_contains($lowerHeader, 'grade')
+            || str_contains($lowerHeader, 'average')
+            || $lowerHeader === 'tfg'
+            || $lowerHeader === 'ffg';
+    }
+
     /**
      * Render the spreadsheet directly to an .xlsx binary string or output stream.
      *
@@ -830,6 +892,429 @@ class GradingSheetExporter
         array $rows,
     ): void {
         $spreadsheet = $this->buildSpreadsheet($sheet, $title, $formulaSpec, $columns, $rows);
+        $writer = new Xlsx($spreadsheet);
+        $writer->setPreCalculateFormulas(false);
+        $writer->save('php://output');
+        $spreadsheet->disconnectWorksheets();
+    }
+
+    /**
+     * Build a College FFG Excel workbook. When `$termSheets` references the original uploaded workbook,
+     * populate every term tab (PRELIM, MIDTERM, FINAL) in place and preserve its existing FFG worksheet & formulas;
+     * otherwise generate a standalone formatted FFG worksheet.
+     *
+     * @param  list<array<string, mixed>>  $ffgRows
+     * @param  list<GradingSheet>  $termSheets
+     */
+    public function buildFfgSpreadsheet(Section $section, array $ffgRows, array $termSheets = []): Spreadsheet
+    {
+        $sourcePath = null;
+        foreach ($termSheets as $termSheet) {
+            $candidate = $this->resolveSourceFilePath($termSheet);
+            if ($candidate !== null) {
+                $sourcePath = $candidate;
+                break;
+            }
+        }
+
+        if ($sourcePath !== null) {
+            try {
+                $spreadsheet = IOFactory::load($sourcePath);
+
+                foreach ($termSheets as $termSheet) {
+                    $termFormulaSpec = is_array($termSheet->formula_spec) ? $termSheet->formula_spec : [];
+                    $termColumns = is_array($termSheet->columns) ? array_values($termSheet->columns) : [];
+                    $termRows = is_array($termSheet->rows) ? array_values($termSheet->rows) : [];
+                    $worksheet = $this->resolveTargetWorksheet($spreadsheet, $termSheet, $termFormulaSpec);
+
+                    $this->populateWorksheetFromSheet(
+                        $spreadsheet,
+                        $worksheet,
+                        $termSheet,
+                        $termFormulaSpec,
+                        $termColumns,
+                        $termRows,
+                    );
+                }
+
+                $existingFfgSheet = null;
+                foreach ($spreadsheet->getWorksheetIterator() as $ws) {
+                    if ($this->isSummaryFfgTitle(mb_strtolower(trim($ws->getTitle())))) {
+                        $existingFfgSheet = $ws;
+                        break;
+                    }
+                }
+
+                if ($existingFfgSheet !== null) {
+                    $spreadsheet->setActiveSheetIndex($spreadsheet->getIndex($existingFfgSheet));
+                } else {
+                    $ffgSheet = $spreadsheet->createSheet();
+                    $this->writeFfgWorksheet($ffgSheet, $section, $ffgRows);
+                    $spreadsheet->setActiveSheetIndex($spreadsheet->getIndex($ffgSheet));
+                }
+
+                return $spreadsheet;
+            } catch (\Throwable) {
+                // Fall back to generating a clean standalone FFG workbook if template loading fails.
+            }
+        }
+
+        return $this->buildFreshFfgSpreadsheet($section, $ffgRows);
+    }
+
+    /**
+     * Build a standalone College FFG (Final Grade Report) Excel workbook combining Prelim (30%),
+     * Midterm (30%), and Final / TFG (40%) without attendance columns.
+     *
+     * @param  list<array<string, mixed>>  $ffgRows
+     */
+    private function buildFreshFfgSpreadsheet(Section $section, array $ffgRows): Spreadsheet
+    {
+        $spreadsheet = new Spreadsheet;
+        $worksheet = $spreadsheet->getActiveSheet();
+        $this->writeFfgWorksheet($worksheet, $section, $ffgRows);
+
+        return $spreadsheet;
+    }
+
+    /**
+     * Populate an FFG worksheet with rounded whole-number formulas and PASSED/FAILED remarks.
+     *
+     * @param  list<array<string, mixed>>  $ffgRows
+     */
+    private function writeFfgWorksheet(Worksheet $worksheet, Section $section, array $ffgRows): void
+    {
+        $worksheet->setTitle('FFG');
+
+        $worksheet->setCellValue('A1', "{$section->name} — FINAL GRADE REPORT (FFG)");
+        $worksheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+
+        $worksheet->setCellValue(
+            'A2',
+            'Level: College | Formula: 30% Prelim + 30% Midterm + 40% TFG (Rounded Whole Number • Passing >= '.Section::COLLEGE_FFG_PASSING_GRADE.')'
+        );
+        $worksheet->getStyle('A2')->getFont()->setSize(10)->setItalic(true);
+
+        $headerRow = 4;
+        $weightRow = 5;
+
+        $worksheet->setCellValue("A{$headerRow}", '#');
+        $worksheet->setCellValue("B{$headerRow}", 'Student');
+        $worksheet->setCellValue("C{$headerRow}", 'Matched Account');
+        $worksheet->setCellValue("D{$headerRow}", 'Prelim');
+        $worksheet->setCellValue("E{$headerRow}", 'Midterm');
+        $worksheet->setCellValue("F{$headerRow}", 'TFG (Final)');
+        $worksheet->setCellValue("G{$headerRow}", 'FFG');
+        $worksheet->setCellValue("H{$headerRow}", 'Remarks');
+
+        $worksheet->setCellValue("B{$weightRow}", 'Component Weight');
+        $worksheet->setCellValue("D{$weightRow}", 0.30);
+        $worksheet->setCellValue("E{$weightRow}", 0.30);
+        $worksheet->setCellValue("F{$weightRow}", 0.40);
+        $worksheet->setCellValue("G{$weightRow}", 1.00);
+        $worksheet->getStyle("D{$weightRow}:G{$weightRow}")->getNumberFormat()->setFormatCode('0%');
+
+        $currentRow = 6;
+        foreach ($ffgRows as $idx => $row) {
+            $worksheet->setCellValue("A{$currentRow}", $idx + 1);
+            $worksheet->setCellValue("B{$currentRow}", (string) ($row['raw_name'] ?? ''));
+            $worksheet->setCellValue("C{$currentRow}", (string) ($row['matched_label'] ?? 'Unmatched'));
+
+            if (isset($row['prelim']) && is_numeric($row['prelim'])) {
+                $worksheet->setCellValue("D{$currentRow}", (float) $row['prelim']);
+            }
+            if (isset($row['midterm']) && is_numeric($row['midterm'])) {
+                $worksheet->setCellValue("E{$currentRow}", (float) $row['midterm']);
+            }
+            if (isset($row['final']) && is_numeric($row['final'])) {
+                $worksheet->setCellValue("F{$currentRow}", (float) $row['final']);
+            }
+
+            $worksheet->setCellValue(
+                "G{$currentRow}",
+                "=IF(COUNT(D{$currentRow}:F{$currentRow})=3,ROUND((D{$currentRow}*0.3+E{$currentRow}*0.3+F{$currentRow}*0.4),0),\"\")"
+            );
+            $worksheet->setCellValue(
+                "H{$currentRow}",
+                "=IF(G{$currentRow}=\"\",\"Incomplete\",IF(G{$currentRow}>=".Section::COLLEGE_FFG_PASSING_GRADE.',"PASSED","FAILED"))'
+            );
+            $worksheet->getStyle("G{$currentRow}:H{$currentRow}")->getFont()->setBold(true);
+
+            $currentRow++;
+        }
+
+        $lastDataRow = max($weightRow, $currentRow - 1);
+
+        $worksheet->getStyle("A{$headerRow}:H{$headerRow}")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => [
+                'fillType' => Fill::FILL_SOLID,
+                'startColor' => ['rgb' => '1F2937'],
+            ],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+                'vertical' => Alignment::VERTICAL_CENTER,
+            ],
+        ]);
+        $worksheet->getRowDimension($headerRow)->setRowHeight(26);
+
+        $worksheet->getStyle("A{$weightRow}:H{$weightRow}")->applyFromArray([
+            'font' => ['bold' => true],
+            'fill' => [
+                'fillType' => Fill::FILL_SOLID,
+                'startColor' => ['rgb' => 'FEF3C7'],
+            ],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+            ],
+        ]);
+        $worksheet->getStyle("B{$weightRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+
+        $worksheet->getStyle("A{$headerRow}:H{$lastDataRow}")->applyFromArray([
+            'borders' => [
+                'allBorders' => [
+                    'borderStyle' => Border::BORDER_THIN,
+                    'color' => ['rgb' => 'D1D5DB'],
+                ],
+            ],
+        ]);
+
+        if ($lastDataRow >= 6) {
+            $worksheet->getStyle("A6:A{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $worksheet->getStyle("D6:H{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        }
+
+        $worksheet->getColumnDimension('A')->setWidth(6);
+        $worksheet->getColumnDimension('B')->setWidth(28);
+        $worksheet->getColumnDimension('C')->setWidth(32);
+        foreach (['D', 'E', 'F', 'G', 'H'] as $colLetter) {
+            $worksheet->getColumnDimension($colLetter)->setWidth(15);
+        }
+
+        $worksheet->freezePane('D6');
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $ffgRows
+     * @param  list<GradingSheet>  $termSheets
+     */
+    public function writeFfgToOutput(Section $section, array $ffgRows, array $termSheets = []): void
+    {
+        $spreadsheet = $this->buildFfgSpreadsheet($section, $ffgRows, $termSheets);
+        $writer = new Xlsx($spreadsheet);
+        $writer->setPreCalculateFormulas(false);
+        $writer->save('php://output');
+        $spreadsheet->disconnectWorksheets();
+    }
+
+    /**
+     * Build a Senior High School Final Semestral Grade workbook. When `$quarterSheets` references
+     * the uploaded DepEd SHS E-Class Record template, populate both quarter tabs in place and preserve
+     * the existing `Final Semestral Grade` worksheet and formulas; otherwise generate a clean standalone sheet.
+     *
+     * @param  list<array<string, mixed>>  $semestralRows
+     * @param  list<GradingSheet>  $quarterSheets
+     */
+    public function buildShsSemestralSpreadsheet(
+        Section $section,
+        string $semesterKey,
+        array $semestralRows,
+        array $quarterSheets = [],
+    ): Spreadsheet {
+        $sourcePath = null;
+        foreach ($quarterSheets as $quarterSheet) {
+            $candidate = $this->resolveSourceFilePath($quarterSheet);
+            if ($candidate !== null) {
+                $sourcePath = $candidate;
+                break;
+            }
+        }
+
+        if ($sourcePath !== null) {
+            try {
+                $spreadsheet = IOFactory::load($sourcePath);
+
+                $inputSheet = $spreadsheet->getSheetByName('INPUT DATA');
+                if ($inputSheet && ! $inputSheet->getCell('S8')->isFormula()) {
+                    $inputSheet->setCellValue('S8', $semesterKey === 'second_semester' ? '2ND' : '1ST');
+                }
+
+                foreach ($quarterSheets as $quarterSheet) {
+                    $qFormulaSpec = is_array($quarterSheet->formula_spec) ? $quarterSheet->formula_spec : [];
+                    $qColumns = is_array($quarterSheet->columns) ? array_values($quarterSheet->columns) : [];
+                    $qRows = is_array($quarterSheet->rows) ? array_values($quarterSheet->rows) : [];
+                    $worksheet = $this->resolveTargetWorksheet($spreadsheet, $quarterSheet, $qFormulaSpec);
+
+                    $this->populateWorksheetFromSheet(
+                        $spreadsheet,
+                        $worksheet,
+                        $quarterSheet,
+                        $qFormulaSpec,
+                        $qColumns,
+                        $qRows,
+                    );
+                }
+
+                $existingFinalSheet = null;
+                foreach ($spreadsheet->getWorksheetIterator() as $ws) {
+                    if (str_contains(mb_strtolower(trim($ws->getTitle())), 'final semestral')) {
+                        $existingFinalSheet = $ws;
+                        break;
+                    }
+                }
+
+                if ($existingFinalSheet !== null) {
+                    $spreadsheet->setActiveSheetIndex($spreadsheet->getIndex($existingFinalSheet));
+                } else {
+                    $semestralSheet = $spreadsheet->createSheet();
+                    $this->writeShsSemestralWorksheet($semestralSheet, $section, $semesterKey, $semestralRows);
+                    $spreadsheet->setActiveSheetIndex($spreadsheet->getIndex($semestralSheet));
+                }
+
+                return $spreadsheet;
+            } catch (\Throwable) {
+                // Fall back to generating a standalone Final Semestral Grade workbook if template loading fails.
+            }
+        }
+
+        $spreadsheet = new Spreadsheet;
+        $this->writeShsSemestralWorksheet($spreadsheet->getActiveSheet(), $section, $semesterKey, $semestralRows);
+
+        return $spreadsheet;
+    }
+
+    /**
+     * Populate a standalone SHS Final Semestral Grade worksheet with ROUND(AVERAGE(Q1, Q2), 0)
+     * and PASSED/FAILED remarks formulas.
+     *
+     * @param  list<array<string, mixed>>  $semestralRows
+     */
+    private function writeShsSemestralWorksheet(
+        Worksheet $worksheet,
+        Section $section,
+        string $semesterKey,
+        array $semestralRows,
+    ): void {
+        $worksheet->setTitle('Final Semestral Grade');
+
+        $semesterLabel = $semesterKey === 'second_semester' ? 'Second Semester' : 'First Semester';
+        $q1Label = $semesterKey === 'second_semester' ? '3rd Quarter' : '1st Quarter';
+        $q2Label = $semesterKey === 'second_semester' ? '4th Quarter' : '2nd Quarter';
+
+        $worksheet->setCellValue('A1', "{$section->name} — FINAL SEMESTRAL GRADE ({$semesterLabel})");
+        $worksheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+
+        $worksheet->setCellValue(
+            'A2',
+            "Level: Senior High School | Formula: ROUND(AVERAGE({$q1Label}, {$q2Label}), 0) • Passing >= ".Section::SHS_PASSING_GRADE
+        );
+        $worksheet->getStyle('A2')->getFont()->setSize(10)->setItalic(true);
+
+        $headerRow = 4;
+        $weightRow = 5;
+
+        $worksheet->setCellValue("A{$headerRow}", '#');
+        $worksheet->setCellValue("B{$headerRow}", 'Student');
+        $worksheet->setCellValue("C{$headerRow}", 'Matched Account');
+        $worksheet->setCellValue("D{$headerRow}", $q1Label);
+        $worksheet->setCellValue("E{$headerRow}", $q2Label);
+        $worksheet->setCellValue("F{$headerRow}", 'Final Semestral Grade');
+        $worksheet->setCellValue("G{$headerRow}", 'Remarks');
+
+        $worksheet->setCellValue("B{$weightRow}", 'Quarter Weight');
+        $worksheet->setCellValue("D{$weightRow}", 0.50);
+        $worksheet->setCellValue("E{$weightRow}", 0.50);
+        $worksheet->setCellValue("F{$weightRow}", 1.00);
+        $worksheet->getStyle("D{$weightRow}:F{$weightRow}")->getNumberFormat()->setFormatCode('0%');
+
+        $currentRow = 6;
+        foreach ($semestralRows as $idx => $row) {
+            $worksheet->setCellValue("A{$currentRow}", $idx + 1);
+            $worksheet->setCellValue("B{$currentRow}", (string) ($row['raw_name'] ?? ''));
+            $worksheet->setCellValue("C{$currentRow}", (string) ($row['matched_label'] ?? 'Unmatched'));
+
+            if (isset($row['q1']) && is_numeric($row['q1'])) {
+                $worksheet->setCellValue("D{$currentRow}", (float) $row['q1']);
+            }
+            if (isset($row['q2']) && is_numeric($row['q2'])) {
+                $worksheet->setCellValue("E{$currentRow}", (float) $row['q2']);
+            }
+
+            $worksheet->setCellValue(
+                "F{$currentRow}",
+                "=IF(COUNT(D{$currentRow}:E{$currentRow})=2,ROUND(AVERAGE(D{$currentRow},E{$currentRow}),0),\"\")"
+            );
+            $worksheet->setCellValue(
+                "G{$currentRow}",
+                "=IF(F{$currentRow}=\"\",\"Incomplete\",IF(F{$currentRow}>=".Section::SHS_PASSING_GRADE.',"PASSED","FAILED"))'
+            );
+            $worksheet->getStyle("F{$currentRow}:G{$currentRow}")->getFont()->setBold(true);
+
+            $currentRow++;
+        }
+
+        $lastDataRow = max($weightRow, $currentRow - 1);
+
+        $worksheet->getStyle("A{$headerRow}:G{$headerRow}")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => [
+                'fillType' => Fill::FILL_SOLID,
+                'startColor' => ['rgb' => '1F2937'],
+            ],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+                'vertical' => Alignment::VERTICAL_CENTER,
+            ],
+        ]);
+        $worksheet->getRowDimension($headerRow)->setRowHeight(26);
+
+        $worksheet->getStyle("A{$weightRow}:G{$weightRow}")->applyFromArray([
+            'font' => ['bold' => true],
+            'fill' => [
+                'fillType' => Fill::FILL_SOLID,
+                'startColor' => ['rgb' => 'FEF3C7'],
+            ],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+            ],
+        ]);
+        $worksheet->getStyle("B{$weightRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+
+        $worksheet->getStyle("A{$headerRow}:G{$lastDataRow}")->applyFromArray([
+            'borders' => [
+                'allBorders' => [
+                    'borderStyle' => Border::BORDER_THIN,
+                    'color' => ['rgb' => 'D1D5DB'],
+                ],
+            ],
+        ]);
+
+        if ($lastDataRow >= 6) {
+            $worksheet->getStyle("A6:A{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $worksheet->getStyle("D6:G{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        }
+
+        $worksheet->getColumnDimension('A')->setWidth(6);
+        $worksheet->getColumnDimension('B')->setWidth(28);
+        $worksheet->getColumnDimension('C')->setWidth(32);
+        foreach (['D', 'E', 'F', 'G'] as $colLetter) {
+            $worksheet->getColumnDimension($colLetter)->setWidth(18);
+        }
+
+        $worksheet->freezePane('D6');
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $semestralRows
+     * @param  list<GradingSheet>  $quarterSheets
+     */
+    public function writeShsSemestralToOutput(
+        Section $section,
+        string $semesterKey,
+        array $semestralRows,
+        array $quarterSheets = [],
+    ): void {
+        $spreadsheet = $this->buildShsSemestralSpreadsheet($section, $semesterKey, $semestralRows, $quarterSheets);
         $writer = new Xlsx($spreadsheet);
         $writer->setPreCalculateFormulas(false);
         $writer->save('php://output');

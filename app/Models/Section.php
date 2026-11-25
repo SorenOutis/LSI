@@ -27,6 +27,27 @@ class Section extends Model
 
     public const SCHOOL_LEVEL_SENIOR_HIGH = 'senior_high';
 
+    public const COLLEGE_PERIOD_FFG = 'FFG';
+
+    public const COLLEGE_FFG_PASSING_GRADE = 75;
+
+    /**
+     * Canonical College Final Final Grade (FFG) weights across the 3 term sheets.
+     *
+     * @var array<string, float>
+     */
+    public const COLLEGE_FFG_WEIGHTS = [
+        'Prelim' => 0.30,
+        'Midterm' => 0.30,
+        'Final' => 0.40,
+    ];
+
+    public const SHS_FIRST_SEMESTER_FINAL = 'First Semester - Final Semestral Grade';
+
+    public const SHS_SECOND_SEMESTER_FINAL = 'Second Semester - Final Semestral Grade';
+
+    public const SHS_PASSING_GRADE = 75;
+
     protected $hidden = [
         'password',
     ];
@@ -156,8 +177,6 @@ class Section extends Model
         return [
             'First Semester - 1st Quarter Grade' => 'First Semester - 1st Quarter Grade',
             'First Semester - 2nd Quarter Grade' => 'First Semester - 2nd Quarter Grade',
-            'Second Semester - 1st Quarter Grade' => 'Second Semester - 1st Quarter Grade',
-            'Second Semester - 2nd Quarter Grade' => 'Second Semester - 2nd Quarter Grade',
         ];
     }
 
@@ -178,21 +197,36 @@ class Section extends Model
                     ],
                 ],
             ],
-            [
-                'key' => 'second_semester',
-                'label' => 'Second Semester',
-                'quarters' => [
-                    [
-                        'key' => 'Second Semester - 1st Quarter Grade',
-                        'label' => '1st Quarter Grade',
-                    ],
-                    [
-                        'key' => 'Second Semester - 2nd Quarter Grade',
-                        'label' => '2nd Quarter Grade',
-                    ],
-                ],
-            ],
         ];
+    }
+
+    public static function seniorHighFinalPeriodForSemester(string $semesterKey): string
+    {
+        return $semesterKey === 'second_semester'
+            ? self::SHS_SECOND_SEMESTER_FINAL
+            : self::SHS_FIRST_SEMESTER_FINAL;
+    }
+
+    public static function isSeniorHighFinalPeriod(?string $period): bool
+    {
+        $trimmed = trim((string) $period);
+
+        return $trimmed === self::SHS_FIRST_SEMESTER_FINAL
+            || $trimmed === self::SHS_SECOND_SEMESTER_FINAL;
+    }
+
+    public static function seniorHighSemesterKeyForQuarterPeriod(?string $period): ?string
+    {
+        $trimmed = trim((string) $period);
+        foreach (self::seniorHighGradeSemesters() as $semester) {
+            foreach ($semester['quarters'] as $quarter) {
+                if (strcasecmp($trimmed, $quarter['key']) === 0) {
+                    return $semester['key'];
+                }
+            }
+        }
+
+        return null;
     }
 
     public static function examTermOptions(?string $schoolLevel = null): array
@@ -200,8 +234,6 @@ class Section extends Model
         $shsOptions = [
             'First Semester - 1st Quarter' => 'First Semester - 1st Quarter',
             'First Semester - 2nd Quarter' => 'First Semester - 2nd Quarter',
-            'Second Semester - 1st Quarter' => 'Second Semester - 1st Quarter',
-            'Second Semester - 2nd Quarter' => 'Second Semester - 2nd Quarter',
         ];
 
         $collegeOptions = [

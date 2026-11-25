@@ -79,6 +79,31 @@ class AssignmentForm
                         return static::termHelperTextForSections((array) $sectionIds);
                     })
                     ->columnSpan(1),
+                Select::make('grading_component')
+                    ->label('Grading Sheet Component')
+                    ->placeholder('Auto-detect from title & section')
+                    ->options(function (Get $get, ?Assignment $record): array {
+                        $sectionIds = $get('sections') ?? $record?->sections()->pluck('sections.id')->all() ?? [];
+                        $ids = collect($sectionIds)->filter()->values()->all();
+                        $levels = empty($ids)
+                            ? []
+                            : Section::whereIn('id', $ids)->pluck('school_level')->unique()->values()->all();
+                        $isShs = count($levels) === 1 && $levels[0] === Section::SCHOOL_LEVEL_SENIOR_HIGH;
+                        $isCollege = count($levels) === 1 && $levels[0] === Section::SCHOOL_LEVEL_COLLEGE;
+
+                        return [
+                            'written_work' => $isShs
+                                ? 'Written Work'
+                                : ($isCollege ? 'Class Standing (Activity / Quiz)' : 'Written Work / Class Standing'),
+                            'performance_task' => 'Performance Task',
+                            'quarterly_assessment' => $isShs
+                                ? 'Quarterly Assessment'
+                                : ($isCollege ? 'Major Exam' : 'Quarterly Assessment / Major Exam'),
+                            'exclude' => 'Exclude from Grading Sheet',
+                        ];
+                    })
+                    ->helperText('Controls which grading sheet category receives graded scores. Leave blank to auto-assign.')
+                    ->columnSpanFull(),
                 DateTimePicker::make('due_date')
                     ->label('Due date')
                     ->seconds(false)

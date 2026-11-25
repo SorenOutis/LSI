@@ -130,6 +130,28 @@ class ExamForm
                         return 'Pick a section to scope options to Senior High quarters or College periods.';
                     })
                     ->columnSpan(1),
+                Select::make('grading_component')
+                    ->label('Grading Sheet Component')
+                    ->placeholder('Auto-detect from title')
+                    ->options(function (Get $get, ?Exam $record): array {
+                        $sectionId = $get('section_id') ?? $record?->section_id;
+                        $section = $sectionId ? SectionModel::find($sectionId) : null;
+                        $isShs = $section?->school_level === SectionModel::SCHOOL_LEVEL_SENIOR_HIGH;
+                        $isCollege = $section?->school_level === SectionModel::SCHOOL_LEVEL_COLLEGE;
+
+                        return [
+                            'written_work' => $isShs
+                                ? 'Written Work'
+                                : ($isCollege ? 'Class Standing (Activity / Quiz)' : 'Written Work / Class Standing'),
+                            'performance_task' => 'Performance Task',
+                            'quarterly_assessment' => $isShs
+                                ? 'Quarterly Assessment'
+                                : ($isCollege ? 'Major Exam' : 'Quarterly Assessment / Major Exam'),
+                            'exclude' => 'Exclude from Grading Sheet',
+                        ];
+                    })
+                    ->helperText('Controls which grading sheet category receives student scores when submitted. Leave blank to infer from title (Quiz → Written Work, Exam → Major Exam/QA).')
+                    ->columnSpanFull(),
                 Textarea::make('description')
                     ->maxLength(65535)
                     ->columnSpanFull(),

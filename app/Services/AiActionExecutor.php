@@ -626,7 +626,7 @@ class AiActionExecutor
 
             $schoolLevel = $payload['school_level'] ?? Section::SCHOOL_LEVEL_COLLEGE;
             $defaultTerms = $schoolLevel === Section::SCHOOL_LEVEL_SENIOR_HIGH
-                ? ['First Semester - 1st Quarter', 'First Semester - 2nd Quarter', 'Second Semester - 1st Quarter', 'Second Semester - 2nd Quarter']
+                ? ['First Semester - 1st Quarter', 'First Semester - 2nd Quarter']
                 : ['Prelim', 'Midterm', 'Final'];
 
             $section = Section::query()->create([

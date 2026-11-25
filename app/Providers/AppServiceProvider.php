@@ -9,12 +9,14 @@ use App\Listeners\NotifyAdminsOnUserLogin;
 use App\Listeners\NotifyAdminsOnUserRegistered;
 use App\Models\AnonymousMessage;
 use App\Models\ExamSubmission;
+use App\Models\Grade;
 use App\Models\Section;
 use App\Models\Submission;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Observers\AnonymousMessageObserver;
 use App\Observers\ExamSubmissionObserver;
+use App\Observers\GradeObserver;
 use App\Observers\SectionObserver;
 use App\Observers\SubmissionObserver;
 use App\Observers\WorkspaceObserver;
@@ -113,6 +115,7 @@ class AppServiceProvider extends ServiceProvider
 
         ExamSubmission::observe(ExamSubmissionObserver::class);
         Submission::observe(SubmissionObserver::class);
+        Grade::observe(GradeObserver::class);
         Section::observe(SectionObserver::class);
         Workspace::observe(WorkspaceObserver::class);
         AnonymousMessage::observe(AnonymousMessageObserver::class);

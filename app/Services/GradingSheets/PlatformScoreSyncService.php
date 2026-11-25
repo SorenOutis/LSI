@@ -6,6 +6,8 @@ use App\Models\ActivityTask;
 use App\Models\ActivityTaskScore;
 use App\Models\Assignment;
 use App\Models\Exam;
+use App\Models\ExamPart;
+use App\Models\ExamSetAssignment;
 use App\Models\ExamSubmission;
 use App\Models\GradingSheet;
 use App\Models\Section;
@@ -61,9 +63,6 @@ class PlatformScoreSyncService
         $defaultPtGroup = in_array('performance_task', $componentKeys, true)
             ? 'performance_task'
             : $defaultActivityGroup;
-        $defaultExamGroup = in_array('exam', $componentKeys, true)
-            ? 'exam'
-            : (in_array('quarterly_assessment', $componentKeys, true) ? 'quarterly_assessment' : $defaultActivityGroup);
 
         $examsSynced = 0;
         $assignmentsSynced = 0;
@@ -76,7 +75,7 @@ class PlatformScoreSyncService
 
         // 1. Sync Exams matching this section & term
         $exams = Exam::query()
-            ->with('parts:id,exam_id,points')
+            ->with('parts:id,exam_id,exam_set_id,points,questions')
             ->where('section_id', $section->id)
             ->when(
                 $candidateTerms !== [],
@@ -87,18 +86,19 @@ class PlatformScoreSyncService
             ->get();
 
         foreach ($exams as $exam) {
-            $maxPoints = (float) $exam->parts->sum('points');
-            if ($maxPoints <= 0) {
-                $maxPoints = 100.0;
+            if ($exam->grading_component === 'exclude') {
+                continue;
             }
+
+            $spec = $this->resolveExamColumnSpec($exam, $formulaSpec, $isCollege);
 
             $colKey = $this->upsertLinkedColumn($columns, [
                 'source_type' => 'exam',
                 'source_id' => (int) $exam->id,
                 'title' => $exam->title,
-                'task_type' => $isCollege ? 'Major Exam' : 'Quarterly Assessment',
-                'weight_group' => $defaultExamGroup,
-                'max_points' => $maxPoints,
+                'task_type' => $spec['task_type'],
+                'weight_group' => $spec['weight_group'],
+                'max_points' => $spec['max_points'],
             ]);
 
             $scoresByUser = ExamSubmission::query()
@@ -130,20 +130,28 @@ class PlatformScoreSyncService
         $sectionUserIds = $section->users()->pluck('users.id')->all();
 
         foreach ($assignments as $assignment) {
-            $maxPoints = max(1.0, (float) ($assignment->points_possible ?? 100));
+            if ($assignment->grading_component === 'exclude') {
+                continue;
+            }
+
+            $spec = $this->resolveAssignmentColumnSpec($assignment, $formulaSpec, $isCollege);
 
             $colKey = $this->upsertLinkedColumn($columns, [
                 'source_type' => 'assignment',
                 'source_id' => (int) $assignment->id,
                 'title' => $assignment->title,
-                'task_type' => 'Assignment',
-                'weight_group' => $defaultActivityGroup,
-                'max_points' => $maxPoints,
+                'task_type' => $spec['task_type'],
+                'weight_group' => $spec['weight_group'],
+                'max_points' => $spec['max_points'],
             ]);
 
             $scoresByUser = Submission::query()
                 ->where('assignment_id', $assignment->id)
                 ->whereNotNull('points')
+                ->where(function ($q): void {
+                    $q->where('status', 'Graded')
+                        ->orWhere('points', '>', 0);
+                })
                 ->when($sectionUserIds !== [], fn ($q) => $q->whereIn('user_id', $sectionUserIds))
                 ->pluck('points', 'user_id')
                 ->all();
@@ -304,6 +312,154 @@ class PlatformScoreSyncService
             ];
             $rowIndexByUserId[$uid] = count($rows) - 1;
         }
+    }
+
+    /**
+     * Resolve `task_type`, `weight_group`, and accurate `max_points` (respecting exam sets and
+     * per-question points) for an online Exam on the given grading sheet formula.
+     *
+     * @param  array<string, mixed>  $formulaSpec
+     * @return array{task_type: string, weight_group: string, max_points: float}
+     */
+    public function resolveExamColumnSpec(
+        Exam $exam,
+        array $formulaSpec,
+        bool $isCollege,
+        ?int $userId = null,
+    ): array {
+        $parts = $exam->relationLoaded('parts')
+            ? $exam->parts
+            : $exam->parts()->get(['id', 'exam_id', 'exam_set_id', 'points', 'questions']);
+
+        if ($parts->contains(fn (ExamPart $part): bool => $part->exam_set_id !== null)) {
+            $targetSetId = $userId
+                ? ExamSetAssignment::query()
+                    ->where('exam_id', $exam->id)
+                    ->where('user_id', $userId)
+                    ->value('exam_set_id')
+                : null;
+
+            if (! $targetSetId) {
+                $targetSetId = $exam->sets()->orderBy('sort_order')->orderBy('id')->value('id')
+                    ?? $parts->pluck('exam_set_id')->filter()->min();
+            }
+
+            $parts = $parts->filter(
+                fn (ExamPart $part): bool => $part->exam_set_id === null || (int) $part->exam_set_id === (int) $targetSetId
+            );
+        }
+
+        $maxPoints = round((float) $parts->sum(fn (ExamPart $part): float => $part->totalPoints()), 2);
+        if ($maxPoints <= 0) {
+            $maxPoints = 100.0;
+        }
+
+        $componentChoice = trim((string) ($exam->grading_component ?? ''));
+        if ($componentChoice === '' || ! in_array($componentChoice, ['written_work', 'performance_task', 'quarterly_assessment'], true)) {
+            $lowerTitle = mb_strtolower(trim((string) $exam->title));
+            if (preg_match('/\b(quiz|written|seatwork|activity|drill|ww)\b/i', $lowerTitle) || str_contains($lowerTitle, 'quiz')) {
+                $componentChoice = 'written_work';
+            } elseif (preg_match('/\b(performance|practical|lab|project|demo|pt)\b/i', $lowerTitle) || preg_match('/pt\s*[#\d]/i', $lowerTitle)) {
+                $componentChoice = 'performance_task';
+            } else {
+                $componentChoice = 'quarterly_assessment';
+            }
+        }
+
+        [$weightGroup, $taskType] = $this->mapComponentToFormulaSpec($componentChoice, $formulaSpec, $isCollege);
+
+        return [
+            'task_type' => $taskType,
+            'weight_group' => $weightGroup,
+            'max_points' => $maxPoints,
+        ];
+    }
+
+    /**
+     * Resolve `task_type`, `weight_group`, and `max_points` for an Assignment on the given formula.
+     *
+     * @param  array<string, mixed>  $formulaSpec
+     * @return array{task_type: string, weight_group: string, max_points: float}
+     */
+    public function resolveAssignmentColumnSpec(
+        Assignment $assignment,
+        array $formulaSpec,
+        bool $isCollege,
+    ): array {
+        $maxPoints = max(1.0, (float) ($assignment->points_possible ?? 100));
+        $componentChoice = trim((string) ($assignment->grading_component ?? ''));
+
+        if ($componentChoice !== '' && in_array($componentChoice, ['written_work', 'performance_task', 'quarterly_assessment'], true)) {
+            [$weightGroup, $taskType] = $this->mapComponentToFormulaSpec($componentChoice, $formulaSpec, $isCollege);
+
+            return [
+                'task_type' => $taskType,
+                'weight_group' => $weightGroup,
+                'max_points' => $maxPoints,
+            ];
+        }
+
+        if ($isCollege) {
+            $componentKeys = collect($formulaSpec['components'] ?? [])->pluck('key')->all();
+            $weightGroup = in_array('class_standing', $componentKeys, true)
+                ? 'class_standing'
+                : (in_array('written_work', $componentKeys, true) ? 'written_work' : ($componentKeys[0] ?? 'class_standing'));
+
+            return [
+                'task_type' => 'Assignment',
+                'weight_group' => $weightGroup,
+                'max_points' => $maxPoints,
+            ];
+        }
+
+        $lowerTitle = mb_strtolower(trim((string) $assignment->title));
+        $isWritten = preg_match('/\b(quiz|written|seatwork|ww)\b/i', $lowerTitle) === 1;
+        $choice = $isWritten ? 'written_work' : 'performance_task';
+        [$weightGroup, $taskType] = $this->mapComponentToFormulaSpec($choice, $formulaSpec, false);
+
+        return [
+            'task_type' => $taskType,
+            'weight_group' => $weightGroup,
+            'max_points' => $maxPoints,
+        ];
+    }
+
+    /**
+     * Map canonical component choice (`written_work`, `performance_task`, `quarterly_assessment`)
+     * to a sheet's configured `weight_group` key and Activity Record `task_type`.
+     *
+     * @param  array<string, mixed>  $formulaSpec
+     * @return array{0: string, 1: string}
+     */
+    private function mapComponentToFormulaSpec(string $choice, array $formulaSpec, bool $isCollege): array
+    {
+        $componentKeys = collect($formulaSpec['components'] ?? [])->pluck('key')->all();
+        $defaultActivityGroup = in_array('class_standing', $componentKeys, true)
+            ? 'class_standing'
+            : (in_array('written_work', $componentKeys, true) ? 'written_work' : ($componentKeys[0] ?? 'written_work'));
+
+        if ($choice === 'quarterly_assessment') {
+            $group = in_array('exam', $componentKeys, true)
+                ? 'exam'
+                : (in_array('quarterly_assessment', $componentKeys, true) ? 'quarterly_assessment' : $defaultActivityGroup);
+            $taskType = $isCollege ? 'Major Exam' : 'Quarterly Assessment';
+
+            return [$group, $taskType];
+        }
+
+        if ($choice === 'performance_task') {
+            $group = in_array('performance_task', $componentKeys, true)
+                ? 'performance_task'
+                : $defaultActivityGroup;
+
+            return [$group, 'Performance Task'];
+        }
+
+        $group = in_array('written_work', $componentKeys, true)
+            ? 'written_work'
+            : $defaultActivityGroup;
+
+        return [$group, $isCollege ? 'Activity' : 'Written Work'];
     }
 
     /**

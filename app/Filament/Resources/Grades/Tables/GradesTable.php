@@ -39,8 +39,17 @@ class GradesTable
                     ->sortable(),
                 TextColumn::make('period')
                     ->badge()
-                    ->color('gray')
+                    ->color(fn (?string $state): string => ($state === Section::COLLEGE_PERIOD_FFG || Section::isSeniorHighFinalPeriod($state)) ? 'primary' : 'gray')
                     ->placeholder('—'),
+                TextColumn::make('remarks')
+                    ->badge()
+                    ->color(fn (?string $state): string => match (strtoupper((string) $state)) {
+                        'PASSED' => 'success',
+                        'FAILED' => 'danger',
+                        default => 'gray',
+                    })
+                    ->placeholder('—')
+                    ->toggleable(),
                 TextColumn::make('score')
                     ->formatStateUsing(fn ($record) => number_format((float) $record->score, 2).' / '.number_format((float) $record->max_score, 2))
                     ->sortable()

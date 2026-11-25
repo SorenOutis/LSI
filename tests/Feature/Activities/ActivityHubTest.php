@@ -270,8 +270,6 @@ it('scopes exam term options strictly by school level', function () {
     expect(array_keys($shs))->toBe([
         'First Semester - 1st Quarter',
         'First Semester - 2nd Quarter',
-        'Second Semester - 1st Quarter',
-        'Second Semester - 2nd Quarter',
     ]);
 });
 

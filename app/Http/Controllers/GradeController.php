@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Section;
 use App\Models\User;
+use App\Services\GradingSheets\GradingFormulaEngine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -87,18 +88,26 @@ class GradeController extends Controller
                             ->values()
                             ->all();
 
-                        $scores = collect($quarters)
-                            ->pluck('grade')
-                            ->filter()
-                            ->pluck('percentage')
-                            ->all();
+                        $q1Pct = $quarters[0]['grade']['percentage'] ?? null;
+                        $q2Pct = $quarters[1]['grade']['percentage'] ?? null;
+                        $semCalc = GradingFormulaEngine::computeShsSemestralGrade(
+                            $q1Pct !== null ? (float) $q1Pct : null,
+                            $q2Pct !== null ? (float) $q2Pct : null,
+                        );
+                        $finalPeriodKey = Section::seniorHighFinalPeriodForSemester($semester['key']);
+                        $persistedFinal = $gradesBySection[$sectionId][$finalPeriodKey] ?? null;
 
                         return [
                             'key' => $semester['key'],
                             'label' => $semester['label'],
                             'quarters' => $quarters,
-                            'finalGrade' => count($scores) === 2
-                                ? round(array_sum($scores) / count($scores), 0, PHP_ROUND_HALF_UP)
+                            'finalGrade' => $semCalc['is_complete'] && $semCalc['final_grade'] !== null
+                                ? ($persistedFinal
+                                    ? (int) round((float) $persistedFinal['percentage'], 0, PHP_ROUND_HALF_UP)
+                                    : $semCalc['final_grade'])
+                                : null,
+                            'finalRemarks' => $semCalc['is_complete']
+                                ? ($persistedFinal['remarks'] ?? $semCalc['remarks'])
                                 : null,
                         ];
                     })
@@ -123,9 +132,46 @@ class GradeController extends Controller
             $gradedPeriods = count($availableScores);
             $totalPeriods = count($periodGrades);
             $isComplete = $totalPeriods > 0 && $gradedPeriods === $totalPeriods;
-            $currentAverage = $gradedPeriods > 0
-                ? round(array_sum($availableScores) / $gradedPeriods, 2)
-                : null;
+            $finalRemarks = null;
+
+            if ($isSeniorHigh) {
+                $provisionalAverage = $gradedPeriods > 0
+                    ? round(array_sum($availableScores) / $gradedPeriods, 2)
+                    : null;
+
+                if ($isComplete) {
+                    $semesterGrade = $semesterGrades[0]['finalGrade']
+                        ?? ($provisionalAverage !== null ? (int) round($provisionalAverage, 0, PHP_ROUND_HALF_UP) : null);
+                    $currentAverage = $semesterGrade;
+                    $finalRemarks = $semesterGrades[0]['finalRemarks'] ?? null;
+                } else {
+                    $currentAverage = $provisionalAverage;
+                    $semesterGrade = null;
+                }
+            } else {
+                $prelimPct = $gradesBySection[$sectionId]['Prelim']['percentage'] ?? null;
+                $midtermPct = $gradesBySection[$sectionId]['Midterm']['percentage'] ?? null;
+                $finalPct = $gradesBySection[$sectionId]['Final']['percentage'] ?? null;
+
+                $ffgCalc = GradingFormulaEngine::computeCollegeFfg(
+                    $prelimPct !== null ? (float) $prelimPct : null,
+                    $midtermPct !== null ? (float) $midtermPct : null,
+                    $finalPct !== null ? (float) $finalPct : null,
+                );
+                $persistedFfg = $gradesBySection[$sectionId][Section::COLLEGE_PERIOD_FFG] ?? null;
+
+                if ($ffgCalc['is_complete'] && $ffgCalc['ffg'] !== null) {
+                    $ffgWhole = $persistedFfg
+                        ? (int) round((float) $persistedFfg['percentage'], 0, PHP_ROUND_HALF_UP)
+                        : $ffgCalc['ffg'];
+                    $currentAverage = $ffgWhole;
+                    $semesterGrade = $ffgWhole;
+                    $finalRemarks = $persistedFfg['remarks'] ?? $ffgCalc['remarks'];
+                } else {
+                    $currentAverage = $ffgCalc['provisional_average'];
+                    $semesterGrade = null;
+                }
+            }
 
             // Keep every enrolled section as its own row. Indexing this array by
             // section name used to silently overwrite one course when a student
@@ -154,9 +200,9 @@ class GradeController extends Controller
                 // periods already entered. An official final grade is exposed
                 // only after every required period has been graded.
                 'currentAverage' => $currentAverage,
-                'semesterGrade' => $isComplete && $currentAverage !== null
-                    ? round($currentAverage, 0, PHP_ROUND_HALF_UP)
-                    : null,
+                'semesterGrade' => $semesterGrade,
+                'finalRemarks' => $finalRemarks,
+                'periodWeights' => $isSeniorHigh ? null : Section::COLLEGE_FFG_WEIGHTS,
             ];
         }
 

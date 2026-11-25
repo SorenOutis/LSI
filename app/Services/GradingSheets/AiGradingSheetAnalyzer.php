@@ -44,6 +44,11 @@ class AiGradingSheetAnalyzer
         $analyzedWithAi = $aiResult !== null;
         $blueprint = $aiResult ?? $this->analyzeHeuristically($sheets, $section, $term);
 
+        $selectedSheetName = mb_strtolower(trim((string) ($blueprint['selected_sheet'] ?? '')));
+        if ($selectedSheetName === 'ffg' || str_contains($selectedSheetName, 'final grade report') || str_contains($selectedSheetName, 'final final grade')) {
+            $blueprint = $this->analyzeHeuristically($sheets, $section, $term);
+        }
+
         $selectedSheet = collect($sheets)->firstWhere('name', $blueprint['selected_sheet'] ?? '') ?? $sheets[0];
 
         $extracted = $this->extractColumnsAndRows($selectedSheet, $blueprint, $section, $sheets);
@@ -117,7 +122,7 @@ class AiGradingSheetAnalyzer
                         return ['row' => $row['row'], 'cells' => $sanitizedCells];
                     }, $sampleRows, array_keys($sampleRows)),
                 ];
-            }, array_slice($sheets, 0, 5)),
+            }, array_slice(array_values(array_filter($sheets, fn (array $s): bool => ! $this->isSummaryFfgTab((string) ($s['name'] ?? '')))), 0, 5)),
         ];
 
         $instructions = <<<'PROMPT'
@@ -145,6 +150,8 @@ Given an Excel workbook snapshot containing headers, max scores, and raw Excel f
 }
 Rules:
 - Exclude summary/total/average/final columns from `columns`; put only individual gradable activities, quizzes, written works, performance tasks, labs, and exams in `columns`.
+- Exclude attendance columns such as "Present", "Absent", "No. of Days", or "Attendance" from `columns`.
+- Never select a summary FFG tab (like "FFG" or "Final Grade Report"); select the period tab matching `term` (e.g. PRELIM, MIDTERM, FINAL).
 - Infer weights from Excel formulas (e.g., *0.25, *0.40, *0.50). If Senior High School uses DepEd transmutation or VLOOKUP transmutation, set transmutation to "deped_shs".
 - Always set rounding_mode to "half_up".
 PROMPT;
@@ -234,7 +241,7 @@ PROMPT;
             $label = trim((string) $cell['raw']);
             $lower = mb_strtolower($label);
 
-            if ($lower === '' || $lower === '#' || $lower === 'no' || $lower === 'no.') {
+            if ($lower === '' || $lower === '#' || $lower === 'no' || $lower === 'no.' || $this->isAttendanceHeader($lower)) {
                 continue;
             }
 
@@ -270,15 +277,13 @@ PROMPT;
             }
 
             if (
-                str_contains($lower, 'final')
-                || str_contains($lower, 'grade')
-                || str_contains($lower, 'average')
+                $this->isSummaryGradeHeader($lower)
                 || str_contains($lower, 'total')
                 || str_contains($lower, 'remarks')
                 || $lower === 'ps'
                 || $lower === 'ws'
             ) {
-                if (str_contains($lower, 'final') || str_contains($lower, 'grade') || str_contains($lower, 'average')) {
+                if ($this->isSummaryGradeHeader($lower)) {
                     $finalGradeCol = $colLetter;
                 }
 
@@ -403,7 +408,8 @@ PROMPT;
         $candidates = array_values(array_filter($sheets, function (array $s): bool {
             $name = mb_strtolower(trim((string) ($s['name'] ?? '')));
 
-            return ! str_contains($name, 'helper')
+            return ! $this->isSummaryFfgTab($name)
+                && ! str_contains($name, 'helper')
                 && ! str_contains($name, 'input data')
                 && ! str_contains($name, 'final semestral');
         }));
@@ -415,7 +421,7 @@ PROMPT;
         $termMatchers = [
             'prelim' => ['prelim'],
             'midterm' => ['midterm', 'mid'],
-            'final' => ['final'],
+            'final' => ['final', 'tfg'],
             '1st quarter' => ['1st', 'q1', 'quarter 1', 'first'],
             '2nd quarter' => ['2nd', 'q2', 'quarter 2', 'second'],
             '3rd quarter' => ['3rd', 'q3', 'quarter 3', 'third'],
@@ -430,7 +436,16 @@ PROMPT;
             foreach ($candidates as $candidate) {
                 $tabName = mb_strtolower(trim((string) ($candidate['name'] ?? '')));
                 foreach ($tabNeedles as $tabNeedle) {
-                    if ($tabName === $tabNeedle || str_contains($tabName, $tabNeedle)) {
+                    if ($tabName === $tabNeedle) {
+                        return $candidate;
+                    }
+                }
+            }
+
+            foreach ($candidates as $candidate) {
+                $tabName = mb_strtolower(trim((string) ($candidate['name'] ?? '')));
+                foreach ($tabNeedles as $tabNeedle) {
+                    if (str_contains($tabName, $tabNeedle)) {
                         return $candidate;
                     }
                 }
@@ -438,6 +453,45 @@ PROMPT;
         }
 
         return $candidates[0];
+    }
+
+    private function isSummaryFfgTab(string $sheetName): bool
+    {
+        $name = mb_strtolower(trim($sheetName));
+
+        return $name === 'ffg'
+            || str_contains($name, 'final grade report')
+            || str_contains($name, 'final final grade');
+    }
+
+    private function isAttendanceHeader(string $lowerHeader): bool
+    {
+        return $lowerHeader === 'present'
+            || $lowerHeader === 'absent'
+            || str_contains($lowerHeader, 'no. of days')
+            || str_contains($lowerHeader, 'days present')
+            || str_contains($lowerHeader, 'days absent')
+            || str_contains($lowerHeader, 'attendance');
+    }
+
+    private function isSummaryGradeHeader(string $lowerHeader): bool
+    {
+        if (
+            str_contains($lowerHeader, 'exam')
+            || str_contains($lowerHeader, 'quiz')
+            || str_contains($lowerHeader, 'project')
+            || str_contains($lowerHeader, 'task')
+            || str_contains($lowerHeader, 'activity')
+        ) {
+            return false;
+        }
+
+        return str_contains($lowerHeader, '_grd')
+            || str_contains($lowerHeader, 'final')
+            || str_contains($lowerHeader, 'grade')
+            || str_contains($lowerHeader, 'average')
+            || $lowerHeader === 'tfg'
+            || $lowerHeader === 'ffg';
     }
 
     /**
@@ -624,7 +678,7 @@ PROMPT;
             $hpsVal = $hpsRow['cells'][$colLetter]['value'] ?? $hpsRow['cells'][$colLetter]['raw'] ?? null;
             $hpsIsFormula = (bool) ($hpsRow['cells'][$colLetter]['is_formula'] ?? false);
 
-            if ($lower === '' || $lower === 'no' || $lower === 'no.' || $lower === 'course') {
+            if ($lower === '' || $lower === 'no' || $lower === 'no.' || $lower === 'course' || $this->isAttendanceHeader($lower)) {
                 continue;
             }
 
@@ -634,7 +688,7 @@ PROMPT;
                 continue;
             }
 
-            if (str_contains($lower, '_grd') || str_contains($lower, 'final') || str_contains($lower, 'grade')) {
+            if ($this->isSummaryGradeHeader($lower)) {
                 $finalCol = $colLetter;
 
                 continue;
