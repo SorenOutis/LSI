@@ -13,6 +13,8 @@ class ChatMessage extends Model
         'role',
         'content',
         'thinking',
+        'activity_steps',
+        'thinking_ms',
         'attachments',
     ];
 
@@ -20,6 +22,8 @@ class ChatMessage extends Model
     {
         return [
             'attachments' => 'array',
+            'activity_steps' => 'array',
+            'thinking_ms' => 'integer',
         ];
     }
 

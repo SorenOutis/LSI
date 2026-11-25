@@ -284,9 +284,11 @@ class ChatController extends Controller
 
             $sessionId = $this->resolveSessionId($sessionId);
 
+            $streamStartedAt = hrtime(true);
+
             $stream = $this->chatService
                 ->stream($request->message, $historyData, $userContext, $user, $sdkAttachments, $loggingContext)
-                ->then(function ($response) use ($sessionId, $loggingContext) {
+                ->then(function ($response) use ($sessionId, $loggingContext, $streamStartedAt) {
                     try {
                         // The SSE frames are sanitized on the way out, but the DB
                         // row must be sanitized too — history endpoints serve it
@@ -294,10 +296,16 @@ class ChatController extends Controller
                         $text = $this->chatService->sanitizeOutput((string) $response->text);
 
                         if ($sessionId && trim($text) !== '') {
+                            $thinking = $this->chatService->sanitizeOutput($this->chatService->combineReasoning($response->events));
+                            $activitySteps = $this->chatService->extractActivitySteps($response->events);
+                            $elapsedMs = max(1, (int) round((hrtime(true) - $streamStartedAt) / 1_000_000));
+
                             $this->persistExchange((int) $sessionId, [
                                 'role' => 'assistant',
                                 'content' => $text,
-                                'thinking' => $this->chatService->sanitizeOutput($this->chatService->combineReasoning($response->events)),
+                                'thinking' => $thinking !== '' ? $thinking : null,
+                                'activity_steps' => $activitySteps !== [] ? $activitySteps : null,
+                                'thinking_ms' => $elapsedMs,
                             ]);
                         }
 
@@ -449,6 +457,8 @@ class ChatController extends Controller
             'content' => $msg['content'],
         ])
             ->when($msg['thinking'] ?? null, fn ($row, $thinking) => $row->put('thinking', $thinking))
+            ->when($msg['activity_steps'] ?? null, fn ($row, $steps) => $row->put('activity_steps', $steps))
+            ->when($msg['thinking_ms'] ?? null, fn ($row, $ms) => $row->put('thinking_ms', $ms))
             ->when($msg['attachments'] ?? [], fn ($row, $attachments) => $row->put('attachments', $attachments))
             ->all())->all());
     }
