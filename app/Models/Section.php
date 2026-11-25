@@ -27,6 +27,21 @@ class Section extends Model
 
     public const SCHOOL_LEVEL_SENIOR_HIGH = 'senior_high';
 
+    public const COLLEGE_PERIOD_FFG = 'FFG';
+
+    public const COLLEGE_FFG_PASSING_GRADE = 75;
+
+    /**
+     * Canonical College Final Final Grade (FFG) weights across the 3 term sheets.
+     *
+     * @var array<string, float>
+     */
+    public const COLLEGE_FFG_WEIGHTS = [
+        'Prelim' => 0.30,
+        'Midterm' => 0.30,
+        'Final' => 0.40,
+    ];
+
     protected $hidden = [
         'password',
     ];

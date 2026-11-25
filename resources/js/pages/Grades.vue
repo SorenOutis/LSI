@@ -82,6 +82,8 @@ interface SubjectGrade {
     isComplete?: boolean;
     currentAverage?: number | null;
     semesterGrade: number | null;
+    finalRemarks?: string | null;
+    periodWeights?: Record<string, number> | null;
 }
 
 const props = defineProps<{
@@ -231,6 +233,7 @@ const gradeGroups = computed(() => {
             finalGradeLabel: string;
             isSeniorHigh: boolean;
             periods: SubjectGrade['periods'];
+            periodWeights: Record<string, number> | null;
             subjects: SubjectGrade[];
         }
     >();
@@ -249,10 +252,11 @@ const gradeGroups = computed(() => {
                 finalGradeLabel:
                     subjectGrade.section?.schoolLevel === 'senior_high'
                         ? 'Final Grade'
-                        : 'Semester Grade',
+                        : 'FFG',
                 isSeniorHigh:
                     subjectGrade.section?.schoolLevel === 'senior_high',
                 periods: subjectGrade.periods,
+                periodWeights: subjectGrade.periodWeights ?? null,
                 subjects: [],
             });
         }
@@ -262,6 +266,19 @@ const gradeGroups = computed(() => {
 
     return Array.from(groups.values());
 });
+
+const formatPeriodWeightHeader = (
+    period: { key: string; label: string },
+    weights?: Record<string, number> | null,
+): string => {
+    const weight = weights?.[period.key];
+    if (typeof weight === 'number' && weight > 0) {
+        const prefix = period.key === 'Final' ? 'Final / TFG' : period.label;
+        return `${prefix} (${Math.round(weight * 100)}%)`;
+    }
+
+    return period.label;
+};
 
 // ── Grade Distribution ───────────────────────────────────────────
 const distributionData = computed(() => {
@@ -1263,7 +1280,12 @@ onMounted(() => {
                                                     <span
                                                         class="min-w-0 flex-1 truncate text-sm font-medium"
                                                     >
-                                                        {{ period.label }}
+                                                        {{
+                                                            formatPeriodWeightHeader(
+                                                                period,
+                                                                group.periodWeights,
+                                                            )
+                                                        }}
                                                     </span>
                                                     <span
                                                         v-if="
@@ -1366,12 +1388,37 @@ onMounted(() => {
                                                 "
                                             >
                                                 {{
-                                                    formatGrade(
-                                                        currentGrade(
-                                                            subjectGrade,
-                                                        ),
+                                                    isSubjectComplete(
+                                                        subjectGrade,
                                                     )
+                                                        ? formatFinalGrade(
+                                                              currentGrade(
+                                                                  subjectGrade,
+                                                              ),
+                                                          )
+                                                        : formatGrade(
+                                                              currentGrade(
+                                                                  subjectGrade,
+                                                              ),
+                                                          )
                                                 }}
+                                            </span>
+                                            <span
+                                                v-if="
+                                                    isSubjectComplete(
+                                                        subjectGrade,
+                                                    ) &&
+                                                    subjectGrade.finalRemarks
+                                                "
+                                                class="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                                :class="
+                                                    subjectGrade.finalRemarks ===
+                                                    'PASSED'
+                                                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                                        : 'bg-red-500/15 text-red-700 dark:text-red-300'
+                                                "
+                                            >
+                                                {{ subjectGrade.finalRemarks }}
                                             </span>
                                         </div>
                                         <div
@@ -1677,13 +1724,18 @@ onMounted(() => {
                                                 scope="col"
                                                 class="min-w-36 p-3 text-center text-sm font-semibold"
                                             >
-                                                {{ period.label }}
+                                                {{
+                                                    formatPeriodWeightHeader(
+                                                        period,
+                                                        group.periodWeights,
+                                                    )
+                                                }}
                                             </th>
                                             <th
                                                 scope="col"
                                                 class="sticky right-0 z-20 min-w-40 bg-muted p-3 text-center text-sm font-semibold"
                                             >
-                                                Current / Final
+                                                Current / FFG
                                             </th>
                                         </tr>
                                     </thead>
@@ -1809,6 +1861,25 @@ onMounted(() => {
                                                             )
                                                                 ? group.finalGradeLabel
                                                                 : 'Current average'
+                                                        }}
+                                                    </span>
+                                                    <span
+                                                        v-if="
+                                                            isSubjectComplete(
+                                                                subjectGrade,
+                                                            ) &&
+                                                            subjectGrade.finalRemarks
+                                                        "
+                                                        class="rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide"
+                                                        :class="
+                                                            subjectGrade.finalRemarks ===
+                                                            'PASSED'
+                                                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                                                : 'bg-red-500/15 text-red-700 dark:text-red-300'
+                                                        "
+                                                    >
+                                                        {{
+                                                            subjectGrade.finalRemarks
                                                         }}
                                                     </span>
                                                 </div>

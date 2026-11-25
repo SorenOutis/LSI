@@ -2,6 +2,8 @@
 
 namespace App\Services\GradingSheets;
 
+use App\Models\Section;
+
 class GradingFormulaEngine
 {
     /**
@@ -397,5 +399,69 @@ class GradingFormulaEngine
         }
 
         return 60;
+    }
+
+    /**
+     * Compute College FFG using 30% Prelim + 30% Midterm + 40% Final (TFG).
+     * Always rounds FFG to a whole number (half-up).
+     *
+     * @return array{
+     *     raw_ffg: float|null,
+     *     ffg: int|null,
+     *     provisional_average: float|null,
+     *     remarks: string|null,
+     *     is_complete: bool,
+     * }
+     */
+    public static function computeCollegeFfg(?float $prelim, ?float $midterm, ?float $final): array
+    {
+        $periodValues = [
+            'Prelim' => $prelim,
+            'Midterm' => $midterm,
+            'Final' => $final,
+        ];
+
+        $weightedSum = 0.0;
+        $activeWeight = 0.0;
+
+        foreach (Section::COLLEGE_FFG_WEIGHTS as $period => $weight) {
+            $value = $periodValues[$period] ?? null;
+            if ($value === null) {
+                continue;
+            }
+
+            $weightedSum += $value * $weight;
+            $activeWeight += $weight;
+        }
+
+        if ($activeWeight <= 0.0) {
+            return [
+                'raw_ffg' => null,
+                'ffg' => null,
+                'provisional_average' => null,
+                'remarks' => null,
+                'is_complete' => false,
+            ];
+        }
+
+        if ($prelim !== null && $midterm !== null && $final !== null) {
+            $ffg = (int) round($weightedSum, 0, PHP_ROUND_HALF_UP);
+
+            return [
+                'raw_ffg' => round($weightedSum, 2),
+                'ffg' => $ffg,
+                'provisional_average' => round($weightedSum, 2),
+                'remarks' => $ffg >= Section::COLLEGE_FFG_PASSING_GRADE ? 'PASSED' : 'FAILED',
+                'is_complete' => true,
+            ];
+        }
+
+        return [
+            'raw_ffg' => null,
+            'ffg' => null,
+            'provisional_average' => round($weightedSum / $activeWeight, 2),
+            'remarks' => null,
+            'is_complete' => false,
+        ];
     }
 }

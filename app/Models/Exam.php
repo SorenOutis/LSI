@@ -33,6 +33,7 @@ class Exam extends Model
         'url',
         'section_id',
         'term',
+        'grading_component',
         'workspace_id',
         'admin_id',
     ];

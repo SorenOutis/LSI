@@ -1432,3 +1432,576 @@ it('preserves multi-tab DepEd SHS workbooks and native formulas when inputting s
         @unlink($exportedPath);
     }
 });
+
+it('automatically syncs online exams and graded assignments into published SHS grading sheets, live grades, and Activity Record', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'ICT 12-A',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'activity_record_enabled' => true,
+        'activity_record_terms' => ['First Semester - 1st Quarter'],
+    ]);
+    $student = User::factory()->create(['name' => 'Soren Student']);
+    if ($section->workspace_id) {
+        $student->workspaces()->syncWithoutDetaching([$section->workspace_id => ['role' => 'student']]);
+    }
+    $section->users()->attach($student->id);
+
+    $shsSpec = GradingFormulaEngine::applyShsTrack([], 'tvl_sports_arts');
+
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'term' => 'First Semester - 1st Quarter Grade',
+        'formula_spec' => $shsSpec,
+        'columns' => [
+            [
+                'key' => 'ww_1',
+                'title' => 'Written Work 1',
+                'task_type' => 'Written Work',
+                'weight_group' => 'written_work',
+                'max_points' => 20,
+                'activity_task_id' => null,
+            ],
+            [
+                'key' => 'pt_1',
+                'title' => 'Performance Task 1',
+                'task_type' => 'Performance Task',
+                'weight_group' => 'performance_task',
+                'max_points' => 50,
+                'activity_task_id' => null,
+            ],
+            [
+                'key' => 'qa_1',
+                'title' => 'Quarterly Assessment',
+                'task_type' => 'Quarterly Assessment',
+                'weight_group' => 'quarterly_assessment',
+                'max_points' => 50,
+                'activity_task_id' => null,
+            ],
+        ],
+        'rows' => [
+            [
+                'row_id' => 'row-1',
+                'raw_name' => 'Student, Soren',
+                'user_id' => $student->id,
+                'scores' => [
+                    'ww_1' => 16,
+                    'pt_1' => 45,
+                    'qa_1' => 40,
+                ],
+                'computed_grade' => null,
+            ],
+        ],
+    ]);
+
+    app(GradingSheetPublisher::class)->publish($sheet, syncGrades: true, syncActivities: true);
+    $initialGrade = Grade::query()->where('user_id', $student->id)->where('section_id', $section->id)->value('score');
+    expect($initialGrade)->not->toBeNull();
+
+    // 1. Online Quiz (auto-detected as Written Work from title)
+    $quizExam = Exam::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'section_id' => $section->id,
+        'term' => 'First Semester - 1st Quarter',
+        'title' => 'Quiz#4 - 1st Quarter',
+        'grading_component' => null,
+        'status' => 'published',
+    ]);
+    $quizPart = ExamPart::create([
+        'exam_id' => $quizExam->id,
+        'title' => 'Part 1',
+        'type' => 'section',
+        'points' => 20,
+        'order' => 1,
+    ]);
+    $quizSubmission = ExamSubmission::create([
+        'user_id' => $student->id,
+        'exam_id' => $quizExam->id,
+        'exam_part_id' => $quizPart->id,
+        'answers' => [],
+        'status' => 'graded',
+        'score' => 18,
+    ]);
+
+    // 2. Online Quarterly Exam (explicit quarterly_assessment component)
+    $quarterlyExam = Exam::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'section_id' => $section->id,
+        'term' => 'First Semester - 1st Quarter',
+        'title' => '1st Quarter Examination',
+        'grading_component' => 'quarterly_assessment',
+        'status' => 'published',
+    ]);
+    $quarterlyPart = ExamPart::create([
+        'exam_id' => $quarterlyExam->id,
+        'title' => 'Exam Part',
+        'type' => 'section',
+        'points' => 50,
+        'order' => 1,
+    ]);
+    ExamSubmission::create([
+        'user_id' => $student->id,
+        'exam_id' => $quarterlyExam->id,
+        'exam_part_id' => $quarterlyPart->id,
+        'answers' => [],
+        'status' => 'graded',
+        'score' => 45,
+    ]);
+
+    // 3. Excluded Practice Quiz (must NOT appear on Grading Sheet or Activity Record)
+    $excludedExam = Exam::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'section_id' => $section->id,
+        'term' => 'First Semester - 1st Quarter',
+        'title' => 'Practice Warmup',
+        'grading_component' => 'exclude',
+        'status' => 'published',
+    ]);
+    $excludedPart = ExamPart::create([
+        'exam_id' => $excludedExam->id,
+        'title' => 'Part 1',
+        'type' => 'section',
+        'points' => 10,
+        'order' => 1,
+    ]);
+    ExamSubmission::create([
+        'user_id' => $student->id,
+        'exam_id' => $excludedExam->id,
+        'exam_part_id' => $excludedPart->id,
+        'answers' => [],
+        'status' => 'graded',
+        'score' => 10,
+    ]);
+
+    // 4. Assignment (ungraded on submit -> waiting; graded -> syncs as Performance Task)
+    $assignment = Assignment::create([
+        'title' => 'PT Lab 1',
+        'term' => 'First Semester - 1st Quarter',
+        'points_possible' => 50,
+        'admin_id' => $admin->id,
+        'workspace_id' => $section->workspace_id,
+    ]);
+    $assignment->sections()->attach($section->id);
+    $submission = Submission::create([
+        'user_id' => $student->id,
+        'assignment_id' => $assignment->id,
+        'submitted' => true,
+        'status' => 'Submitted',
+    ]);
+
+    $sheet->refresh();
+    expect($sheet->columns)->toHaveCount(5);
+
+    // Grade the Assignment -> triggers automatic sync
+    $submission->update([
+        'status' => 'Graded',
+        'points' => 48,
+    ]);
+
+    $sheet->refresh();
+    $cols = collect($sheet->columns);
+    $quizCol = $cols->first(fn (array $c): bool => ($c['source_type'] ?? null) === 'exam' && (int) ($c['source_id'] ?? 0) === $quizExam->id);
+    $quarterlyCol = $cols->first(fn (array $c): bool => ($c['source_type'] ?? null) === 'exam' && (int) ($c['source_id'] ?? 0) === $quarterlyExam->id);
+    $assignmentCol = $cols->first(fn (array $c): bool => ($c['source_type'] ?? null) === 'assignment' && (int) ($c['source_id'] ?? 0) === $assignment->id);
+    $excludedCol = $cols->first(fn (array $c): bool => ($c['source_type'] ?? null) === 'exam' && (int) ($c['source_id'] ?? 0) === $excludedExam->id);
+
+    expect($sheet->columns)->toHaveCount(6)
+        ->and($quizCol['weight_group'])->toBe('written_work')
+        ->and($quizCol['task_type'])->toBe('Written Work')
+        ->and($quarterlyCol['weight_group'])->toBe('quarterly_assessment')
+        ->and($quarterlyCol['task_type'])->toBe('Quarterly Assessment')
+        ->and($assignmentCol['weight_group'])->toBe('performance_task')
+        ->and($assignmentCol['task_type'])->toBe('Performance Task')
+        ->and($excludedCol)->toBeNull();
+
+    $rowScores = $sheet->rows[0]['scores'];
+    expect($rowScores[$quizCol['key']])->toEqual(18.0)
+        ->and($rowScores[$quarterlyCol['key']])->toEqual(45.0)
+        ->and($rowScores[$assignmentCol['key']])->toEqual(48.0);
+
+    // Verify exact live Grade row matches formula recalculation automatically:
+    // WW: (16+18)/40 = 85% * 20% = 17.0
+    // PT: (45+48)/100 = 93% * 60% = 55.8
+    // QA: (40+45)/100 = 85% * 20% = 17.0 => Initial 89.80 => Transmuted 93
+    $liveGrade = (float) Grade::query()->where('user_id', $student->id)->where('section_id', $section->id)->value('score');
+    expect($sheet->rows[0]['computed_grade'])->toBe(93)
+        ->and($liveGrade)->toEqual(93.0);
+
+    // Verify /activities Activity Record reflects all 3 newly synced items and excludes Practice Warmup
+    $response = $this->actingAs($student)->get('/activities');
+    $response->assertSuccessful();
+    $items = collect($response->original->getData()['page']['props']['activityScores'] ?? [])
+        ->flatMap(fn (array $season) => $season['exams'] ?? [])
+        ->values();
+
+    expect($items->pluck('title')->all())->toContain('Quiz#4 - 1st Quarter')
+        ->toContain('1st Quarter Examination')
+        ->toContain('PT Lab 1')
+        ->not->toContain('Practice Warmup')
+        ->and($items->firstWhere('title', 'Quiz#4 - 1st Quarter')['activity_type'])->toBe('Written Work')
+        ->and($items->firstWhere('title', '1st Quarter Examination')['activity_type'])->toBe('Quarterly Assessment')
+        ->and($items->firstWhere('title', 'PT Lab 1')['activity_type'])->toBe('Performance Task');
+
+    // Editing ExamSubmission score updates the sheet score automatically:
+    // Clear quiz score down to 0 so grade changes visibly: WW: (16+0)/40 = 40% * 20% = 8.0 => Initial 80.80 => Transmuted 88
+    $this->actingAs($admin);
+    $quizSubmission->update(['score' => 0]);
+
+    $sheet->refresh();
+    $updatedGrade = (float) Grade::query()->where('user_id', $student->id)->where('section_id', $section->id)->value('score');
+    expect($sheet->rows[0]['scores'][$quizCol['key']])->toEqual(0.0)
+        ->and($sheet->rows[0]['computed_grade'])->toBe(88)
+        ->and($updatedGrade)->toEqual(88.0);
+});
+
+it('automatically syncs online exams and graded assignments into draft College grading sheets without touching live grades', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'BSIT 2B',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+    $student = User::factory()->create(['name' => 'Carlos Garcia']);
+    if ($section->workspace_id) {
+        $student->workspaces()->syncWithoutDetaching([$section->workspace_id => ['role' => 'student']]);
+    }
+    $section->users()->attach($student->id);
+
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'term' => 'Prelim',
+        'status' => GradingSheet::STATUS_DRAFT,
+        'formula_spec' => [
+            'components' => [
+                ['key' => 'class_standing', 'label' => 'Class Standing', 'task_type' => 'Activity', 'weight_percent' => 60],
+                ['key' => 'exam', 'label' => 'Major Exam', 'task_type' => 'Major Exam', 'weight_percent' => 40],
+            ],
+            'transmutation' => 'dccp_college',
+            'rounding_mode' => 'half_up',
+        ],
+        'columns' => [],
+        'rows' => [],
+    ]);
+
+    $exam = Exam::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'section_id' => $section->id,
+        'term' => 'Prelim',
+        'title' => 'Prelim Exam',
+        'status' => 'published',
+    ]);
+    $part = ExamPart::create([
+        'exam_id' => $exam->id,
+        'title' => 'Part 1',
+        'type' => 'section',
+        'points' => 100,
+        'order' => 1,
+    ]);
+    ExamSubmission::create([
+        'user_id' => $student->id,
+        'exam_id' => $exam->id,
+        'exam_part_id' => $part->id,
+        'answers' => [],
+        'status' => 'graded',
+        'score' => 90,
+    ]);
+
+    $assignment = Assignment::create([
+        'title' => 'Homework 1',
+        'term' => 'Prelim',
+        'points_possible' => 50,
+        'admin_id' => $admin->id,
+        'workspace_id' => $section->workspace_id,
+    ]);
+    $assignment->sections()->attach($section->id);
+    Submission::create([
+        'user_id' => $student->id,
+        'assignment_id' => $assignment->id,
+        'submitted' => true,
+        'status' => 'Graded',
+        'points' => 45,
+    ]);
+
+    $sheet->refresh();
+    expect($sheet->status)->toBe(GradingSheet::STATUS_DRAFT)
+        ->and($sheet->columns)->toHaveCount(2)
+        ->and($sheet->rows)->toHaveCount(1)
+        ->and($sheet->rows[0]['user_id'])->toBe($student->id)
+        ->and($sheet->rows[0]['computed_grade'])->toBe(93)
+        ->and(Grade::query()->count())->toBe(0);
+});
+
+it('aggregates College Prelim, Midterm, and Final into live FFG workspace tab, persists FFG grades, and exports FFG workbook without attendance', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'BSBA 2 - Computer Application',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+
+    $passingStudent = User::factory()->create(['name' => 'Ryza Bazan']);
+    $failingStudent = User::factory()->create(['name' => 'Trixie De Vera']);
+    $section->users()->attach([$passingStudent->id, $failingStudent->id]);
+    if ($section->workspace_id) {
+        $passingStudent->workspaces()->syncWithoutDetaching([$section->workspace_id => ['role' => 'student']]);
+        $failingStudent->workspaces()->syncWithoutDetaching([$section->workspace_id => ['role' => 'student']]);
+    }
+
+    $collegeFormula = [
+        'components' => [
+            ['key' => 'class_standing', 'label' => 'Class Standing', 'task_type' => 'Activity', 'weight_percent' => 60],
+            ['key' => 'exam', 'label' => 'Major Exam', 'task_type' => 'Major Exam', 'weight_percent' => 40],
+        ],
+        'transmutation' => 'none',
+        'rounding_mode' => 'half_up',
+    ];
+
+    $cols = [
+        ['key' => 'cs1', 'title' => 'Activity 1', 'task_type' => 'Activity', 'weight_group' => 'class_standing', 'max_points' => 100],
+        ['key' => 'ex1', 'title' => 'Exam', 'task_type' => 'Major Exam', 'weight_group' => 'exam', 'max_points' => 100],
+    ];
+
+    $makeSheet = function (string $term, float $passCs, float $passEx, float $failCs, float $failEx) use ($admin, $section, $collegeFormula, $cols): GradingSheet {
+        $rows = app(GradingFormulaEngine::class)->recalculateRows($collegeFormula, $cols, [
+            [
+                'row_id' => 'row-pass',
+                'raw_name' => 'Bazan, Ryza',
+                'user_id' => $GLOBALS['__ffg_pass_id'],
+                'scores' => ['cs1' => $passCs, 'ex1' => $passEx],
+                'computed_grade' => null,
+            ],
+            [
+                'row_id' => 'row-fail',
+                'raw_name' => 'De Vera, Trixie',
+                'user_id' => $GLOBALS['__ffg_fail_id'],
+                'scores' => ['cs1' => $failCs, 'ex1' => $failEx],
+                'computed_grade' => null,
+            ],
+        ]);
+
+        return GradingSheet::factory()->create([
+            'workspace_id' => $section->workspace_id,
+            'admin_id' => $admin->id,
+            'section_id' => $section->id,
+            'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+            'term' => $term,
+            'title' => "{$section->name} — {$term}",
+            'formula_spec' => $collegeFormula,
+            'columns' => $cols,
+            'rows' => $rows,
+        ]);
+    };
+
+    $GLOBALS['__ffg_pass_id'] = $passingStudent->id;
+    $GLOBALS['__ffg_fail_id'] = $failingStudent->id;
+
+    try {
+        // Passing student: 95*0.3 + 93*0.3 + 94*0.4 = 94.0 => 94 (PASSED)
+        // Failing student: 90*0.3 + 70*0.3 + 65*0.4 = 74.0 => 74 (FAILED)
+        $makeSheet('Prelim', 95, 95, 90, 90);
+        $makeSheet('Midterm', 93, 93, 70, 70);
+        $makeSheet('Final', 94, 94, 65, 65);
+    } finally {
+        unset($GLOBALS['__ffg_pass_id'], $GLOBALS['__ffg_fail_id']);
+    }
+
+    $component = Livewire::test(GradingSheetWorkspace::class)
+        ->call('openFfg', $section->id)
+        ->assertSet('viewingFfg', true)
+        ->assertSet('activeTerm', Section::COLLEGE_PERIOD_FFG)
+        ->assertSee('Final Grade Report (FFG)')
+        ->assertSee('Bazan, Ryza')
+        ->assertSee('PASSED')
+        ->assertSee('FAILED');
+
+    $ffgRows = $component->instance()->ffgRows;
+    $passRow = collect($ffgRows)->firstWhere('user_id', $passingStudent->id);
+    $failRow = collect($ffgRows)->firstWhere('user_id', $failingStudent->id);
+
+    expect($passRow['ffg'])->toBe(94)
+        ->and($passRow['remarks'])->toBe('PASSED')
+        ->and($failRow['ffg'])->toBe(74)
+        ->and($failRow['remarks'])->toBe('FAILED');
+
+    $component->call('publishFfgGrades');
+
+    $persistedPass = Grade::query()->where('user_id', $passingStudent->id)->where('section_id', $section->id)->where('period', Section::COLLEGE_PERIOD_FFG)->first();
+    $persistedFail = Grade::query()->where('user_id', $failingStudent->id)->where('section_id', $section->id)->where('period', Section::COLLEGE_PERIOD_FFG)->first();
+
+    expect((float) $persistedPass?->score)->toEqual(94.0)
+        ->and($persistedPass?->remarks)->toBe('PASSED')
+        ->and((float) $persistedFail?->score)->toEqual(74.0)
+        ->and($persistedFail?->remarks)->toBe('FAILED');
+
+    $spreadsheet = app(GradingSheetExporter::class)->buildFfgSpreadsheet($section, $ffgRows);
+    $worksheet = $spreadsheet->getSheetByName('FFG');
+    expect($worksheet)->not->toBeNull()
+        ->and($worksheet->getCell('D4')->getValue())->toBe('Prelim')
+        ->and($worksheet->getCell('E4')->getValue())->toBe('Midterm')
+        ->and($worksheet->getCell('F4')->getValue())->toBe('TFG (Final)')
+        ->and($worksheet->getCell('G4')->getValue())->toBe('FFG')
+        ->and($worksheet->getCell('H4')->getValue())->toBe('Remarks')
+        ->and((string) $worksheet->getCell('G6')->getValue())->toContain('ROUND')
+        ->and((float) $worksheet->getCell('G6')->getCalculatedValue())->toEqual(94.0)
+        ->and((string) $worksheet->getCell('H6')->getCalculatedValue())->toBe('PASSED');
+});
+
+it('excludes the FFG summary tab and attendance columns when analyzing a multi-tab College Excel workbook for Final term', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'BSBA 2 - Multi Tab',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+    $student = User::factory()->create(['name' => 'Ryza Bazan']);
+    $section->users()->attach($student->id);
+
+    $tmpPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'ffg_guard_'.uniqid().'.xlsx';
+
+    $spreadsheet = new Spreadsheet;
+    $prelim = $spreadsheet->getActiveSheet();
+    $prelim->setTitle('PRELIM');
+    $prelim->fromArray([['Student', 'Quiz 1', 'Prelim'], ['Bazan, Ryza', 88, 88]]);
+
+    $final = $spreadsheet->createSheet();
+    $final->setTitle('FINAL');
+    $final->fromArray([
+        ['Student', 'Present', 'Absent', 'Final Exam'],
+        ['Bazan, Ryza', 25, 0, 92],
+    ]);
+
+    $ffg = $spreadsheet->createSheet();
+    $ffg->setTitle('FFG');
+    $ffg->fromArray([
+        ['Name of Students', 'Present', 'Absent', 'Pre', 'Mid', 'TFG', 'FFG', 'Remarks'],
+        ['Bazan, Ryza', 25, 0, 90, 91, 92, 91, 'PASSED'],
+    ]);
+
+    (new Xlsx($spreadsheet))->save($tmpPath);
+
+    try {
+        $result = app(AiGradingSheetAnalyzer::class)->analyze($tmpPath, $section, 'Final');
+
+        $colTitles = collect($result['columns'])->pluck('title')->all();
+        expect($result['sheet_name'])->toBe('FINAL')
+            ->and($colTitles)->toContain('Final Exam')
+            ->not->toContain('Present')
+            ->not->toContain('Absent');
+    } finally {
+        @unlink($tmpPath);
+    }
+});
+
+it('preserves the uploaded 4-tab Excel workbook and FFG formulas when exporting FFG', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => 'BSBA 2 - Template FFG',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+    $student = User::factory()->create(['name' => 'Ryza Bazan']);
+    $section->users()->attach($student->id);
+
+    $relativePath = 'grading-sheets/test_template_ffg_'.uniqid().'.xlsx';
+    $absolutePath = storage_path('app/private/'.$relativePath);
+    if (! is_dir(dirname($absolutePath))) {
+        mkdir(dirname($absolutePath), 0755, true);
+    }
+
+    $wb = new Spreadsheet;
+    $prelimWs = $wb->getActiveSheet();
+    $prelimWs->setTitle('PRELIM');
+    $prelimWs->fromArray([
+        ['DATA CENTER COLLEGE OF THE PHILIPPINES'],
+        ['Student', 'Quiz 1', 'Final'],
+        ['Bazan, Ryza', 80, '=B3'],
+    ]);
+    $midtermWs = $wb->createSheet();
+    $midtermWs->setTitle('MIDTERM');
+    $midtermWs->fromArray([
+        ['DATA CENTER COLLEGE OF THE PHILIPPINES'],
+        ['Student', 'Quiz 1', 'Final'],
+        ['Bazan, Ryza', 90, '=B3'],
+    ]);
+    $finalWs = $wb->createSheet();
+    $finalWs->setTitle('FINAL');
+    $finalWs->fromArray([
+        ['DATA CENTER COLLEGE OF THE PHILIPPINES'],
+        ['Student', 'Final Exam', 'Final'],
+        ['Bazan, Ryza', 95, '=B3'],
+    ]);
+    $ffgWs = $wb->createSheet();
+    $ffgWs->setTitle('FFG');
+    $ffgWs->fromArray([
+        ['DATA CENTER COLLEGE OF THE PHILIPPINES — FFG'],
+        ['Student', 'Pre', 'Mid', 'TFG', 'FFG', 'Remarks'],
+        ['Bazan, Ryza', '=PRELIM!C3', '=MIDTERM!C3', '=FINAL!C3', '=(B3*0.3+C3*0.3+D3*0.4)', '=IF(E3>=75,"PASSED","FAILED")'],
+    ]);
+    (new Xlsx($wb))->save($absolutePath);
+
+    $exportedPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'exported_ffg_'.uniqid().'.xlsx';
+
+    try {
+        $analyzer = app(AiGradingSheetAnalyzer::class);
+        $termSheets = [];
+        foreach (['Prelim', 'Midterm', 'Final'] as $termKey) {
+            $parsed = $analyzer->analyze($absolutePath, $section, $termKey);
+            $rows = $parsed['rows'];
+            if ($termKey === 'Prelim') {
+                // Update Prelim Quiz 1 from 80 -> 85 in platform grading sheet
+                $firstColKey = $parsed['columns'][0]['key'];
+                $rows[0]['scores'][$firstColKey] = 85;
+            }
+            $rows[0]['user_id'] = $student->id;
+
+            $termSheets[] = GradingSheet::factory()->create([
+                'workspace_id' => $section->workspace_id,
+                'admin_id' => $admin->id,
+                'section_id' => $section->id,
+                'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+                'term' => $termKey,
+                'title' => "{$section->name} — {$termKey}",
+                'source_filename' => 'BSBA-2-Template.xlsx',
+                'source_path' => $relativePath,
+                'formula_spec' => $parsed['formula_spec'],
+                'columns' => $parsed['columns'],
+                'rows' => $rows,
+            ]);
+        }
+
+        $exported = app(GradingSheetExporter::class)->buildFfgSpreadsheet($section, [], $termSheets);
+        $writer = new Xlsx($exported);
+        $writer->setPreCalculateFormulas(false);
+        $writer->save($exportedPath);
+        $exported->disconnectWorksheets();
+
+        $reloaded = IOFactory::load($exportedPath);
+        expect($reloaded->getSheetNames())->toBe(['PRELIM', 'MIDTERM', 'FINAL', 'FFG'])
+            ->and($reloaded->getActiveSheet()->getTitle())->toBe('FFG')
+            ->and($reloaded->getSheetByName('PRELIM')->getCell('A1')->getValue())->toBe('DATA CENTER COLLEGE OF THE PHILIPPINES')
+            ->and((float) $reloaded->getSheetByName('PRELIM')->getCell('B3')->getValue())->toEqual(85.0)
+            ->and($reloaded->getSheetByName('PRELIM')->getCell('C3')->getValue())->toBe('=B3')
+            ->and($reloaded->getSheetByName('FFG')->getCell('B3')->getValue())->toBe('=PRELIM!C3')
+            ->and($reloaded->getSheetByName('FFG')->getCell('E3')->getValue())->toBe('=(B3*0.3+C3*0.3+D3*0.4)')
+            ->and($reloaded->getSheetByName('FFG')->getCell('F3')->getValue())->toBe('=IF(E3>=75,"PASSED","FAILED")')
+            // 85*0.3 + 90*0.3 + 95*0.4 = 25.5 + 27 + 38 = 90.5
+            ->and((float) $reloaded->getSheetByName('FFG')->getCell('E3')->getCalculatedValue())->toEqual(90.5)
+            ->and((string) $reloaded->getSheetByName('FFG')->getCell('F3')->getCalculatedValue())->toBe('PASSED');
+        $reloaded->disconnectWorksheets();
+    } finally {
+        @unlink($absolutePath);
+        @unlink($exportedPath);
+    }
+});

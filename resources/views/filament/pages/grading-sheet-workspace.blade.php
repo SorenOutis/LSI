@@ -100,7 +100,7 @@
         @endif
 
         {{-- VIEW 1: Grading Sheets Hub (Filament-style Section Table + Mobile Cards) --}}
-        @if (! $activeSheetId)
+        @if (! $activeSheetId && ! $viewingFfg)
             @php
                 $filterSectionOptions = ['' => 'All Sections'];
                 foreach ($this->filterSections as $sec) {
@@ -206,6 +206,15 @@
                                             </button>
                                         @endif
                                     @endforeach
+                                    @if ($group['school_level'] === 'college')
+                                        <button
+                                            type="button"
+                                            wire:click="openFfg({{ $group['section_id'] }})"
+                                            class="inline-flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300"
+                                        >
+                                            <span>FFG</span>
+                                        </button>
+                                    @endif
                                 </div>
 
                                 <div class="flex items-center justify-between pt-1 text-xs">
@@ -286,6 +295,16 @@
                                                         </button>
                                                     @endif
                                                 @endforeach
+                                                @if ($group['school_level'] === 'college')
+                                                    <button
+                                                        type="button"
+                                                        wire:click="openFfg({{ $group['section_id'] }})"
+                                                        class="inline-flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-2 py-0.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-300"
+                                                        title="View live Final Final Grade (30% Prelim + 30% Midterm + 40% TFG)"
+                                                    >
+                                                        <span>FFG</span>
+                                                    </button>
+                                                @endif
                                             </div>
                                         </td>
                                         <td class="whitespace-nowrap px-4 py-3.5 text-xs text-gray-600 dark:text-gray-300">
@@ -347,8 +366,8 @@
             </div>
         @endif
 
-        {{-- VIEW 2: Inside a Section (Term Tabs + Interactive Editor) --}}
-        @if ($activeSheetId)
+        {{-- VIEW 2: Inside a Section (Term Tabs + Interactive Editor / Live FFG Report) --}}
+        @if ($activeSheetId || $viewingFfg)
             <div class="space-y-5 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5 dark:border-white/10 dark:bg-gray-900">
                 {{-- Section Breadcrumb & Term Tabs --}}
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4 dark:border-white/10">
@@ -443,9 +462,146 @@
                                     </button>
                                 @endif
                             @endforeach
+                            @if ($activeSchoolLevel === 'college')
+                                <button
+                                    wire:key="term-tab-{{ $activeSectionId }}-FFG-{{ $viewingFfg ? 'on' : 'off' }}"
+                                    type="button"
+                                    wire:click="openFfg"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition {{ $viewingFfg ? 'border-indigo-500 bg-indigo-500/15 text-indigo-800 dark:text-indigo-300' : 'border-indigo-500/30 bg-indigo-500/5 text-indigo-700 hover:border-indigo-500/60 dark:text-indigo-300' }}"
+                                    title="Final Grade Report: 30% Prelim + 30% Midterm + 40% TFG"
+                                >
+                                    <span>FFG</span>
+                                    <span class="rounded-full bg-indigo-500/20 px-1.5 py-0 text-[10px] uppercase text-indigo-700 dark:text-indigo-300">
+                                        Final Report
+                                    </span>
+                                </button>
+                            @endif
                         </div>
                     @endif
                 </div>
+
+                @if ($viewingFfg)
+                    @php
+                        $ffgRows = $this->ffgRows;
+                        $ffgSummary = $this->ffgSummary;
+                    @endphp
+                    <div class="space-y-4">
+                        <div class="flex flex-col gap-3 border-b border-gray-200 pb-4 lg:flex-row lg:items-center lg:justify-between dark:border-white/10">
+                            <div class="space-y-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h3 class="text-base font-bold text-gray-900 dark:text-white">Final Grade Report (FFG)</h3>
+                                    <span class="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                                        30% Prelim + 30% Midterm + 40% TFG
+                                    </span>
+                                    <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-white/10 dark:text-gray-300">
+                                        Rounded Whole Number • Passing ≥ 75
+                                    </span>
+                                </div>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">
+                                    Live computation across Prelim, Midterm, and Final (TFG) grading sheets (attendance columns excluded).
+                                </p>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                                <x-filament::button
+                                    size="sm"
+                                    color="gray"
+                                    icon="heroicon-m-arrow-down-tray"
+                                    wire:click="exportFfgSheet"
+                                    wire:loading.attr="disabled"
+                                    wire:target="exportFfgSheet"
+                                >
+                                    Export FFG (.xlsx)
+                                </x-filament::button>
+                                <x-filament::button
+                                    size="sm"
+                                    color="success"
+                                    icon="heroicon-m-check-circle"
+                                    wire:click="publishFfgGrades"
+                                    wire:loading.attr="disabled"
+                                    wire:target="publishFfgGrades"
+                                >
+                                    Publish &amp; Sync FFG to Grades
+                                </x-filament::button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 font-medium text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-200">
+                                Total Students: <strong class="tabular-nums">{{ $ffgSummary['total'] }}</strong>
+                            </span>
+                            <span class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 font-medium text-emerald-700 dark:text-emerald-300">
+                                Passed: <strong class="tabular-nums">{{ $ffgSummary['passed'] }}</strong>
+                            </span>
+                            <span class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 font-medium text-red-700 dark:text-red-300">
+                                Failed: <strong class="tabular-nums">{{ $ffgSummary['failed'] }}</strong>
+                            </span>
+                            <span class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 font-medium text-amber-700 dark:text-amber-300">
+                                Incomplete: <strong class="tabular-nums">{{ $ffgSummary['incomplete'] }}</strong>
+                            </span>
+                        </div>
+
+                        @if (empty($ffgRows))
+                            <div class="rounded-xl border border-dashed border-gray-300 px-6 py-10 text-center text-xs text-gray-500 dark:border-white/15 dark:text-gray-400">
+                                No College grading sheets or grades recorded yet for <strong>{{ $activeSectionName }}</strong>. Upload or fill Prelim, Midterm, and Final first.
+                            </div>
+                        @else
+                            <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-white/10">
+                                <table class="min-w-full divide-y divide-gray-200 text-xs dark:divide-white/10">
+                                    <thead class="bg-gray-100 dark:bg-white/5">
+                                        <tr>
+                                            <th class="px-3 py-2.5 text-left font-semibold text-gray-700 dark:text-gray-200">#</th>
+                                            <th class="px-3 py-2.5 text-left font-semibold text-gray-700 dark:text-gray-200">Student</th>
+                                            <th class="px-3 py-2.5 text-left font-semibold text-gray-700 dark:text-gray-200">Matched Account</th>
+                                            <th class="px-3 py-2.5 text-center font-semibold text-gray-700 dark:text-gray-200">Prelim (30%)</th>
+                                            <th class="px-3 py-2.5 text-center font-semibold text-gray-700 dark:text-gray-200">Midterm (30%)</th>
+                                            <th class="px-3 py-2.5 text-center font-semibold text-gray-700 dark:text-gray-200">TFG / Final (40%)</th>
+                                            <th class="px-3 py-2.5 text-center font-semibold text-indigo-700 dark:text-indigo-300">FFG</th>
+                                            <th class="px-3 py-2.5 text-center font-semibold text-gray-700 dark:text-gray-200">Remarks</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100 dark:divide-white/5">
+                                        @foreach ($ffgRows as $idx => $fRow)
+                                            <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
+                                                <td class="px-3 py-2.5 text-gray-500 tabular-nums">{{ $idx + 1 }}</td>
+                                                <td class="px-3 py-2.5 font-medium text-gray-900 dark:text-white">{{ $fRow['raw_name'] }}</td>
+                                                <td class="px-3 py-2.5 text-gray-500 dark:text-gray-400">
+                                                    @if ($fRow['user_id'])
+                                                        <span class="text-emerald-700 dark:text-emerald-300">{{ $fRow['matched_label'] }}</span>
+                                                    @else
+                                                        <span class="text-amber-600 dark:text-amber-400">{{ $fRow['matched_label'] }}</span>
+                                                    @endif
+                                                </td>
+                                                <td class="px-3 py-2.5 text-center tabular-nums">{{ $fRow['prelim'] !== null ? number_format((float) $fRow['prelim'], 2) : '—' }}</td>
+                                                <td class="px-3 py-2.5 text-center tabular-nums">{{ $fRow['midterm'] !== null ? number_format((float) $fRow['midterm'], 2) : '—' }}</td>
+                                                <td class="px-3 py-2.5 text-center tabular-nums">{{ $fRow['final'] !== null ? number_format((float) $fRow['final'], 2) : '—' }}</td>
+                                                <td class="px-3 py-2.5 text-center font-bold tabular-nums text-gray-900 dark:text-white">
+                                                    @if ($fRow['ffg'] !== null)
+                                                        <span class="text-sm">{{ $fRow['ffg'] }}</span>
+                                                        @if ($fRow['raw_ffg'] !== null)
+                                                            <div class="text-[10px] font-normal text-gray-400">raw {{ number_format((float) $fRow['raw_ffg'], 2) }}</div>
+                                                        @endif
+                                                    @else
+                                                        <span class="text-gray-400">—</span>
+                                                    @endif
+                                                </td>
+                                                <td class="px-3 py-2.5 text-center">
+                                                    @if ($fRow['remarks'] === 'PASSED')
+                                                        <span class="inline-flex rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">PASSED</span>
+                                                    @elseif ($fRow['remarks'] === 'FAILED')
+                                                        <span class="inline-flex rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold text-red-700 dark:text-red-300">FAILED</span>
+                                                    @else
+                                                        <span class="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-medium text-gray-500 dark:bg-white/10 dark:text-gray-400">Incomplete</span>
+                                                    @endif
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
+                    </div>
+                @else
 
                 {{-- Sheet Identity & Clean Action Toolbar --}}
                 <div class="flex flex-col gap-3 border-b border-gray-200 pb-4 lg:flex-row lg:items-center lg:justify-between dark:border-white/10">
@@ -888,6 +1044,7 @@
                         </tbody>
                     </table>
                 </div>
+                @endif
             </div>
         @endif
     </div>

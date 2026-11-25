@@ -4,6 +4,7 @@ namespace App\Observers;
 
 use App\Models\ExamSubmission;
 use App\Services\AdminNotificationService;
+use App\Services\GradingSheets\GradingSheetAutoSyncService;
 use Throwable;
 
 class ExamSubmissionObserver
@@ -26,6 +27,39 @@ class ExamSubmissionObserver
                 icon: 'heroicon-o-document-check',
                 color: 'success',
             );
+        } catch (Throwable) {
+        }
+
+        if ($submission->score !== null) {
+            try {
+                app(GradingSheetAutoSyncService::class)->syncExamSubmission($submission);
+            } catch (Throwable) {
+            }
+        }
+    }
+
+    /**
+     * Handle the ExamSubmission "updated" event.
+     */
+    public function updated(ExamSubmission $submission): void
+    {
+        if (! $submission->wasChanged('score')) {
+            return;
+        }
+
+        try {
+            app(GradingSheetAutoSyncService::class)->syncExamSubmission($submission);
+        } catch (Throwable) {
+        }
+    }
+
+    /**
+     * Handle the ExamSubmission "deleted" event.
+     */
+    public function deleted(ExamSubmission $submission): void
+    {
+        try {
+            app(GradingSheetAutoSyncService::class)->syncExamSubmission($submission);
         } catch (Throwable) {
         }
     }

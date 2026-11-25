@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Grades\Schemas;
 
+use App\Models\Grade;
 use App\Models\Section;
 use App\Models\User;
 use Filament\Forms\Components\Select;
@@ -64,14 +65,18 @@ class GradeForm
 
                 Select::make('period')
                     ->label('Period')
-                    ->options(function (Get $get) {
+                    ->options(function (Get $get, ?Grade $record = null) {
                         $sectionId = $get('section_id');
 
-                        if (! $sectionId) {
-                            return Section::collegeGradePeriods();
+                        $options = $sectionId
+                            ? (Section::find($sectionId)?->gradePeriods() ?? Section::collegeGradePeriods())
+                            : Section::collegeGradePeriods();
+
+                        if ($record?->period === Section::COLLEGE_PERIOD_FFG || $get('period') === Section::COLLEGE_PERIOD_FFG) {
+                            $options[Section::COLLEGE_PERIOD_FFG] = 'FFG (Final Grade)';
                         }
 
-                        return Section::find($sectionId)?->gradePeriods() ?? Section::collegeGradePeriods();
+                        return $options;
                     })
                     ->required()
                     ->placeholder('Select a period')

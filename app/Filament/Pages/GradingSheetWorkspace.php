@@ -2,10 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\Grade;
 use App\Models\GradingSheet;
 use App\Models\Section;
 use App\Models\User;
 use App\Services\GradingSheets\AiGradingSheetAnalyzer;
+use App\Services\GradingSheets\CollegeFfgSyncService;
 use App\Services\GradingSheets\GradingFormulaEngine;
 use App\Services\GradingSheets\GradingSheetExporter;
 use App\Services\GradingSheets\GradingSheetPublisher;
@@ -43,7 +45,7 @@ class GradingSheetWorkspace extends Page
                 ->label('Create Grading Sheet')
                 ->icon('heroicon-o-plus')
                 ->color('primary')
-                ->visible(fn (): bool => $this->activeSheetId === null)
+                ->visible(fn (): bool => $this->activeSheetId === null && ! $this->viewingFfg)
                 ->action(fn () => $this->openCreateForm()),
         ];
     }
@@ -72,6 +74,8 @@ class GradingSheetWorkspace extends Page
 
     // Active sheet editor state
     public ?int $activeSheetId = null;
+
+    public bool $viewingFfg = false;
 
     public ?int $activeSectionId = null;
 
@@ -144,6 +148,7 @@ class GradingSheetWorkspace extends Page
             }
         }
 
+        $this->viewingFfg = false;
         $this->showCreateForm = true;
     }
 
@@ -155,6 +160,7 @@ class GradingSheetWorkspace extends Page
     public function closeSection(): void
     {
         $this->activeSheetId = null;
+        $this->viewingFfg = false;
         $this->activeSectionId = null;
         $this->activeSectionName = '';
         $this->activeSchoolLevel = '';
@@ -429,6 +435,21 @@ class GradingSheetWorkspace extends Page
 
     public function changeActiveSection(int $sectionId, StudentRosterMatcher $matcher): void
     {
+        if ($this->viewingFfg) {
+            $newSection = Section::query()->find($sectionId);
+            if (! $newSection || (int) $this->activeSectionId === (int) $newSection->id) {
+                return;
+            }
+
+            if ($newSection->school_level === Section::SCHOOL_LEVEL_COLLEGE) {
+                $this->openFfg((int) $newSection->id);
+            } else {
+                $this->closeSection();
+            }
+
+            return;
+        }
+
         $sheet = $this->activeSheetId ? GradingSheet::query()->with('section')->find($this->activeSheetId) : null;
         $newSection = Section::query()->find($sectionId);
         if (! $sheet || ! $newSection || (int) $sheet->section_id === (int) $newSection->id) {
@@ -476,6 +497,12 @@ class GradingSheetWorkspace extends Page
     public function switchOrCreateTerm(string $newTerm, AiGradingSheetAnalyzer $analyzer): void
     {
         $newTerm = trim($newTerm);
+        if ($this->viewingFfg && $this->activeSectionId && $newTerm !== '') {
+            $this->openSectionTerm($this->activeSectionId, $newTerm, $analyzer);
+
+            return;
+        }
+
         $current = $this->activeSheetId ? GradingSheet::query()->with('section')->find($this->activeSheetId) : null;
         if (! $current || ! $current->section || $newTerm === '' || $newTerm === $current->term) {
             return;
@@ -650,6 +677,8 @@ class GradingSheetWorkspace extends Page
             return;
         }
 
+        $this->viewingFfg = false;
+        $this->showCreateForm = false;
         $this->activeSheetId = (int) $sheet->id;
         $this->activeSectionId = $sheet->section_id ? (int) $sheet->section_id : null;
         $this->activeSectionName = (string) ($sheet->section?->name ?? '');
@@ -672,6 +701,301 @@ class GradingSheetWorkspace extends Page
 
         $firstComponentKey = $this->formulaSpec['components'][0]['key'] ?? 'written_work';
         $this->newColWeightGroup = (string) $firstComponentKey;
+    }
+
+    public function openFfg(?int $sectionId = null): void
+    {
+        $targetSectionId = $sectionId ?? $this->activeSectionId;
+        if (! $targetSectionId) {
+            return;
+        }
+
+        $section = Section::query()->find($targetSectionId);
+        if (! $section || $section->school_level !== Section::SCHOOL_LEVEL_COLLEGE) {
+            return;
+        }
+
+        $this->activeSheetId = null;
+        $this->viewingFfg = true;
+        $this->showCreateForm = false;
+        $this->activeSectionId = (int) $section->id;
+        $this->activeSectionName = $section->name;
+        $this->activeSchoolLevel = (string) $section->school_level;
+        $this->activeTerm = Section::COLLEGE_PERIOD_FFG;
+        $this->activeTitle = "{$section->name} — FFG";
+    }
+
+    /**
+     * Dynamically aggregate College Prelim (30%), Midterm (30%), and Final / TFG (40%)
+     * across the section's term sheets (or persisted Grade fallback) into live FFG rows.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getFfgRowsProperty(): array
+    {
+        if (! $this->viewingFfg || ! $this->activeSectionId) {
+            return [];
+        }
+
+        $section = Section::query()->find($this->activeSectionId);
+        if (! $section || $section->school_level !== Section::SCHOOL_LEVEL_COLLEGE) {
+            return [];
+        }
+
+        $sheetsByTerm = [];
+        foreach (array_keys(Section::COLLEGE_FFG_WEIGHTS) as $termKey) {
+            $sheetsByTerm[$termKey] = GradingSheet::query()
+                ->where('section_id', $section->id)
+                ->where('term', $termKey)
+                ->latest('updated_at')
+                ->first();
+        }
+
+        $persistedGrades = Grade::query()
+            ->where('section_id', $section->id)
+            ->whereIn('period', [...array_keys(Section::COLLEGE_FFG_WEIGHTS), Section::COLLEGE_PERIOD_FFG])
+            ->get()
+            ->groupBy('user_id');
+
+        $students = [];
+
+        foreach (['Final', 'Midterm', 'Prelim'] as $termKey) {
+            $sheet = $sheetsByTerm[$termKey] ?? null;
+            if (! $sheet) {
+                continue;
+            }
+
+            $sheetRows = is_array($sheet->rows) ? $sheet->rows : [];
+            foreach ($sheetRows as $row) {
+                $userId = isset($row['user_id']) && is_numeric($row['user_id']) && (int) $row['user_id'] > 0
+                    ? (int) $row['user_id']
+                    : null;
+                $rawName = trim((string) ($row['raw_name'] ?? ''));
+
+                if ($userId === null && $rawName === '') {
+                    continue;
+                }
+
+                $entryKey = $userId !== null
+                    ? "u:{$userId}"
+                    : 'n:'.mb_strtolower((string) preg_replace('/\s+/', ' ', $rawName));
+
+                if (! isset($students[$entryKey])) {
+                    $students[$entryKey] = [
+                        'user_id' => $userId,
+                        'raw_name' => $rawName !== '' ? $rawName : ($row['matched_name'] ?? 'Student'),
+                        'matched_name' => $row['matched_name'] ?? null,
+                        'scores' => ['Prelim' => null, 'Midterm' => null, 'Final' => null],
+                    ];
+                }
+
+                if ($rawName !== '' && $students[$entryKey]['raw_name'] === 'Student') {
+                    $students[$entryKey]['raw_name'] = $rawName;
+                }
+
+                $gradeValue = isset($row['computed_grade']) && is_numeric($row['computed_grade'])
+                    ? round((float) $row['computed_grade'], 2)
+                    : null;
+
+                if ($gradeValue !== null) {
+                    $students[$entryKey]['scores'][$termKey] = $gradeValue;
+                }
+            }
+        }
+
+        foreach ($persistedGrades as $userId => $userGrades) {
+            $entryKey = 'u:'.(int) $userId;
+            if (! isset($students[$entryKey])) {
+                $students[$entryKey] = [
+                    'user_id' => (int) $userId,
+                    'raw_name' => '',
+                    'matched_name' => null,
+                    'scores' => ['Prelim' => null, 'Midterm' => null, 'Final' => null],
+                ];
+            }
+
+            foreach (array_keys(Section::COLLEGE_FFG_WEIGHTS) as $termKey) {
+                if ($students[$entryKey]['scores'][$termKey] !== null) {
+                    continue;
+                }
+
+                /** @var Grade|null $gradeRecord */
+                $gradeRecord = $userGrades->firstWhere('period', $termKey);
+                if ($gradeRecord) {
+                    $students[$entryKey]['scores'][$termKey] = (float) $gradeRecord->max_score > 0
+                        ? round(((float) $gradeRecord->score / (float) $gradeRecord->max_score) * 100, 2)
+                        : round((float) $gradeRecord->score, 2);
+                }
+            }
+        }
+
+        $matchedUserIds = collect($students)
+            ->pluck('user_id')
+            ->filter(fn (mixed $id): bool => is_int($id) && $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $usersById = $matchedUserIds !== []
+            ? User::query()
+                ->whereIn('id', $matchedUserIds)
+                ->get(['id', 'name', 'email'])
+                ->keyBy('id')
+            : collect();
+
+        $ffgRows = [];
+        foreach ($students as $student) {
+            $userId = $student['user_id'];
+            /** @var User|null $matchedUser */
+            $matchedUser = $userId ? $usersById->get($userId) : null;
+            $matchedLabel = 'Unmatched';
+            if ($matchedUser) {
+                $matchedLabel = $matchedUser->email
+                    ? "{$matchedUser->name} ({$matchedUser->email})"
+                    : $matchedUser->name;
+            } elseif (! empty($student['matched_name'])) {
+                $matchedLabel = (string) $student['matched_name'];
+            }
+
+            $prelim = $student['scores']['Prelim'];
+            $midterm = $student['scores']['Midterm'];
+            $final = $student['scores']['Final'];
+            $calc = GradingFormulaEngine::computeCollegeFfg($prelim, $midterm, $final);
+
+            $persistedFfgRow = $userId && $persistedGrades->has($userId)
+                ? $persistedGrades->get($userId)->firstWhere('period', Section::COLLEGE_PERIOD_FFG)
+                : null;
+
+            $ffgRows[] = [
+                'user_id' => $userId,
+                'raw_name' => $student['raw_name'] !== '' ? $student['raw_name'] : ($matchedUser?->name ?? 'Student'),
+                'matched_label' => $matchedLabel,
+                'prelim' => $prelim,
+                'midterm' => $midterm,
+                'final' => $final,
+                'raw_ffg' => $calc['raw_ffg'],
+                'ffg' => $calc['ffg'],
+                'provisional_average' => $calc['provisional_average'],
+                'remarks' => $calc['remarks'],
+                'is_complete' => $calc['is_complete'],
+                'persisted_ffg' => $persistedFfgRow ? (int) round((float) $persistedFfgRow->score, 0, PHP_ROUND_HALF_UP) : null,
+            ];
+        }
+
+        return $ffgRows;
+    }
+
+    /**
+     * Summary counters for the live College FFG report.
+     *
+     * @return array<string, mixed>
+     */
+    public function getFfgSummaryProperty(): array
+    {
+        $rows = $this->ffgRows;
+        $complete = collect($rows)->where('is_complete', true);
+        $passed = $complete->where('remarks', 'PASSED')->count();
+        $failed = $complete->where('remarks', 'FAILED')->count();
+
+        $sheetStatuses = [];
+        if ($this->activeSectionId) {
+            foreach (array_keys(Section::COLLEGE_FFG_WEIGHTS) as $termKey) {
+                $sheet = GradingSheet::query()
+                    ->where('section_id', $this->activeSectionId)
+                    ->where('term', $termKey)
+                    ->latest('updated_at')
+                    ->first(['id', 'status']);
+                $sheetStatuses[$termKey] = $sheet?->status ?? 'missing';
+            }
+        }
+
+        return [
+            'total' => count($rows),
+            'complete' => $complete->count(),
+            'passed' => $passed,
+            'failed' => $failed,
+            'incomplete' => count($rows) - $complete->count(),
+            'sheet_statuses' => $sheetStatuses,
+        ];
+    }
+
+    public function publishFfgGrades(GradingSheetPublisher $publisher, CollegeFfgSyncService $ffgSync): void
+    {
+        $section = $this->activeSectionId ? Section::query()->find($this->activeSectionId) : null;
+        if (! $section || $section->school_level !== Section::SCHOOL_LEVEL_COLLEGE) {
+            return;
+        }
+
+        $sheetsPublished = 0;
+        foreach (array_keys(Section::COLLEGE_FFG_WEIGHTS) as $termKey) {
+            $sheet = GradingSheet::query()
+                ->with('section')
+                ->where('section_id', $section->id)
+                ->where('term', $termKey)
+                ->latest('updated_at')
+                ->first();
+
+            if (! $sheet) {
+                continue;
+            }
+
+            $publisher->publish(
+                $sheet,
+                syncGrades: (bool) ($sheet->publish_options['sync_grades'] ?? true),
+                syncActivities: (bool) ($sheet->publish_options['sync_activities'] ?? true),
+            );
+            $sheetsPublished++;
+        }
+
+        $syncedCount = $ffgSync->syncForSection($section, auth()->id());
+
+        Notification::make()
+            ->title('FFG Grades Published & Synced')
+            ->body("Published {$sheetsPublished} term ".Str::plural('sheet', $sheetsPublished)." and synced {$syncedCount} complete FFG ".Str::plural('grade', $syncedCount).' into the Grades table.')
+            ->success()
+            ->send();
+    }
+
+    public function exportFfgSheet(GradingSheetExporter $exporter): ?StreamedResponse
+    {
+        $section = $this->activeSectionId ? Section::query()->find($this->activeSectionId) : null;
+        if (! $section || $section->school_level !== Section::SCHOOL_LEVEL_COLLEGE) {
+            return null;
+        }
+
+        $ffgRows = $this->ffgRows;
+        $termSheets = [];
+        foreach (array_keys(Section::COLLEGE_FFG_WEIGHTS) as $termKey) {
+            $termSheet = GradingSheet::query()
+                ->with('section')
+                ->where('section_id', $section->id)
+                ->where('term', $termKey)
+                ->latest('updated_at')
+                ->first();
+
+            if ($termSheet) {
+                $termSheets[] = $termSheet;
+            }
+        }
+
+        $sourceFilename = collect($termSheets)
+            ->pluck('source_filename')
+            ->filter(fn (mixed $name): bool => is_string($name) && trim($name) !== '')
+            ->first();
+
+        $filename = is_string($sourceFilename)
+            ? Str::slug(pathinfo($sourceFilename, PATHINFO_FILENAME)).'-ffg-updated-'.now()->format('Y-m-d').'.xlsx'
+            : Str::slug($section->name).'-ffg-report-'.now()->format('Y-m-d').'.xlsx';
+
+        return response()->streamDownload(
+            function () use ($exporter, $section, $ffgRows, $termSheets): void {
+                $exporter->writeFfgToOutput($section, $ffgRows, $termSheets);
+            },
+            $filename,
+            [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ],
+        );
     }
 
     public function syncFromPlatform(PlatformScoreSyncService $syncService): void
