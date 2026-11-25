@@ -83,7 +83,7 @@ describe('grades student shell', () => {
         expect(page).toContain('dash-btn');
         expect(page).toContain('min-h-11');
         expect(page).toContain('Awaiting grades');
-        expect(page).toContain('Current / Final');
+        expect(page).toContain('Current / FFG');
         expect(page).toContain('prefers-reduced-motion');
         expect(page).not.toContain('tracking-wider');
         expect(css).toContain('.student-ui');
