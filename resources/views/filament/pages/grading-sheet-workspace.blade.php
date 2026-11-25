@@ -100,7 +100,7 @@
         @endif
 
         {{-- VIEW 1: Grading Sheets Hub (Filament-style Section Table + Mobile Cards) --}}
-        @if (! $activeSheetId && ! $viewingFfg)
+        @if (! $activeSheetId && ! $viewingFfg && ! $viewingShsFinal)
             @php
                 $filterSectionOptions = ['' => 'All Sections'];
                 foreach ($this->filterSections as $sec) {
@@ -214,6 +214,14 @@
                                         >
                                             <span>FFG</span>
                                         </button>
+                                    @else
+                                        <button
+                                            type="button"
+                                            wire:click="openShsFinal({{ $group['section_id'] }})"
+                                            class="inline-flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300"
+                                        >
+                                            <span>Final Semestral</span>
+                                        </button>
                                     @endif
                                 </div>
 
@@ -304,6 +312,15 @@
                                                     >
                                                         <span>FFG</span>
                                                     </button>
+                                                @else
+                                                    <button
+                                                        type="button"
+                                                        wire:click="openShsFinal({{ $group['section_id'] }})"
+                                                        class="inline-flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-2 py-0.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-300"
+                                                        title="View live SHS Final Semestral Grade (ROUND(AVERAGE(Q1, Q2), 0))"
+                                                    >
+                                                        <span>Final Semestral</span>
+                                                    </button>
                                                 @endif
                                             </div>
                                         </td>
@@ -366,8 +383,8 @@
             </div>
         @endif
 
-        {{-- VIEW 2: Inside a Section (Term Tabs + Interactive Editor / Live FFG Report) --}}
-        @if ($activeSheetId || $viewingFfg)
+        {{-- VIEW 2: Inside a Section (Term Tabs + Interactive Editor / Live FFG or SHS Semestral Report) --}}
+        @if ($activeSheetId || $viewingFfg || $viewingShsFinal)
             <div class="space-y-5 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5 dark:border-white/10 dark:bg-gray-900">
                 {{-- Section Breadcrumb & Term Tabs --}}
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4 dark:border-white/10">
@@ -473,6 +490,19 @@
                                     <span>FFG</span>
                                     <span class="rounded-full bg-indigo-500/20 px-1.5 py-0 text-[10px] uppercase text-indigo-700 dark:text-indigo-300">
                                         Final Report
+                                    </span>
+                                </button>
+                            @elseif ($activeSchoolLevel === 'senior_high')
+                                <button
+                                    wire:key="term-tab-{{ $activeSectionId }}-SHS-FINAL-{{ $viewingShsFinal ? 'on' : 'off' }}"
+                                    type="button"
+                                    wire:click="openShsFinal"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition {{ $viewingShsFinal ? 'border-indigo-500 bg-indigo-500/15 text-indigo-800 dark:text-indigo-300' : 'border-indigo-500/30 bg-indigo-500/5 text-indigo-700 hover:border-indigo-500/60 dark:text-indigo-300' }}"
+                                    title="SHS Final Semestral Grade: ROUND(AVERAGE(Q1, Q2), 0)"
+                                >
+                                    <span>Final Semestral</span>
+                                    <span class="rounded-full bg-indigo-500/20 px-1.5 py-0 text-[10px] uppercase text-indigo-700 dark:text-indigo-300">
+                                        Report
                                     </span>
                                 </button>
                             @endif
@@ -589,6 +619,122 @@
                                                     @if ($fRow['remarks'] === 'PASSED')
                                                         <span class="inline-flex rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">PASSED</span>
                                                     @elseif ($fRow['remarks'] === 'FAILED')
+                                                        <span class="inline-flex rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold text-red-700 dark:text-red-300">FAILED</span>
+                                                    @else
+                                                        <span class="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-medium text-gray-500 dark:bg-white/10 dark:text-gray-400">Incomplete</span>
+                                                    @endif
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
+                    </div>
+                @elseif ($viewingShsFinal)
+                    @php
+                        $shsFinalRows = $this->shsFinalRows;
+                        $shsFinalSummary = $this->shsFinalSummary;
+                    @endphp
+                    <div class="space-y-4">
+                        <div class="flex flex-col gap-3 border-b border-gray-200 pb-4 lg:flex-row lg:items-center lg:justify-between dark:border-white/10">
+                            <div class="space-y-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h3 class="text-base font-bold text-gray-900 dark:text-white">Final Semestral Grade (SHS)</h3>
+                                    <span class="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                                        ROUND(AVERAGE({{ $shsFinalSummary['q1_label'] }}, {{ $shsFinalSummary['q2_label'] }}), 0)
+                                    </span>
+                                    <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-white/10 dark:text-gray-300">
+                                        Passing ≥ 75
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                                <x-filament::button
+                                    size="sm"
+                                    color="gray"
+                                    icon="heroicon-m-arrow-down-tray"
+                                    wire:click="exportShsFinalSheet"
+                                    wire:loading.attr="disabled"
+                                    wire:target="exportShsFinalSheet"
+                                >
+                                    Export Final Semestral (.xlsx)
+                                </x-filament::button>
+                                <x-filament::button
+                                    size="sm"
+                                    color="success"
+                                    icon="heroicon-m-check-circle"
+                                    wire:click="publishShsFinalGrades"
+                                    wire:loading.attr="disabled"
+                                    wire:target="publishShsFinalGrades"
+                                >
+                                    Publish &amp; Sync Semestral Grades
+                                </x-filament::button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 font-medium text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-200">
+                                Total Students: <strong class="tabular-nums">{{ $shsFinalSummary['total'] }}</strong>
+                            </span>
+                            <span class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 font-medium text-emerald-700 dark:text-emerald-300">
+                                Passed: <strong class="tabular-nums">{{ $shsFinalSummary['passed'] }}</strong>
+                            </span>
+                            <span class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 font-medium text-red-700 dark:text-red-300">
+                                Failed: <strong class="tabular-nums">{{ $shsFinalSummary['failed'] }}</strong>
+                            </span>
+                            <span class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 font-medium text-amber-700 dark:text-amber-300">
+                                Incomplete: <strong class="tabular-nums">{{ $shsFinalSummary['incomplete'] }}</strong>
+                            </span>
+                        </div>
+
+                        @if (empty($shsFinalRows))
+                            <div class="rounded-xl border border-dashed border-gray-300 px-6 py-10 text-center text-xs text-gray-500 dark:border-white/15 dark:text-gray-400">
+                                No quarter grading sheets or grades recorded yet for <strong>{{ $activeSectionName }}</strong> ({{ $shsFinalSummary['semester_label'] }}).
+                            </div>
+                        @else
+                            <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-white/10">
+                                <table class="min-w-full divide-y divide-gray-200 text-xs dark:divide-white/10">
+                                    <thead class="bg-gray-100 dark:bg-white/5">
+                                        <tr>
+                                            <th class="px-3 py-2.5 text-left font-semibold text-gray-700 dark:text-gray-200">#</th>
+                                            <th class="px-3 py-2.5 text-left font-semibold text-gray-700 dark:text-gray-200">Student</th>
+                                            <th class="px-3 py-2.5 text-left font-semibold text-gray-700 dark:text-gray-200">Matched Account</th>
+                                            <th class="px-3 py-2.5 text-center font-semibold text-gray-700 dark:text-gray-200">{{ $shsFinalSummary['q1_label'] }}</th>
+                                            <th class="px-3 py-2.5 text-center font-semibold text-gray-700 dark:text-gray-200">{{ $shsFinalSummary['q2_label'] }}</th>
+                                            <th class="px-3 py-2.5 text-center font-semibold text-indigo-700 dark:text-indigo-300">Final Semestral Grade</th>
+                                            <th class="px-3 py-2.5 text-center font-semibold text-gray-700 dark:text-gray-200">Remarks</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100 dark:divide-white/5">
+                                        @foreach ($shsFinalRows as $idx => $sRow)
+                                            <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
+                                                <td class="px-3 py-2.5 text-gray-500 tabular-nums">{{ $idx + 1 }}</td>
+                                                <td class="px-3 py-2.5 font-medium text-gray-900 dark:text-white">{{ $sRow['raw_name'] }}</td>
+                                                <td class="px-3 py-2.5 text-gray-500 dark:text-gray-400">
+                                                    @if ($sRow['user_id'])
+                                                        <span class="text-emerald-700 dark:text-emerald-300">{{ $sRow['matched_label'] }}</span>
+                                                    @else
+                                                        <span class="text-amber-600 dark:text-amber-400">{{ $sRow['matched_label'] }}</span>
+                                                    @endif
+                                                </td>
+                                                <td class="px-3 py-2.5 text-center tabular-nums">{{ $sRow['q1'] !== null ? number_format((float) $sRow['q1'], 0) : '—' }}</td>
+                                                <td class="px-3 py-2.5 text-center tabular-nums">{{ $sRow['q2'] !== null ? number_format((float) $sRow['q2'], 0) : '—' }}</td>
+                                                <td class="px-3 py-2.5 text-center font-bold tabular-nums text-gray-900 dark:text-white">
+                                                    @if ($sRow['final_grade'] !== null)
+                                                        <span class="text-sm">{{ $sRow['final_grade'] }}</span>
+                                                        @if ($sRow['raw_average'] !== null)
+                                                            <div class="text-[10px] font-normal text-gray-400">avg {{ number_format((float) $sRow['raw_average'], 1) }}</div>
+                                                        @endif
+                                                    @else
+                                                        <span class="text-gray-400">—</span>
+                                                    @endif
+                                                </td>
+                                                <td class="px-3 py-2.5 text-center">
+                                                    @if ($sRow['remarks'] === 'PASSED')
+                                                        <span class="inline-flex rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">PASSED</span>
+                                                    @elseif ($sRow['remarks'] === 'FAILED')
                                                         <span class="inline-flex rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold text-red-700 dark:text-red-300">FAILED</span>
                                                     @else
                                                         <span class="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-medium text-gray-500 dark:bg-white/10 dark:text-gray-400">Incomplete</span>

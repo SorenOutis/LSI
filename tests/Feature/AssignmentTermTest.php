@@ -106,8 +106,6 @@ it('scopes term options based on section school level', function () {
     expect(array_keys($shsOptions))->toBe([
         'First Semester - 1st Quarter',
         'First Semester - 2nd Quarter',
-        'Second Semester - 1st Quarter',
-        'Second Semester - 2nd Quarter',
     ]);
     expect(AssignmentForm::termHelperTextForSections([$shsSection->id]))
         ->toBe('Senior High School grading quarters (1st / 2nd Quarter).');

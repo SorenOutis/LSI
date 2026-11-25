@@ -2005,3 +2005,172 @@ it('preserves the uploaded 4-tab Excel workbook and FFG formulas when exporting 
         @unlink($exportedPath);
     }
 });
+
+it('aggregates SHS quarter sheets into live Final Semestral Grade view, persists semestral grades, and preserves Final Semestral Grade template tab on export', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => '12-ICT-A Semestral',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+    ]);
+    $collin = User::factory()->create(['name' => 'Collin Abaya']);
+    $section->users()->attach($collin->id);
+    if ($section->workspace_id) {
+        $collin->workspaces()->syncWithoutDetaching([$section->workspace_id => ['role' => 'student']]);
+    }
+
+    $spreadsheet = new Spreadsheet;
+    $inputSheet = $spreadsheet->getActiveSheet();
+    $inputSheet->setTitle('INPUT DATA');
+    $inputSheet->setCellValue('S8', '1ST');
+    $inputSheet->setCellValue('AE8', 'TVL/ Sports/ Arts and Design Track');
+    $inputSheet->setCellValue('B13', 'ABAYA , COLLIN RAYE');
+
+    foreach (['1ST', '2ND'] as $tabName) {
+        $qSheet = $spreadsheet->createSheet();
+        $qSheet->setTitle($tabName);
+        $qSheet->setCellValue('B9', "Learners' Names");
+        $qSheet->setCellValue('F9', 'WRITTEN WORK');
+        $qSheet->setCellValue('S9', 'PERFORMANCE TASKS');
+        $qSheet->setCellValue('AF9', 'QUARTERLY ASSESSMENT');
+        $qSheet->setCellValue('F10', '1');
+        $qSheet->setCellValue('S10', '1');
+        $qSheet->setCellValue('B11', 'HIGHEST POSSIBLE SCORE');
+        $qSheet->setCellValue('F11', 20);
+        $qSheet->setCellValue('R11', 0.20);
+        $qSheet->setCellValue('S11', 50);
+        $qSheet->setCellValue('AE11', 0.60);
+        $qSheet->setCellValue('AF11', 50);
+        $qSheet->setCellValue('AH11', 0.20);
+        $qSheet->setCellValue('B13', "='INPUT DATA'!B13");
+        $qSheet->setCellValue('AJ13', $tabName === '1ST' ? 91 : 92);
+    }
+
+    $finalSemSheet = $spreadsheet->createSheet();
+    $finalSemSheet->setTitle('Final Semestral Grade');
+    $finalSemSheet->setCellValue('A1', 'Final Semestral Grades');
+    $finalSemSheet->setCellValue('B13', "='INPUT DATA'!B13");
+    $finalSemSheet->setCellValue('F13', "='1ST'!AJ13");
+    $finalSemSheet->setCellValue('N13', "='2ND'!AJ13");
+    $finalSemSheet->setCellValue('V13', '=ROUND(AVERAGE(F13,N13),0)');
+    $finalSemSheet->setCellValue('Z13', '=IF(V13>=75,"PASSED","FAILED")');
+
+    $relPath = 'grading-sheets/test_shs_semestral_'.uniqid().'.xlsx';
+    $absPath = storage_path('app/private/'.$relPath);
+    if (! is_dir(dirname($absPath))) {
+        mkdir(dirname($absPath), 0777, true);
+    }
+    (new Xlsx($spreadsheet))->save($absPath);
+    $spreadsheet->disconnectWorksheets();
+
+    $exportedPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'exported_shs_sem_'.uniqid().'.xlsx';
+
+    try {
+        $analyzer = app(AiGradingSheetAnalyzer::class);
+        $q1Parsed = $analyzer->analyze($absPath, $section, 'First Semester - 1st Quarter Grade');
+        $q2Parsed = $analyzer->analyze($absPath, $section, 'First Semester - 2nd Quarter Grade');
+
+        expect($q1Parsed['sheet_name'])->toBe('1ST')
+            ->and($q2Parsed['sheet_name'])->toBe('2ND');
+
+        // Fill scores giving Q1 = 91 (17/20 WW, 45/50 PT, 38/50 QA => 86.20 => 91)
+        // and Q2 = 92 (18/20 WW, 45/50 PT, 40/50 QA => 88.00 => 92)
+        $q1Rows = $q1Parsed['rows'];
+        $q1Rows[0]['user_id'] = $collin->id;
+        $q1Rows[0]['scores']['written_work_1'] = 17;
+        $q1Rows[0]['scores']['performance_task_1'] = 45;
+        $q1Rows[0]['scores']['quarterly_assessment'] = 38;
+        $q1Rows = app(GradingFormulaEngine::class)->recalculateRows($q1Parsed['formula_spec'], $q1Parsed['columns'], $q1Rows);
+
+        $q2Rows = $q2Parsed['rows'];
+        $q2Rows[0]['user_id'] = $collin->id;
+        $q2Rows[0]['scores']['written_work_1'] = 18;
+        $q2Rows[0]['scores']['performance_task_1'] = 45;
+        $q2Rows[0]['scores']['quarterly_assessment'] = 40;
+        $q2Rows = app(GradingFormulaEngine::class)->recalculateRows($q2Parsed['formula_spec'], $q2Parsed['columns'], $q2Rows);
+
+        $q1Sheet = GradingSheet::factory()->create([
+            'workspace_id' => $section->workspace_id,
+            'admin_id' => $admin->id,
+            'section_id' => $section->id,
+            'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+            'term' => 'First Semester - 1st Quarter Grade',
+            'title' => "{$section->name} — 1st Quarter",
+            'source_filename' => '12-ICT-A.xlsx',
+            'source_path' => $relPath,
+            'formula_spec' => $q1Parsed['formula_spec'],
+            'columns' => $q1Parsed['columns'],
+            'rows' => $q1Rows,
+        ]);
+
+        $q2Sheet = GradingSheet::factory()->create([
+            'workspace_id' => $section->workspace_id,
+            'admin_id' => $admin->id,
+            'section_id' => $section->id,
+            'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+            'term' => 'First Semester - 2nd Quarter Grade',
+            'title' => "{$section->name} — 2nd Quarter",
+            'source_filename' => '12-ICT-A.xlsx',
+            'source_path' => $relPath,
+            'formula_spec' => $q2Parsed['formula_spec'],
+            'columns' => $q2Parsed['columns'],
+            'rows' => $q2Rows,
+        ]);
+
+        $component = Livewire::test(GradingSheetWorkspace::class)
+            ->call('openShsFinal', $section->id, 'first_semester')
+            ->assertSet('viewingShsFinal', true)
+            ->assertSet('shsFinalSemester', 'first_semester')
+            ->assertSee('Final Semestral Grade (SHS)')
+            ->assertSee('ABAYA , COLLIN RAYE')
+            ->assertSee('PASSED');
+
+        $shsRows = $component->instance()->shsFinalRows;
+        $collinRow = collect($shsRows)->firstWhere('user_id', $collin->id);
+        expect($collinRow['q1'])->toEqual(91.0)
+            ->and($collinRow['q2'])->toEqual(92.0)
+            ->and($collinRow['final_grade'])->toBe(92)
+            ->and($collinRow['remarks'])->toBe('PASSED');
+
+        $component->call('publishShsFinalGrades')
+            ->assertNotified()
+            ->call('exportShsFinalSheet')
+            ->assertFileDownloaded();
+
+        $persistedFinal = Grade::query()
+            ->where('user_id', $collin->id)
+            ->where('section_id', $section->id)
+            ->where('period', Section::SHS_FIRST_SEMESTER_FINAL)
+            ->first();
+
+        expect($persistedFinal)->not->toBeNull()
+            ->and((float) $persistedFinal->score)->toEqual(92.0)
+            ->and($persistedFinal->remarks)->toBe('PASSED');
+
+        $exported = app(GradingSheetExporter::class)->buildShsSemestralSpreadsheet(
+            $section,
+            'first_semester',
+            $shsRows,
+            [$q1Sheet, $q2Sheet],
+        );
+        $writer = new Xlsx($exported);
+        $writer->setPreCalculateFormulas(false);
+        $writer->save($exportedPath);
+        $exported->disconnectWorksheets();
+
+        $reloaded = IOFactory::load($exportedPath);
+        expect($reloaded->getSheetNames())->toBe(['INPUT DATA', '1ST', '2ND', 'Final Semestral Grade'])
+            ->and($reloaded->getActiveSheet()->getTitle())->toBe('Final Semestral Grade')
+            ->and((float) $reloaded->getSheetByName('1ST')->getCell('F13')->getValue())->toEqual(17.0)
+            ->and((float) $reloaded->getSheetByName('2ND')->getCell('F13')->getValue())->toEqual(18.0)
+            ->and($reloaded->getSheetByName('Final Semestral Grade')->getCell('F13')->getValue())->toBe("='1ST'!AJ13")
+            ->and($reloaded->getSheetByName('Final Semestral Grade')->getCell('N13')->getValue())->toBe("='2ND'!AJ13")
+            ->and($reloaded->getSheetByName('Final Semestral Grade')->getCell('V13')->getValue())->toBe('=ROUND(AVERAGE(F13,N13),0)')
+            ->and($reloaded->getSheetByName('Final Semestral Grade')->getCell('Z13')->getValue())->toBe('=IF(V13>=75,"PASSED","FAILED")');
+        $reloaded->disconnectWorksheets();
+    } finally {
+        @unlink($absPath);
+        @unlink($exportedPath);
+    }
+});

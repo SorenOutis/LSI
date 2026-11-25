@@ -464,4 +464,37 @@ class GradingFormulaEngine
             'is_complete' => false,
         ];
     }
+
+    /**
+     * Compute DepEd SHS Final Semestral Grade as ROUND(AVERAGE(Q1, Q2), 0) half-up,
+     * with PASSED (>= 75) / FAILED (< 75) remarks.
+     *
+     * @return array{
+     *     raw_average: float|null,
+     *     final_grade: int|null,
+     *     remarks: string|null,
+     *     is_complete: bool,
+     * }
+     */
+    public static function computeShsSemestralGrade(?float $firstQuarter, ?float $secondQuarter): array
+    {
+        if ($firstQuarter === null || $secondQuarter === null) {
+            return [
+                'raw_average' => null,
+                'final_grade' => null,
+                'remarks' => null,
+                'is_complete' => false,
+            ];
+        }
+
+        $raw = ($firstQuarter + $secondQuarter) / 2.0;
+        $final = (int) round($raw, 0, PHP_ROUND_HALF_UP);
+
+        return [
+            'raw_average' => round($raw, 2),
+            'final_grade' => $final,
+            'remarks' => $final >= Section::SHS_PASSING_GRADE ? 'PASSED' : 'FAILED',
+            'is_complete' => true,
+        ];
+    }
 }

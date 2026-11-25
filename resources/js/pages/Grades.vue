@@ -61,6 +61,7 @@ interface SemesterGrade {
     label: string;
     quarters: GradePeriod[];
     finalGrade: number | null;
+    finalRemarks?: string | null;
 }
 
 interface SubjectGrade {
@@ -489,6 +490,14 @@ const getSubjectFinalGrade = (
 ): number | null => {
     const semester = subject.semesterGrades.find((s) => s.key === semesterKey);
     return semester?.finalGrade ?? null;
+};
+
+const getSubjectFinalRemarks = (
+    subject: SubjectGrade,
+    semesterKey: string,
+): string | null => {
+    const semester = subject.semesterGrades.find((s) => s.key === semesterKey);
+    return semester?.finalRemarks ?? null;
 };
 
 const isGroupAllExpanded = (group: { subjects: SubjectGrade[] }): boolean => {
@@ -1141,9 +1150,17 @@ onMounted(() => {
                                             "
                                         >
                                             {{
-                                                formatGrade(
-                                                    currentGrade(subjectGrade),
-                                                )
+                                                isSubjectComplete(subjectGrade)
+                                                    ? formatFinalGrade(
+                                                          currentGrade(
+                                                              subjectGrade,
+                                                          ),
+                                                      )
+                                                    : formatGrade(
+                                                          currentGrade(
+                                                              subjectGrade,
+                                                          ),
+                                                      )
                                             }}
                                         </span>
                                         <span
@@ -1210,51 +1227,13 @@ onMounted(() => {
                                                 </div>
                                                 <div
                                                     v-else
-                                                    class="flex items-center gap-1 text-muted-foreground"
+                                                    class="flex flex-1 items-center justify-end gap-1 text-muted-foreground"
                                                 >
                                                     <Clock class="h-3 w-3" />
                                                     <span class="text-xs"
                                                         >Pending</span
                                                     >
                                                 </div>
-                                            </div>
-                                            <div
-                                                class="mt-1 flex items-center justify-between border-t pt-2 text-xs"
-                                            >
-                                                <span
-                                                    class="text-muted-foreground"
-                                                    >Semester Grade</span
-                                                >
-                                                <span
-                                                    v-if="
-                                                        semester.finalGrade !==
-                                                        null
-                                                    "
-                                                    class="font-semibold"
-                                                    :class="
-                                                        gradeColor(
-                                                            semester.finalGrade,
-                                                        )
-                                                    "
-                                                >
-                                                    {{
-                                                        formatGrade(
-                                                            semester.finalGrade,
-                                                        )
-                                                    }}
-                                                    ({{
-                                                        gradeLabel(
-                                                            semester.finalGrade,
-                                                        )
-                                                    }})
-                                                </span>
-                                                <span
-                                                    v-else
-                                                    class="flex items-center gap-1 text-muted-foreground"
-                                                >
-                                                    <Clock class="h-3 w-3" />
-                                                    Pending
-                                                </span>
                                             </div>
                                         </div>
                                     </template>
@@ -1368,7 +1347,7 @@ onMounted(() => {
                                                         subjectGrade,
                                                     ) ?? undefined
                                                 "
-                                                class="h-2 w-20"
+                                                class="h-2 w-16 sm:w-20"
                                                 :indicator-class="
                                                     progressColor(
                                                         currentGrade(
@@ -1410,7 +1389,7 @@ onMounted(() => {
                                                     ) &&
                                                     subjectGrade.finalRemarks
                                                 "
-                                                class="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                                class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
                                                 :class="
                                                     subjectGrade.finalRemarks ===
                                                     'PASSED'
@@ -1599,6 +1578,30 @@ onMounted(() => {
                                                                 )
                                                             }}
                                                         </div>
+                                                        <span
+                                                            v-if="
+                                                                getSubjectFinalRemarks(
+                                                                    subjectGrade,
+                                                                    semester.key,
+                                                                )
+                                                            "
+                                                            class="mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide"
+                                                            :class="
+                                                                getSubjectFinalRemarks(
+                                                                    subjectGrade,
+                                                                    semester.key,
+                                                                ) === 'PASSED'
+                                                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                                                    : 'bg-red-500/15 text-red-700 dark:text-red-300'
+                                                            "
+                                                        >
+                                                            {{
+                                                                getSubjectFinalRemarks(
+                                                                    subjectGrade,
+                                                                    semester.key,
+                                                                )
+                                                            }}
+                                                        </span>
                                                     </div>
                                                     <div
                                                         v-else

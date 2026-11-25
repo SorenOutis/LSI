@@ -162,3 +162,85 @@ it('computes weighted College FFG (30% Prelim + 30% Midterm + 40% Final), rounds
     $finalGrade->delete();
     expect(Grade::query()->where('user_id', $student->id)->where('section_id', $section->id)->where('period', Section::COLLEGE_PERIOD_FFG)->exists())->toBeFalse();
 });
+
+it('auto-persists SHS Final Semestral Grade rows with half-up rounding and PASSED or FAILED remarks', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => '12-ICT-A',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+    ]);
+    $student = User::factory()->create();
+    $student->sections()->attach($section->id);
+
+    recordGrade($student, $admin, $section, 'First Semester - 1st Quarter Grade', 91);
+
+    expect(
+        Grade::query()
+            ->where('user_id', $student->id)
+            ->where('section_id', $section->id)
+            ->where('period', Section::SHS_FIRST_SEMESTER_FINAL)
+            ->exists()
+    )->toBeFalse();
+
+    $q2 = Grade::create([
+        'user_id' => $student->id,
+        'section_id' => $section->id,
+        'subject' => $section->name,
+        'period' => 'First Semester - 2nd Quarter Grade',
+        'score' => 92,
+        'max_score' => 100,
+        'recorded_by' => $admin->id,
+    ]);
+
+    // (91 + 92) / 2 = 91.5 => 92 (PASSED)
+    $persistedFinal = Grade::query()
+        ->where('user_id', $student->id)
+        ->where('section_id', $section->id)
+        ->where('period', Section::SHS_FIRST_SEMESTER_FINAL)
+        ->first();
+
+    expect($persistedFinal)->not->toBeNull()
+        ->and((float) $persistedFinal->score)->toEqual(92.0)
+        ->and($persistedFinal->remarks)->toBe('PASSED');
+
+    $this->actingAs($student)
+        ->getJson(route('api.grades'))
+        ->assertOk()
+        ->assertJsonCount(1, 'subjectGrades.0.semesterGrades')
+        ->assertJsonPath('subjectGrades.0.totalPeriods', 2)
+        ->assertJsonPath('subjectGrades.0.isComplete', true)
+        ->assertJsonPath('subjectGrades.0.currentAverage', 92)
+        ->assertJsonPath('subjectGrades.0.semesterGrade', 92)
+        ->assertJsonPath('subjectGrades.0.finalRemarks', 'PASSED')
+        ->assertJsonPath('subjectGrades.0.semesterGrades.0.finalGrade', 92)
+        ->assertJsonPath('subjectGrades.0.semesterGrades.0.finalRemarks', 'PASSED');
+
+    // Drop quarters below passing: (72 + 74) / 2 = 73 => FAILED
+    Grade::query()
+        ->where('user_id', $student->id)
+        ->where('section_id', $section->id)
+        ->where('period', 'First Semester - 1st Quarter Grade')
+        ->first()?->update(['score' => 72]);
+    $q2->update(['score' => 74]);
+
+    $persistedFinal->refresh();
+    expect((float) $persistedFinal->score)->toEqual(73.0)
+        ->and($persistedFinal->remarks)->toBe('FAILED');
+
+    $this->actingAs($student)
+        ->getJson(route('api.grades'))
+        ->assertOk()
+        ->assertJsonPath('subjectGrades.0.semesterGrades.0.finalGrade', 73)
+        ->assertJsonPath('subjectGrades.0.semesterGrades.0.finalRemarks', 'FAILED');
+
+    $q2->delete();
+    expect(
+        Grade::query()
+            ->where('user_id', $student->id)
+            ->where('section_id', $section->id)
+            ->where('period', Section::SHS_FIRST_SEMESTER_FINAL)
+            ->exists()
+    )->toBeFalse();
+});

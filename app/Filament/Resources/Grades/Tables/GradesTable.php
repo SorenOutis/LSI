@@ -39,7 +39,7 @@ class GradesTable
                     ->sortable(),
                 TextColumn::make('period')
                     ->badge()
-                    ->color(fn (?string $state): string => $state === Section::COLLEGE_PERIOD_FFG ? 'primary' : 'gray')
+                    ->color(fn (?string $state): string => ($state === Section::COLLEGE_PERIOD_FFG || Section::isSeniorHighFinalPeriod($state)) ? 'primary' : 'gray')
                     ->placeholder('—'),
                 TextColumn::make('remarks')
                     ->badge()

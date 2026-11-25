@@ -526,6 +526,7 @@ class GradingSheetExporter
             $lowerTitle = mb_strtolower(trim($ws->getTitle()));
             if (
                 $this->isSummaryFfgTitle($lowerTitle)
+                || str_contains($lowerTitle, 'final semestral')
                 || str_contains($lowerTitle, 'helper')
                 || str_contains($lowerTitle, 'input data')
                 || str_contains($lowerTitle, 'summary')
@@ -1100,6 +1101,220 @@ class GradingSheetExporter
     public function writeFfgToOutput(Section $section, array $ffgRows, array $termSheets = []): void
     {
         $spreadsheet = $this->buildFfgSpreadsheet($section, $ffgRows, $termSheets);
+        $writer = new Xlsx($spreadsheet);
+        $writer->setPreCalculateFormulas(false);
+        $writer->save('php://output');
+        $spreadsheet->disconnectWorksheets();
+    }
+
+    /**
+     * Build a Senior High School Final Semestral Grade workbook. When `$quarterSheets` references
+     * the uploaded DepEd SHS E-Class Record template, populate both quarter tabs in place and preserve
+     * the existing `Final Semestral Grade` worksheet and formulas; otherwise generate a clean standalone sheet.
+     *
+     * @param  list<array<string, mixed>>  $semestralRows
+     * @param  list<GradingSheet>  $quarterSheets
+     */
+    public function buildShsSemestralSpreadsheet(
+        Section $section,
+        string $semesterKey,
+        array $semestralRows,
+        array $quarterSheets = [],
+    ): Spreadsheet {
+        $sourcePath = null;
+        foreach ($quarterSheets as $quarterSheet) {
+            $candidate = $this->resolveSourceFilePath($quarterSheet);
+            if ($candidate !== null) {
+                $sourcePath = $candidate;
+                break;
+            }
+        }
+
+        if ($sourcePath !== null) {
+            try {
+                $spreadsheet = IOFactory::load($sourcePath);
+
+                $inputSheet = $spreadsheet->getSheetByName('INPUT DATA');
+                if ($inputSheet && ! $inputSheet->getCell('S8')->isFormula()) {
+                    $inputSheet->setCellValue('S8', $semesterKey === 'second_semester' ? '2ND' : '1ST');
+                }
+
+                foreach ($quarterSheets as $quarterSheet) {
+                    $qFormulaSpec = is_array($quarterSheet->formula_spec) ? $quarterSheet->formula_spec : [];
+                    $qColumns = is_array($quarterSheet->columns) ? array_values($quarterSheet->columns) : [];
+                    $qRows = is_array($quarterSheet->rows) ? array_values($quarterSheet->rows) : [];
+                    $worksheet = $this->resolveTargetWorksheet($spreadsheet, $quarterSheet, $qFormulaSpec);
+
+                    $this->populateWorksheetFromSheet(
+                        $spreadsheet,
+                        $worksheet,
+                        $quarterSheet,
+                        $qFormulaSpec,
+                        $qColumns,
+                        $qRows,
+                    );
+                }
+
+                $existingFinalSheet = null;
+                foreach ($spreadsheet->getWorksheetIterator() as $ws) {
+                    if (str_contains(mb_strtolower(trim($ws->getTitle())), 'final semestral')) {
+                        $existingFinalSheet = $ws;
+                        break;
+                    }
+                }
+
+                if ($existingFinalSheet !== null) {
+                    $spreadsheet->setActiveSheetIndex($spreadsheet->getIndex($existingFinalSheet));
+                } else {
+                    $semestralSheet = $spreadsheet->createSheet();
+                    $this->writeShsSemestralWorksheet($semestralSheet, $section, $semesterKey, $semestralRows);
+                    $spreadsheet->setActiveSheetIndex($spreadsheet->getIndex($semestralSheet));
+                }
+
+                return $spreadsheet;
+            } catch (\Throwable) {
+                // Fall back to generating a standalone Final Semestral Grade workbook if template loading fails.
+            }
+        }
+
+        $spreadsheet = new Spreadsheet;
+        $this->writeShsSemestralWorksheet($spreadsheet->getActiveSheet(), $section, $semesterKey, $semestralRows);
+
+        return $spreadsheet;
+    }
+
+    /**
+     * Populate a standalone SHS Final Semestral Grade worksheet with ROUND(AVERAGE(Q1, Q2), 0)
+     * and PASSED/FAILED remarks formulas.
+     *
+     * @param  list<array<string, mixed>>  $semestralRows
+     */
+    private function writeShsSemestralWorksheet(
+        Worksheet $worksheet,
+        Section $section,
+        string $semesterKey,
+        array $semestralRows,
+    ): void {
+        $worksheet->setTitle('Final Semestral Grade');
+
+        $semesterLabel = $semesterKey === 'second_semester' ? 'Second Semester' : 'First Semester';
+        $q1Label = $semesterKey === 'second_semester' ? '3rd Quarter' : '1st Quarter';
+        $q2Label = $semesterKey === 'second_semester' ? '4th Quarter' : '2nd Quarter';
+
+        $worksheet->setCellValue('A1', "{$section->name} — FINAL SEMESTRAL GRADE ({$semesterLabel})");
+        $worksheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+
+        $worksheet->setCellValue(
+            'A2',
+            "Level: Senior High School | Formula: ROUND(AVERAGE({$q1Label}, {$q2Label}), 0) • Passing >= ".Section::SHS_PASSING_GRADE
+        );
+        $worksheet->getStyle('A2')->getFont()->setSize(10)->setItalic(true);
+
+        $headerRow = 4;
+        $weightRow = 5;
+
+        $worksheet->setCellValue("A{$headerRow}", '#');
+        $worksheet->setCellValue("B{$headerRow}", 'Student');
+        $worksheet->setCellValue("C{$headerRow}", 'Matched Account');
+        $worksheet->setCellValue("D{$headerRow}", $q1Label);
+        $worksheet->setCellValue("E{$headerRow}", $q2Label);
+        $worksheet->setCellValue("F{$headerRow}", 'Final Semestral Grade');
+        $worksheet->setCellValue("G{$headerRow}", 'Remarks');
+
+        $worksheet->setCellValue("B{$weightRow}", 'Quarter Weight');
+        $worksheet->setCellValue("D{$weightRow}", 0.50);
+        $worksheet->setCellValue("E{$weightRow}", 0.50);
+        $worksheet->setCellValue("F{$weightRow}", 1.00);
+        $worksheet->getStyle("D{$weightRow}:F{$weightRow}")->getNumberFormat()->setFormatCode('0%');
+
+        $currentRow = 6;
+        foreach ($semestralRows as $idx => $row) {
+            $worksheet->setCellValue("A{$currentRow}", $idx + 1);
+            $worksheet->setCellValue("B{$currentRow}", (string) ($row['raw_name'] ?? ''));
+            $worksheet->setCellValue("C{$currentRow}", (string) ($row['matched_label'] ?? 'Unmatched'));
+
+            if (isset($row['q1']) && is_numeric($row['q1'])) {
+                $worksheet->setCellValue("D{$currentRow}", (float) $row['q1']);
+            }
+            if (isset($row['q2']) && is_numeric($row['q2'])) {
+                $worksheet->setCellValue("E{$currentRow}", (float) $row['q2']);
+            }
+
+            $worksheet->setCellValue(
+                "F{$currentRow}",
+                "=IF(COUNT(D{$currentRow}:E{$currentRow})=2,ROUND(AVERAGE(D{$currentRow},E{$currentRow}),0),\"\")"
+            );
+            $worksheet->setCellValue(
+                "G{$currentRow}",
+                "=IF(F{$currentRow}=\"\",\"Incomplete\",IF(F{$currentRow}>=".Section::SHS_PASSING_GRADE.',"PASSED","FAILED"))'
+            );
+            $worksheet->getStyle("F{$currentRow}:G{$currentRow}")->getFont()->setBold(true);
+
+            $currentRow++;
+        }
+
+        $lastDataRow = max($weightRow, $currentRow - 1);
+
+        $worksheet->getStyle("A{$headerRow}:G{$headerRow}")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => [
+                'fillType' => Fill::FILL_SOLID,
+                'startColor' => ['rgb' => '1F2937'],
+            ],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+                'vertical' => Alignment::VERTICAL_CENTER,
+            ],
+        ]);
+        $worksheet->getRowDimension($headerRow)->setRowHeight(26);
+
+        $worksheet->getStyle("A{$weightRow}:G{$weightRow}")->applyFromArray([
+            'font' => ['bold' => true],
+            'fill' => [
+                'fillType' => Fill::FILL_SOLID,
+                'startColor' => ['rgb' => 'FEF3C7'],
+            ],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+            ],
+        ]);
+        $worksheet->getStyle("B{$weightRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+
+        $worksheet->getStyle("A{$headerRow}:G{$lastDataRow}")->applyFromArray([
+            'borders' => [
+                'allBorders' => [
+                    'borderStyle' => Border::BORDER_THIN,
+                    'color' => ['rgb' => 'D1D5DB'],
+                ],
+            ],
+        ]);
+
+        if ($lastDataRow >= 6) {
+            $worksheet->getStyle("A6:A{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $worksheet->getStyle("D6:G{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        }
+
+        $worksheet->getColumnDimension('A')->setWidth(6);
+        $worksheet->getColumnDimension('B')->setWidth(28);
+        $worksheet->getColumnDimension('C')->setWidth(32);
+        foreach (['D', 'E', 'F', 'G'] as $colLetter) {
+            $worksheet->getColumnDimension($colLetter)->setWidth(18);
+        }
+
+        $worksheet->freezePane('D6');
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $semestralRows
+     * @param  list<GradingSheet>  $quarterSheets
+     */
+    public function writeShsSemestralToOutput(
+        Section $section,
+        string $semesterKey,
+        array $semestralRows,
+        array $quarterSheets = [],
+    ): void {
+        $spreadsheet = $this->buildShsSemestralSpreadsheet($section, $semesterKey, $semestralRows, $quarterSheets);
         $writer = new Xlsx($spreadsheet);
         $writer->setPreCalculateFormulas(false);
         $writer->save('php://output');

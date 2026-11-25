@@ -76,6 +76,11 @@ class GradeForm
                             $options[Section::COLLEGE_PERIOD_FFG] = 'FFG (Final Grade)';
                         }
 
+                        $currentPeriod = (string) ($record?->period ?? $get('period') ?? '');
+                        if (Section::isSeniorHighFinalPeriod($currentPeriod)) {
+                            $options[$currentPeriod] = $currentPeriod;
+                        }
+
                         return $options;
                     })
                     ->required()

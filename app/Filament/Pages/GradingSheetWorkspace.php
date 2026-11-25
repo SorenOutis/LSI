@@ -12,6 +12,7 @@ use App\Services\GradingSheets\GradingFormulaEngine;
 use App\Services\GradingSheets\GradingSheetExporter;
 use App\Services\GradingSheets\GradingSheetPublisher;
 use App\Services\GradingSheets\PlatformScoreSyncService;
+use App\Services\GradingSheets\ShsSemestralSyncService;
 use App\Services\GradingSheets\StudentRosterMatcher;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -45,7 +46,7 @@ class GradingSheetWorkspace extends Page
                 ->label('Create Grading Sheet')
                 ->icon('heroicon-o-plus')
                 ->color('primary')
-                ->visible(fn (): bool => $this->activeSheetId === null && ! $this->viewingFfg)
+                ->visible(fn (): bool => $this->activeSheetId === null && ! $this->viewingFfg && ! $this->viewingShsFinal)
                 ->action(fn () => $this->openCreateForm()),
         ];
     }
@@ -76,6 +77,10 @@ class GradingSheetWorkspace extends Page
     public ?int $activeSheetId = null;
 
     public bool $viewingFfg = false;
+
+    public bool $viewingShsFinal = false;
+
+    public string $shsFinalSemester = 'first_semester';
 
     public ?int $activeSectionId = null;
 
@@ -149,6 +154,7 @@ class GradingSheetWorkspace extends Page
         }
 
         $this->viewingFfg = false;
+        $this->viewingShsFinal = false;
         $this->showCreateForm = true;
     }
 
@@ -161,6 +167,7 @@ class GradingSheetWorkspace extends Page
     {
         $this->activeSheetId = null;
         $this->viewingFfg = false;
+        $this->viewingShsFinal = false;
         $this->activeSectionId = null;
         $this->activeSectionName = '';
         $this->activeSchoolLevel = '';
@@ -435,14 +442,16 @@ class GradingSheetWorkspace extends Page
 
     public function changeActiveSection(int $sectionId, StudentRosterMatcher $matcher): void
     {
-        if ($this->viewingFfg) {
+        if ($this->viewingFfg || $this->viewingShsFinal) {
             $newSection = Section::query()->find($sectionId);
             if (! $newSection || (int) $this->activeSectionId === (int) $newSection->id) {
                 return;
             }
 
-            if ($newSection->school_level === Section::SCHOOL_LEVEL_COLLEGE) {
+            if ($this->viewingFfg && $newSection->school_level === Section::SCHOOL_LEVEL_COLLEGE) {
                 $this->openFfg((int) $newSection->id);
+            } elseif ($this->viewingShsFinal && $newSection->school_level === Section::SCHOOL_LEVEL_SENIOR_HIGH) {
+                $this->openShsFinal((int) $newSection->id, $this->shsFinalSemester);
             } else {
                 $this->closeSection();
             }
@@ -497,7 +506,7 @@ class GradingSheetWorkspace extends Page
     public function switchOrCreateTerm(string $newTerm, AiGradingSheetAnalyzer $analyzer): void
     {
         $newTerm = trim($newTerm);
-        if ($this->viewingFfg && $this->activeSectionId && $newTerm !== '') {
+        if (($this->viewingFfg || $this->viewingShsFinal) && $this->activeSectionId && $newTerm !== '') {
             $this->openSectionTerm($this->activeSectionId, $newTerm, $analyzer);
 
             return;
@@ -678,6 +687,7 @@ class GradingSheetWorkspace extends Page
         }
 
         $this->viewingFfg = false;
+        $this->viewingShsFinal = false;
         $this->showCreateForm = false;
         $this->activeSheetId = (int) $sheet->id;
         $this->activeSectionId = $sheet->section_id ? (int) $sheet->section_id : null;
@@ -717,6 +727,7 @@ class GradingSheetWorkspace extends Page
 
         $this->activeSheetId = null;
         $this->viewingFfg = true;
+        $this->viewingShsFinal = false;
         $this->showCreateForm = false;
         $this->activeSectionId = (int) $section->id;
         $this->activeSectionName = $section->name;
@@ -990,6 +1001,338 @@ class GradingSheetWorkspace extends Page
         return response()->streamDownload(
             function () use ($exporter, $section, $ffgRows, $termSheets): void {
                 $exporter->writeFfgToOutput($section, $ffgRows, $termSheets);
+            },
+            $filename,
+            [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ],
+        );
+    }
+
+    public function openShsFinal(?int $sectionId = null, ?string $semesterKey = null): void
+    {
+        $targetSectionId = $sectionId ?? $this->activeSectionId;
+        if (! $targetSectionId) {
+            return;
+        }
+
+        $section = Section::query()->find($targetSectionId);
+        if (! $section || $section->school_level !== Section::SCHOOL_LEVEL_SENIOR_HIGH) {
+            return;
+        }
+
+        $resolvedSemester = $semesterKey;
+        if ($resolvedSemester !== 'first_semester' && $resolvedSemester !== 'second_semester') {
+            $hasFirstSem = GradingSheet::query()
+                ->where('section_id', $section->id)
+                ->where('term', 'like', 'First Semester%')
+                ->exists();
+            $hasSecondSem = GradingSheet::query()
+                ->where('section_id', $section->id)
+                ->where('term', 'like', 'Second Semester%')
+                ->exists();
+            $resolvedSemester = (! $hasFirstSem && $hasSecondSem) ? 'second_semester' : 'first_semester';
+        }
+
+        $this->activeSheetId = null;
+        $this->viewingFfg = false;
+        $this->viewingShsFinal = true;
+        $this->showCreateForm = false;
+        $this->shsFinalSemester = $resolvedSemester;
+        $this->activeSectionId = (int) $section->id;
+        $this->activeSectionName = $section->name;
+        $this->activeSchoolLevel = (string) $section->school_level;
+        $this->activeTerm = Section::seniorHighFinalPeriodForSemester($resolvedSemester);
+        $this->activeTitle = "{$section->name} — Final Semestral Grade";
+    }
+
+    public function setShsFinalSemester(string $semesterKey): void
+    {
+        if (! in_array($semesterKey, ['first_semester', 'second_semester'], true)) {
+            return;
+        }
+
+        $this->shsFinalSemester = $semesterKey;
+        $this->activeTerm = Section::seniorHighFinalPeriodForSemester($semesterKey);
+    }
+
+    /**
+     * Find the latest quarter grading sheets for an SHS semester (normalizing `"Grade"` suffix).
+     *
+     * @return array{q1: GradingSheet|null, q2: GradingSheet|null, q1_key: string, q2_key: string, q1_label: string, q2_label: string, semester_label: string}
+     */
+    private function resolveShsSemesterQuarterSheets(Section $section, string $semesterKey): array
+    {
+        $semSpec = collect(Section::seniorHighGradeSemesters())->firstWhere('key', $semesterKey)
+            ?? Section::seniorHighGradeSemesters()[0];
+
+        $q1Key = (string) $semSpec['quarters'][0]['key'];
+        $q2Key = (string) $semSpec['quarters'][1]['key'];
+        $q1Label = (string) $semSpec['quarters'][0]['label'];
+        $q2Label = (string) $semSpec['quarters'][1]['label'];
+        $semesterLabel = (string) $semSpec['label'];
+
+        $allSectionSheets = GradingSheet::query()
+            ->with('section')
+            ->where('section_id', $section->id)
+            ->latest('updated_at')
+            ->get();
+
+        $findSheet = static function (string $targetTerm) use ($allSectionSheets): ?GradingSheet {
+            $norm = Section::normalizeTermKey($targetTerm);
+
+            return $allSectionSheets->first(
+                fn (GradingSheet $sheet): bool => Section::normalizeTermKey((string) $sheet->term) === $norm
+            );
+        };
+
+        return [
+            'q1' => $findSheet($q1Key),
+            'q2' => $findSheet($q2Key),
+            'q1_key' => $q1Key,
+            'q2_key' => $q2Key,
+            'q1_label' => $q1Label,
+            'q2_label' => $q2Label,
+            'semester_label' => $semesterLabel,
+        ];
+    }
+
+    /**
+     * Dynamically aggregate SHS 1st & 2nd Quarter (or 3rd & 4th Quarter) grades for a semester
+     * into live Final Semestral Grade rows: ROUND(AVERAGE(Q1, Q2), 0), PASSED >= 75 / FAILED < 75.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getShsFinalRowsProperty(): array
+    {
+        if (! $this->viewingShsFinal || ! $this->activeSectionId) {
+            return [];
+        }
+
+        $section = Section::query()->find($this->activeSectionId);
+        if (! $section || $section->school_level !== Section::SCHOOL_LEVEL_SENIOR_HIGH) {
+            return [];
+        }
+
+        $resolved = $this->resolveShsSemesterQuarterSheets($section, $this->shsFinalSemester);
+        $q1Key = $resolved['q1_key'];
+        $q2Key = $resolved['q2_key'];
+        $finalPeriod = Section::seniorHighFinalPeriodForSemester($this->shsFinalSemester);
+
+        $persistedGrades = Grade::query()
+            ->where('section_id', $section->id)
+            ->whereIn('period', [$q1Key, $q2Key, $finalPeriod])
+            ->get()
+            ->groupBy('user_id');
+
+        $students = [];
+        foreach (['q2' => $resolved['q2'], 'q1' => $resolved['q1']] as $slot => $sheet) {
+            if (! $sheet) {
+                continue;
+            }
+
+            foreach (is_array($sheet->rows) ? $sheet->rows : [] as $row) {
+                $userId = isset($row['user_id']) && is_numeric($row['user_id']) && (int) $row['user_id'] > 0
+                    ? (int) $row['user_id']
+                    : null;
+                $rawName = trim((string) ($row['raw_name'] ?? ''));
+
+                if ($userId === null && $rawName === '') {
+                    continue;
+                }
+
+                $entryKey = $userId !== null
+                    ? "u:{$userId}"
+                    : 'n:'.mb_strtolower((string) preg_replace('/\s+/', ' ', $rawName));
+
+                if (! isset($students[$entryKey])) {
+                    $students[$entryKey] = [
+                        'user_id' => $userId,
+                        'raw_name' => $rawName !== '' ? $rawName : ($row['matched_name'] ?? 'Student'),
+                        'matched_name' => $row['matched_name'] ?? null,
+                        'q1' => null,
+                        'q2' => null,
+                    ];
+                }
+
+                if ($rawName !== '' && $students[$entryKey]['raw_name'] === 'Student') {
+                    $students[$entryKey]['raw_name'] = $rawName;
+                }
+
+                $gradeValue = isset($row['computed_grade']) && is_numeric($row['computed_grade'])
+                    ? (float) $row['computed_grade']
+                    : null;
+
+                if ($gradeValue !== null) {
+                    $students[$entryKey][$slot] = round($gradeValue, 2);
+                }
+            }
+        }
+
+        foreach ($persistedGrades as $userId => $userGrades) {
+            $entryKey = 'u:'.(int) $userId;
+            if (! isset($students[$entryKey])) {
+                $students[$entryKey] = [
+                    'user_id' => (int) $userId,
+                    'raw_name' => '',
+                    'matched_name' => null,
+                    'q1' => null,
+                    'q2' => null,
+                ];
+            }
+
+            foreach (['q1' => $q1Key, 'q2' => $q2Key] as $slot => $periodKey) {
+                if ($students[$entryKey][$slot] !== null) {
+                    continue;
+                }
+
+                /** @var Grade|null $gradeRecord */
+                $gradeRecord = $userGrades->firstWhere('period', $periodKey);
+                if ($gradeRecord) {
+                    $students[$entryKey][$slot] = (float) $gradeRecord->max_score > 0
+                        ? round(((float) $gradeRecord->score / (float) $gradeRecord->max_score) * 100, 2)
+                        : round((float) $gradeRecord->score, 2);
+                }
+            }
+        }
+
+        $matchedUserIds = collect($students)
+            ->pluck('user_id')
+            ->filter(fn (mixed $id): bool => is_int($id) && $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $usersById = $matchedUserIds !== []
+            ? User::query()
+                ->whereIn('id', $matchedUserIds)
+                ->get(['id', 'name', 'email'])
+                ->keyBy('id')
+            : collect();
+
+        $semestralRows = [];
+        foreach ($students as $student) {
+            $userId = $student['user_id'];
+            /** @var User|null $matchedUser */
+            $matchedUser = $userId ? $usersById->get($userId) : null;
+            $matchedLabel = 'Unmatched';
+            if ($matchedUser) {
+                $matchedLabel = $matchedUser->email
+                    ? "{$matchedUser->name} ({$matchedUser->email})"
+                    : $matchedUser->name;
+            } elseif (! empty($student['matched_name'])) {
+                $matchedLabel = (string) $student['matched_name'];
+            }
+
+            $q1 = $student['q1'];
+            $q2 = $student['q2'];
+            $calc = GradingFormulaEngine::computeShsSemestralGrade($q1, $q2);
+
+            $persistedFinalRow = $userId && $persistedGrades->has($userId)
+                ? $persistedGrades->get($userId)->firstWhere('period', $finalPeriod)
+                : null;
+
+            $semestralRows[] = [
+                'user_id' => $userId,
+                'raw_name' => $student['raw_name'] !== '' ? $student['raw_name'] : ($matchedUser?->name ?? 'Student'),
+                'matched_label' => $matchedLabel,
+                'q1' => $q1,
+                'q2' => $q2,
+                'raw_average' => $calc['raw_average'],
+                'final_grade' => $calc['final_grade'],
+                'remarks' => $calc['remarks'],
+                'is_complete' => $calc['is_complete'],
+                'persisted_final' => $persistedFinalRow ? (int) round((float) $persistedFinalRow->score, 0, PHP_ROUND_HALF_UP) : null,
+            ];
+        }
+
+        return $semestralRows;
+    }
+
+    /**
+     * Summary counters for the live SHS Final Semestral Grade report.
+     *
+     * @return array<string, mixed>
+     */
+    public function getShsFinalSummaryProperty(): array
+    {
+        $rows = $this->shsFinalRows;
+        $complete = collect($rows)->where('is_complete', true);
+
+        $semSpec = collect(Section::seniorHighGradeSemesters())->firstWhere('key', $this->shsFinalSemester)
+            ?? Section::seniorHighGradeSemesters()[0];
+
+        return [
+            'total' => count($rows),
+            'complete' => $complete->count(),
+            'passed' => $complete->where('remarks', 'PASSED')->count(),
+            'failed' => $complete->where('remarks', 'FAILED')->count(),
+            'incomplete' => count($rows) - $complete->count(),
+            'semester_label' => (string) $semSpec['label'],
+            'q1_label' => (string) $semSpec['quarters'][0]['label'],
+            'q2_label' => (string) $semSpec['quarters'][1]['label'],
+        ];
+    }
+
+    public function publishShsFinalGrades(GradingSheetPublisher $publisher, ShsSemestralSyncService $shsSync): void
+    {
+        $section = $this->activeSectionId ? Section::query()->find($this->activeSectionId) : null;
+        if (! $section || $section->school_level !== Section::SCHOOL_LEVEL_SENIOR_HIGH) {
+            return;
+        }
+
+        $resolved = $this->resolveShsSemesterQuarterSheets($section, $this->shsFinalSemester);
+        $sheetsPublished = 0;
+
+        foreach (['q1', 'q2'] as $slot) {
+            $sheet = $resolved[$slot];
+            if (! $sheet) {
+                continue;
+            }
+
+            $publisher->publish(
+                $sheet,
+                syncGrades: (bool) ($sheet->publish_options['sync_grades'] ?? true),
+                syncActivities: (bool) ($sheet->publish_options['sync_activities'] ?? true),
+            );
+            $sheetsPublished++;
+        }
+
+        $syncedCount = $shsSync->syncForSection($section, $this->shsFinalSemester, auth()->id());
+
+        Notification::make()
+            ->title('SHS Final Semestral Grades Published & Synced')
+            ->body("Published {$sheetsPublished} quarter ".Str::plural('sheet', $sheetsPublished)." and synced {$syncedCount} complete Final Semestral ".Str::plural('grade', $syncedCount).' into the Grades table.')
+            ->success()
+            ->send();
+    }
+
+    public function exportShsFinalSheet(GradingSheetExporter $exporter): ?StreamedResponse
+    {
+        $section = $this->activeSectionId ? Section::query()->find($this->activeSectionId) : null;
+        if (! $section || $section->school_level !== Section::SCHOOL_LEVEL_SENIOR_HIGH) {
+            return null;
+        }
+
+        $semestralRows = $this->shsFinalRows;
+        $resolved = $this->resolveShsSemesterQuarterSheets($section, $this->shsFinalSemester);
+        $quarterSheets = array_values(array_filter([$resolved['q1'], $resolved['q2']]));
+
+        $sourceFilename = collect($quarterSheets)
+            ->pluck('source_filename')
+            ->filter(fn (mixed $name): bool => is_string($name) && trim($name) !== '')
+            ->first();
+
+        $semesterSlug = $this->shsFinalSemester === 'second_semester' ? 'sem2' : 'sem1';
+        $filename = is_string($sourceFilename)
+            ? Str::slug(pathinfo($sourceFilename, PATHINFO_FILENAME))."-final-semestral-{$semesterSlug}-updated-".now()->format('Y-m-d').'.xlsx'
+            : Str::slug($section->name)."-final-semestral-{$semesterSlug}-".now()->format('Y-m-d').'.xlsx';
+
+        $semesterKey = $this->shsFinalSemester;
+
+        return response()->streamDownload(
+            function () use ($exporter, $section, $semesterKey, $semestralRows, $quarterSheets): void {
+                $exporter->writeShsSemestralToOutput($section, $semesterKey, $semestralRows, $quarterSheets);
             },
             $filename,
             [
