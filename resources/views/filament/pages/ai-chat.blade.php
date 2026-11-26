@@ -301,6 +301,24 @@
 
                     <span class="hidden rounded-full bg-zinc-200/40 px-2.5 py-1 text-[11px] font-medium text-zinc-500 lg:block dark:bg-zinc-900/70 dark:text-zinc-400" x-text="workspace.name"></span>
 
+                    <template x-if="latestExamAction">
+                        <button
+                            type="button"
+                            @click="toggleExamPreview()"
+                            data-ai-exam-preview-toggle
+                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition"
+                            :class="examPreviewOpen
+                                ? 'border-amber-500/45 bg-amber-500/12 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-200'
+                                : 'border-zinc-200/80 bg-white/80 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'"
+                        >
+                            <svg class="h-3.5 w-3.5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            <span>Exam Preview</span>
+                            <span class="rounded-full bg-zinc-200/80 px-1.5 py-px font-mono text-[10px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" x-text="latestExamAction.examDraft?.questionCount || 0"></span>
+                        </button>
+                    </template>
+
                     <template x-if="activeSessionId || activeSessionUuid">
                         <button
                             type="button"
@@ -349,6 +367,21 @@
                     </button>
                 </div>
             </header>
+            @else
+                <div
+                    x-show="latestExamAction"
+                    x-cloak
+                    class="flex h-10 shrink-0 items-center justify-between border-b border-zinc-200/70 bg-[#fafafa]/90 px-3 text-xs dark:border-zinc-800/70 dark:bg-zinc-950/90"
+                >
+                    <span class="truncate font-medium text-zinc-700 dark:text-zinc-300" x-text="latestExamAction?.examDraft?.title || 'Draft Exam'"></span>
+                    <button
+                        type="button"
+                        @click="toggleExamPreview()"
+                        class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-200"
+                    >
+                        <span x-text="examPreviewOpen ? 'Back to chat' : 'Open Exam Preview'"></span>
+                    </button>
+                </div>
             @endif
 
             {{-- Message Stream Container --}}
@@ -867,6 +900,46 @@
 
                                                 {{-- Card Body --}}
                                                 <div x-show="!action._collapsed" class="space-y-3.5 p-4 sm:p-5">
+                                                    {{-- Interactive Exam Draft Artifact Banner --}}
+                                                    <template x-if="action.examDraft">
+                                                        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/6 px-3.5 py-2.5 dark:border-amber-400/20 dark:bg-amber-400/8" data-ai-exam-artifact-card>
+                                                            <div class="flex min-w-0 items-center gap-2.5">
+                                                                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300">
+                                                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                                                    </svg>
+                                                                </span>
+                                                                <div class="min-w-0">
+                                                                    <div class="flex items-center gap-1.5">
+                                                                        <p class="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100" x-text="action.examDraft.title"></p>
+                                                                        <span x-show="(action.examDraft.revision || 1) > 1" class="rounded-full bg-zinc-200/80 px-1.5 py-px font-mono text-[10px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300" x-text="'v' + action.examDraft.revision"></span>
+                                                                    </div>
+                                                                    <p class="text-[11px] text-zinc-500 dark:text-zinc-400" x-text="action.examDraft.questionCount + ' items · ' + action.examDraft.totalPoints + ' pts · ' + action.examDraft.durationMinutes + ' min · ' + (action.examDraft.term || 'Midterm')"></p>
+                                                                </div>
+                                                            </div>
+                                                            <div class="flex shrink-0 items-center gap-1.5">
+                                                                <button
+                                                                    type="button"
+                                                                    @click="openExamPreview(action)"
+                                                                    class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+                                                                >
+                                                                    <span x-text="examPreviewOpen && examPreviewActionId === action.id ? 'Preview Open' : (action.status === 'pending' ? 'Preview & Edit Exam' : 'View Exam Preview')"></span>
+                                                                    <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                                                                    </svg>
+                                                                </button>
+                                                                <a
+                                                                    x-show="action.status === 'executed' && action.examDraft.editorUrl"
+                                                                    :href="action.examDraft.editorUrl"
+                                                                    target="_top"
+                                                                    class="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                                                                >
+                                                                    <span>Open Editor</span>
+                                                                </a>
+                                                            </div>
+                                                        </div>
+                                                    </template>
+
                                                     <p class="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300" x-text="action.summary"></p>
 
                                                     {{-- Pending Review Panel --}}
@@ -1359,6 +1432,8 @@
                 </div>
             </div>
         </main>
+
+        @include('filament.pages.ai-chat-exam-preview', ['embedded' => $embedded])
     </div>
 
     @include('filament.pages.ai-chat-style')

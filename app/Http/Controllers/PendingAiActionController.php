@@ -88,6 +88,44 @@ class PendingAiActionController extends Controller
         }
     }
 
+    public function updateDraft(Request $request, PendingAiAction $action): JsonResponse
+    {
+        $validated = $request->validate([
+            'nonce' => ['required', 'string', 'size:64'],
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:20000'],
+            'term' => ['nullable', 'string', 'max:100'],
+            'duration_minutes' => ['required', 'integer', 'min:5', 'max:600'],
+            'exam_date' => ['nullable', 'string', 'max:64'],
+            'ends_at' => ['nullable', 'string', 'max:64'],
+            'questions' => ['present', 'array', 'max:100'],
+            'questions.*.text' => ['required', 'string', 'max:2000'],
+            'questions.*.type' => ['required', 'string', 'in:multiple_choice,true_false,identification,essay'],
+            'questions.*.points' => ['required', 'integer', 'min:1', 'max:100'],
+            'questions.*.correct_answer' => ['nullable', 'string', 'max:1000'],
+            'questions.*.grading_method' => ['nullable', 'string', 'in:ai,manual'],
+            'questions.*.options' => ['nullable', 'array', 'max:10'],
+            'questions.*.options.*.text' => ['required_with:questions.*.options', 'string', 'max:500'],
+            'questions.*.options.*.is_correct' => ['nullable', 'boolean'],
+        ]);
+
+        try {
+            $action = $this->actions->updateExamDraft(
+                $action,
+                $request->user(),
+                $validated['nonce'],
+                $validated,
+                $this->auditMetadata($request),
+            );
+
+            return response()->json([
+                'data' => $this->actions->present($action),
+            ]);
+        } catch (PendingAiActionException $exception) {
+            return $this->error($exception, $action);
+        }
+    }
+
     /** @return array<string, mixed> */
     private function auditMetadata(Request $request): array
     {

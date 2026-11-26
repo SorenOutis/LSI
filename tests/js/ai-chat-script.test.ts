@@ -149,4 +149,80 @@ describe('ai-chat-script inline component', () => {
         const examFollowUps = component.followUpPrompts(component.messages[1], 1);
         expect(examFollowUps[0].label).toContain('submissions');
     });
+
+    it('manages exam draft preview state, inline editing, point totals, and student parts', () => {
+        const { component } = loadComponent();
+        const examAction = {
+            id: 'act-1',
+            status: 'pending',
+            nonce: 'n'.repeat(64),
+            examDraft: {
+                actionId: 'act-1',
+                revision: 1,
+                status: 'pending',
+                title: 'Midterm Exam',
+                description: 'Read carefully.',
+                term: 'Midterm',
+                durationMinutes: 45,
+                examDateInput: '2026-12-01T09:00',
+                endsAtInput: '',
+                sectionLabel: 'BSCS-2A (#1)',
+                questionCount: 2,
+                totalPoints: 3,
+                questions: [
+                    {
+                        text: 'What is FIFO?',
+                        type: 'multiple_choice',
+                        points: 1,
+                        options: [
+                            { text: 'Stack', is_correct: false },
+                            { text: 'Queue', is_correct: true },
+                        ],
+                        correct_answer: null,
+                    },
+                    {
+                        text: 'Binary search requires sorted input.',
+                        type: 'true_false',
+                        points: 2,
+                        options: [
+                            { text: 'True', is_correct: true },
+                            { text: 'False', is_correct: false },
+                        ],
+                        correct_answer: null,
+                    },
+                ],
+            },
+        };
+
+        component.aiActions = [examAction];
+        component.openExamPreview(examAction);
+
+        expect(component.examPreviewOpen).toBe(true);
+        expect(component.examEditor?.title).toBe('Midterm Exam');
+        expect(component.computedExamTotalPoints()).toBe(3);
+
+        // Toggle MC correct option and T/F answer
+        component.toggleCorrectOption(0, 0);
+        expect(component.examDraftDirty).toBe(true);
+        expect(component.examEditor?.questions[0].options[0].is_correct).toBe(true);
+        expect(component.examEditor?.questions[0].options[1].is_correct).toBe(false);
+
+        component.setTrueFalseAnswer(1, 1);
+        expect(component.examEditor?.questions[1].options[1].is_correct).toBe(true);
+        expect(component.examEditor?.questions[1].options[0].is_correct).toBe(false);
+
+        // Add identification question
+        component.addExamQuestion('identification');
+        expect(component.examEditor?.questions).toHaveLength(3);
+        expect(component.computedExamTotalPoints()).toBe(4);
+
+        const parts = component.computedStudentParts();
+        expect(parts).toHaveLength(3);
+        expect(parts.map((p: { title: string }) => p.title)).toEqual([
+            'Part 1: Multiple Choice',
+            'Part 2: True/False',
+            'Part 3: Identification',
+        ]);
+        expect(parts[2].questions[0].number).toBe(3);
+    });
 });

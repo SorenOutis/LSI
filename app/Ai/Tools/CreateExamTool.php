@@ -2,6 +2,7 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Support\ExamDraftPresenter;
 use App\Models\Section;
 use App\Models\User;
 use Carbon\Carbon;
@@ -20,7 +21,7 @@ class CreateExamTool extends PendingWriteTool implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Prepare a new DRAFT exam for human review. This tool never writes the exam; it creates a server-issued approval card showing the exact values. Call it once after gathering the required details. The administrator must approve in the UI.';
+        return 'Prepare a new DRAFT exam for human review and open it in the Echo Exam Preview sidebar. This tool never writes the exam; it creates a server-issued approval card and interactive draft preview with the exact questions and answer keys. Include the full questions array when the teacher asks to draft an exam or quiz with items.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -88,44 +89,9 @@ class CreateExamTool extends PendingWriteTool implements Tool
         }
 
         $rawQuestions = $request['questions'] ?? [];
-        $questions = [];
-        if (is_array($rawQuestions)) {
-            foreach ($rawQuestions as $q) {
-                if (! is_array($q)) {
-                    continue;
-                }
-                $text = trim((string) ($q['text'] ?? $q['question'] ?? ''));
-                if ($text === '') {
-                    continue;
-                }
-                $type = (string) ($q['type'] ?? 'multiple_choice');
-                $points = max(1, (int) ($q['points'] ?? 1));
-                $options = [];
-                if (! empty($q['options']) && is_array($q['options'])) {
-                    foreach ($q['options'] as $opt) {
-                        if (is_array($opt)) {
-                            $options[] = [
-                                'text' => (string) ($opt['text'] ?? ''),
-                                'is_correct' => (bool) ($opt['is_correct'] ?? false),
-                            ];
-                        } elseif (is_string($opt)) {
-                            $isCorrect = isset($q['correct_answer']) && (string) $q['correct_answer'] === $opt;
-                            $options[] = [
-                                'text' => $opt,
-                                'is_correct' => $isCorrect,
-                            ];
-                        }
-                    }
-                }
-                $questions[] = [
-                    'text' => $text,
-                    'type' => $type,
-                    'points' => $points,
-                    'options' => $options,
-                    'correct_answer' => $q['correct_answer'] ?? null,
-                ];
-            }
-        }
+        $questions = is_array($rawQuestions)
+            ? ExamDraftPresenter::normalizeQuestions($rawQuestions)
+            : [];
 
         $term = trim((string) ($request['term'] ?? ''));
         if ($term === '') {
