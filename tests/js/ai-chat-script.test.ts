@@ -130,4 +130,23 @@ describe('ai-chat-script inline component', () => {
             }),
         ).toBe(false);
     });
+
+    it('provides contextual follow-up prompt pills matching the previous user turn', () => {
+        const { component } = loadComponent();
+        component.messages = [
+            { role: 'user', content: 'hello' },
+            { role: 'assistant', content: 'Hi Admin! How can I help today?' },
+        ];
+
+        const greetingFollowUps = component.followUpPrompts(component.messages[1], 1);
+        expect(greetingFollowUps).toHaveLength(2);
+        expect(greetingFollowUps[0].label).toContain('workspace pulse check');
+
+        component.messages = [
+            { role: 'user', content: 'How are exam scores looking?' },
+            { role: 'assistant', content: 'Your recent exams look healthy.' },
+        ];
+        const examFollowUps = component.followUpPrompts(component.messages[1], 1);
+        expect(examFollowUps[0].label).toContain('submissions');
+    });
 });

@@ -1186,6 +1186,37 @@
                     }
                 },
 
+                regenerateReply(assistantIndex) {
+                    return this.retryFromError(assistantIndex);
+                },
+
+                followUpPrompts(msg, assistantIndex) {
+                    if (!msg || msg.role !== 'assistant' || !msg.content) return [];
+                    const prevUser = (() => {
+                        for (let i = (assistantIndex ?? this.messages.length) - 1; i >= 0; i--) {
+                            if (this.messages[i]?.role === 'user') return (this.messages[i].content || '').toLowerCase();
+                        }
+                        return '';
+                    })();
+
+                    if (/\b(exam|quiz|test)\b/.test(prevUser)) {
+                        return [
+                            { label: 'Review submissions pending grading', prompt: 'List submissions waiting for review across my published exams.' },
+                            { label: 'Draft exam notice for students', prompt: 'Draft an announcement reminding students about our upcoming exam schedule and rules.' },
+                        ];
+                    }
+                    if (/\b(student|grade|score|section|submission)\b/.test(prevUser)) {
+                        return [
+                            { label: 'Check students needing support', prompt: 'Show students who may be at risk or falling behind in this workspace.' },
+                            { label: 'Compare section performance', prompt: 'Compare quiz and assignment performance across active sections.' },
+                        ];
+                    }
+                    return [
+                        { label: 'Give me a workspace pulse check', prompt: 'Give me a quick overview of students, active sections, exams, and pending grading.' },
+                        { label: 'Draft a quick quiz', prompt: 'Create a 20-minute draft quiz with 5 multiple-choice questions for one of my sections.' },
+                    ];
+                },
+
                 async sendMessage(explicitText = null) {
                     this.cancelAutoProceed();
                     if (explicitText !== null) {

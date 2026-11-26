@@ -11,6 +11,10 @@ interface EchoChatGlobal {
     escapeHtml: (raw: unknown) => string;
     formatMarkdown: (raw: unknown) => string;
     createSseParser: () => SseParser;
+    extractResultPills: (
+        toolName: string,
+        rawResult?: string,
+    ) => Array<{ dot: string; code: string | null; label: string; tag: string | null }>;
 }
 
 const source = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
@@ -62,6 +66,48 @@ describe('ai-chat-format helpers', () => {
         expect(html).toContain('<th');
         expect(html).toContain('Ada');
         expect(html).toContain('120');
+    });
+
+    it('renders tight bullet and ordered lists without injecting br gaps between items', () => {
+        const { formatMarkdown } = loadEchoChat();
+
+        const bullets = formatMarkdown('- First item\n\n- Second item\n- **Third** item');
+        expect(bullets).toContain('<ul class="echo-md-ul">');
+        expect(bullets).toContain('<li>First item</li><li>Second item</li><li><strong');
+        expect(bullets).not.toContain('</li><br/>');
+
+        const ordered = formatMarkdown('1. Step one\n2. Step two');
+        expect(ordered).toContain('<ol class="echo-md-ol">');
+        expect(ordered).toContain('<li>Step one</li><li>Step two</li>');
+    });
+
+    it('preserves markdown syntax untouched inside fenced code blocks', () => {
+        const { formatMarkdown } = loadEchoChat();
+
+        const html = formatMarkdown('```php\n# comment\n$x = 2 * 3;\n```');
+        expect(html).toContain('<pre');
+        expect(html).toContain('# comment');
+        expect(html).not.toContain('<h2');
+        expect(html).not.toContain('<em');
+    });
+
+    it('extracts workspace overview summary micro-pills', () => {
+        const { extractResultPills } = loadEchoChat();
+
+        const pills = extractResultPills(
+            'workspace_overview',
+            JSON.stringify({
+                students: 13,
+                sections: [{ id: 1, name: 'BSCS 3A' }, { id: 2, name: 'BSIT 2A' }],
+                exams: { total: 6, published: 5, draft: 1, closed: 0 },
+            }),
+        );
+
+        expect(pills).toEqual([
+            { dot: 'violet', code: 'STU', label: '13 students', tag: null },
+            { dot: 'slate', code: 'SEC', label: '2 sections', tag: null },
+            { dot: 'blue', code: 'EXAM', label: '6 exams', tag: '5 live' },
+        ]);
     });
 });
 

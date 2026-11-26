@@ -13,6 +13,8 @@ final class AdminAssistantIntent
 {
     public const READ = 'read';
 
+    public const CONVERSATIONAL = 'conversational';
+
     public const EXAMS = 'exams';
 
     public const GRADES = 'grades';
@@ -51,7 +53,11 @@ final class AdminAssistantIntent
         $m = mb_strtolower(trim($message));
 
         if ($m === '') {
-            return [self::READ];
+            return [self::CONVERSATIONAL];
+        }
+
+        if (self::isConversational($m)) {
+            return [self::CONVERSATIONAL];
         }
 
         // Broad manage / help requests keep the full write surface.
@@ -118,6 +124,24 @@ final class AdminAssistantIntent
         return array_values(array_unique($groups));
     }
 
+    public static function isConversational(string $message): bool
+    {
+        $m = mb_strtolower(trim($message));
+        if ($m === '' || mb_strlen($m) > 64) {
+            return false;
+        }
+
+        // Never fast-path messages mentioning workspace domain concepts.
+        if (preg_match('/\b(exam|quiz|test|student|user|grade|score|section|class|course|assign|announc|material|task|xp|badge|season|ticket|submission|workspace|report|export|maintenance|job|queue|lesson)\b/u', $m)) {
+            return false;
+        }
+
+        return (bool) preg_match(
+            '/^(?:(?:hi+|hey+|hello+|yo+|greetings|good\s+(?:morning|afternoon|evening|day)|kumusta|kamusta|thanks(?:\s+a\s+lot)?|thank\s+you(?:\s+so\s+much)?|ty|salamat|ok(?:ay)?|got\s+it|sounds\s+good|nice|cool|great|awesome|perfect|sure|bye|goodbye)(?:\s+(?:echo|there|friend|assistant|po))?|(?:who\s+are\s+you|what\s+can\s+you\s+do|how\s+can\s+you\s+help|help(?:\s+me)?))[\s!?.~]*$/u',
+            $m,
+        );
+    }
+
     public static function looksLikeBareName(string $message): bool
     {
         $m = trim($message);
@@ -125,8 +149,8 @@ final class AdminAssistantIntent
             return false;
         }
 
-        // Reject obvious sentences / commands.
-        if (preg_match('/[?!]|\b(create|update|delete|show|list|export|grade|find|search|please|can you|how|what|when|where|why)\b/iu', $m)) {
+        // Reject common conversational greetings/pleasantries and obvious commands.
+        if (self::isConversational($m) || preg_match('/[?!]|\b(hello|hi|hey|yo|thanks|thank|okay|ok|yes|no|sure|help|echo|kumusta|kamusta|morning|afternoon|evening|bye|test|testing|create|update|delete|show|list|export|grade|find|search|please|can you|how|what|when|where|why)\b/iu', $m)) {
             return false;
         }
 

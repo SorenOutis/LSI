@@ -15,6 +15,7 @@ import {
     Image as ImageIcon,
     Paperclip,
     Plus,
+    RotateCcw,
     Send,
     Square,
     Trash2,
@@ -319,6 +320,18 @@ const copyAssistantReply = async (content: string, index: number) => {
         }, 1500);
     } catch {
         // Ignore clipboard errors in restricted contexts.
+    }
+};
+
+const regenerateReply = (assistantIndex: number) => {
+    if (isLoading.value) return;
+    for (let i = assistantIndex - 1; i >= 0; i--) {
+        const candidate = messages.value[i];
+        if (candidate?.role === 'user' && candidate.content) {
+            inputMessage.value = candidate.content;
+            void sendMessage();
+            return;
+        }
     }
 };
 
@@ -1910,6 +1923,17 @@ onBeforeUnmount(() => {
                                                     ? 'Copied'
                                                     : 'Copy'
                                             }}</span>
+                                        </button>
+
+                                        <button
+                                            v-if="index === messages.length - 1"
+                                            type="button"
+                                            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                                            :disabled="isLoading"
+                                            @click="regenerateReply(index)"
+                                        >
+                                            <RotateCcw class="h-3 w-3" />
+                                            <span>Regenerate</span>
                                         </button>
                                     </div>
                                 </div>
