@@ -1,6 +1,7 @@
 {{-- Right-Sidebar Interactive Exam Draft & Student Preview Canvas ----------- --}}
 <aside
     data-ai-exam-preview
+    @if ($embedded ?? false) data-embedded @endif
     x-show="examPreviewOpen && examEditor"
     x-cloak
     x-transition:enter="transition ease-out duration-200"
@@ -9,9 +10,7 @@
     x-transition:leave="transition ease-in duration-150"
     x-transition:leave-start="translate-x-0 opacity-100"
     x-transition:leave-end="translate-x-6 opacity-0"
-    class="{{ ($embedded ?? false)
-        ? 'fixed inset-0 z-40 flex flex-col bg-white dark:bg-[#111113]'
-        : 'fixed inset-y-0 end-0 z-40 flex w-full shrink-0 flex-col border-s border-zinc-200/80 bg-white shadow-2xl sm:w-[460px] lg:static lg:z-auto lg:w-[460px] lg:shadow-none xl:w-[520px] dark:border-zinc-800/80 dark:bg-[#111113]' }}"
+    class="echo-exam-preview-pane {{ ($embedded ?? false) ? 'echo-exam-preview-pane--embed' : '' }} flex shrink-0 flex-col border-s border-zinc-200/80 bg-white dark:border-zinc-800/80 dark:bg-[#111113]"
     role="region"
     aria-label="Exam Draft Preview"
 >

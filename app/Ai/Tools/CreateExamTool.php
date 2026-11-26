@@ -89,6 +89,12 @@ class CreateExamTool extends PendingWriteTool implements Tool
         }
 
         $rawQuestions = $request['questions'] ?? [];
+        if (is_string($rawQuestions) && trim($rawQuestions) !== '') {
+            $decodedQuestions = json_decode($rawQuestions, true);
+            if (is_array($decodedQuestions)) {
+                $rawQuestions = $decodedQuestions;
+            }
+        }
         $questions = is_array($rawQuestions)
             ? ExamDraftPresenter::normalizeQuestions($rawQuestions)
             : [];
@@ -199,13 +205,23 @@ class CreateExamTool extends PendingWriteTool implements Tool
             ];
         }
 
-        return $this->stageAction(
+        $stagedMessage = $this->stageAction(
             'create_exam',
             'Create draft exam',
             "Create the draft exam \"{$title}\" for {$sectionLabel}.",
             $payload,
             $preview,
         );
+
+        if (str_starts_with($stagedMessage, 'PENDING HUMAN APPROVAL')) {
+            if ($questions !== []) {
+                $stagedMessage .= ' questions_attached: '.count($questions).'. All questions and answer keys are loaded into the Exam Preview sidebar.';
+            } else {
+                $stagedMessage .= ' questions_attached: 0 (no items were supplied in the questions parameter; do NOT claim questions were attached unless questions_attached > 0).';
+            }
+        }
+
+        return $stagedMessage;
     }
 
     public function schema(JsonSchema $schema): array
@@ -218,10 +234,23 @@ class CreateExamTool extends PendingWriteTool implements Tool
             'duration_minutes' => $schema->integer()->description('Duration in minutes (5–600, default 60). NEVER ask for duration; use 60 by default.'),
             'section_id' => $schema->integer()->description('Optional section ID from workspace_overview. Omit for all sections.'),
             'section_name' => $schema->string()->description('Optional section name (e.g. "Section Z") when creating an exam for a new or recently staged section.'),
-            'blocked_user_ids' => $schema->array()->description('Optional array of user IDs of students to block from taking this exam. Defaults to [] (no students blocked; open to all students). NEVER ask who to block unless the teacher explicitly asks to block someone.'),
-            'blocked_students' => $schema->array()->description('Optional list of student names to block from taking this exam.'),
+            'blocked_user_ids' => $schema->array()->items($schema->integer())->description('Optional array of integer user IDs of students to block from taking this exam. Defaults to [] (no students blocked; open to all students). NEVER ask who to block unless the teacher explicitly asks to block someone.'),
+            'blocked_students' => $schema->array()->items($schema->string())->description('Optional list of student names to block from taking this exam.'),
             'description' => $schema->string()->description('Optional exam description.'),
-            'questions' => $schema->array()->description('Optional array of question objects to attach to the exam. Each question has: text (string), type (multiple_choice, true_false, identification, essay), points (int), options (array of {text, is_correct}), or correct_answer (string).'),
+            'questions' => $schema->array()->items(
+                $schema->object([
+                    'text' => $schema->string()->description('Question text.')->required(),
+                    'type' => $schema->string()->description('Question type: multiple_choice, true_false, identification, or essay.')->required(),
+                    'points' => $schema->integer()->description('Point value for this question (default 1).'),
+                    'options' => $schema->array()->items(
+                        $schema->object([
+                            'text' => $schema->string()->description('Choice text.')->required(),
+                            'is_correct' => $schema->boolean()->description('Whether this choice is the correct answer.')->required(),
+                        ])
+                    )->description('Required for multiple_choice (4 choices) and true_false (True and False choices).'),
+                    'correct_answer' => $schema->string()->description('Expected answer for identification questions, or grading rubric notes for essay questions.'),
+                ])
+            )->description('Questions to attach directly to the exam draft so they appear in the Exam Preview sidebar. Populate all requested questions and answer keys here whenever the teacher asks to create or draft an exam/quiz with items.'),
         ];
     }
 }
