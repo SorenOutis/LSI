@@ -227,6 +227,18 @@ class CreateExamTool extends PendingWriteTool implements Tool
         );
 
         if (str_starts_with($stagedMessage, 'PENDING HUMAN APPROVAL')) {
+            if ($this->lastStagedAction !== null && auth()->user()) {
+                $replacesActionId = trim((string) ($request['replaces_action_id'] ?? '')) ?: null;
+                $this->pendingActions->supersedePendingExamDraft(
+                    $this->chatSessionId,
+                    (int) $this->workspaceId(),
+                    auth()->user(),
+                    $this->lastStagedAction,
+                    $replacesActionId,
+                    $title,
+                );
+            }
+
             if ($questions !== []) {
                 $stagedMessage .= ' questions_attached: '.count($questions).'. All questions and answer keys are loaded into the Exam Preview sidebar.';
             } else {
@@ -241,6 +253,7 @@ class CreateExamTool extends PendingWriteTool implements Tool
     {
         return [
             'title' => $schema->string()->description('Exam title.')->required(),
+            'replaces_action_id' => $schema->string()->description('Optional public action_id of an unapproved pending create_exam draft in this session to supersede when revising a pending draft.'),
             'term' => $schema->string()->description('Optional grading period or term, e.g. "Prelim", "Midterm", "Final" for College, or "First Semester - 1st Quarter" for Senior High. Auto-inferred from title or defaults to "Midterm". NEVER ask the teacher for this.'),
             'exam_date' => $schema->string()->description('Optional start date and time, e.g. "2026-08-20 09:00". Defaults to tomorrow at 9:00 AM.'),
             'ends_at' => $schema->string()->description('Optional end date/time, e.g. "2026-08-20 10:00". When set, the exam closes to students at this time. Defaults to open-ended.'),
@@ -261,9 +274,9 @@ class CreateExamTool extends PendingWriteTool implements Tool
             'set_title' => $schema->string()->description('Optional custom title for the first set (defaults to Set A).'),
             'questions' => $schema->array()->items(
                 $schema->object([
-                    'text' => $schema->string()->description('Question text.')->required(),
-                    'type' => $schema->string()->description('Question type: multiple_choice, true_false, identification, or essay.')->required(),
-                    'points' => $schema->integer()->description('Point value for this question (default 1).'),
+                    'text' => $schema->string()->description('Question text or prompt.')->required(),
+                    'type' => $schema->string()->description('Question type: multiple_choice, true_false, identification, enumeration, matching, or essay.')->required(),
+                    'points' => $schema->integer()->description('Point value for this question (default 1; computed from sub-items for enumeration/matching).'),
                     'options' => $schema->array()->items(
                         $schema->object([
                             'text' => $schema->string()->description('Choice text.')->required(),
@@ -271,6 +284,25 @@ class CreateExamTool extends PendingWriteTool implements Tool
                         ])
                     )->description('Required for multiple_choice (4 choices) and true_false (True and False choices).'),
                     'correct_answer' => $schema->string()->description('Expected answer for identification questions, or grading rubric notes for essay questions.'),
+                    'accepted_answers' => $schema->array()->items(
+                        $schema->object([
+                            'answer' => $schema->string()->description('Alternative accepted answer.')->required(),
+                        ])
+                    )->description('Optional alternative accepted answers for identification questions.'),
+                    'enumeration_items' => $schema->array()->items(
+                        $schema->object([
+                            'answer' => $schema->string()->description('Expected enumeration answer.')->required(),
+                            'points' => $schema->integer()->description('Points for this enumeration item (default 1).'),
+                        ])
+                    )->description('Required for enumeration questions: expected list of items.'),
+                    'matching_items' => $schema->array()->items(
+                        $schema->object([
+                            'prompt' => $schema->string()->description('Left-side prompt to match.')->required(),
+                            'answer' => $schema->string()->description('Right-side correct match.')->required(),
+                            'points' => $schema->integer()->description('Points for this matching pair (default 1).'),
+                        ])
+                    )->description('Required for matching questions: left prompt and right match pairs.'),
+                    'grading_method' => $schema->string()->description('For essay questions: ai (default) or manual.'),
                 ])
             )->description('Questions to attach directly to the exam draft so they appear in the Exam Preview sidebar. Populate all requested questions and answer keys here whenever the teacher asks to create or draft an exam/quiz with items.'),
         ];

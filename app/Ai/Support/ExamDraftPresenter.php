@@ -20,6 +20,8 @@ class ExamDraftPresenter
         'multiple_choice',
         'true_false',
         'identification',
+        'enumeration',
+        'matching',
         'essay',
     ];
 
@@ -28,14 +30,7 @@ class ExamDraftPresenter
      * expected by both ExamPart records and the right-sidebar canvas editor.
      *
      * @param  array<int, mixed>  $rawQuestions
-     * @return list<array{
-     *     text: string,
-     *     type: string,
-     *     points: int,
-     *     options: list<array{text: string, is_correct: bool}>,
-     *     correct_answer: ?string,
-     *     grading_method?: string
-     * }>
+     * @return list<array<string, mixed>>
      */
     public static function normalizeQuestions(array $rawQuestions): array
     {
@@ -82,12 +77,48 @@ class ExamDraftPresenter
 
             if ($type === 'identification') {
                 $answer = Str::limit(trim((string) ($raw['correct_answer'] ?? '')), 255, '');
+                $acceptedAnswers = self::normalizeAcceptedAnswers($raw['accepted_answers'] ?? []);
                 $normalized[] = [
                     'text' => $text,
                     'type' => $type,
                     'points' => $points,
                     'options' => [],
                     'correct_answer' => $answer,
+                    'accepted_answers' => $acceptedAnswers,
+                ];
+
+                continue;
+            }
+
+            if ($type === 'enumeration') {
+                $enumerationItems = self::normalizeEnumerationItems(
+                    $raw['enumeration_items'] ?? [],
+                    $raw['options'] ?? [],
+                    $raw['correct_answer'] ?? null,
+                );
+                $totalEnumPoints = array_sum(array_column($enumerationItems, 'points'));
+                $normalized[] = [
+                    'text' => $text,
+                    'type' => 'enumeration',
+                    'points' => max(1, $totalEnumPoints > 0 ? $totalEnumPoints : $points),
+                    'options' => [],
+                    'correct_answer' => null,
+                    'enumeration_items' => $enumerationItems,
+                ];
+
+                continue;
+            }
+
+            if ($type === 'matching') {
+                $matchingItems = self::normalizeMatchingItems($raw['matching_items'] ?? []);
+                $totalMatchPoints = array_sum(array_column($matchingItems, 'points'));
+                $normalized[] = [
+                    'text' => $text,
+                    'type' => 'matching',
+                    'points' => max(1, $totalMatchPoints > 0 ? $totalMatchPoints : $points),
+                    'options' => [],
+                    'correct_answer' => null,
+                    'matching_items' => $matchingItems,
                 ];
 
                 continue;
@@ -226,75 +257,56 @@ class ExamDraftPresenter
      */
     public static function present(PendingAiAction $action): ?array
     {
-        if ($action->action_type !== 'create_exam') {
+        if (! in_array($action->action_type, ['create_exam', 'update_exam'], true)) {
             return null;
         }
 
         $payload = is_array($action->payload) ? $action->payload : [];
         $createdExamId = null;
+        $targetExamId = null;
         $editorUrl = null;
         $hasSubmissions = false;
         $liveExam = null;
 
-        if ($action->status === PendingAiAction::STATUS_EXECUTED && is_string($action->result)) {
+        if ($action->action_type === 'update_exam') {
+            $examId = (int) ($payload['exam_id'] ?? 0);
+            if ($examId > 0) {
+                $liveExam = self::findWorkspaceExam($examId, (int) $action->workspace_id);
+            }
+
+            if (! $liveExam) {
+                return null;
+            }
+
+            $targetExamId = $liveExam->id;
+            $editorUrl = self::buildEditorUrl($liveExam->id);
+            if ($action->status === PendingAiAction::STATUS_EXECUTED) {
+                $createdExamId = $liveExam->id;
+            }
+
+            $payload = self::hydrateFromLiveExam($liveExam, $payload);
+
+            if ($action->status === PendingAiAction::STATUS_PENDING && is_array($payload['changes'] ?? null)) {
+                $changes = $payload['changes'];
+                if (array_key_exists('starts_at', $changes) && ! array_key_exists('exam_date', $changes)) {
+                    $changes['exam_date'] = $changes['starts_at'];
+                }
+                $payload = array_merge($payload, $changes);
+            }
+        } elseif ($action->status === PendingAiAction::STATUS_EXECUTED && is_string($action->result)) {
             if (preg_match('/\(ID\s+(\d+)\)/i', $action->result, $matches) === 1) {
                 $createdExamId = (int) $matches[1];
+                $targetExamId = $createdExamId;
                 $editorUrl = self::buildEditorUrl($createdExamId);
-
-                $liveExam = Exam::query()
-                    ->withoutGlobalScope('workspace')
-                    ->where('workspace_id', $action->workspace_id)
-                    ->with([
-                        'section:id,name',
-                        'sets' => fn ($q) => $q->orderBy('sort_order')->orderBy('id'),
-                        'blockedUsers:id',
-                        'parts' => fn ($q) => $q->orderBy('sort_order')->orderBy('id'),
-                    ])
-                    ->find($createdExamId);
+                $liveExam = self::findWorkspaceExam($createdExamId, (int) $action->workspace_id);
             }
         }
 
         if ($liveExam !== null) {
             $hasSubmissions = $liveExam->submissions()->exists();
-            $firstSet = $liveExam->sets->first();
-            $primaryParts = $firstSet
-                ? $liveExam->parts->where('exam_set_id', $firstSet->id)
-                : $liveExam->parts;
-
-            $liveQuestions = [];
-            foreach ($primaryParts as $part) {
-                foreach ((array) $part->questions as $question) {
-                    if (! is_array($question)) {
-                        continue;
-                    }
-                    if (! isset($question['type']) || $question['type'] === '') {
-                        $question['type'] = $part->type;
-                    }
-                    $liveQuestions[] = $question;
-                }
+            if ($action->action_type === 'create_exam') {
+                $payload = self::hydrateFromLiveExam($liveExam, $payload);
             }
-
-            $payload = array_merge($payload, [
-                'title' => $liveExam->title,
-                'description' => $liveExam->description,
-                'term' => $liveExam->term,
-                'grading_component' => $liveExam->grading_component,
-                'status' => $liveExam->status,
-                'url' => $liveExam->url,
-                'xp_rewards_enabled' => (bool) $liveExam->xp_rewards_enabled,
-                'completion_xp' => (int) $liveExam->completion_xp,
-                'on_time_xp' => (int) $liveExam->on_time_xp,
-                'accuracy_xp_enabled' => (bool) $liveExam->accuracy_xp_enabled,
-                'sets_count' => max(1, $liveExam->sets->count()),
-                'set_title' => $firstSet?->title ?? '',
-                'exam_date' => $liveExam->starts_at ?? $liveExam->exam_date,
-                'ends_at' => $liveExam->ends_at,
-                'duration_minutes' => (int) $liveExam->duration_minutes,
-                'section_id' => $liveExam->section_id,
-                'section_name' => $liveExam->section?->name,
-                'blocked_user_ids' => $liveExam->blockedUsers->pluck('id')->all(),
-                'questions' => $liveQuestions,
-            ]);
         }
 
         $questions = self::normalizeQuestions((array) ($payload['questions'] ?? []));
@@ -327,9 +339,17 @@ class ExamDraftPresenter
 
         $examDate = self::parseDate($payload['exam_date'] ?? null);
         $endsAt = self::parseDate($payload['ends_at'] ?? null);
-        $sectionLabel = $liveExam !== null
-            ? ($liveExam->section ? "{$liveExam->section->name} (#{$liveExam->section->id})" : 'All sections')
-            : self::resolveSectionLabel($action, $payload);
+
+        if ($action->action_type === 'update_exam' && $liveExam !== null) {
+            $resolvedSection = ! empty($payload['section_id'])
+                ? Section::query()->withoutGlobalScope('workspace')->find((int) $payload['section_id'])
+                : null;
+            $sectionLabel = $resolvedSection ? "{$resolvedSection->name} (#{$resolvedSection->id})" : 'All sections';
+        } else {
+            $sectionLabel = $liveExam !== null
+                ? ($liveExam->section ? "{$liveExam->section->name} (#{$liveExam->section->id})" : 'All sections')
+                : self::resolveSectionLabel($action, $payload);
+        }
 
         $blockedIds = array_values(array_unique(array_filter(
             array_map('intval', (array) ($payload['blocked_user_ids'] ?? [])),
@@ -338,6 +358,7 @@ class ExamDraftPresenter
 
         return [
             'actionId' => $action->public_id,
+            'actionType' => $action->action_type,
             'revision' => max(1, (int) ($action->preview['revision'] ?? 1)),
             'status' => $action->status,
             'hasSubmissions' => $hasSubmissions,
@@ -372,8 +393,79 @@ class ExamDraftPresenter
             'questions' => $questions,
             'partGroups' => $partGroups,
             'createdExamId' => $createdExamId,
+            'targetExamId' => $targetExamId,
             'editorUrl' => $editorUrl,
         ];
+    }
+
+    private static function findWorkspaceExam(int $examId, int $workspaceId): ?Exam
+    {
+        return Exam::query()
+            ->withoutGlobalScope('workspace')
+            ->where('workspace_id', $workspaceId)
+            ->with([
+                'section:id,name',
+                'sets' => fn ($q) => $q->orderBy('sort_order')->orderBy('id'),
+                'blockedUsers:id',
+                'parts' => fn ($q) => $q->orderBy('sort_order')->orderBy('id'),
+            ])
+            ->find($examId);
+    }
+
+    /**
+     * Hydrate canonical exam payload fields from a persisted Exam model.
+     *
+     * @param  array<string, mixed>  $basePayload
+     * @return array<string, mixed>
+     */
+    public static function hydrateFromLiveExam(Exam $exam, array $basePayload = []): array
+    {
+        $exam->loadMissing([
+            'section:id,name',
+            'sets' => fn ($q) => $q->orderBy('sort_order')->orderBy('id'),
+            'blockedUsers:id',
+            'parts' => fn ($q) => $q->orderBy('sort_order')->orderBy('id'),
+        ]);
+
+        $firstSet = $exam->sets->first();
+        $primaryParts = $firstSet
+            ? $exam->parts->where('exam_set_id', $firstSet->id)
+            : $exam->parts;
+
+        $liveQuestions = [];
+        foreach ($primaryParts as $part) {
+            foreach ((array) $part->questions as $question) {
+                if (! is_array($question)) {
+                    continue;
+                }
+                if (! isset($question['type']) || $question['type'] === '') {
+                    $question['type'] = $part->type;
+                }
+                $liveQuestions[] = $question;
+            }
+        }
+
+        return array_merge($basePayload, [
+            'title' => $exam->title,
+            'description' => $exam->description,
+            'term' => $exam->term,
+            'grading_component' => $exam->grading_component,
+            'status' => $exam->status,
+            'url' => $exam->url,
+            'xp_rewards_enabled' => (bool) $exam->xp_rewards_enabled,
+            'completion_xp' => (int) $exam->completion_xp,
+            'on_time_xp' => (int) $exam->on_time_xp,
+            'accuracy_xp_enabled' => (bool) $exam->accuracy_xp_enabled,
+            'sets_count' => max(1, $exam->sets->count()),
+            'set_title' => $firstSet?->title ?? '',
+            'exam_date' => $exam->starts_at ?? $exam->exam_date,
+            'ends_at' => $exam->ends_at,
+            'duration_minutes' => (int) $exam->duration_minutes,
+            'section_id' => $exam->section_id,
+            'section_name' => $exam->section?->name,
+            'blocked_user_ids' => $exam->blockedUsers->pluck('id')->all(),
+            'questions' => $liveQuestions,
+        ]);
     }
 
     private static function normalizeType(mixed $value): string
@@ -383,12 +475,127 @@ class ExamDraftPresenter
             'mcq', 'multiple-choice', 'multiple choice' => 'multiple_choice',
             'tf', 'true-false', 'true/false', 'true or false', 'boolean' => 'true_false',
             'short_answer', 'short-answer', 'fill_in_the_blank', 'fill-in-the-blank' => 'identification',
+            'enum', 'enumeration_list', 'list' => 'enumeration',
+            'match', 'matching_type', 'matching type', 'matching-type', 'pairs' => 'matching',
             default => $raw,
         };
 
         return in_array($normalized, self::SUPPORTED_TYPES, true)
             ? $normalized
             : 'multiple_choice';
+    }
+
+    /**
+     * @return list<array{answer: string}>
+     */
+    private static function normalizeAcceptedAnswers(mixed $rawAccepted): array
+    {
+        if (! is_array($rawAccepted)) {
+            return [];
+        }
+
+        $items = [];
+        foreach ($rawAccepted as $entry) {
+            $answer = is_array($entry)
+                ? trim((string) ($entry['answer'] ?? $entry['text'] ?? ''))
+                : (is_string($entry) ? trim($entry) : '');
+            if ($answer === '') {
+                continue;
+            }
+            $items[] = ['answer' => Str::limit($answer, 255, '')];
+        }
+
+        return $items;
+    }
+
+    /**
+     * @return list<array{answer: string, points: int}>
+     */
+    private static function normalizeEnumerationItems(mixed $rawItems, mixed $rawOptions, mixed $rawCorrectAnswer): array
+    {
+        $items = [];
+        if (is_array($rawItems)) {
+            foreach ($rawItems as $entry) {
+                if (is_array($entry)) {
+                    $answer = Str::limit(trim((string) ($entry['answer'] ?? $entry['text'] ?? '')), 255, '');
+                    if ($answer === '') {
+                        continue;
+                    }
+                    $items[] = [
+                        'answer' => $answer,
+                        'points' => min(100, max(1, (int) ($entry['points'] ?? 1))),
+                    ];
+                } elseif (is_string($entry) && trim($entry) !== '') {
+                    $items[] = [
+                        'answer' => Str::limit(trim($entry), 255, ''),
+                        'points' => 1,
+                    ];
+                }
+            }
+        }
+
+        if ($items === [] && is_array($rawOptions)) {
+            foreach ($rawOptions as $opt) {
+                $answer = is_array($opt)
+                    ? trim((string) ($opt['text'] ?? $opt['answer'] ?? ''))
+                    : (is_string($opt) ? trim($opt) : '');
+                if ($answer !== '') {
+                    $items[] = ['answer' => Str::limit($answer, 255, ''), 'points' => 1];
+                }
+            }
+        }
+
+        if ($items === [] && is_string($rawCorrectAnswer) && trim($rawCorrectAnswer) !== '') {
+            foreach (preg_split('/[\r\n,;]+/', $rawCorrectAnswer) ?: [] as $piece) {
+                $trimmed = trim($piece);
+                if ($trimmed !== '') {
+                    $items[] = ['answer' => Str::limit($trimmed, 255, ''), 'points' => 1];
+                }
+            }
+        }
+
+        if ($items === []) {
+            $items = [
+                ['answer' => 'Item 1', 'points' => 1],
+                ['answer' => 'Item 2', 'points' => 1],
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * @return list<array{prompt: string, answer: string, points: int}>
+     */
+    private static function normalizeMatchingItems(mixed $rawItems): array
+    {
+        $items = [];
+        if (is_array($rawItems)) {
+            foreach ($rawItems as $entry) {
+                if (! is_array($entry)) {
+                    continue;
+                }
+                $prompt = Str::limit(trim((string) ($entry['prompt'] ?? $entry['left'] ?? '')), 255, '');
+                $answer = Str::limit(trim((string) ($entry['answer'] ?? $entry['right'] ?? '')), 255, '');
+                if ($prompt === '' || $answer === '') {
+                    continue;
+                }
+                $items[] = [
+                    'prompt' => $prompt,
+                    'answer' => $answer,
+                    'points' => min(100, max(1, (int) ($entry['points'] ?? 1))),
+                ];
+            }
+        }
+
+        if ($items === []) {
+            $items = [
+                ['prompt' => 'Term A', 'answer' => 'Definition A', 'points' => 1],
+                ['prompt' => 'Term B', 'answer' => 'Definition B', 'points' => 1],
+            ];
+        }
+
+        return $items;
     }
 
     /**

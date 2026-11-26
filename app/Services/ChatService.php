@@ -9,9 +9,11 @@ use App\Ai\Agents\CoordinatorAgent;
 use App\Ai\Contracts\RequiresReplyGuard;
 use App\Ai\Support\AdminAssistantIntent;
 use App\Ai\Support\ChatActivityPresenter;
+use App\Ai\Support\ExamDraftPresenter;
 use App\Models\AiBot;
 use App\Models\AiBudgetReservation;
 use App\Models\ChatSession;
+use App\Models\PendingAiAction;
 use App\Models\Season;
 use App\Models\Setting;
 use App\Models\User;
@@ -492,6 +494,7 @@ class ChatService
         $history = $this->buildHistoryMessages($historyData);
         $primary = (string) Setting::get('ai_provider', 'gemini');
         $agent = $this->resolveAgent($user, $session, $history, $userContext);
+        $effectiveUserContext = $this->appendActiveSessionExamContext($userContext, $user, $session, $loggingContext);
 
         try {
             return $this->promptWithProvider(
@@ -499,7 +502,7 @@ class ChatService
                 $agent,
                 $history,
                 $historyData,
-                $userContext,
+                $effectiveUserContext,
                 $message,
                 $attachments,
                 $loggingContext,
@@ -525,7 +528,7 @@ class ChatService
                     $agent,
                     $history,
                     $historyData,
-                    $userContext,
+                    $effectiveUserContext,
                     $message,
                     $attachments,
                     $loggingContext,
@@ -556,6 +559,7 @@ class ChatService
         $history = $this->buildHistoryMessages($historyData);
         $primary = (string) Setting::get('ai_provider', 'gemini');
         $agent = $this->resolveAgent($user, $session, $history, $userContext);
+        $effectiveUserContext = $this->appendActiveSessionExamContext($userContext, $user, $session, $loggingContext);
 
         try {
             return $this->streamWithProvider(
@@ -563,7 +567,7 @@ class ChatService
                 $agent,
                 $history,
                 $historyData,
-                $userContext,
+                $effectiveUserContext,
                 $message,
                 $attachments,
                 $loggingContext,
@@ -589,7 +593,7 @@ class ChatService
                     $agent,
                     $history,
                     $historyData,
-                    $userContext,
+                    $effectiveUserContext,
                     $message,
                     $attachments,
                     $loggingContext,
@@ -967,10 +971,142 @@ class ChatService
 
         if ($agent instanceof AdminAssistantAgent) {
             $agent->setChatSessionId($chatSessionId);
-            $agent->setIntentGroups(AdminAssistantIntent::detect($message));
+            $intents = AdminAssistantIntent::detect($message);
+            if (
+                $intents !== [AdminAssistantIntent::CONVERSATIONAL]
+                && $this->latestActiveSessionExamAction(Auth::user(), $chatSessionId) !== null
+                && ! in_array(AdminAssistantIntent::EXAMS, $intents, true)
+                && ! in_array(AdminAssistantIntent::ALL, $intents, true)
+            ) {
+                $intents[] = AdminAssistantIntent::EXAMS;
+            }
+            $agent->setIntentGroups($intents);
         }
 
         return $agent;
+    }
+
+    private function latestActiveSessionExamAction(?User $user, ?int $chatSessionId): ?PendingAiAction
+    {
+        if (! $user?->is_admin || ! $chatSessionId) {
+            return null;
+        }
+
+        $workspaceId = app(WorkspaceContext::class)->id();
+        if (! $workspaceId) {
+            return null;
+        }
+
+        return PendingAiAction::query()
+            ->where('workspace_id', $workspaceId)
+            ->where('user_id', $user->id)
+            ->where('chat_session_id', $chatSessionId)
+            ->whereIn('action_type', ['create_exam', 'update_exam'])
+            ->whereIn('status', [PendingAiAction::STATUS_PENDING, PendingAiAction::STATUS_EXECUTED])
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $loggingContext
+     */
+    private function appendActiveSessionExamContext(
+        string $userContext,
+        ?User $user,
+        ?ChatSession $session,
+        array $loggingContext = [],
+    ): string {
+        if (! $user?->is_admin || $session?->isBotSession()) {
+            return $userContext;
+        }
+
+        $chatSessionId = $session?->id ?? $this->sessionIdFrom($loggingContext);
+        if (! $chatSessionId) {
+            return $userContext;
+        }
+
+        $action = $this->latestActiveSessionExamAction($user, (int) $chatSessionId);
+        if (! $action) {
+            return $userContext;
+        }
+
+        $draft = ExamDraftPresenter::present($action);
+        if (! is_array($draft)) {
+            return $userContext;
+        }
+
+        $questionsSnapshot = [];
+        foreach (array_slice((array) ($draft['questions'] ?? []), 0, 40) as $idx => $question) {
+            if (! is_array($question)) {
+                continue;
+            }
+            $entry = [
+                'question_number' => $idx + 1,
+                'type' => $question['type'] ?? 'multiple_choice',
+                'points' => (int) ($question['points'] ?? 1),
+                'text' => (string) ($question['text'] ?? ''),
+            ];
+            if (! empty($question['options'])) {
+                $entry['options'] = $question['options'];
+            }
+            if (($question['correct_answer'] ?? null) !== null && $question['correct_answer'] !== '') {
+                $entry['correct_answer'] = $question['correct_answer'];
+            }
+            if (! empty($question['accepted_answers'])) {
+                $entry['accepted_answers'] = $question['accepted_answers'];
+            }
+            if (! empty($question['enumeration_items'])) {
+                $entry['enumeration_items'] = $question['enumeration_items'];
+            }
+            if (! empty($question['matching_items'])) {
+                $entry['matching_items'] = $question['matching_items'];
+            }
+            if (! empty($question['grading_method'])) {
+                $entry['grading_method'] = $question['grading_method'];
+            }
+            $questionsSnapshot[] = $entry;
+        }
+
+        $snapshot = [
+            'title' => $draft['title'] ?? '',
+            'description' => $draft['description'] ?? '',
+            'term' => $draft['term'] ?? 'Midterm',
+            'status' => $draft['examStatus'] ?? 'draft',
+            'grading_component' => $draft['gradingComponent'] ?: null,
+            'section_id' => $draft['sectionId'],
+            'section_label' => $draft['sectionLabel'] ?? 'All sections',
+            'starts_at' => $draft['examDateInput'] ?: null,
+            'ends_at' => $draft['endsAtInput'] ?: null,
+            'duration_minutes' => $draft['durationMinutes'] ?? 60,
+            'xp_rewards_enabled' => $draft['xpRewardsEnabled'] ?? true,
+            'completion_xp' => $draft['completionXp'] ?? 10,
+            'on_time_xp' => $draft['onTimeXp'] ?? 5,
+            'accuracy_xp_enabled' => $draft['accuracyXpEnabled'] ?? true,
+            'sets_count' => $draft['setsCount'] ?? 1,
+            'set_title' => $draft['setTitle'] ?: null,
+            'blocked_user_ids' => $draft['blockedUserIds'] ?? [],
+            'total_points' => $draft['totalPoints'] ?? 0,
+            'questions' => $questionsSnapshot,
+        ];
+
+        $json = json_encode($snapshot, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (! is_string($json)) {
+            return $userContext;
+        }
+
+        $fenced = $this->inputGuardrails->wrapUntrusted(Str::limit($json, 16000, ''), 'Active Session Exam Snapshot');
+        $targetExamId = $draft['createdExamId'] ?? $draft['targetExamId'] ?? null;
+        $examIdLine = $targetExamId ? (string) $targetExamId : 'NONE';
+        $lockedLine = ! empty($draft['hasSubmissions']) ? 'YES' : 'NO';
+
+        return $userContext."\n\n=== ACTIVE SESSION EXAM ===\n"
+            ."Action Public ID: {$action->public_id}\n"
+            ."Action Type: {$action->action_type}\n"
+            ."Action Status: {$action->status}\n"
+            ."Created Workspace Exam ID: {$examIdLine}\n"
+            ."Questions Locked By Submissions: {$lockedLine}\n"
+            ."{$fenced}\n"
+            .'===========================';
     }
 
     private function agentBotId(Agent|string $agent): ?int

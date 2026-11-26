@@ -3,11 +3,9 @@
 namespace App\Services;
 
 use App\Ai\Support\ExamDraftPresenter;
-use App\Enums\QuestionType;
 use App\Exceptions\PendingAiActionException;
 use App\Models\ChatSession;
 use App\Models\Exam;
-use App\Models\ExamSet;
 use App\Models\PendingAiAction;
 use App\Models\Section;
 use App\Models\User;
@@ -15,7 +13,6 @@ use App\Models\Workspace;
 use App\Support\WorkspaceContext;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -187,6 +184,78 @@ class PendingAiActionService
         });
     }
 
+    /**
+     * Mark older pending `create_exam` actions superseded when Echo revises a staged draft
+     * in chat, carrying forward the incremented preview revision number.
+     */
+    public function supersedePendingExamDraft(
+        ?int $chatSessionId,
+        int $workspaceId,
+        User $user,
+        PendingAiAction $newAction,
+        ?string $replacesActionPublicId,
+        string $title,
+    ): void {
+        if ($newAction->action_type !== 'create_exam' || $workspaceId <= 0) {
+            return;
+        }
+
+        $normalizedTitle = mb_strtolower(trim($title));
+
+        DB::transaction(function () use ($chatSessionId, $workspaceId, $user, $newAction, $replacesActionPublicId, $normalizedTitle): void {
+            $candidates = PendingAiAction::query()
+                ->where('workspace_id', $workspaceId)
+                ->where('user_id', $user->id)
+                ->where('action_type', 'create_exam')
+                ->where('status', PendingAiAction::STATUS_PENDING)
+                ->whereKeyNot($newAction->id)
+                ->when($chatSessionId, fn ($q) => $q->where('chat_session_id', $chatSessionId))
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->filter(function (PendingAiAction $candidate) use ($replacesActionPublicId, $normalizedTitle): bool {
+                    if ($replacesActionPublicId !== null && $replacesActionPublicId !== '' && $candidate->public_id === $replacesActionPublicId) {
+                        return true;
+                    }
+
+                    $candidateTitle = mb_strtolower(trim((string) ($candidate->payload['title'] ?? '')));
+
+                    return $normalizedTitle !== '' && $candidateTitle === $normalizedTitle;
+                });
+
+            if ($candidates->isEmpty()) {
+                return;
+            }
+
+            $maxPrevRevision = 1;
+            foreach ($candidates as $prior) {
+                $maxPrevRevision = max($maxPrevRevision, max(1, (int) ($prior->preview['revision'] ?? 1)));
+                $prior->forceFill([
+                    'status' => PendingAiAction::STATUS_REJECTED,
+                    'rejected_at' => now(),
+                ])->save();
+                $this->audit($prior, 'superseded_by_revision', [
+                    'superseded_by' => $newAction->public_id,
+                ]);
+            }
+
+            $lockedNew = PendingAiAction::query()->lockForUpdate()->find($newAction->id);
+            if (! $lockedNew || $lockedNew->status !== PendingAiAction::STATUS_PENDING) {
+                return;
+            }
+
+            $preview = is_array($lockedNew->preview) ? $lockedNew->preview : [];
+            $preview['revision'] = $maxPrevRevision + 1;
+            $payload = is_array($lockedNew->payload) ? $lockedNew->payload : [];
+            $newHash = $this->payloadHash($payload, $preview);
+
+            $lockedNew->forceFill([
+                'preview' => $preview,
+                'payload_hash' => $newHash,
+            ])->save();
+        });
+    }
+
     /** @return Collection<int, PendingAiAction> */
     public function forUser(User $user, ?int $chatSessionId = null): Collection
     {
@@ -346,7 +415,7 @@ class PendingAiActionService
         $this->assertActor($action, $user);
         $this->assertWorkspaceAccess($user, (int) $action->workspace_id);
 
-        if ($action->action_type !== 'create_exam') {
+        if (! in_array($action->action_type, ['create_exam', 'update_exam'], true)) {
             throw new PendingAiActionException('Only exam drafts can be edited inline.', 422);
         }
 
@@ -360,6 +429,26 @@ class PendingAiActionService
         }
 
         $existingPayload = is_array($action->payload) ? $action->payload : [];
+        if ($action->action_type === 'update_exam') {
+            $targetExamId = (int) ($existingPayload['exam_id'] ?? 0);
+            $targetExam = Exam::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $action->workspace_id)
+                ->find($targetExamId);
+            if (! $targetExam) {
+                throw new PendingAiActionException('The target exam no longer exists in this workspace.', 404);
+            }
+
+            $hydrated = ExamDraftPresenter::hydrateFromLiveExam($targetExam, $existingPayload);
+            if ($action->status === PendingAiAction::STATUS_PENDING && is_array($existingPayload['changes'] ?? null)) {
+                $pendingChanges = $existingPayload['changes'];
+                if (array_key_exists('starts_at', $pendingChanges) && ! array_key_exists('exam_date', $pendingChanges)) {
+                    $pendingChanges['exam_date'] = $pendingChanges['starts_at'];
+                }
+                $hydrated = array_merge($hydrated, $pendingChanges);
+            }
+            $existingPayload = $hydrated;
+        }
 
         $title = Str::limit(trim((string) ($draft['title'] ?? $existingPayload['title'] ?? '')), 255, '');
         if ($title === '') {
@@ -601,12 +690,41 @@ class PendingAiActionService
                     'revision' => $nextRevision,
                 ];
 
+                $storedPayload = $newPayload;
+                $summary = "Create the {$examStatus} exam \"{$title}\" for {$sectionLabel}.";
+
+                if ($locked->action_type === 'update_exam') {
+                    $targetExamId = (int) ($locked->payload['exam_id'] ?? 0);
+                    $targetExam = Exam::query()
+                        ->withoutGlobalScope('workspace')
+                        ->where('workspace_id', $locked->workspace_id)
+                        ->lockForUpdate()
+                        ->find($targetExamId);
+                    if (! $targetExam) {
+                        throw new PendingAiActionException('The target exam no longer exists in this workspace.', 404);
+                    }
+
+                    $changesPayload = array_merge($newPayload, [
+                        'starts_at' => $newPayload['exam_date'],
+                    ]);
+                    if ($targetExam->submissions()->exists()) {
+                        unset($changesPayload['questions']);
+                    }
+
+                    $storedPayload = [
+                        'exam_id' => $targetExam->id,
+                        'expected_updated_at' => $targetExam->updated_at?->toJSON(),
+                        'changes' => $changesPayload,
+                    ];
+                    $summary = "Update \"{$title}\" (exam #{$targetExam->id}).";
+                }
+
                 $newNonce = Str::random(64);
-                $newHash = $this->payloadHash($newPayload, $newPreview);
+                $newHash = $this->payloadHash($storedPayload, $newPreview);
 
                 $locked->forceFill([
-                    'summary' => "Create the {$examStatus} exam \"{$title}\" for {$sectionLabel}.",
-                    'payload' => $newPayload,
+                    'summary' => $summary,
+                    'payload' => $storedPayload,
                     'payload_hash' => $newHash,
                     'preview' => $newPreview,
                     'nonce_ciphertext' => Crypt::encryptString($newNonce),
@@ -626,7 +744,11 @@ class PendingAiActionService
                 throw new PendingAiActionException("This action is already {$locked->status}.", 409);
             }
 
-            if (! is_string($locked->result) || preg_match('/\(ID\s+(\d+)\)/i', $locked->result, $matches) !== 1) {
+            $examId = $locked->action_type === 'update_exam'
+                ? (int) ($locked->payload['exam_id'] ?? 0)
+                : ((is_string($locked->result) && preg_match('/\(ID\s+(\d+)\)/i', $locked->result, $matches) === 1) ? (int) $matches[1] : 0);
+
+            if ($examId <= 0) {
                 throw new PendingAiActionException('The created exam reference could not be found.', 409);
             }
 
@@ -634,7 +756,7 @@ class PendingAiActionService
                 ->withoutGlobalScope('workspace')
                 ->where('workspace_id', $locked->workspace_id)
                 ->lockForUpdate()
-                ->find((int) $matches[1]);
+                ->find($examId);
 
             if (! $exam) {
                 throw new PendingAiActionException('The created exam no longer exists in this workspace.', 404);
@@ -660,63 +782,11 @@ class PendingAiActionService
 
             app(ExamBlockService::class)->sync($exam, $blockedUserIds);
 
-            $existingSets = $exam->sets()->orderBy('sort_order')->orderBy('id')->get();
-            $firstSet = $existingSets->first() ?? ExamSet::ensureDefaultForExam((int) $exam->id);
-            $resolvedFirstSetTitle = $setTitle !== null && $setTitle !== ''
-                ? $setTitle
-                : (filled($firstSet->title) ? $firstSet->title : ExamSet::titleForIndex(0));
-
-            if ($firstSet->title !== $resolvedFirstSetTitle) {
-                $firstSet->update(['title' => $resolvedFirstSetTitle]);
-            }
-
-            $currentSetsCount = max(1, $existingSets->count());
-            if ($setsCount > $currentSetsCount) {
-                for ($i = $currentSetsCount + 1; $i <= $setsCount; $i++) {
-                    ExamSet::query()->create([
-                        'exam_id' => $exam->id,
-                        'title' => ExamSet::titleForIndex($i - 1),
-                        'sort_order' => $i - 1,
-                    ]);
-                }
-            } elseif ($setsCount < $currentSetsCount) {
-                foreach ($existingSets->slice($setsCount)->reverse() as $extraSet) {
-                    if (! $extraSet->parts()->exists() && ! $extraSet->assignments()->exists()) {
-                        $extraSet->delete();
-                    }
-                }
-            }
+            $firstSet = $this->executor->syncExamSets($exam, $setsCount, $setTitle);
 
             $hasSubmissions = $exam->submissions()->exists();
             if (! $hasSubmissions) {
-                $exam->parts()
-                    ->where(static function ($query) use ($firstSet): void {
-                        $query->where('exam_set_id', $firstSet->id)
-                            ->orWhereNull('exam_set_id');
-                    })
-                    ->delete();
-
-                $grouped = collect($questions)->groupBy(static fn (array $q): string => (string) ($q['type'] ?? 'multiple_choice'));
-                $partIndex = 1;
-
-                foreach ($grouped as $type => $groupQuestions) {
-                    $questionsList = $groupQuestions->values()->all();
-                    $label = QuestionType::tryFromStored($type)?->label() ?? 'Questions';
-                    $points = (int) ($questionsList[0]['points'] ?? 1);
-
-                    $exam->parts()->create([
-                        'exam_set_id' => $firstSet->id,
-                        'title' => "Part {$partIndex}: {$label}",
-                        'type' => $type,
-                        'instructions' => "Answer all {$label} questions to the best of your ability.",
-                        'sort_order' => $partIndex,
-                        'points' => $points,
-                        'questions' => $questionsList,
-                    ]);
-                    $partIndex++;
-                }
-
-                Cache::forget("exam_structure_{$exam->id}");
+                $this->executor->replaceExamPrimaryParts($exam, $firstSet, $questions);
             }
 
             [$sectionLabel, $workspaceName] = $this->resolveExamDisplayContext($locked, $newPayload);
@@ -731,15 +801,25 @@ class PendingAiActionService
                 'revision' => $nextRevision,
             ];
 
-            $newHash = $this->payloadHash($newPayload, $newPreview);
+            $storedPayload = $locked->action_type === 'update_exam'
+                ? [
+                    'exam_id' => $exam->id,
+                    'expected_updated_at' => $exam->updated_at?->toJSON(),
+                    'changes' => array_merge($newPayload, ['starts_at' => $newPayload['exam_date']]),
+                ]
+                : $newPayload;
+
+            $newHash = $this->payloadHash($storedPayload, $newPreview);
             $questionCount = $hasSubmissions
                 ? $exam->parts()->get()->sum(static fn ($p): int => is_array($p->questions) ? count($p->questions) : 0)
                 : count($questions);
             $prefix = $exam->status === 'draft' ? 'Draft exam updated' : ucfirst($exam->status).' exam updated';
 
             $locked->forceFill([
-                'summary' => "Create the {$examStatus} exam \"{$title}\" for {$sectionLabel}.",
-                'payload' => $newPayload,
+                'summary' => $locked->action_type === 'update_exam'
+                    ? "Update \"{$exam->title}\" (exam #{$exam->id})."
+                    : "Create the {$examStatus} exam \"{$title}\" for {$sectionLabel}.",
+                'payload' => $storedPayload,
                 'payload_hash' => $newHash,
                 'preview' => $newPreview,
                 'result' => "{$prefix}: \"{$exam->title}\" (ID {$exam->id}) with {$questionCount} question(s) saved.",

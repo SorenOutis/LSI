@@ -1,12 +1,18 @@
 <?php
 
+use App\Ai\Agents\AdminAssistantAgent;
+use App\Ai\Support\AdminAssistantIntent;
+use App\Ai\Support\ExamDraftPresenter;
 use App\Ai\Tools\CreateExamTool;
 use App\Ai\Tools\PostAnnouncementTool;
+use App\Ai\Tools\UpdateExamTool;
 use App\Filament\Pages\AdminAiChat;
+use App\Models\ChatSession;
 use App\Models\Exam;
 use App\Models\ExamSubmission;
 use App\Models\PendingAiAction;
 use App\Models\Section;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\PendingAiActionService;
 use App\Support\WorkspaceContext;
@@ -604,4 +610,288 @@ it('locks executed exam questions when submissions exist while keeping status an
         ->and($res->json('data.examDraft.examStatus'))->toBe('closed')
         ->and($res->json('data.examDraft.gradingComponent'))->toBe('performance_task')
         ->and($res->json('data.examDraft.questions.0.text'))->toBe('Original live question stem');
+});
+
+it('supports all six question types across draft creation, inline edits, and approval', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    $result = (new CreateExamTool)->handle(new Request([
+        'title' => 'All Six Question Types Exam',
+        'exam_date' => '2026-12-22 09:00',
+        'duration_minutes' => 90,
+        'questions' => [
+            [
+                'text' => 'What does FIFO stand for?',
+                'type' => 'multiple_choice',
+                'points' => 1,
+                'options' => [
+                    ['text' => 'First In, First Out', 'is_correct' => true],
+                    ['text' => 'Fast In, Fast Out', 'is_correct' => false],
+                ],
+            ],
+            [
+                'text' => 'A stack uses LIFO order.',
+                'type' => 'true_false',
+                'points' => 1,
+                'correct_answer' => 'True',
+            ],
+            [
+                'text' => 'Which keyword exits a loop early?',
+                'type' => 'identification',
+                'points' => 2,
+                'correct_answer' => 'break',
+                'accepted_answers' => [
+                    ['answer' => 'break statement'],
+                ],
+            ],
+            [
+                'text' => 'Name two linear data structures.',
+                'type' => 'enumeration',
+                'enumeration_items' => [
+                    ['answer' => 'Array', 'points' => 1],
+                    ['answer' => 'Linked List', 'points' => 2],
+                ],
+            ],
+            [
+                'text' => 'Match each complexity with its algorithm.',
+                'type' => 'matching',
+                'matching_items' => [
+                    ['prompt' => 'Binary Search', 'answer' => 'O(log n)', 'points' => 2],
+                    ['prompt' => 'Linear Search', 'answer' => 'O(n)', 'points' => 1],
+                ],
+            ],
+            [
+                'text' => 'Compare arrays and linked lists.',
+                'type' => 'essay',
+                'points' => 5,
+                'grading_method' => 'manual',
+                'correct_answer' => 'Discuss memory layout and insertion cost.',
+            ],
+        ],
+    ]));
+
+    expect($result)->toContain('PENDING HUMAN APPROVAL');
+
+    $action = PendingAiAction::query()->where('action_type', 'create_exam')->firstOrFail();
+    $nonce = app(PendingAiActionService::class)->present($action)['nonce'];
+
+    // Edit enumeration & matching inline before approving
+    $patch = $this->patchJson("/api/ai-actions/{$action->public_id}/draft", [
+        'nonce' => $nonce,
+        'title' => 'All Six Question Types Exam',
+        'duration_minutes' => 90,
+        'exam_date' => '2026-12-22T09:00',
+        'questions' => [
+            [
+                'text' => 'What does FIFO stand for?',
+                'type' => 'multiple_choice',
+                'points' => 1,
+                'options' => [
+                    ['text' => 'First In, First Out', 'is_correct' => true],
+                    ['text' => 'Fast In, Fast Out', 'is_correct' => false],
+                ],
+            ],
+            [
+                'text' => 'A stack uses LIFO order.',
+                'type' => 'true_false',
+                'points' => 1,
+                'options' => [
+                    ['text' => 'True', 'is_correct' => true],
+                    ['text' => 'False', 'is_correct' => false],
+                ],
+            ],
+            [
+                'text' => 'Which keyword exits a loop early?',
+                'type' => 'identification',
+                'points' => 2,
+                'correct_answer' => 'break',
+                'accepted_answers' => [
+                    ['answer' => 'break statement'],
+                    ['answer' => 'break;'],
+                ],
+            ],
+            [
+                'text' => 'Name two linear data structures.',
+                'type' => 'enumeration',
+                'points' => 3,
+                'enumeration_items' => [
+                    ['answer' => 'Array', 'points' => 1],
+                    ['answer' => 'Queue', 'points' => 2],
+                ],
+            ],
+            [
+                'text' => 'Match each complexity with its algorithm.',
+                'type' => 'matching',
+                'points' => 3,
+                'matching_items' => [
+                    ['prompt' => 'Binary Search', 'answer' => 'O(log n)', 'points' => 2],
+                    ['prompt' => 'Hash Lookup', 'answer' => 'O(1)', 'points' => 1],
+                ],
+            ],
+            [
+                'text' => 'Compare arrays and linked lists.',
+                'type' => 'essay',
+                'points' => 5,
+                'grading_method' => 'manual',
+                'correct_answer' => 'Discuss memory layout and insertion cost.',
+            ],
+        ],
+    ])->assertOk();
+
+    expect($patch->json('data.examDraft.questionCount'))->toBe(6)
+        ->and($patch->json('data.examDraft.totalPoints'))->toBe(15)
+        ->and($patch->json('data.examDraft.questions.2.accepted_answers'))->toHaveCount(2)
+        ->and($patch->json('data.examDraft.questions.3.enumeration_items.1.answer'))->toBe('Queue')
+        ->and($patch->json('data.examDraft.questions.4.matching_items.1.answer'))->toBe('O(1)');
+
+    $this->postJson("/api/ai-actions/{$action->public_id}/approve", [
+        'nonce' => $patch->json('data.nonce'),
+    ])->assertOk();
+
+    $exam = Exam::query()->where('title', 'All Six Question Types Exam')->with('parts')->firstOrFail();
+    expect($exam->parts)->toHaveCount(6)
+        ->and((float) $exam->parts->sum(fn ($part) => $part->totalPoints()))->toBe(15.0);
+});
+
+it('supersedes pending draft when revising in chat and updates live exam via UpdateExamTool', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    $workspaceId = app(WorkspaceContext::class)->id();
+    $session = ChatSession::query()->create([
+        'user_id' => $admin->id,
+        'workspace_id' => $workspaceId,
+        'title' => 'Follow-up Exam Edit Session',
+    ]);
+
+    // 1. Initial pending create_exam draft via chat tool
+    $tool1 = new CreateExamTool(chatSessionId: $session->id);
+    $tool1->handle(new Request([
+        'title' => 'Queues Quiz',
+        'exam_date' => '2026-12-23 09:00',
+        'questions' => [
+            ['text' => 'Original Q1 true/false', 'type' => 'true_false', 'points' => 1, 'correct_answer' => 'True'],
+        ],
+    ]));
+
+    $firstAction = PendingAiAction::query()->latest('id')->firstOrFail();
+
+    // 2. Follow-up revision on still-pending draft via replaces_action_id
+    $tool2 = new CreateExamTool(chatSessionId: $session->id);
+    $tool2->handle(new Request([
+        'title' => 'Queues Quiz',
+        'replaces_action_id' => $firstAction->public_id,
+        'exam_date' => '2026-12-23 09:00',
+        'questions' => [
+            [
+                'text' => 'Which end removes an item from a queue?',
+                'type' => 'multiple_choice',
+                'points' => 2,
+                'options' => [
+                    ['text' => 'Front', 'is_correct' => true],
+                    ['text' => 'Middle', 'is_correct' => false],
+                ],
+            ],
+        ],
+    ]));
+
+    $secondAction = PendingAiAction::query()->latest('id')->firstOrFail();
+    expect($firstAction->refresh()->status)->toBe(PendingAiAction::STATUS_REJECTED)
+        ->and($secondAction->public_id)->not->toBe($firstAction->public_id)
+        ->and($secondAction->preview['revision'])->toBe(2);
+
+    // Approve the revised draft so a workspace Exam exists
+    $nonce2 = app(PendingAiActionService::class)->present($secondAction)['nonce'];
+    $this->postJson("/api/ai-actions/{$secondAction->public_id}/approve", ['nonce' => $nonce2])->assertOk();
+    $exam = Exam::query()->where('title', 'Queues Quiz')->firstOrFail();
+
+    // 3. Follow-up chat edit via UpdateExamTool changing Q1 and adding another type
+    $updateRes = (new UpdateExamTool(chatSessionId: $session->id))->handle(new Request([
+        'exam_id' => $exam->id,
+        'status' => 'published',
+        'questions' => [
+            [
+                'text' => 'Updated Q1: What order does a queue follow?',
+                'type' => 'multiple_choice',
+                'points' => 2,
+                'options' => [
+                    ['text' => 'FIFO', 'is_correct' => true],
+                    ['text' => 'LIFO', 'is_correct' => false],
+                ],
+            ],
+            [
+                'text' => 'List the two core queue operations.',
+                'type' => 'enumeration',
+                'enumeration_items' => [
+                    ['answer' => 'enqueue', 'points' => 1],
+                    ['answer' => 'dequeue', 'points' => 1],
+                ],
+            ],
+        ],
+    ]));
+
+    expect($updateRes)->toContain('PENDING HUMAN APPROVAL')
+        ->and($updateRes)->toContain('questions_attached: 2');
+
+    $updateAction = PendingAiAction::query()->where('action_type', 'update_exam')->latest('id')->firstOrFail();
+    $presentedUpdate = ExamDraftPresenter::present($updateAction);
+    expect($presentedUpdate['actionType'])->toBe('update_exam')
+        ->and($presentedUpdate['targetExamId'])->toBe($exam->id)
+        ->and($presentedUpdate['examStatus'])->toBe('published')
+        ->and($presentedUpdate['questionCount'])->toBe(2)
+        ->and($presentedUpdate['questions'][0]['text'])->toBe('Updated Q1: What order does a queue follow?')
+        ->and($presentedUpdate['questions'][1]['type'])->toBe('enumeration');
+
+    $updateNonce = app(PendingAiActionService::class)->present($updateAction)['nonce'];
+    $this->postJson("/api/ai-actions/{$updateAction->public_id}/approve", ['nonce' => $updateNonce])->assertOk();
+
+    $exam->refresh()->load('parts');
+    expect($exam->status)->toBe('published')
+        ->and($exam->parts)->toHaveCount(2)
+        ->and((float) $exam->parts->sum(fn ($part) => $part->totalPoints()))->toBe(4.0);
+});
+
+it('mounts EXAMS intent and injects active session exam snapshot for follow-up chat turns', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    $workspaceId = app(WorkspaceContext::class)->id();
+    $session = ChatSession::query()->create([
+        'user_id' => $admin->id,
+        'workspace_id' => $workspaceId,
+        'title' => 'Queues Session',
+    ]);
+
+    (new CreateExamTool(chatSessionId: $session->id))->handle(new Request([
+        'title' => 'Session Context Quiz',
+        'exam_date' => '2026-12-24 09:00',
+        'questions' => [
+            ['text' => 'Q1 FIFO check', 'type' => 'true_false', 'points' => 1, 'correct_answer' => 'True'],
+        ],
+    ]));
+
+    $action = PendingAiAction::query()->latest('id')->firstOrFail();
+    $nonce = app(PendingAiActionService::class)->present($action)['nonce'];
+    $this->postJson("/api/ai-actions/{$action->public_id}/approve", ['nonce' => $nonce])->assertOk();
+
+    expect(AdminAssistantIntent::detect('change number 1 into multiple choice'))
+        ->toContain(AdminAssistantIntent::EXAMS);
+
+    Setting::setGlobal('ai_provider', 'groq');
+    Setting::setGlobal('groq_api_key', 'test-groq-key');
+    AdminAssistantAgent::fake(['Updated Q1 cleanly.']);
+
+    $this->postJson("/api/chats/{$session->uuid}/messages", [
+        'message' => 'change the question in number 1 into multiple choice',
+    ])->assertOk();
+
+    AdminAssistantAgent::assertPrompted(function ($prompt): bool {
+        $toolNames = collect($prompt->agent->tools())->map->name()->all();
+
+        return str_contains((string) $prompt->agent->instructions(), '=== ACTIVE SESSION EXAM ===')
+            && str_contains((string) $prompt->agent->instructions(), 'Session Context Quiz')
+            && str_contains((string) $prompt->agent->instructions(), 'Q1 FIFO check')
+            && in_array('update_exam', $toolNames, true);
+    });
 });

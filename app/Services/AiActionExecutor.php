@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Ai\Support\ExamDraftPresenter;
 use App\Enums\QuestionType;
 use App\Exceptions\PendingAiActionException;
 use App\Models\ActivityTask;
@@ -35,6 +36,7 @@ use App\Support\PlatformMaintenance;
 use Carbon\Carbon;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Builds an immutable execution plan for a human-approved AI action.
@@ -206,6 +208,82 @@ class AiActionExecutor
         };
     }
 
+    /**
+     * Synchronize the primary set title and set count on an exam safely without
+     * deleting sets that already have questions or student assignments.
+     */
+    public function syncExamSets(Exam $exam, int $setsCount, ?string $setTitle): ExamSet
+    {
+        $setsCount = min(26, max(1, $setsCount));
+        $existingSets = $exam->sets()->orderBy('sort_order')->orderBy('id')->get();
+        $firstSet = $existingSets->first() ?? ExamSet::ensureDefaultForExam((int) $exam->id);
+
+        if ($setTitle !== null && trim($setTitle) !== '') {
+            $cleanTitle = trim($setTitle);
+            if ($firstSet->title !== $cleanTitle) {
+                $firstSet->update(['title' => $cleanTitle]);
+            }
+        } elseif (! filled($firstSet->title)) {
+            $firstSet->update(['title' => ExamSet::titleForIndex(0)]);
+        }
+
+        $currentSetsCount = max(1, $existingSets->count());
+        if ($setsCount > $currentSetsCount) {
+            for ($i = $currentSetsCount + 1; $i <= $setsCount; $i++) {
+                ExamSet::query()->create([
+                    'exam_id' => $exam->id,
+                    'title' => ExamSet::titleForIndex($i - 1),
+                    'sort_order' => $i - 1,
+                ]);
+            }
+        } elseif ($setsCount < $currentSetsCount) {
+            foreach ($existingSets->slice($setsCount)->reverse() as $extraSet) {
+                if (! $extraSet->parts()->exists() && ! $extraSet->assignments()->exists()) {
+                    $extraSet->delete();
+                }
+            }
+        }
+
+        return $firstSet;
+    }
+
+    /**
+     * Replace all parts in the exam's primary set from normalized question definitions.
+     *
+     * @param  array<int, array<string, mixed>>  $questions
+     */
+    public function replaceExamPrimaryParts(Exam $exam, ExamSet $firstSet, array $questions): void
+    {
+        $exam->parts()
+            ->where(static function ($query) use ($firstSet): void {
+                $query->where('exam_set_id', $firstSet->id)
+                    ->orWhereNull('exam_set_id');
+            })
+            ->delete();
+
+        $grouped = collect($questions)->groupBy(static fn (array $q): string => (string) ($q['type'] ?? 'multiple_choice'));
+        $partIndex = 1;
+
+        foreach ($grouped as $type => $groupQuestions) {
+            $questionsList = $groupQuestions->values()->all();
+            $label = QuestionType::tryFromStored($type)?->label() ?? 'Questions';
+            $points = (int) ($questionsList[0]['points'] ?? 1);
+
+            $exam->parts()->create([
+                'exam_set_id' => $firstSet->id,
+                'title' => "Part {$partIndex}: {$label}",
+                'type' => $type,
+                'instructions' => "Answer all {$label} questions to the best of your ability.",
+                'sort_order' => $partIndex,
+                'points' => $points,
+                'questions' => $questionsList,
+            ]);
+            $partIndex++;
+        }
+
+        Cache::forget("exam_structure_{$exam->id}");
+    }
+
     /** @return Closure(): string */
     private function prepareUpdateExam(PendingAiAction $action): Closure
     {
@@ -217,8 +295,28 @@ class AiActionExecutor
             $this->assertUnchanged($exam, $payload['expected_updated_at'] ?? null);
 
             $changes = [];
-            foreach ($payload['changes'] as $field => $value) {
-                if ($field === 'exam_date' || $field === 'starts_at') {
+            $fieldUpdates = (array) ($payload['changes'] ?? []);
+
+            foreach ($fieldUpdates as $field => $value) {
+                if ($field === 'title') {
+                    $exam->title = (string) $value;
+                    $changes[] = "title → {$exam->title}";
+                } elseif ($field === 'description') {
+                    $exam->description = $value;
+                    $changes[] = 'description updated';
+                } elseif ($field === 'section_id') {
+                    if ($value !== null && $value !== '') {
+                        $this->lockWorkspaceRecord(Section::class, (int) $value, $action, 'The selected section no longer exists in this workspace.');
+                        $exam->section_id = (int) $value;
+                        $changes[] = "section → #{$exam->section_id}";
+                    } else {
+                        $exam->section_id = null;
+                        $changes[] = 'section → All sections';
+                    }
+                } elseif ($field === 'grading_component') {
+                    $exam->grading_component = $value;
+                    $changes[] = 'grading sheet → '.($value ?: 'Auto-detect');
+                } elseif ($field === 'exam_date' || $field === 'starts_at') {
                     $at = Carbon::parse($value);
                     $exam->exam_date = $at;
                     $exam->starts_at = $at;
@@ -235,14 +333,57 @@ class AiActionExecutor
                 } elseif ($field === 'term') {
                     $exam->term = $value;
                     $changes[] = "term → {$value}";
+                } elseif ($field === 'url') {
+                    $exam->url = $value;
+                    $changes[] = 'url updated';
+                } elseif ($field === 'xp_rewards_enabled') {
+                    $exam->xp_rewards_enabled = (bool) $value;
+                    $changes[] = 'xp rewards → '.($exam->xp_rewards_enabled ? 'on' : 'off');
+                } elseif ($field === 'completion_xp') {
+                    $exam->completion_xp = min(100, max(0, (int) $value));
+                    $changes[] = "completion XP → {$exam->completion_xp}";
+                } elseif ($field === 'on_time_xp') {
+                    $exam->on_time_xp = min(100, max(0, (int) $value));
+                    $changes[] = "on-time XP → {$exam->on_time_xp}";
+                } elseif ($field === 'accuracy_xp_enabled') {
+                    $exam->accuracy_xp_enabled = (bool) $value;
+                    $changes[] = 'accuracy XP → '.($exam->accuracy_xp_enabled ? 'on' : 'off');
                 }
             }
             $exam->save();
 
-            if (isset($payload['changes']['blocked_user_ids'])) {
-                $blockedIds = (array) $payload['changes']['blocked_user_ids'];
+            if (array_key_exists('sets_count', $fieldUpdates) || array_key_exists('set_title', $fieldUpdates)) {
+                $targetSetsCount = array_key_exists('sets_count', $fieldUpdates)
+                    ? (int) $fieldUpdates['sets_count']
+                    : max(1, $exam->sets()->count());
+                $targetSetTitle = array_key_exists('set_title', $fieldUpdates)
+                    ? (is_string($fieldUpdates['set_title']) ? $fieldUpdates['set_title'] : null)
+                    : null;
+                $firstSet = $this->syncExamSets($exam, $targetSetsCount, $targetSetTitle);
+                if (array_key_exists('sets_count', $fieldUpdates)) {
+                    $changes[] = "sets → {$targetSetsCount}";
+                }
+                if ($targetSetTitle !== null) {
+                    $changes[] = "set title → {$firstSet->title}";
+                }
+            }
+
+            if (isset($fieldUpdates['blocked_user_ids'])) {
+                $blockedIds = (array) $fieldUpdates['blocked_user_ids'];
                 app(ExamBlockService::class)->sync($exam, $blockedIds);
                 $changes[] = 'blocked students → '.(count($blockedIds) > 0 ? count($blockedIds).' student(s)' : 'none (open to all)');
+            }
+
+            if (array_key_exists('questions', $fieldUpdates) && is_array($fieldUpdates['questions'])) {
+                if ($exam->submissions()->exists()) {
+                    throw new PendingAiActionException('Cannot modify exam questions because student submissions already exist.', 409);
+                }
+
+                $normalizedQuestions = ExamDraftPresenter::normalizeQuestions($fieldUpdates['questions']);
+                $firstSet = $exam->sets()->orderBy('sort_order')->orderBy('id')->first()
+                    ?? ExamSet::ensureDefaultForExam((int) $exam->id);
+                $this->replaceExamPrimaryParts($exam, $firstSet, $normalizedQuestions);
+                $changes[] = 'questions → '.count($normalizedQuestions).' item(s)';
             }
 
             return "Exam \"{$exam->title}\" (ID {$exam->id}) updated: ".implode('; ', $changes).'.';

@@ -40,7 +40,8 @@ Workspace Administrators must not be offered `manage_maintenance` or `daily_repo
 - Do not retry a tool after it reports pending human approval unless they change the action.
 - Do not claim success until the approval endpoint reports execution success.
 - Do not say an approval card exists unless that write tool actually ran this turn.
-- When asked to create or draft an exam or quiz with items, pass the structured `questions` array directly into `create_exam` so the teacher can inspect and edit them in the Exam Preview sidebar rather than pasting every option verbatim in chat.
+- When asked to create or draft an exam or quiz with items, pass the structured `questions` array directly into `create_exam` (supporting `multiple_choice`, `true_false`, `identification` with `accepted_answers`, `enumeration` with `enumeration_items`, `matching` with `matching_items`, and `essay` with `grading_method`) so the teacher can inspect and edit them in the Exam Preview sidebar rather than pasting every option verbatim in chat.
+- On follow-up exam edit requests in chat (e.g. changing question 1, adding an item, publishing, or updating schedule), inspect `ACTIVE SESSION EXAM` in context: use `update_exam` when `Created Workspace Exam ID` is set, or `create_exam` with `replaces_action_id` when the draft is still `pending`, passing the full updated `questions` array so unmodified items stay intact.
 
 ## Communication & response style
 
