@@ -7,6 +7,7 @@ use App\Models\Section;
 use App\Models\User;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\RichText\RichText;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -905,9 +906,18 @@ class GradingSheetExporter
      *
      * @param  list<array<string, mixed>>  $ffgRows
      * @param  list<GradingSheet>  $termSheets
+     * @param  array<string, mixed>  $signatories
      */
-    public function buildFfgSpreadsheet(Section $section, array $ffgRows, array $termSheets = []): Spreadsheet
-    {
+    public function buildFfgSpreadsheet(
+        Section $section,
+        array $ffgRows,
+        array $termSheets = [],
+        array $signatories = [],
+    ): Spreadsheet {
+        if ($signatories === []) {
+            $signatories = app(FfgReportConfigService::class)->resolveForSection($section);
+        }
+
         $sourcePath = null;
         foreach ($termSheets as $termSheet) {
             $candidate = $this->resolveSourceFilePath($termSheet);
@@ -946,10 +956,11 @@ class GradingSheetExporter
                 }
 
                 if ($existingFfgSheet !== null) {
+                    $this->populateExistingFfgWorksheet($existingFfgSheet, $ffgRows, $signatories);
                     $spreadsheet->setActiveSheetIndex($spreadsheet->getIndex($existingFfgSheet));
                 } else {
                     $ffgSheet = $spreadsheet->createSheet();
-                    $this->writeFfgWorksheet($ffgSheet, $section, $ffgRows);
+                    $this->writeFfgWorksheet($ffgSheet, $section, $ffgRows, $signatories);
                     $spreadsheet->setActiveSheetIndex($spreadsheet->getIndex($ffgSheet));
                 }
 
@@ -959,7 +970,7 @@ class GradingSheetExporter
             }
         }
 
-        return $this->buildFreshFfgSpreadsheet($section, $ffgRows);
+        return $this->buildFreshFfgSpreadsheet($section, $ffgRows, $signatories);
     }
 
     /**
@@ -967,23 +978,34 @@ class GradingSheetExporter
      * Midterm (30%), and Final / TFG (40%) without attendance columns.
      *
      * @param  list<array<string, mixed>>  $ffgRows
+     * @param  array<string, mixed>  $signatories
      */
-    private function buildFreshFfgSpreadsheet(Section $section, array $ffgRows): Spreadsheet
+    private function buildFreshFfgSpreadsheet(Section $section, array $ffgRows, array $signatories = []): Spreadsheet
     {
         $spreadsheet = new Spreadsheet;
         $worksheet = $spreadsheet->getActiveSheet();
-        $this->writeFfgWorksheet($worksheet, $section, $ffgRows);
+        $this->writeFfgWorksheet($worksheet, $section, $ffgRows, $signatories);
 
         return $spreadsheet;
     }
 
     /**
-     * Populate an FFG worksheet with rounded whole-number formulas and PASSED/FAILED remarks.
+     * Populate an FFG worksheet with rounded whole-number formulas, 3-tier OUTSTANDING/PASSED/FAILED remarks,
+     * summary counts, certification statement, and configurable signatories.
      *
      * @param  list<array<string, mixed>>  $ffgRows
+     * @param  array<string, mixed>  $signatories
      */
-    private function writeFfgWorksheet(Worksheet $worksheet, Section $section, array $ffgRows): void
-    {
+    private function writeFfgWorksheet(
+        Worksheet $worksheet,
+        Section $section,
+        array $ffgRows,
+        array $signatories = [],
+    ): void {
+        if ($signatories === []) {
+            $signatories = app(FfgReportConfigService::class)->resolveForSection($section);
+        }
+
         $worksheet->setTitle('FFG');
 
         $worksheet->setCellValue('A1', "{$section->name} — FINAL GRADE REPORT (FFG)");
@@ -991,7 +1013,7 @@ class GradingSheetExporter
 
         $worksheet->setCellValue(
             'A2',
-            'Level: College | Formula: 30% Prelim + 30% Midterm + 40% TFG (Rounded Whole Number • Passing >= '.Section::COLLEGE_FFG_PASSING_GRADE.')'
+            'Level: College | Formula: 30% Prelim + 30% Midterm + 40% TFG (Rounded Whole Number • Outstanding >= '.Section::COLLEGE_FFG_OUTSTANDING_GRADE.' • Passing >= '.Section::COLLEGE_FFG_PASSING_GRADE.')'
         );
         $worksheet->getStyle('A2')->getFont()->setSize(10)->setItalic(true);
 
@@ -1014,7 +1036,8 @@ class GradingSheetExporter
         $worksheet->setCellValue("G{$weightRow}", 1.00);
         $worksheet->getStyle("D{$weightRow}:G{$weightRow}")->getNumberFormat()->setFormatCode('0%');
 
-        $currentRow = 6;
+        $firstDataRow = 6;
+        $currentRow = $firstDataRow;
         foreach ($ffgRows as $idx => $row) {
             $worksheet->setCellValue("A{$currentRow}", $idx + 1);
             $worksheet->setCellValue("B{$currentRow}", (string) ($row['raw_name'] ?? ''));
@@ -1034,10 +1057,16 @@ class GradingSheetExporter
                 "G{$currentRow}",
                 "=IF(COUNT(D{$currentRow}:F{$currentRow})=3,ROUND((D{$currentRow}*0.3+E{$currentRow}*0.3+F{$currentRow}*0.4),0),\"\")"
             );
-            $worksheet->setCellValue(
-                "H{$currentRow}",
-                "=IF(G{$currentRow}=\"\",\"Incomplete\",IF(G{$currentRow}>=".Section::COLLEGE_FFG_PASSING_GRADE.',"PASSED","FAILED"))'
-            );
+
+            $override = strtoupper(trim((string) ($row['remark_override'] ?? '')));
+            if ($override !== '' && in_array($override, Section::COLLEGE_FFG_SPECIAL_REMARKS, true)) {
+                $worksheet->setCellValue("H{$currentRow}", $override);
+            } else {
+                $worksheet->setCellValue(
+                    "H{$currentRow}",
+                    "=IF(G{$currentRow}=\"\",\"Incomplete\",IF(G{$currentRow}>=".Section::COLLEGE_FFG_OUTSTANDING_GRADE.',"OUTSTANDING",IF(G'.$currentRow.'>='.Section::COLLEGE_FFG_PASSING_GRADE.',"PASSED","FAILED")))'
+                );
+            }
             $worksheet->getStyle("G{$currentRow}:H{$currentRow}")->getFont()->setBold(true);
 
             $currentRow++;
@@ -1079,10 +1108,71 @@ class GradingSheetExporter
             ],
         ]);
 
-        if ($lastDataRow >= 6) {
-            $worksheet->getStyle("A6:A{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $worksheet->getStyle("D6:H{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        if ($lastDataRow >= $firstDataRow) {
+            $worksheet->getStyle("A{$firstDataRow}:A{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $worksheet->getStyle("D{$firstDataRow}:H{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         }
+
+        // Official Summary, Certification & Signatories Footer
+        $footerRow = $lastDataRow + 2;
+        $worksheet->setCellValue("A{$footerRow}", '***nothing follows or continued next page***');
+        $worksheet->mergeCells("A{$footerRow}:H{$footerRow}");
+        $worksheet->getStyle("A{$footerRow}")->getFont()->setItalic(true)->setSize(9);
+        $worksheet->getStyle("A{$footerRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+        $summaryRangeStart = $firstDataRow;
+        $summaryRangeEnd = max($firstDataRow, $lastDataRow);
+        $hasRows = $lastDataRow >= $firstDataRow;
+
+        $summaryLines = [
+            $hasRows ? "=\"Total no. of Students enrolled: \"&COUNTA(B{$summaryRangeStart}:B{$summaryRangeEnd})" : 'Total no. of Students enrolled: 0',
+            $hasRows ? "=\"Total no. of Students with Outstanding Remarks : \"&COUNTIF(H{$summaryRangeStart}:H{$summaryRangeEnd},\"OUTSTANDING\")" : 'Total no. of Students with Outstanding Remarks : 0',
+            $hasRows ? "=\"Total no. of Students with Passed Remarks: \"&COUNTIF(H{$summaryRangeStart}:H{$summaryRangeEnd},\"PASSED\")" : 'Total no. of Students with Passed Remarks: 0',
+            $hasRows ? "=\"Total No. of Students Failed : \"&COUNTIF(H{$summaryRangeStart}:H{$summaryRangeEnd},\"FAILED\")" : 'Total No. of Students Failed : 0',
+            $hasRows ? "=\"Total no. of Students DROPPED : \"&COUNTIF(H{$summaryRangeStart}:H{$summaryRangeEnd},\"DROPPED\")" : 'Total no. of Students DROPPED : 0',
+            $hasRows ? "=\"Total no. of Students INC : \"&COUNTIF(H{$summaryRangeStart}:H{$summaryRangeEnd},\"INC\")" : 'Total no. of Students INC : 0',
+            $hasRows ? "=\"Total no. of Students NFE : \"&COUNTIF(H{$summaryRangeStart}:H{$summaryRangeEnd},\"NFE\")" : 'Total no. of Students NFE : 0',
+        ];
+
+        $rowCursor = $footerRow + 2;
+        foreach ($summaryLines as $idx => $lineFormula) {
+            $worksheet->setCellValue("B{$rowCursor}", $lineFormula);
+            $worksheet->mergeCells("B{$rowCursor}:H{$rowCursor}");
+            $font = $worksheet->getStyle("B{$rowCursor}")->getFont()->setBold(true)->setSize(10);
+            if ($idx === 0) {
+                $font->setItalic(true)->setUnderline(true);
+            }
+            $rowCursor++;
+        }
+
+        $certRow = $rowCursor + 1;
+        $certText = trim((string) ($signatories['certification_text'] ?? Section::DEFAULT_FFG_CERTIFICATION))
+            ?: Section::DEFAULT_FFG_CERTIFICATION;
+        $worksheet->setCellValue("A{$certRow}", $certText);
+        $worksheet->mergeCells("A{$certRow}:H{$certRow}");
+        $worksheet->getStyle("A{$certRow}")->getFont()->setItalic(true)->setSize(10);
+        $worksheet->getStyle("A{$certRow}")->getAlignment()
+            ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+            ->setVertical(Alignment::VERTICAL_CENTER)
+            ->setWrapText(true);
+        $worksheet->getRowDimension($certRow)->setRowHeight(32);
+
+        $sigLabelRow = $certRow + 2;
+        $sigNameRow = $sigLabelRow + 2;
+        $sigTitleRow = $sigLabelRow + 3;
+
+        $worksheet->setCellValue("B{$sigLabelRow}", 'Prepared by:');
+        $worksheet->setCellValue("D{$sigLabelRow}", 'Noted by:');
+        $worksheet->setCellValue("G{$sigLabelRow}", 'Submitted to:');
+
+        $worksheet->setCellValue("B{$sigNameRow}", (string) ($signatories['prepared_by_name'] ?? ''));
+        $worksheet->setCellValue("D{$sigNameRow}", (string) ($signatories['noted_by_name'] ?? ''));
+        $worksheet->setCellValue("G{$sigNameRow}", (string) ($signatories['submitted_to_name'] ?? ''));
+        $worksheet->getStyle("B{$sigNameRow}:H{$sigNameRow}")->getFont()->setBold(true);
+
+        $worksheet->setCellValue("B{$sigTitleRow}", (string) ($signatories['prepared_by_title'] ?? 'Instructor'));
+        $worksheet->setCellValue("D{$sigTitleRow}", (string) ($signatories['noted_by_title'] ?? 'VP for Academic Affairs'));
+        $worksheet->setCellValue("G{$sigTitleRow}", (string) ($signatories['submitted_to_title'] ?? 'School Registrar'));
 
         $worksheet->getColumnDimension('A')->setWidth(6);
         $worksheet->getColumnDimension('B')->setWidth(28);
@@ -1095,12 +1185,227 @@ class GradingSheetExporter
     }
 
     /**
+     * Update an existing uploaded FFG template worksheet in place:
+     * - Upgrade 2-tier PASSED/FAILED Remarks formulas to 3-tier OUTSTANDING/PASSED/FAILED
+     * - Apply manual DROPPED/INC/NFE remark overrides for matched students
+     * - Refresh summary counts and inject configured Prepared by / Noted by / Submitted to signatories
+     *
+     * @param  list<array<string, mixed>>  $ffgRows
+     * @param  array<string, mixed>  $signatories
+     */
+    private function populateExistingFfgWorksheet(Worksheet $worksheet, array $ffgRows, array $signatories): void
+    {
+        $maxRow = $worksheet->getHighestRow();
+        $maxColIdx = Coordinate::columnIndexFromString($worksheet->getHighestColumn());
+
+        $nameColLetter = null;
+        $remarksColLetter = null;
+        $headerRow = null;
+
+        for ($r = 1; $r <= min(15, $maxRow); $r++) {
+            for ($c = 1; $c <= $maxColIdx; $c++) {
+                $colLetter = Coordinate::stringFromColumnIndex($c);
+                $val = mb_strtolower(trim((string) ($worksheet->getCell("{$colLetter}{$r}")->getValue() ?? '')));
+                if ($val === '') {
+                    continue;
+                }
+                if ($nameColLetter === null && (str_contains($val, 'name of student') || $val === 'student')) {
+                    $nameColLetter = $colLetter;
+                    $headerRow = $r;
+                }
+                if ($remarksColLetter === null && str_contains($val, 'remark')) {
+                    $remarksColLetter = $colLetter;
+                    $headerRow ??= $r;
+                }
+            }
+        }
+
+        $overridesByName = [];
+        foreach ($ffgRows as $row) {
+            $override = strtoupper(trim((string) ($row['remark_override'] ?? '')));
+            if ($override !== '' && in_array($override, Section::COLLEGE_FFG_SPECIAL_REMARKS, true)) {
+                $norm = $this->normalizeRowName((string) ($row['raw_name'] ?? ''));
+                if ($norm !== '') {
+                    $overridesByName[$norm] = $override;
+                }
+            }
+        }
+
+        $firstStudentRow = null;
+        $lastStudentRow = null;
+
+        if ($remarksColLetter !== null && $headerRow !== null) {
+            for ($r = $headerRow + 1; $r <= $maxRow; $r++) {
+                $rawName = '';
+                if ($nameColLetter !== null) {
+                    $nameCell = $worksheet->getCell("{$nameColLetter}{$r}");
+                    $rawName = $nameCell->isFormula()
+                        ? trim((string) ($nameCell->getOldCalculatedValue() ?? ''))
+                        : trim((string) ($nameCell->getValue() ?? ''));
+                }
+
+                $lowerName = mb_strtolower($rawName);
+                if (
+                    str_contains($lowerName, 'total no. of students')
+                    || str_contains($lowerName, 'nothing follows')
+                    || str_contains($lowerName, 'prepared by:')
+                    || str_contains($lowerName, 'i hereby certify')
+                ) {
+                    break;
+                }
+
+                if (
+                    str_contains($lowerName, 'alphabetically')
+                    || str_contains($lowerName, 'family name')
+                ) {
+                    continue;
+                }
+
+                $remarkCell = $worksheet->getCell("{$remarksColLetter}{$r}");
+                $remarkVal = $remarkCell->getValue();
+
+                if (is_string($remarkVal) && str_starts_with(trim($remarkVal), '=')) {
+                    $firstStudentRow ??= $r;
+                    $lastStudentRow = $r;
+
+                    $normName = $this->normalizeRowName($rawName);
+                    if ($normName !== '' && isset($overridesByName[$normName])) {
+                        $worksheet->setCellValue("{$remarksColLetter}{$r}", $overridesByName[$normName]);
+
+                        continue;
+                    }
+
+                    // Upgrade 2-tier =IF(X>=75,"PASSED","FAILED") to 3-tier with OUTSTANDING >= 85
+                    if (
+                        ! str_contains(strtoupper($remarkVal), 'OUTSTANDING')
+                        && preg_match('/^=IF\(\s*([A-Z]+\d+)\s*>=\s*75\s*,\s*"PASSED"\s*,\s*"FAILED"\s*\)$/i', trim($remarkVal), $m)
+                    ) {
+                        $ref = strtoupper($m[1]);
+                        $worksheet->setCellValue(
+                            "{$remarksColLetter}{$r}",
+                            "=IF({$ref}>=".Section::COLLEGE_FFG_OUTSTANDING_GRADE.',"OUTSTANDING",IF('.$ref.'>='.Section::COLLEGE_FFG_PASSING_GRADE.',"PASSED","FAILED"))'
+                        );
+                    }
+                } elseif (
+                    $rawName !== ''
+                    && $remarkVal !== null
+                    && trim((string) $remarkVal) !== ''
+                ) {
+                    $firstStudentRow ??= $r;
+                    $lastStudentRow = $r;
+
+                    $normName = $this->normalizeRowName($rawName);
+                    if ($normName !== '' && isset($overridesByName[$normName])) {
+                        $worksheet->setCellValue("{$remarksColLetter}{$r}", $overridesByName[$normName]);
+                    }
+                }
+            }
+        }
+
+        // Refresh summary counters and signatory cells in the footer
+        $rangeStart = $firstStudentRow ?? 1;
+        $rangeEnd = $lastStudentRow ?? $rangeStart;
+        $hasStudentRange = $firstStudentRow !== null && $lastStudentRow !== null && $remarksColLetter !== null;
+
+        for ($r = 1; $r <= $maxRow; $r++) {
+            for ($c = 1; $c <= $maxColIdx; $c++) {
+                $colLetter = Coordinate::stringFromColumnIndex($c);
+                $cellVal = $worksheet->getCell("{$colLetter}{$r}")->getValue();
+                $plain = $cellVal instanceof RichText
+                    ? $cellVal->getPlainText()
+                    : (string) ($cellVal ?? '');
+                $lower = mb_strtolower(trim($plain));
+
+                if ($lower === '') {
+                    continue;
+                }
+
+                if ($hasStudentRange) {
+                    if (str_contains($lower, 'total no. of students') && str_contains($lower, 'enrolled')) {
+                        $enrolledFormula = $nameColLetter !== null
+                            ? "=\"Total no. of Students enrolled: \"&COUNTA({$nameColLetter}{$rangeStart}:{$nameColLetter}{$rangeEnd})"
+                            : "=\"Total no. of Students enrolled: \"&COUNTA({$remarksColLetter}{$rangeStart}:{$remarksColLetter}{$rangeEnd})";
+                        $worksheet->setCellValue("{$colLetter}{$r}", $enrolledFormula);
+
+                        continue;
+                    }
+                    if (str_contains($lower, 'outstanding remarks')) {
+                        $worksheet->setCellValue("{$colLetter}{$r}", "=\"Total no. of Students with Outstanding Remarks : \"&COUNTIF({$remarksColLetter}{$rangeStart}:{$remarksColLetter}{$rangeEnd},\"OUTSTANDING\")");
+
+                        continue;
+                    }
+                    if (str_contains($lower, 'passed remarks')) {
+                        $worksheet->setCellValue("{$colLetter}{$r}", "=\"Total no. of Students with Passed Remarks: \"&COUNTIF({$remarksColLetter}{$rangeStart}:{$remarksColLetter}{$rangeEnd},\"PASSED\")");
+
+                        continue;
+                    }
+                    if (str_contains($lower, 'students failed')) {
+                        $worksheet->setCellValue("{$colLetter}{$r}", "=\"Total No. of Students Failed : \"&COUNTIF({$remarksColLetter}{$rangeStart}:{$remarksColLetter}{$rangeEnd},\"FAILED\")");
+
+                        continue;
+                    }
+                    if (str_contains($lower, 'students dropped')) {
+                        $worksheet->setCellValue("{$colLetter}{$r}", "=\"Total no. of Students DROPPED : \"&COUNTIF({$remarksColLetter}{$rangeStart}:{$remarksColLetter}{$rangeEnd},\"DROPPED\")");
+
+                        continue;
+                    }
+                    if (str_contains($lower, 'students inc')) {
+                        $worksheet->setCellValue("{$colLetter}{$r}", "=\"Total no. of Students INC : \"&COUNTIF({$remarksColLetter}{$rangeStart}:{$remarksColLetter}{$rangeEnd},\"INC\")");
+
+                        continue;
+                    }
+                    if (str_contains($lower, 'students nfe')) {
+                        $worksheet->setCellValue("{$colLetter}{$r}", "=\"Total no. of Students NFE : \"&COUNTIF({$remarksColLetter}{$rangeStart}:{$remarksColLetter}{$rangeEnd},\"NFE\")");
+
+                        continue;
+                    }
+                }
+
+                if (str_contains($lower, 'prepared by:')) {
+                    $this->writeTemplateSignatory($worksheet, $colLetter, $r, (string) ($signatories['prepared_by_name'] ?? ''), (string) ($signatories['prepared_by_title'] ?? ''));
+                } elseif (str_contains($lower, 'noted by:')) {
+                    $this->writeTemplateSignatory($worksheet, $colLetter, $r, (string) ($signatories['noted_by_name'] ?? ''), (string) ($signatories['noted_by_title'] ?? ''));
+                } elseif (str_contains($lower, 'submitted to:')) {
+                    $this->writeTemplateSignatory($worksheet, $colLetter, $r, (string) ($signatories['submitted_to_name'] ?? ''), (string) ($signatories['submitted_to_title'] ?? ''));
+                }
+            }
+        }
+    }
+
+    private function writeTemplateSignatory(Worksheet $worksheet, string $colLetter, int $labelRow, string $name, string $title): void
+    {
+        if (trim($name) !== '') {
+            $worksheet->setCellValue("{$colLetter}".($labelRow + 2), $name);
+            $worksheet->getStyle("{$colLetter}".($labelRow + 2))->getFont()->setBold(true);
+        }
+
+        if (trim($title) !== '') {
+            $worksheet->setCellValue("{$colLetter}".($labelRow + 3), $title);
+
+            // Clear shifted title in adjacent left column if template placed title one column left (e.g. I66 vs J66)
+            $colIdx = Coordinate::columnIndexFromString($colLetter);
+            if ($colIdx > 1) {
+                $prevCol = Coordinate::stringFromColumnIndex($colIdx - 1);
+                $prevVal = mb_strtolower(trim((string) ($worksheet->getCell("{$prevCol}".($labelRow + 3))->getValue() ?? '')));
+                if ($prevVal !== '' && str_contains($prevVal, 'registrar')) {
+                    $worksheet->setCellValue("{$prevCol}".($labelRow + 3), '');
+                }
+            }
+        }
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $ffgRows
      * @param  list<GradingSheet>  $termSheets
+     * @param  array<string, mixed>  $signatories
      */
-    public function writeFfgToOutput(Section $section, array $ffgRows, array $termSheets = []): void
-    {
-        $spreadsheet = $this->buildFfgSpreadsheet($section, $ffgRows, $termSheets);
+    public function writeFfgToOutput(
+        Section $section,
+        array $ffgRows,
+        array $termSheets = [],
+        array $signatories = [],
+    ): void {
+        $spreadsheet = $this->buildFfgSpreadsheet($section, $ffgRows, $termSheets, $signatories);
         $writer = new Xlsx($spreadsheet);
         $writer->setPreCalculateFormulas(false);
         $writer->save('php://output');

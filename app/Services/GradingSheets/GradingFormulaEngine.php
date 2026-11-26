@@ -413,8 +413,12 @@ class GradingFormulaEngine
      *     is_complete: bool,
      * }
      */
-    public static function computeCollegeFfg(?float $prelim, ?float $midterm, ?float $final): array
-    {
+    public static function computeCollegeFfg(
+        ?float $prelim,
+        ?float $midterm,
+        ?float $final,
+        ?string $remarkOverride = null,
+    ): array {
         $periodValues = [
             'Prelim' => $prelim,
             'Midterm' => $midterm,
@@ -439,7 +443,7 @@ class GradingFormulaEngine
                 'raw_ffg' => null,
                 'ffg' => null,
                 'provisional_average' => null,
-                'remarks' => null,
+                'remarks' => self::resolveCollegeFfgRemark(null, $remarkOverride),
                 'is_complete' => false,
             ];
         }
@@ -451,7 +455,7 @@ class GradingFormulaEngine
                 'raw_ffg' => round($weightedSum, 2),
                 'ffg' => $ffg,
                 'provisional_average' => round($weightedSum, 2),
-                'remarks' => $ffg >= Section::COLLEGE_FFG_PASSING_GRADE ? 'PASSED' : 'FAILED',
+                'remarks' => self::resolveCollegeFfgRemark($ffg, $remarkOverride),
                 'is_complete' => true,
             ];
         }
@@ -460,9 +464,27 @@ class GradingFormulaEngine
             'raw_ffg' => null,
             'ffg' => null,
             'provisional_average' => round($weightedSum / $activeWeight, 2),
-            'remarks' => null,
+            'remarks' => self::resolveCollegeFfgRemark(null, $remarkOverride),
             'is_complete' => false,
         ];
+    }
+
+    public static function resolveCollegeFfgRemark(?int $ffg, ?string $remarkOverride = null): ?string
+    {
+        $override = strtoupper(trim((string) $remarkOverride));
+        if ($override !== '' && in_array($override, Section::COLLEGE_FFG_SPECIAL_REMARKS, true)) {
+            return $override;
+        }
+
+        if ($ffg === null) {
+            return null;
+        }
+
+        if ($ffg >= Section::COLLEGE_FFG_OUTSTANDING_GRADE) {
+            return 'OUTSTANDING';
+        }
+
+        return $ffg >= Section::COLLEGE_FFG_PASSING_GRADE ? 'PASSED' : 'FAILED';
     }
 
     /**

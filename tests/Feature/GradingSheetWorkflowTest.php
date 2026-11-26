@@ -15,6 +15,7 @@ use App\Models\Setting;
 use App\Models\Submission;
 use App\Models\User;
 use App\Services\GradingSheets\AiGradingSheetAnalyzer;
+use App\Services\GradingSheets\FfgReportConfigService;
 use App\Services\GradingSheets\GradingFormulaEngine;
 use App\Services\GradingSheets\GradingSheetExporter;
 use App\Services\GradingSheets\GradingSheetPublisher;
@@ -1821,7 +1822,7 @@ it('aggregates College Prelim, Midterm, and Final into live FFG workspace tab, p
         ->assertSet('activeTerm', Section::COLLEGE_PERIOD_FFG)
         ->assertSee('Final Grade Report (FFG)')
         ->assertSee('Bazan, Ryza')
-        ->assertSee('PASSED')
+        ->assertSee('OUTSTANDING')
         ->assertSee('FAILED');
 
     $ffgRows = $component->instance()->ffgRows;
@@ -1829,7 +1830,7 @@ it('aggregates College Prelim, Midterm, and Final into live FFG workspace tab, p
     $failRow = collect($ffgRows)->firstWhere('user_id', $failingStudent->id);
 
     expect($passRow['ffg'])->toBe(94)
-        ->and($passRow['remarks'])->toBe('PASSED')
+        ->and($passRow['remarks'])->toBe('OUTSTANDING')
         ->and($failRow['ffg'])->toBe(74)
         ->and($failRow['remarks'])->toBe('FAILED');
 
@@ -1839,11 +1840,19 @@ it('aggregates College Prelim, Midterm, and Final into live FFG workspace tab, p
     $persistedFail = Grade::query()->where('user_id', $failingStudent->id)->where('section_id', $section->id)->where('period', Section::COLLEGE_PERIOD_FFG)->first();
 
     expect((float) $persistedPass?->score)->toEqual(94.0)
-        ->and($persistedPass?->remarks)->toBe('PASSED')
+        ->and($persistedPass?->remarks)->toBe('OUTSTANDING')
         ->and((float) $persistedFail?->score)->toEqual(74.0)
         ->and($persistedFail?->remarks)->toBe('FAILED');
 
-    $spreadsheet = app(GradingSheetExporter::class)->buildFfgSpreadsheet($section, $ffgRows);
+    $spreadsheet = app(GradingSheetExporter::class)->buildFfgSpreadsheet($section, $ffgRows, [], [
+        'prepared_by_name' => 'Ortiz P. Bugtong Jr',
+        'prepared_by_title' => 'Instructor',
+        'noted_by_name' => 'Narvey A. Sarol',
+        'noted_by_title' => 'VP for Academic Affairs',
+        'submitted_to_name' => 'Jocelyn M. Pilacan',
+        'submitted_to_title' => 'School Registrar',
+        'certification_text' => Section::DEFAULT_FFG_CERTIFICATION,
+    ]);
     $worksheet = $spreadsheet->getSheetByName('FFG');
     expect($worksheet)->not->toBeNull()
         ->and($worksheet->getCell('D4')->getValue())->toBe('Prelim')
@@ -1853,7 +1862,14 @@ it('aggregates College Prelim, Midterm, and Final into live FFG workspace tab, p
         ->and($worksheet->getCell('H4')->getValue())->toBe('Remarks')
         ->and((string) $worksheet->getCell('G6')->getValue())->toContain('ROUND')
         ->and((float) $worksheet->getCell('G6')->getCalculatedValue())->toEqual(94.0)
-        ->and((string) $worksheet->getCell('H6')->getCalculatedValue())->toBe('PASSED');
+        ->and((string) $worksheet->getCell('H6')->getCalculatedValue())->toBe('OUTSTANDING')
+        ->and((string) $worksheet->getCell('H7')->getCalculatedValue())->toBe('FAILED')
+        ->and((string) $worksheet->getCell('B11')->getCalculatedValue())->toBe('Total no. of Students enrolled: 2')
+        ->and((string) $worksheet->getCell('B12')->getCalculatedValue())->toBe('Total no. of Students with Outstanding Remarks : 1')
+        ->and((string) $worksheet->getCell('B14')->getCalculatedValue())->toBe('Total No. of Students Failed : 1')
+        ->and($worksheet->getCell('B23')->getValue())->toBe('Ortiz P. Bugtong Jr')
+        ->and($worksheet->getCell('D23')->getValue())->toBe('Narvey A. Sarol')
+        ->and($worksheet->getCell('G23')->getValue())->toBe('Jocelyn M. Pilacan');
 });
 
 it('excludes the FFG summary tab and attendance columns when analyzing a multi-tab College Excel workbook for Final term', function () {
@@ -1948,6 +1964,12 @@ it('preserves the uploaded 4-tab Excel workbook and FFG formulas when exporting 
         ['DATA CENTER COLLEGE OF THE PHILIPPINES — FFG'],
         ['Student', 'Pre', 'Mid', 'TFG', 'FFG', 'Remarks'],
         ['Bazan, Ryza', '=PRELIM!C3', '=MIDTERM!C3', '=FINAL!C3', '=(B3*0.3+C3*0.3+D3*0.4)', '=IF(E3>=75,"PASSED","FAILED")'],
+        ['Total no. of Students enrolled: 0'],
+        ['Total no. of Students with Outstanding Remarks : 0'],
+        ['Prepared by:', 'Noted by:', 'Submitted to:'],
+        ['', '', ''],
+        ['Old Name', 'Old Noted', 'Old Registrar'],
+        ['Instructor', 'VP for Academic Affairs', 'School Registrar'],
     ]);
     (new Xlsx($wb))->save($absolutePath);
 
@@ -1981,7 +2003,15 @@ it('preserves the uploaded 4-tab Excel workbook and FFG formulas when exporting 
             ]);
         }
 
-        $exported = app(GradingSheetExporter::class)->buildFfgSpreadsheet($section, [], $termSheets);
+        $exported = app(GradingSheetExporter::class)->buildFfgSpreadsheet($section, [], $termSheets, [
+            'prepared_by_name' => 'Ortiz P. Bugtong Jr',
+            'prepared_by_title' => 'Instructor',
+            'noted_by_name' => 'Narvey A. Sarol',
+            'noted_by_title' => 'VP for Academic Affairs',
+            'submitted_to_name' => 'Jocelyn M. Pilacan',
+            'submitted_to_title' => 'School Registrar',
+            'certification_text' => Section::DEFAULT_FFG_CERTIFICATION,
+        ]);
         $writer = new Xlsx($exported);
         $writer->setPreCalculateFormulas(false);
         $writer->save($exportedPath);
@@ -1995,10 +2025,14 @@ it('preserves the uploaded 4-tab Excel workbook and FFG formulas when exporting 
             ->and($reloaded->getSheetByName('PRELIM')->getCell('C3')->getValue())->toBe('=B3')
             ->and($reloaded->getSheetByName('FFG')->getCell('B3')->getValue())->toBe('=PRELIM!C3')
             ->and($reloaded->getSheetByName('FFG')->getCell('E3')->getValue())->toBe('=(B3*0.3+C3*0.3+D3*0.4)')
-            ->and($reloaded->getSheetByName('FFG')->getCell('F3')->getValue())->toBe('=IF(E3>=75,"PASSED","FAILED")')
+            ->and($reloaded->getSheetByName('FFG')->getCell('F3')->getValue())->toBe('=IF(E3>=85,"OUTSTANDING",IF(E3>=75,"PASSED","FAILED"))')
             // 85*0.3 + 90*0.3 + 95*0.4 = 25.5 + 27 + 38 = 90.5
             ->and((float) $reloaded->getSheetByName('FFG')->getCell('E3')->getCalculatedValue())->toEqual(90.5)
-            ->and((string) $reloaded->getSheetByName('FFG')->getCell('F3')->getCalculatedValue())->toBe('PASSED');
+            ->and((string) $reloaded->getSheetByName('FFG')->getCell('F3')->getCalculatedValue())->toBe('OUTSTANDING')
+            ->and((string) $reloaded->getSheetByName('FFG')->getCell('A5')->getCalculatedValue())->toBe('Total no. of Students with Outstanding Remarks : 1')
+            ->and($reloaded->getSheetByName('FFG')->getCell('A8')->getValue())->toBe('Ortiz P. Bugtong Jr')
+            ->and($reloaded->getSheetByName('FFG')->getCell('B8')->getValue())->toBe('Narvey A. Sarol')
+            ->and($reloaded->getSheetByName('FFG')->getCell('C8')->getValue())->toBe('Jocelyn M. Pilacan');
         $reloaded->disconnectWorksheets();
     } finally {
         @unlink($absolutePath);
@@ -2173,4 +2207,93 @@ it('aggregates SHS quarter sheets into live Final Semestral Grade view, persists
         @unlink($absPath);
         @unlink($exportedPath);
     }
+});
+
+it('computes 3-tier FFG remarks, supports DROPPED/INC/NFE overrides, and persists configurable workspace and section signatories', function () {
+    expect(GradingFormulaEngine::computeCollegeFfg(85, 85, 85)['remarks'])->toBe('OUTSTANDING')
+        ->and(GradingFormulaEngine::computeCollegeFfg(84, 84, 84)['remarks'])->toBe('PASSED')
+        ->and(GradingFormulaEngine::computeCollegeFfg(75, 75, 75)['remarks'])->toBe('PASSED')
+        ->and(GradingFormulaEngine::computeCollegeFfg(74, 74, 74)['remarks'])->toBe('FAILED')
+        ->and(GradingFormulaEngine::computeCollegeFfg(92, null, null, 'INC')['remarks'])->toBe('INC');
+
+    $admin = User::factory()->superAdmin()->create(['name' => 'Ortiz P. Bugtong Jr']);
+    $this->actingAs($admin);
+
+    $sectionA = Section::factory()->create([
+        'name' => 'BSBA-2A',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+    $sectionB = Section::factory()->create([
+        'workspace_id' => $sectionA->workspace_id,
+        'name' => 'BSBA-2B',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+
+    $passedStu = User::factory()->create(['name' => 'Trixie De Vera']);
+    $droppedStu = User::factory()->create(['name' => 'Marjolyn Osian']);
+    $sectionA->users()->attach([$passedStu->id, $droppedStu->id]);
+
+    foreach (['Prelim' => 80, 'Midterm' => 80, 'Final' => 80] as $term => $score) {
+        Grade::create([
+            'workspace_id' => $sectionA->workspace_id,
+            'user_id' => $passedStu->id,
+            'section_id' => $sectionA->id,
+            'subject' => $sectionA->name,
+            'period' => $term,
+            'score' => $score,
+            'max_score' => 100,
+            'recorded_by' => $admin->id,
+        ]);
+    }
+    Grade::create([
+        'workspace_id' => $sectionA->workspace_id,
+        'user_id' => $droppedStu->id,
+        'section_id' => $sectionA->id,
+        'subject' => $sectionA->name,
+        'period' => 'Prelim',
+        'score' => 90,
+        'max_score' => 100,
+        'recorded_by' => $admin->id,
+    ]);
+
+    $component = Livewire::test(GradingSheetWorkspace::class)
+        ->call('openFfg', $sectionA->id)
+        ->set('ffgPreparedByName', 'Ortiz P. Bugtong Jr')
+        ->set('ffgPreparedByTitle', 'Instructor')
+        ->set('ffgNotedByName', 'Narvey A. Sarol')
+        ->set('ffgNotedByTitle', 'VP for Academic Affairs')
+        ->set('ffgSubmittedToName', 'Jocelyn M. Pilacan')
+        ->set('ffgSubmittedToTitle', 'School Registrar')
+        ->call('saveFfgSignatories', true)
+        ->call('setFfgRemarkOverride', "u:{$droppedStu->id}", 'DROPPED');
+
+    $summary = $component->instance()->ffgSummary;
+    expect($summary['total'])->toBe(2)
+        ->and($summary['passed'])->toBe(1)
+        ->and($summary['dropped'])->toBe(1)
+        ->and($summary['outstanding'])->toBe(0);
+
+    $persistedDropped = Grade::query()
+        ->where('user_id', $droppedStu->id)
+        ->where('section_id', $sectionA->id)
+        ->where('period', Section::COLLEGE_PERIOD_FFG)
+        ->first();
+    expect($persistedDropped?->remarks)->toBe('DROPPED');
+
+    // Section B inherits workspace defaults
+    $resolvedB = app(FfgReportConfigService::class)->resolveForSection($sectionB, $admin);
+    expect($resolvedB['noted_by_name'])->toBe('Narvey A. Sarol')
+        ->and($resolvedB['submitted_to_name'])->toBe('Jocelyn M. Pilacan')
+        ->and($resolvedB['has_section_override'])->toBeFalse();
+
+    // Section A can override just its own signatory without affecting Section B
+    $component
+        ->set('ffgPreparedByName', 'Alternate Instructor')
+        ->call('saveFfgSignatories', false);
+
+    $resolvedA = app(FfgReportConfigService::class)->resolveForSection($sectionA->fresh(), $admin);
+    $resolvedBAfter = app(FfgReportConfigService::class)->resolveForSection($sectionB->fresh(), $admin);
+    expect($resolvedA['prepared_by_name'])->toBe('Alternate Instructor')
+        ->and($resolvedA['has_section_override'])->toBeTrue()
+        ->and($resolvedBAfter['prepared_by_name'])->toBe('Ortiz P. Bugtong Jr');
 });

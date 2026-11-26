@@ -40,13 +40,21 @@ class CollegeFfgSyncService
             return (float) $grade->score;
         };
 
+        $settings = is_array($section->ffg_settings) ? $section->ffg_settings : [];
+        $overrides = is_array($settings['remark_overrides'] ?? null) ? $settings['remark_overrides'] : [];
+        $rawOverride = $overrides["u:{$userId}"] ?? null;
+        $remarkOverride = is_string($rawOverride) && in_array(strtoupper(trim($rawOverride)), Section::COLLEGE_FFG_SPECIAL_REMARKS, true)
+            ? strtoupper(trim($rawOverride))
+            : null;
+
         $calc = GradingFormulaEngine::computeCollegeFfg(
             $percentageFor($periodGrades->get('Prelim')),
             $percentageFor($periodGrades->get('Midterm')),
             $percentageFor($periodGrades->get('Final')),
+            $remarkOverride,
         );
 
-        if (! $calc['is_complete'] || $calc['ffg'] === null) {
+        if ($remarkOverride === null && (! $calc['is_complete'] || $calc['ffg'] === null)) {
             Grade::withoutGlobalScope('workspace')
                 ->where('user_id', $userId)
                 ->where('section_id', $sectionId)
@@ -77,7 +85,7 @@ class CollegeFfgSyncService
             [
                 'workspace_id' => $section->workspace_id,
                 'subject' => $section->name,
-                'score' => $calc['ffg'],
+                'score' => $calc['ffg'] ?? 0,
                 'max_score' => 100,
                 'remarks' => $calc['remarks'],
                 'recorded_by' => $resolvedRecorder,

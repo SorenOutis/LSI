@@ -139,14 +139,14 @@ it('computes weighted College FFG (30% Prelim + 30% Midterm + 40% Final), rounds
 
     expect($persistedFfg)->not->toBeNull()
         ->and((float) $persistedFfg->score)->toEqual(94.0)
-        ->and($persistedFfg->remarks)->toBe('PASSED');
+        ->and($persistedFfg->remarks)->toBe('OUTSTANDING');
 
     $this->actingAs($student)
         ->getJson(route('api.grades'))
         ->assertOk()
         ->assertJsonPath('subjectGrades.0.semesterGrade', 94)
         ->assertJsonPath('subjectGrades.0.currentAverage', 94)
-        ->assertJsonPath('subjectGrades.0.finalRemarks', 'PASSED')
+        ->assertJsonPath('subjectGrades.0.finalRemarks', 'OUTSTANDING')
         ->assertJsonPath('subjectGrades.0.periodWeights.Final', 0.4);
 
     // Drop period scores below passing: 70*0.3 + 72*0.3 + 70*0.4 = 70.6 => 71 (FAILED)
