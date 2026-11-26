@@ -1,14 +1,15 @@
-import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import ChatThoughtTrace from '@/components/ChatThoughtTrace.vue';
 import {
     describeToolStep,
     extractResultPills,
-    formatThinkingTimer,
-    type ChatActivityStep,
+    formatThinkingTimer
+    
 } from '@/lib/chatActivity';
+import type {ChatActivityStep} from '@/lib/chatActivity';
 
 describe('ChatThoughtTrace', () => {
     const sampleSteps: ChatActivityStep[] = [

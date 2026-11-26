@@ -14,11 +14,10 @@ import {
     Trophy,
     Users,
 } from 'lucide-vue-next';
-import { computed, type Component } from 'vue';
-import {
-    type ChatActivityStep,
-    formatThinkingTimer,
-} from '@/lib/chatActivity';
+import { computed } from 'vue';
+import type { Component } from 'vue';
+import { formatThinkingTimer } from '@/lib/chatActivity';
+import type { ChatActivityStep } from '@/lib/chatActivity';
 
 const props = withDefaults(
     defineProps<{
@@ -112,17 +111,13 @@ const hasTrailingRow = (index: number): boolean =>
             </span>
             <span
                 v-if="active"
-                class="font-mono text-xs tabular-nums text-muted-foreground/70"
+                class="font-mono text-xs text-muted-foreground/70 tabular-nums"
             >
                 {{ timerLabel }}
             </span>
         </button>
 
-        <div
-            v-show="isOpen"
-            data-testid="chat-thought-rail"
-            class="pl-0.5"
-        >
+        <div v-show="isOpen" data-testid="chat-thought-rail" class="pl-0.5">
             <div
                 v-for="(step, idx) in steps"
                 :key="step.id"
