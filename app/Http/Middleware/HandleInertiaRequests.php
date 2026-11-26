@@ -5,6 +5,9 @@ namespace App\Http\Middleware;
 use App\Http\Data\AuthUserData;
 use App\Models\Setting;
 use App\Models\Workspace;
+use App\Services\AiProviderConfigurator;
+use App\Services\AiSdkProviderService;
+use App\Services\GeminiAIService;
 use App\Support\PublicFileUrl;
 use App\Support\SeasonalTheme;
 use App\Support\StudentPageRegistry;
@@ -106,24 +109,47 @@ class HandleInertiaRequests extends Middleware
                 'unreadCount' => 0,
                 'items' => [],
             ],
-            'aiChat' => fn () => [
-                'enabled' => (bool) Setting::get('ai_chat_enabled', true),
-                'maintenanceMessage' => Setting::get('ai_chat_maintenance_message', 'Echo is currently under maintenance. Please try again later.'),
-                'isAdmin' => (bool) ($request->user()?->is_admin),
-                'suggestions' => $request->user()?->is_admin
-                    ? [
-                        ['label' => '📋 Needs grading', 'message' => 'Which submissions are waiting to be graded?'],
-                        ['label' => '🗂️ Workspace overview', 'message' => 'Give me an overview of my workspace'],
-                        ['label' => '📝 Create an exam', 'message' => 'Help me create a new exam'],
-                        ['label' => '📣 Post announcement', 'message' => 'I want to post an announcement for my students'],
-                    ]
-                    : [
-                        ['label' => '📋 My Assignments', 'message' => 'What are my upcoming assignments?'],
-                        ['label' => '📝 Upcoming Exams', 'message' => 'What exams do I have coming up?'],
-                        ['label' => '📊 My Progress', 'message' => 'Show me my learning progress'],
-                        ['label' => '🎯 Claim Daily XP', 'message' => 'Claim my daily XP reward'],
+            'aiChat' => function () use ($request): array {
+                $user = $request->user();
+                $isSuperAdmin = (bool) $user?->isSuperAdmin();
+                $provider = (string) Setting::get('ai_provider', 'gemini');
+                $configurator = app(AiProviderConfigurator::class);
+
+                $modelName = match (true) {
+                    $provider === 'gemini' => Setting::get('gemini_chat_model', GeminiAIService::DEFAULT_CHAT_MODEL),
+                    $provider === 'groq' => Setting::get('groq_model', 'llama-3.1-8b-instant'),
+                    $provider === 'cloudflare' => Setting::get('cloudflare_model', '@cf/zai-org/glm-4.7-flash'),
+                    AiSdkProviderService::isSdkRouted($provider) => AiSdkProviderService::for($provider)->model() ?: 'Standard model',
+                    default => 'Standard model',
+                };
+
+                return [
+                    'enabled' => (bool) Setting::get('ai_chat_enabled', true),
+                    'maintenanceMessage' => Setting::get('ai_chat_maintenance_message', 'Echo is currently under maintenance. Please try again later.'),
+                    'isAdmin' => (bool) $user?->is_admin,
+                    'isSuperAdmin' => $isSuperAdmin,
+                    'providerLabel' => AiSdkProviderService::textProviderLabels()[$provider] ?? ucfirst($provider),
+                    'modelName' => $modelName,
+                    'availableModels' => $isSuperAdmin ? $configurator->availableModels($provider, (string) $modelName) : [],
+                    'preferences' => [
+                        'responseStyle' => $user?->ai_response_style ?: 'balanced',
+                        'customInstructions' => (string) ($user?->ai_custom_instructions ?? ''),
                     ],
-            ],
+                    'suggestions' => $user?->is_admin
+                        ? [
+                            ['label' => '📋 Needs grading', 'message' => 'Which submissions are waiting to be graded?'],
+                            ['label' => '🗂️ Workspace overview', 'message' => 'Give me an overview of my workspace'],
+                            ['label' => '📝 Create an exam', 'message' => 'Help me create a new exam'],
+                            ['label' => '📣 Post announcement', 'message' => 'I want to post an announcement for my students'],
+                        ]
+                        : [
+                            ['label' => '📋 My Assignments', 'message' => 'What are my upcoming assignments?'],
+                            ['label' => '📝 Upcoming Exams', 'message' => 'What exams do I have coming up?'],
+                            ['label' => '📊 My Progress', 'message' => 'Show me my learning progress'],
+                            ['label' => '🎯 Claim Daily XP', 'message' => 'Claim my daily XP reward'],
+                        ],
+                ];
+            },
             'studentPageControls' => fn () => StudentPageRegistry::sharedForPath($request->path()),
             // Account-level onboarding state: a tour listed here is already
             // done/skipped and must never auto-start again.

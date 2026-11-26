@@ -118,6 +118,51 @@
             animation: echo-step-in 0.22s cubic-bezier(0.23, 1, 0.32, 1) backwards;
         }
 
+        /* ── Right-Sidebar Exam Preview Split Pane ── */
+        .echo-exam-preview-pane {
+            position: fixed;
+            inset-block: 0;
+            inset-inline-end: 0;
+            z-index: 40;
+            width: min(100vw, 480px);
+            box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.28);
+        }
+
+        .echo-exam-preview-pane--embed {
+            position: fixed;
+            inset: 0;
+            z-index: 40;
+            width: 100%;
+            max-width: 100%;
+            box-shadow: none;
+        }
+
+        .dark .echo-exam-preview-pane {
+            color-scheme: dark;
+        }
+
+        @media (min-width: 1024px) {
+            .echo-chat-main {
+                min-width: 380px;
+            }
+
+            .echo-exam-preview-pane:not(.echo-exam-preview-pane--embed) {
+                position: static;
+                inset: auto;
+                z-index: auto;
+                width: 460px;
+                max-width: 44vw;
+                box-shadow: none;
+            }
+        }
+
+        @media (min-width: 1280px) {
+            .echo-exam-preview-pane:not(.echo-exam-preview-pane--embed) {
+                width: 500px;
+                max-width: 42vw;
+            }
+        }
+
         @keyframes echo-shimmer {
             0% {
                 background-position: 100% 0;

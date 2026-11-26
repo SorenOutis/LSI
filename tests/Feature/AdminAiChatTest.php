@@ -1182,6 +1182,21 @@ it('selects initial active session when deep-linked via ?c=<uuid> and ?session=<
         ->assertSee('Algebra Trigonometry Review');
 });
 
+it('preloads initialMessages when deep-linked so existing chats render without flashing the welcome screen', function () {
+    $admin = User::factory()->admin()->create();
+    $session = $admin->chatSessions()->create(['title' => 'Preloaded Session']);
+    $session->messages()->create(['role' => 'user', 'content' => 'Preloaded user question 991']);
+    $session->messages()->create(['role' => 'assistant', 'content' => 'Preloaded assistant reply 992']);
+
+    $this->actingAs($admin);
+
+    $this->get("/admin/ai-chat?c={$session->uuid}")
+        ->assertOk()
+        ->assertSee('Preloaded user question 991')
+        ->assertSee('Preloaded assistant reply 992')
+        ->assertSee('!isLoadingSession && messages.length === 0', escape: false);
+});
+
 it('prepends an older deep-linked session to initial sessions when not in top 30', function () {
     $admin = User::factory()->admin()->create();
 

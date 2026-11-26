@@ -2,13 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Ai\Support\SmartChatTitleGenerator;
 use App\Exceptions\AiBudgetExceededException;
 use App\Http\Responses\AiSseResponse;
 use App\Models\AiBot;
+use App\Models\Assignment;
 use App\Models\ChatMessage;
 use App\Models\ChatSession;
+use App\Models\Course;
+use App\Models\Exam;
+use App\Models\PendingAiAction;
+use App\Models\Section;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\AiChatLogger;
+use App\Services\AiProviderConfigurator;
 use App\Services\AiSdkProviderService;
 use App\Services\ChatService;
 use App\Support\AiBotsGate;
@@ -434,6 +442,10 @@ class ChatHistoryController extends Controller
             'message' => $this->chatService->messageValidationRules(),
             'attachments' => ['sometimes', 'array', 'max:'.ChatService::MAX_ATTACHMENTS],
             'attachments.*' => $this->chatService->attachmentValidationRules(),
+            'edit_message_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'truncate_from_index' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'regenerate' => ['sometimes', 'boolean'],
+            'model_override' => ['sometimes', 'nullable', 'string', 'max:160'],
         ]);
 
         $user = $request->user();
@@ -483,6 +495,7 @@ class ChatHistoryController extends Controller
         }
 
         try {
+            $this->applyTurnBranching($session, $request);
             $userContext = $this->chatService->buildUserContext();
 
             $historyData = $this->sessionHistory($session);
@@ -491,8 +504,8 @@ class ChatHistoryController extends Controller
             $loggingContext = $this->aiChatLogger->withConversation($loggingContext, $session->id, $historyData, $attachmentMeta);
             $this->aiChatLogger->info('ai_chat.request.dispatched', $loggingContext);
 
-            if (! $session->title || $session->title === 'New chat') {
-                $session->update(['title' => Str::limit($request->message, 60)]);
+            if (SmartChatTitleGenerator::isPlaceholderTitle($session->title)) {
+                $session->update(['title' => SmartChatTitleGenerator::generate($request->message)]);
             }
 
             // Persist the user turn before the provider call so an interrupted
@@ -505,7 +518,12 @@ class ChatHistoryController extends Controller
             ]);
             $session->touch();
 
-            $response = $this->chatService->prompt($request->message, $historyData, $userContext, $user, $sdkAttachments, $loggingContext, $session);
+            $modelOverride = $request->filled('model_override') ? (string) $request->input('model_override') : null;
+            $response = $this->chatService->prompt($request->message, $historyData, $userContext, $user, $sdkAttachments, $loggingContext, $session, $modelOverride);
+
+            if (SmartChatTitleGenerator::isPlaceholderTitle($session->title)) {
+                $session->update(['title' => SmartChatTitleGenerator::generate($request->message, $response)]);
+            }
 
             $session->messages()->create([
                 'role' => 'assistant',
@@ -564,6 +582,10 @@ class ChatHistoryController extends Controller
             'message' => $this->chatService->messageValidationRules(),
             'attachments' => ['sometimes', 'array', 'max:'.ChatService::MAX_ATTACHMENTS],
             'attachments.*' => $this->chatService->attachmentValidationRules(),
+            'edit_message_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'truncate_from_index' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'regenerate' => ['sometimes', 'boolean'],
+            'model_override' => ['sometimes', 'nullable', 'string', 'max:160'],
         ]);
 
         $user = $request->user();
@@ -608,17 +630,18 @@ class ChatHistoryController extends Controller
         }
 
         try {
+            $this->applyTurnBranching($session, $request);
             $userContext = $this->chatService->buildUserContext();
             $historyData = $this->sessionHistory($session);
             [$sdkAttachments, $attachmentMeta] = $this->chatService->buildAttachments($request);
             $loggingContext = $this->aiChatLogger->withConversation($loggingContext, $session->id, $historyData, $attachmentMeta);
             $this->aiChatLogger->info('ai_chat.request.dispatched', $loggingContext);
 
-            if (! $session->title || $session->title === 'New chat') {
-                $session->update(['title' => Str::limit($request->message, 60)]);
+            if (SmartChatTitleGenerator::isPlaceholderTitle($session->title)) {
+                $session->update(['title' => SmartChatTitleGenerator::generate($request->message)]);
             }
 
-            $session->messages()->create([
+            $userMessage = $session->messages()->create([
                 'role' => 'user',
                 'content' => $request->message,
                 'attachments' => $attachmentMeta,
@@ -626,6 +649,7 @@ class ChatHistoryController extends Controller
             $session->touch();
 
             $streamStartedAt = hrtime(true);
+            $modelOverride = $request->filled('model_override') ? (string) $request->input('model_override') : null;
 
             $nativeStream = $this->chatService->stream(
                 $request->message,
@@ -635,6 +659,7 @@ class ChatHistoryController extends Controller
                 $sdkAttachments,
                 $loggingContext,
                 $session,
+                $modelOverride,
             );
 
             // StreamableAgentResponse is lazy: provider exceptions can happen
@@ -712,7 +737,9 @@ class ChatHistoryController extends Controller
                 new Meta,
             );
 
-            $response->then(function ($streamedResponse) use ($session, $loggingContext, $streamStartedAt) {
+            $assistantMessageId = null;
+
+            $response->then(function ($streamedResponse) use ($session, $loggingContext, $streamStartedAt, $request, &$assistantMessageId) {
                 try {
                     // The SSE frames are sanitized on the way out, but the DB
                     // row must be sanitized too — history endpoints serve it
@@ -720,13 +747,17 @@ class ChatHistoryController extends Controller
                     $text = $this->chatService->sanitizeOutput((string) $streamedResponse->text);
 
                     if (trim($text) !== '') {
+                        if (SmartChatTitleGenerator::isPlaceholderTitle($session->title)) {
+                            $session->update(['title' => SmartChatTitleGenerator::generate((string) $request->message, $text)]);
+                        }
+
                         $thinking = $this->chatService->sanitizeOutput(
                             $this->chatService->combineReasoning($streamedResponse->events)
                         );
                         $activitySteps = $this->chatService->extractActivitySteps($streamedResponse->events);
                         $elapsedMs = max(1, (int) round((hrtime(true) - $streamStartedAt) / 1_000_000));
 
-                        $session->messages()->create([
+                        $createdAssistant = $session->messages()->create([
                             'role' => 'assistant',
                             'bot_id' => $session->respondingBotId(),
                             'content' => $text,
@@ -734,6 +765,7 @@ class ChatHistoryController extends Controller
                             'activity_steps' => $activitySteps !== [] ? $activitySteps : null,
                             'thinking_ms' => $elapsedMs,
                         ]);
+                        $assistantMessageId = $createdAssistant->id;
                         $session->touch();
                     }
 
@@ -745,7 +777,18 @@ class ChatHistoryController extends Controller
                 }
             });
 
-            return AiSseResponse::from($response);
+            return AiSseResponse::from($response, function () use ($session, $userMessage, &$assistantMessageId): array {
+                $freshSession = $session->fresh();
+
+                return [
+                    'type' => 'session_meta',
+                    'session_id' => $session->id,
+                    'session_uuid' => $session->uuid,
+                    'title' => $freshSession?->title ?? $session->title,
+                    'user_message_id' => $userMessage->id,
+                    'assistant_message_id' => $assistantMessageId,
+                ];
+            });
         } catch (Throwable $e) {
             if ($e instanceof AiBudgetExceededException) {
                 $this->aiChatLogger->info('ai_chat.request.blocked', array_merge($loggingContext, [
@@ -771,6 +814,327 @@ class ChatHistoryController extends Controller
     private function sessionHistory(ChatSession $session): array
     {
         return $this->chatService->contextMessages($session);
+    }
+
+    public function update(Request $request, ChatSession $session): JsonResponse
+    {
+        if ($message = $this->pageBlockedMessage($request)) {
+            return response()->json(['response' => $message], 423);
+        }
+
+        $session = $this->sessionForUser($request, $session);
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:120'],
+        ]);
+
+        $session->update(['title' => trim($validated['title'])]);
+
+        return response()->json([
+            'ok' => true,
+            'session' => $this->sessionSummary($session->fresh() ?? $session),
+        ]);
+    }
+
+    public function feedback(Request $request, ChatSession $session, ChatMessage $message): JsonResponse
+    {
+        if ($blocked = $this->pageBlockedMessage($request)) {
+            return response()->json(['response' => $blocked], 423);
+        }
+
+        $session = $this->sessionForUser($request, $session);
+        if ((int) $message->session_id !== (int) $session->id) {
+            abort(404);
+        }
+        if ($message->role !== 'assistant') {
+            return response()->json(['message' => 'Feedback can only be recorded on assistant messages.'], 422);
+        }
+
+        $validated = $request->validate([
+            'feedback' => ['nullable', 'string', 'in:up,down'],
+            'feedback_note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $rating = $validated['feedback'] ?? null;
+        $note = $rating === 'down' && isset($validated['feedback_note'])
+            ? trim((string) $validated['feedback_note'])
+            : null;
+
+        $message->forceFill([
+            'feedback' => $rating,
+            'feedback_note' => $note !== '' ? $note : null,
+        ])->save();
+
+        return response()->json([
+            'ok' => true,
+            'data' => [
+                'id' => $message->id,
+                'feedback' => $message->feedback,
+                'feedbackNote' => $message->feedback_note,
+            ],
+        ]);
+    }
+
+    public function updatePreferences(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $validated = $request->validate([
+            'response_style' => ['required', 'string', 'in:concise,balanced,detailed'],
+            'custom_instructions' => ['nullable', 'string', 'max:600'],
+        ]);
+
+        $custom = trim((string) ($validated['custom_instructions'] ?? ''));
+        if ($custom !== '') {
+            $evaluation = $this->chatService->evaluateInput($custom, $user);
+            if (! $evaluation->allowed) {
+                throw ValidationException::withMessages([
+                    'custom_instructions' => $evaluation->reason,
+                ]);
+            }
+        }
+
+        $user->forceFill([
+            'ai_response_style' => $validated['response_style'],
+            'ai_custom_instructions' => $custom !== '' ? $custom : null,
+        ])->save();
+
+        return response()->json([
+            'ok' => true,
+            'preferences' => [
+                'responseStyle' => $user->ai_response_style,
+                'customInstructions' => (string) ($user->ai_custom_instructions ?? ''),
+            ],
+        ]);
+    }
+
+    public function updateModel(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user?->isSuperAdmin()) {
+            abort(403, 'Only Super Administrators can switch the active AI model.');
+        }
+
+        $validated = $request->validate([
+            'model' => ['required', 'string', 'max:160', 'regex:/^[A-Za-z0-9._:\/@-]+$/'],
+        ]);
+
+        $configurator = app(AiProviderConfigurator::class);
+        $provider = $configurator->currentProvider();
+        $savedModel = $configurator->updateActiveModel($provider, $validated['model']);
+
+        return response()->json([
+            'ok' => true,
+            'provider' => $provider,
+            'model' => $savedModel,
+            'availableModels' => $configurator->availableModels($provider, $savedModel),
+        ]);
+    }
+
+    public function mentions(Request $request): JsonResponse
+    {
+        if ($blocked = $this->pageBlockedMessage($request)) {
+            return response()->json(['response' => $blocked], 423);
+        }
+
+        $user = $request->user();
+        $q = trim((string) $request->query('q', ''));
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
+        $items = [];
+
+        if ($user->is_admin) {
+            $workspaceId = app(WorkspaceContext::class)->id();
+
+            $sections = Section::query()
+                ->withoutGlobalScope('workspace')
+                ->when($workspaceId, fn ($query) => $query->where('workspace_id', $workspaceId))
+                ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$escaped}%"))
+                ->orderBy('name')
+                ->limit(4)
+                ->get(['id', 'name']);
+
+            foreach ($sections as $section) {
+                $items[] = [
+                    'type' => 'section',
+                    'id' => $section->id,
+                    'label' => $section->name,
+                    'subtitle' => 'Section',
+                    'insertText' => '@Section "'.$section->name.'"',
+                    'url' => "/admin/sections/{$section->id}/edit",
+                ];
+            }
+
+            $exams = Exam::query()
+                ->withoutGlobalScope('workspace')
+                ->when($workspaceId, fn ($query) => $query->where('workspace_id', $workspaceId))
+                ->when($q !== '', fn ($query) => $query->where('title', 'like', "%{$escaped}%"))
+                ->latest('id')
+                ->limit(4)
+                ->get(['id', 'title', 'status']);
+
+            foreach ($exams as $exam) {
+                $items[] = [
+                    'type' => 'exam',
+                    'id' => $exam->id,
+                    'label' => $exam->title,
+                    'subtitle' => 'Exam · '.ucfirst((string) $exam->status),
+                    'insertText' => '@Exam "'.$exam->title.'" (#'.$exam->id.')',
+                    'url' => "/admin/exams/{$exam->id}/edit",
+                ];
+            }
+
+            $assignments = Assignment::query()
+                ->withoutGlobalScope('workspace')
+                ->when($workspaceId, fn ($query) => $query->where('workspace_id', $workspaceId))
+                ->when($q !== '', fn ($query) => $query->where('title', 'like', "%{$escaped}%"))
+                ->latest('id')
+                ->limit(3)
+                ->get(['id', 'title']);
+
+            foreach ($assignments as $assignment) {
+                $items[] = [
+                    'type' => 'assignment',
+                    'id' => $assignment->id,
+                    'label' => $assignment->title,
+                    'subtitle' => 'Assignment',
+                    'insertText' => '@Assignment "'.$assignment->title.'" (#'.$assignment->id.')',
+                    'url' => "/admin/assignments/{$assignment->id}/edit",
+                ];
+            }
+
+            $students = User::query()
+                ->where('is_admin', false)
+                ->when($workspaceId, function ($query) use ($workspaceId): void {
+                    $query->where(function ($membership) use ($workspaceId): void {
+                        $membership->whereHas('workspaces', fn ($inner) => $inner->whereKey($workspaceId))
+                            ->orWhereHas('sections', fn ($inner) => $inner->where('sections.workspace_id', $workspaceId))
+                            ->orWhere('current_workspace_id', $workspaceId);
+                    });
+                })
+                ->when($q !== '', function ($query) use ($escaped): void {
+                    $query->where(function ($inner) use ($escaped): void {
+                        $inner->where('name', 'like', "%{$escaped}%")
+                            ->orWhere('email', 'like', "%{$escaped}%");
+                    });
+                })
+                ->orderBy('name')
+                ->limit(4)
+                ->get(['id', 'name', 'email']);
+
+            foreach ($students as $student) {
+                $items[] = [
+                    'type' => 'student',
+                    'id' => $student->id,
+                    'label' => $student->name,
+                    'subtitle' => 'Student',
+                    'insertText' => '@Student "'.$student->name.'"',
+                    'url' => "/admin/users/{$student->id}",
+                ];
+            }
+
+            return response()->json(['data' => array_slice($items, 0, 12)]);
+        }
+
+        $sectionIds = $user->sections()->pluck('sections.id')->all();
+        if ($sectionIds === []) {
+            return response()->json(['data' => []]);
+        }
+
+        $exams = Exam::query()
+            ->where('status', 'published')
+            ->whereIn('section_id', $sectionIds)
+            ->when($q !== '', fn ($query) => $query->where('title', 'like', "%{$escaped}%"))
+            ->latest('id')
+            ->limit(4)
+            ->get(['id', 'title']);
+
+        foreach ($exams as $exam) {
+            $items[] = [
+                'type' => 'exam',
+                'id' => $exam->id,
+                'label' => $exam->title,
+                'subtitle' => 'Exam',
+                'insertText' => '@Exam "'.$exam->title.'"',
+                'url' => '/activities',
+            ];
+        }
+
+        $assignments = Assignment::query()
+            ->whereHas('sections', fn ($query) => $query->whereIn('sections.id', $sectionIds))
+            ->when($q !== '', fn ($query) => $query->where('title', 'like', "%{$escaped}%"))
+            ->latest('id')
+            ->limit(4)
+            ->get(['id', 'title']);
+
+        foreach ($assignments as $assignment) {
+            $items[] = [
+                'type' => 'assignment',
+                'id' => $assignment->id,
+                'label' => $assignment->title,
+                'subtitle' => 'Assignment',
+                'insertText' => '@Assignment "'.$assignment->title.'"',
+                'url' => '/assignments',
+            ];
+        }
+
+        $courses = Course::query()
+            ->whereHas('users', fn ($query) => $query->whereKey($user->id))
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$escaped}%"))
+            ->orderBy('name')
+            ->limit(4)
+            ->get(['id', 'name']);
+
+        foreach ($courses as $course) {
+            $items[] = [
+                'type' => 'course',
+                'id' => $course->id,
+                'label' => $course->name,
+                'subtitle' => 'Course',
+                'insertText' => '@Course "'.$course->name.'"',
+                'url' => "/courses/{$course->id}",
+            ];
+        }
+
+        return response()->json(['data' => array_slice($items, 0, 10)]);
+    }
+
+    private function applyTurnBranching(ChatSession $session, Request $request): void
+    {
+        $cutoffMessage = null;
+
+        if ($request->filled('edit_message_id')) {
+            $cutoffMessage = $session->messages()
+                ->whereKey($request->integer('edit_message_id'))
+                ->first();
+        } elseif ($request->boolean('regenerate')) {
+            $cutoffMessage = $session->messages()
+                ->where('role', 'user')
+                ->latest('id')
+                ->first();
+        } elseif ($request->filled('truncate_from_index')) {
+            $index = max(0, $request->integer('truncate_from_index'));
+            $cutoffMessage = $session->messages()
+                ->reorder()
+                ->orderBy('id')
+                ->skip($index)
+                ->first();
+        }
+
+        if (! $cutoffMessage) {
+            return;
+        }
+
+        $cutoffTime = $cutoffMessage->created_at;
+        $session->messages()->where('id', '>=', $cutoffMessage->id)->delete();
+
+        if ($cutoffTime) {
+            PendingAiAction::query()
+                ->where('chat_session_id', $session->id)
+                ->where('status', PendingAiAction::STATUS_PENDING)
+                ->where('created_at', '>=', $cutoffTime)
+                ->update([
+                    'status' => PendingAiAction::STATUS_REJECTED,
+                    'rejected_at' => now(),
+                ]);
+        }
     }
 
     public function destroy(Request $request, ChatSession $session)
@@ -905,7 +1269,7 @@ class ChatHistoryController extends Controller
     {
         $messages = $session->messages()
             ->with('bot:id,name,slug')
-            ->select(['id', 'session_id', 'bot_id', 'role', 'content', 'thinking', 'activity_steps', 'thinking_ms', 'attachments', 'created_at'])
+            ->select(['id', 'session_id', 'bot_id', 'role', 'content', 'thinking', 'activity_steps', 'thinking_ms', 'attachments', 'feedback', 'feedback_note', 'created_at'])
             ->when($beforeId, fn ($query) => $query->where('id', '<', $beforeId))
             ->reorder()
             ->latest('id')
@@ -924,6 +1288,8 @@ class ChatHistoryController extends Controller
                 'activitySteps' => $message->activity_steps ?? [],
                 'thinkingMs' => $message->thinking_ms ? max(1, (int) round($message->thinking_ms / 1000)) : null,
                 'attachments' => $message->attachments,
+                'feedback' => $message->feedback,
+                'feedbackNote' => $message->feedback_note,
                 'bot' => $message->bot ? [
                     'id' => $message->bot->id,
                     'name' => $message->bot->name,

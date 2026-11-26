@@ -88,6 +88,93 @@ class PendingAiActionController extends Controller
         }
     }
 
+    public function updateDraft(Request $request, PendingAiAction $action): JsonResponse
+    {
+        $validated = $request->validate([
+            'nonce' => ['nullable', 'string', 'size:64'],
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:20000'],
+            'term' => ['nullable', 'string', 'max:100'],
+            'section_id' => ['nullable', 'integer', 'min:1'],
+            'grading_component' => ['nullable', 'string', 'in:written_work,performance_task,quarterly_assessment,exclude'],
+            'status' => ['nullable', 'string', 'in:draft,published,closed'],
+            'url' => ['nullable', 'url', 'max:255'],
+            'xp_rewards_enabled' => ['nullable', 'boolean'],
+            'completion_xp' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'on_time_xp' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'accuracy_xp_enabled' => ['nullable', 'boolean'],
+            'sets_count' => ['nullable', 'integer', 'min:1', 'max:26'],
+            'set_title' => ['nullable', 'string', 'max:255'],
+            'blocked_user_ids' => ['nullable', 'array', 'max:500'],
+            'blocked_user_ids.*' => ['integer', 'min:1'],
+            'duration_minutes' => ['required', 'integer', 'min:5', 'max:600'],
+            'exam_date' => ['nullable', 'string', 'max:64'],
+            'ends_at' => ['nullable', 'string', 'max:64'],
+            'questions' => ['present', 'array', 'max:100'],
+            'questions.*.text' => ['required', 'string', 'max:2000'],
+            'questions.*.type' => ['required', 'string', 'in:multiple_choice,true_false,identification,enumeration,matching,essay'],
+            'questions.*.points' => ['required', 'integer', 'min:1', 'max:100'],
+            'questions.*.correct_answer' => ['nullable', 'string', 'max:1000'],
+            'questions.*.accepted_answers' => ['nullable', 'array', 'max:20'],
+            'questions.*.accepted_answers.*.answer' => ['required_with:questions.*.accepted_answers', 'string', 'max:255'],
+            'questions.*.enumeration_items' => ['nullable', 'array', 'max:30'],
+            'questions.*.enumeration_items.*.answer' => ['required_with:questions.*.enumeration_items', 'string', 'max:255'],
+            'questions.*.enumeration_items.*.points' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'questions.*.matching_items' => ['nullable', 'array', 'max:30'],
+            'questions.*.matching_items.*.prompt' => ['required_with:questions.*.matching_items', 'string', 'max:255'],
+            'questions.*.matching_items.*.answer' => ['required_with:questions.*.matching_items', 'string', 'max:255'],
+            'questions.*.matching_items.*.points' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'questions.*.grading_method' => ['nullable', 'string', 'in:ai,manual'],
+            'questions.*.options' => ['nullable', 'array', 'max:10'],
+            'questions.*.options.*.text' => ['required_with:questions.*.options', 'string', 'max:500'],
+            'questions.*.options.*.is_correct' => ['nullable', 'boolean'],
+        ]);
+
+        try {
+            $action = $this->actions->updateExamDraft(
+                $action,
+                $request->user(),
+                $validated['nonce'] ?? null,
+                $validated,
+                $this->auditMetadata($request),
+            );
+
+            return response()->json([
+                'data' => $this->actions->present($action),
+            ]);
+        } catch (PendingAiActionException $exception) {
+            return $this->error($exception, $action);
+        }
+    }
+
+    public function updateArtifactDraft(Request $request, PendingAiAction $action): JsonResponse
+    {
+        $validated = $request->validate([
+            'nonce' => ['nullable', 'string', 'size:64'],
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:10000'],
+            'link' => ['nullable', 'url', 'max:500'],
+            'max_score' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'due_date' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        try {
+            $action = $this->actions->updateArtifactDraft(
+                $action,
+                $request->user(),
+                $validated['nonce'] ?? null,
+                $validated,
+                $this->auditMetadata($request),
+            );
+
+            return response()->json([
+                'data' => $this->actions->present($action),
+            ]);
+        } catch (PendingAiActionException $exception) {
+            return $this->error($exception, $action);
+        }
+    }
+
     /** @return array<string, mixed> */
     private function auditMetadata(Request $request): array
     {

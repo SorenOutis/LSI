@@ -11,6 +11,17 @@
                 provider: config.provider,
                 providerLabel: config.providerLabel,
                 modelName: config.modelName,
+                availableModels: Array.isArray(config.availableModels) ? config.availableModels : [],
+                isSuperAdmin: Boolean(config.isSuperAdmin),
+                modelMenuOpen: false,
+                modelSwitching: false,
+                customModelInput: '',
+                userPreferences: config.userPreferences || { responseStyle: 'balanced', customInstructions: '' },
+                styleMenuOpen: false,
+                preferencesSaving: false,
+                preferencesSavedMessage: null,
+                preferencesError: null,
+                workspaceEntities: Array.isArray(config.workspaceEntities) ? config.workspaceEntities : [],
                 aiSettingsUrl: config.aiSettingsUrl || '/admin/ai-settings',
                 workspace: config.workspace,
                 adminUser: config.adminUser,
@@ -21,7 +32,12 @@
                 activeBotId: null,
                 sessions: config.initialSessions || [],
                 initialActiveSession: config.initialActiveSession || null,
+                initialMessages: Array.isArray(config.initialMessages) ? config.initialMessages : null,
+                isLoadingSession: false,
+                _sessionLoadSeq: 0,
                 workspaceStats: config.workspaceStats || {},
+                workspaceSections: config.workspaceSections || [],
+                workspaceStudents: config.workspaceStudents || [],
 
                 // Attachments & drag/drop state
                 attachments: [],
@@ -64,12 +80,72 @@
                 voiceErrorTimer: null,
                 isSpeaking: false,
 
+                examPreviewOpen: false,
+                examPreviewActionId: null,
+                examPreviewTab: 'key',
+                examEditor: null,
+                examDraftDirty: false,
+                examSaving: false,
+                examSaveMessage: null,
+                examSaveError: null,
+                seenExamActionIds: [],
+                advancedExamSettingsOpen: false,
+                blockedStudentSearch: '',
+
+                autoApprove: false,
+                autoApprovedActionIds: [],
+                autoStepCount: 0,
+
+                editingMessageIndex: null,
+                editingMessageText: '',
+
+                composerMenuOpen: false,
+                composerMenuMode: 'slash',
+                composerMenuItems: [],
+                composerMenuIndex: 0,
+                _composerTriggerInfo: null,
+                _mentionTimer: null,
+                slashCommands: [
+                    { key: 'quiz', command: '/quiz', label: 'Draft Quiz', description: 'Create a draft quiz with questions', template: 'Create a 20-minute draft quiz for Section  with 5 multiple-choice questions.' },
+                    { key: 'announcement', command: '/announcement', label: 'Post Announcement', description: 'Draft a student announcement', template: 'Draft an announcement for students about ' },
+                    { key: 'assignment', command: '/assignment', label: 'Create Assignment', description: 'Stage a new assignment', template: 'Create an assignment titled "" worth 100 points due ' },
+                    { key: 'overview', command: '/overview', label: 'Workspace Pulse', description: 'Students, sections & exams summary', template: 'Give me a quick overview of students, active sections, exams, and pending grading.' },
+                    { key: 'students', command: '/students', label: 'Lookup Student', description: 'Search enrolled students', template: 'Look up student ' },
+                    { key: 'at-risk', command: '/at-risk', label: 'At-Risk Students', description: 'Flag students needing support', template: 'Show students who may be at risk or falling behind in this workspace.' },
+                    { key: 'grades', command: '/grades', label: 'Review Submissions', description: 'List pending exam submissions', template: 'List submissions waiting for review across my published exams.' },
+                    { key: 'rubric', command: '/rubric', label: 'Draft Rubric', description: 'Generate a structured grading rubric', template: 'Create a structured grading rubric table in Markdown for ' },
+                ],
+
+                artifactPreviewOpen: false,
+                artifactPreviewActionId: null,
+                artifactPreviewTab: 'edit',
+                artifactEditor: null,
+                artifactDirty: false,
+                artifactSaving: false,
+                artifactSaveMessage: null,
+                artifactSaveError: null,
+                activeMessageArtifact: null,
+                seenArtifactActionIds: [],
+
+                _streamRafId: null,
+                _pendingStreamText: null,
+                _pendingStreamTargetIndex: null,
+
                 init() {
+                    if (window.EchoChat && typeof window.EchoChat.setWorkspaceEntities === 'function') {
+                        window.EchoChat.setWorkspaceEntities(this.workspaceEntities || []);
+                    }
                     this.isListening = false;
                     this.isStreaming = false;
                     this.voiceError = null;
                     this.isSpeaking = false;
-                        this.speakingContent = null;
+                    this.speakingContent = null;
+
+                    try {
+                        this.autoApprove = window.localStorage.getItem('echoAi.autoApprove') === '1';
+                    } catch (e) {
+                        this.autoApprove = false;
+                    }
 
                     const rememberSession = () => {
                         try {
@@ -103,7 +179,25 @@
                     const urlParams = new URLSearchParams(window.location.search);
                     const requestedParam = urlParams.get('c') || urlParams.get('session');
 
-                    if (this.initialActiveSession) {
+                    if (this.initialActiveSession && Array.isArray(this.initialMessages)) {
+                        this.activeSessionId = this.initialActiveSession.id;
+                        this.activeSessionUuid = this.initialActiveSession.uuid || null;
+                        this.activeSessionMode = this.initialActiveSession.mode || 'solo';
+                        this.activeBotId = this.initialActiveSession.bot ? this.initialActiveSession.bot.id : null;
+                        this.teamBotIds = Array.isArray(this.initialActiveSession.participantBotIds)
+                            ? [...this.initialActiveSession.participantBotIds]
+                            : [];
+                        this.messages = this.mapServerMessages(this.initialMessages);
+                        this.scrollToBottom(true);
+                        this.$nextTick(() => {
+                            if (this.$refs.composerInput) {
+                                this.$refs.composerInput.focus();
+                            }
+                        });
+                        this.loadAiActions(this.activeSessionId).then(() => {
+                            this.associateActionsWithMessages();
+                        });
+                    } else if (this.initialActiveSession) {
                         this.selectSession(this.initialActiveSession, false);
                     } else if (requestedParam && requestedParam !== 'undefined' && requestedParam !== 'null') {
                         this.selectSession(requestedParam, false);
@@ -120,6 +214,8 @@
                             }
                         } else {
                             if (this.activeSessionId !== null || this.activeSessionUuid !== null) {
+                                this._sessionLoadSeq++;
+                                this.isLoadingSession = false;
                                 this.activeSessionId = null;
                                 this.activeSessionUuid = null;
                                 this.messages = [];
@@ -159,6 +255,14 @@
                     if (this.attachmentErrorTimer) {
                         clearTimeout(this.attachmentErrorTimer);
                         this.attachmentErrorTimer = null;
+                    }
+                    if (this._mentionTimer) {
+                        clearTimeout(this._mentionTimer);
+                        this._mentionTimer = null;
+                    }
+                    if (this._streamRafId && typeof cancelAnimationFrame === 'function') {
+                        cancelAnimationFrame(this._streamRafId);
+                        this._streamRafId = null;
                     }
                     (this.attachments || []).forEach((att) => {
                         if (att.url) {
@@ -298,6 +402,39 @@
                     return { today, yesterday, previousWeek, older };
                 },
 
+                mapServerMessages(rawList) {
+                    return (Array.isArray(rawList) ? rawList : []).map(m => {
+                        const rawSteps = Array.isArray(m.activitySteps) ? m.activitySteps : [];
+                        const hasToolSteps = rawSteps.length > 0;
+                        const hasSavedTrace = m.role === 'assistant' && (hasToolSteps || Boolean(m.thinking) || Boolean(m.thinkingMs));
+                        const resolvedSteps = hasToolSteps
+                            ? rawSteps
+                            : (hasSavedTrace ? this.buildCompletedConversationalSteps() : []);
+                        return {
+                            id: m.id,
+                            role: m.role,
+                            content: m.content,
+                            attachments: Array.isArray(m.attachments) ? m.attachments : [],
+                            feedback: m.feedback || null,
+                            feedbackNote: m.feedbackNote || null,
+                            thinking: m.thinking || null,
+                            thinkingMs: m.thinkingMs || (hasSavedTrace ? 1 : null),
+                            thinkingOpen: false,
+                            traceOpen: hasToolSteps || Boolean(m.thinking),
+                            typing: false,
+                            createdAt: m.createdAt || null,
+                            actionIds: [],
+                            activity: hasSavedTrace ? {
+                                title: 'Completed',
+                                status: 'completed',
+                                hasToolCalls: hasToolSteps,
+                                hasStaging: false,
+                                steps: resolvedSteps,
+                            } : null,
+                        };
+                    });
+                },
+
                 async selectSession(target, updateUrl = true) {
                     if (this.isStreaming) return;
                     if (!target || target === 'undefined' || target === 'null') return;
@@ -314,6 +451,11 @@
                     }
 
                     if (!identifier || identifier === 'undefined' || identifier === 'null') return;
+
+                    const seq = ++this._sessionLoadSeq;
+                    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                        this.sidebarOpen = false;
+                    }
 
                     if (session) {
                         this.activeSessionId = session.id;
@@ -339,8 +481,13 @@
                         window.history.pushState({ sessionUuid: urlParam }, '', url.toString());
                     }
 
+                    this.isLoadingSession = true;
                     this.messages = [];
                     this.aiActions = [];
+                    this.resetExamPreviewState();
+                    this.resetArtifactPreviewState();
+                    this.cancelEditMessage();
+                    this.closeComposerMenu();
 
                     try {
                         const res = await fetch(`/api/chats/${identifier}/messages`, {
@@ -349,8 +496,12 @@
                                 'X-Requested-With': 'XMLHttpRequest'
                             }
                         });
+                        if (seq !== this._sessionLoadSeq) return;
+
                         if (res.ok) {
                             const data = await res.json();
+                            if (seq !== this._sessionLoadSeq) return;
+
                             if (data.session) {
                                 this.activeSessionId = data.session.id;
                                 this.activeSessionUuid = data.session.uuid;
@@ -365,34 +516,7 @@
                                 }
                             }
 
-                            this.messages = (data.data || []).map(m => {
-                                const rawSteps = Array.isArray(m.activitySteps) ? m.activitySteps : [];
-                                const hasToolSteps = rawSteps.length > 0;
-                                const hasSavedTrace = m.role === 'assistant' && (hasToolSteps || Boolean(m.thinking) || Boolean(m.thinkingMs));
-                                const resolvedSteps = hasToolSteps
-                                    ? rawSteps
-                                    : (hasSavedTrace ? this.buildCompletedConversationalSteps() : []);
-                                return {
-                                    id: m.id,
-                                    role: m.role,
-                                    content: m.content,
-                                    attachments: Array.isArray(m.attachments) ? m.attachments : [],
-                                    thinking: m.thinking || null,
-                                    thinkingMs: m.thinkingMs || (hasSavedTrace ? 1 : null),
-                                    thinkingOpen: false,
-                                    traceOpen: hasToolSteps || Boolean(m.thinking),
-                                    typing: false,
-                                    createdAt: m.createdAt || null,
-                                    actionIds: [],
-                                    activity: hasSavedTrace ? {
-                                        title: 'Completed',
-                                        status: 'completed',
-                                        hasToolCalls: hasToolSteps,
-                                        hasStaging: false,
-                                        steps: resolvedSteps,
-                                    } : null,
-                                };
-                            });
+                            this.messages = this.mapServerMessages(data.data || []);
                             this.scrollToBottom(true);
                             this.$nextTick(() => {
                                 if (this.$refs.composerInput) {
@@ -401,18 +525,29 @@
                             });
                         }
                         await this.loadAiActions(this.activeSessionId || identifier);
+                        if (seq !== this._sessionLoadSeq) return;
                         this.associateActionsWithMessages();
                     } catch (e) {
                         console.error('Error loading session messages:', e);
+                    } finally {
+                        if (seq === this._sessionLoadSeq) {
+                            this.isLoadingSession = false;
+                        }
                     }
                 },
 
                 newChat() {
                     if (this.isStreaming) return;
+                    this._sessionLoadSeq++;
+                    this.isLoadingSession = false;
                     this.activeSessionId = null;
                     this.activeSessionUuid = null;
                     this.messages = [];
                     this.aiActions = [];
+                    this.resetExamPreviewState();
+                    this.resetArtifactPreviewState();
+                    this.cancelEditMessage();
+                    this.closeComposerMenu();
                     this.inputMessage = '';
 
                     const url = new URL(window.location.href);
@@ -561,6 +696,8 @@
                                     _collapsed: existing?._collapsed ?? false
                                 };
                             });
+                            this.syncExamPreviewAfterActionsLoaded();
+                            this.syncArtifactPreviewAfterActionsLoaded();
                         }
                     } catch (e) {
                         console.error('Error loading AI actions:', e);
@@ -991,6 +1128,11 @@
                             if (inList) {
                                 inList.status = data.data.status;
                                 inList.result = data.data.result;
+                                inList.examDraft = data.data.examDraft || inList.examDraft;
+                            }
+                            action.examDraft = data.data.examDraft || action.examDraft;
+                            if (this.examPreviewActionId === action.id) {
+                                this.syncExamEditorFromAction(action, true);
                             }
                             this.handleActionApproved(action);
                         } else {
@@ -1011,12 +1153,24 @@
                 },
 
                 handleActionApproved(action) {
-                    // Auto-proceed disabled: the manual continue button is the only path forward.
+                    if (!this.autoApprove || !action || this.autoStepCount >= 5) {
+                        return;
+                    }
+                    if (!this.hasRemainingMultiStepWork(action)) {
+                        return;
+                    }
+
+                    this.autoStepCount += 1;
+                    this.continuationActionId = action.id;
+                    this.continuationInterval = setTimeout(() => {
+                        this.continuationInterval = null;
+                        this.manualContinue(action, true);
+                    }, 900);
                 },
 
                 cancelAutoProceed() {
                     if (this.continuationInterval) {
-                        clearInterval(this.continuationInterval);
+                        clearTimeout(this.continuationInterval);
                         this.continuationInterval = null;
                     }
                     this.continuationActionId = null;
@@ -1024,11 +1178,68 @@
                     this.continuationFollowUp = '';
                 },
 
-                manualContinue(action) {
+                hasRemainingMultiStepWork(action) {
+                    if (!action || action.status !== 'executed') return false;
+                    const assistantMsg = (this.messages || []).find(
+                        (m) => m.role === 'assistant' && Array.isArray(m.actionIds) && m.actionIds.includes(action.id)
+                    );
+                    if (!assistantMsg) return false;
+
+                    const msgIndex = this.messages.indexOf(assistantMsg);
+                    const hasLaterAssistant = this.messages.slice(msgIndex + 1).some((m) => m.role === 'assistant');
+                    if (hasLaterAssistant) return false;
+
+                    const assistantText = (assistantMsg.content || '').toLowerCase();
+                    let userText = '';
+                    for (let i = msgIndex - 1; i >= 0; i--) {
+                        if (this.messages[i]?.role === 'user') {
+                            userText = (this.messages[i].content || '').toLowerCase();
+                            break;
+                        }
+                    }
+
+                    const modelSignalsMore = /\b(next step|once (?:you )?approv|after (?:you )?approv|then i(?:'ll| will) |step 2\b|second step|once that's created|once created,?\s*i)\b/i.test(assistantText);
+                    const userChained = /\b(and then|after that|followed by|step 1\b|then (?:create|post|add|generate|assign|record|send|publish))\b/i.test(userText) && this.autoStepCount === 0;
+
+                    return modelSignalsMore || userChained;
+                },
+
+                toggleAutoApprove() {
+                    this.autoApprove = !this.autoApprove;
+                    try {
+                        window.localStorage.setItem('echoAi.autoApprove', this.autoApprove ? '1' : '0');
+                    } catch (e) {}
+
+                    if (this.autoApprove && !this.isStreaming) {
+                        this.processAutoApproveQueue();
+                    } else if (!this.autoApprove) {
+                        this.cancelAutoProceed();
+                    }
+                },
+
+                async processAutoApproveQueue() {
+                    if (!this.autoApprove || this.isStreaming) return;
+                    const candidates = (this.aiActions || []).filter(
+                        (a) => a
+                            && a.status === 'pending'
+                            && a.nonce
+                            && a.impact?.level !== 'high'
+                            && !a._loading
+                            && !this.autoApprovedActionIds.includes(a.id)
+                    );
+
+                    for (const action of candidates) {
+                        if (!this.autoApprove) break;
+                        this.autoApprovedActionIds.push(action.id);
+                        await this.approveAction(action);
+                    }
+                },
+
+                manualContinue(action, isAutoContinuation = false) {
                     if (!action || this.isStreaming) return;
                     this.cancelAutoProceed();
                     const followUpText = `Approved: ${action.result || action.title}. Please proceed immediately with the next steps from my previous request.`;
-                    this.sendMessage(followUpText);
+                    this.sendMessage(followUpText, isAutoContinuation);
                 },
 
                 async rejectAction(action) {
@@ -1062,6 +1273,11 @@
                             const inList = this.aiActions.find(a => a.id === action.id);
                             if (inList) {
                                 inList.status = data.data.status;
+                                inList.examDraft = data.data.examDraft || inList.examDraft;
+                            }
+                            action.examDraft = data.data.examDraft || action.examDraft;
+                            if (this.examPreviewActionId === action.id) {
+                                this.syncExamEditorFromAction(action, true);
                             }
                         } else {
                             action.error = res.status === 409
@@ -1187,7 +1403,21 @@
                 },
 
                 regenerateReply(assistantIndex) {
-                    return this.retryFromError(assistantIndex);
+                    if (this.isStreaming) return;
+                    for (let i = assistantIndex - 1; i >= 0; i--) {
+                        const candidate = this.messages[i];
+                        if (candidate?.role === 'user' && candidate?.content) {
+                            const promptText = candidate.content;
+                            const editId = candidate.id || null;
+                            this.messages = this.messages.slice(0, i);
+                            this.sendMessage(promptText, false, {
+                                editMessageId: editId,
+                                truncateFromIndex: i,
+                                regenerate: !editId,
+                            });
+                            return;
+                        }
+                    }
                 },
 
                 followUpPrompts(msg, assistantIndex) {
@@ -1217,8 +1447,12 @@
                     ];
                 },
 
-                async sendMessage(explicitText = null) {
+                async sendMessage(explicitText = null, isAutoContinuation = false, options = {}) {
                     this.cancelAutoProceed();
+                    this.closeComposerMenu();
+                    if (!isAutoContinuation) {
+                        this.autoStepCount = 0;
+                    }
                     if (explicitText !== null) {
                         this.inputMessage = explicitText;
                     }
@@ -1332,6 +1566,11 @@
                         if (attachedFiles.length > 0) {
                             const formData = new FormData();
                             formData.append('message', text);
+                            if (options.editMessageId) formData.append('edit_message_id', String(options.editMessageId));
+                            if (options.truncateFromIndex !== undefined && options.truncateFromIndex !== null) {
+                                formData.append('truncate_from_index', String(options.truncateFromIndex));
+                            }
+                            if (options.regenerate) formData.append('regenerate', '1');
                             attachedFiles.forEach((att) => {
                                 if (att.file) {
                                     formData.append('attachments[]', att.file, att.name);
@@ -1340,7 +1579,13 @@
                             fetchBody = formData;
                         } else {
                             fetchHeaders['Content-Type'] = 'application/json';
-                            fetchBody = JSON.stringify({ message: text });
+                            const jsonBody = { message: text };
+                            if (options.editMessageId) jsonBody.edit_message_id = options.editMessageId;
+                            if (options.truncateFromIndex !== undefined && options.truncateFromIndex !== null) {
+                                jsonBody.truncate_from_index = options.truncateFromIndex;
+                            }
+                            if (options.regenerate) jsonBody.regenerate = true;
+                            fetchBody = JSON.stringify(jsonBody);
                         }
 
                         const response = await fetch(`/api/chats/${sessionId}/stream`, {
@@ -1409,8 +1654,19 @@
                                             }
                                         }
                                         assistantText += event.delta;
-                                        target.content = assistantText;
-                                        this.scrollToBottom();
+                                        this.scheduleStreamRender(assistantIndex, assistantText);
+                                    } else if (event.type === 'session_meta') {
+                                        if (event.title) {
+                                            const sRow = this.sessions.find((s) => s.id === sessionId);
+                                            if (sRow) sRow.title = event.title;
+                                        }
+                                        const userIdx = assistantIndex - 1;
+                                        if (event.user_message_id && this.messages[userIdx] && this.messages[userIdx].role === 'user') {
+                                            this.messages[userIdx].id = event.user_message_id;
+                                        }
+                                        if (event.assistant_message_id && target) {
+                                            target.id = event.assistant_message_id;
+                                        }
                                     }
                                 } catch (e) {
                                     // Ignore non-json or delta parse errors
@@ -1422,6 +1678,7 @@
                             this.messages[assistantIndex].content += '\n\n*(Echo encountered an issue: ' + (err.message || 'connection failed') + ')*';
                         }
                     } finally {
+                        this.flushStreamRender();
                         if (this.streamingTimer) {
                             clearInterval(this.streamingTimer);
                             this.streamingTimer = null;
@@ -1472,6 +1729,9 @@
                             }
                         }
                         this.scrollToBottom();
+                        if (this.autoApprove) {
+                            await this.processAutoApproveQueue();
+                        }
                     }
                 },
 
@@ -1488,6 +1748,32 @@
                 },
 
                 handleKeyDown(event) {
+                    if (this.composerMenuOpen && this.composerMenuItems.length > 0) {
+                        if (event.key === 'ArrowDown') {
+                            event.preventDefault();
+                            this.composerMenuIndex = (this.composerMenuIndex + 1) % this.composerMenuItems.length;
+                            return;
+                        }
+                        if (event.key === 'ArrowUp') {
+                            event.preventDefault();
+                            this.composerMenuIndex = (this.composerMenuIndex - 1 + this.composerMenuItems.length) % this.composerMenuItems.length;
+                            return;
+                        }
+                        if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
+                            event.preventDefault();
+                            const item = this.composerMenuItems[this.composerMenuIndex] || this.composerMenuItems[0];
+                            if (item) {
+                                this.selectComposerMenuItem(item);
+                            }
+                            return;
+                        }
+                        if (event.key === 'Escape') {
+                            event.preventDefault();
+                            this.closeComposerMenu();
+                            return;
+                        }
+                    }
+
                     if (event.key === 'Enter') {
                         if (event.shiftKey) {
                             // Shift + Enter: create a newline and expand textarea height
@@ -1746,6 +2032,1135 @@
                         this.isSpeaking = false;
                         this.speakingContent = null;
                     }
+                },
+
+                // Exam Draft Canvas & Inline Editor -----------------------------
+                get latestExamAction() {
+                    return (this.aiActions || []).find((a) => Boolean(a && a.examDraft)) || null;
+                },
+
+                get activeExamAction() {
+                    if (this.examPreviewActionId) {
+                        const match = (this.aiActions || []).find((a) => a && a.id === this.examPreviewActionId && a.examDraft);
+                        if (match) return match;
+                    }
+                    return this.latestExamAction;
+                },
+
+                get canEditExamDraft() {
+                    const action = this.activeExamAction;
+                    if (!action) return false;
+                    if (action.status === 'pending') return Boolean(action.nonce);
+                    return action.status === 'executed' && Boolean(action.examDraft?.createdExamId || action.examDraft?.targetExamId);
+                },
+
+                get canEditExamQuestions() {
+                    if (!this.canEditExamDraft) return false;
+                    const action = this.activeExamAction;
+                    if (action?.status === 'executed' && this.examEditor?.hasSubmissions) {
+                        return false;
+                    }
+                    return true;
+                },
+
+                resetExamPreviewState() {
+                    this.examPreviewOpen = false;
+                    this.examPreviewActionId = null;
+                    this.examPreviewTab = 'key';
+                    this.examEditor = null;
+                    this.examDraftDirty = false;
+                    this.examSaving = false;
+                    this.examSaveMessage = null;
+                    this.examSaveError = null;
+                    this.seenExamActionIds = [];
+                    this.advancedExamSettingsOpen = false;
+                    this.blockedStudentSearch = '';
+                    this.autoApprovedActionIds = [];
+                    this.autoStepCount = 0;
+                },
+
+                cloneExamDraft(draft) {
+                    if (!draft) return null;
+                    const questions = (Array.isArray(draft.questions) ? draft.questions : []).map((q, idx) => ({
+                        _uid: 'q_' + idx + '_' + Math.random().toString(36).slice(2, 7),
+                        text: q.text || '',
+                        type: q.type || 'multiple_choice',
+                        points: Math.max(1, parseInt(q.points, 10) || 1),
+                        correct_answer: q.correct_answer || '',
+                        grading_method: q.grading_method || 'ai',
+                        accepted_answers: (Array.isArray(q.accepted_answers) ? q.accepted_answers : []).map((a) => ({
+                            answer: a.answer || '',
+                        })),
+                        enumeration_items: (Array.isArray(q.enumeration_items) ? q.enumeration_items : []).map((e) => ({
+                            answer: e.answer || '',
+                            points: Math.max(1, parseInt(e.points, 10) || 1),
+                        })),
+                        matching_items: (Array.isArray(q.matching_items) ? q.matching_items : []).map((m) => ({
+                            prompt: m.prompt || '',
+                            answer: m.answer || '',
+                            points: Math.max(1, parseInt(m.points, 10) || 1),
+                        })),
+                        options: (Array.isArray(q.options) ? q.options : []).map((o) => ({
+                            text: o.text || '',
+                            is_correct: Boolean(o.is_correct),
+                        })),
+                    }));
+                    return {
+                        ...draft,
+                        sectionId: draft.sectionId ?? null,
+                        sectionLabel: draft.sectionLabel || 'All sections',
+                        gradingComponent: draft.gradingComponent || '',
+                        examStatus: draft.examStatus || 'draft',
+                        url: draft.url || '',
+                        xpRewardsEnabled: draft.xpRewardsEnabled !== undefined ? Boolean(draft.xpRewardsEnabled) : true,
+                        completionXp: draft.completionXp ?? 10,
+                        onTimeXp: draft.onTimeXp ?? 5,
+                        accuracyXpEnabled: draft.accuracyXpEnabled !== undefined ? Boolean(draft.accuracyXpEnabled) : true,
+                        setsCount: draft.setsCount ?? 1,
+                        setTitle: draft.setTitle || '',
+                        blockedUserIds: Array.isArray(draft.blockedUserIds) ? [...draft.blockedUserIds] : [],
+                        blockedCount: draft.blockedCount ?? 0,
+                        examDateInput: draft.examDateInput || '',
+                        endsAtInput: draft.endsAtInput || '',
+                        hasSubmissions: Boolean(draft.hasSubmissions),
+                        questions,
+                    };
+                },
+
+                syncExamEditorFromAction(action, force = false) {
+                    if (!action || !action.examDraft) return;
+                    const sameAction = this.examPreviewActionId === action.id;
+                    const sameRev = this.examEditor && this.examEditor.revision === action.examDraft.revision && this.examEditor.status === action.status;
+                    if (!force && sameAction && sameRev && this.examDraftDirty) {
+                        return;
+                    }
+                    this.examPreviewActionId = action.id;
+                    this.examEditor = this.cloneExamDraft(action.examDraft);
+                    this.examDraftDirty = false;
+                    this.examSaveError = null;
+                    if (
+                        (this.examEditor.setsCount || 1) > 1
+                        || (this.examEditor.blockedUserIds || []).length > 0
+                        || Boolean(this.examEditor.url)
+                        || this.examEditor.xpRewardsEnabled === false
+                    ) {
+                        this.advancedExamSettingsOpen = true;
+                    }
+                },
+
+                updateExamSection(rawId) {
+                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    const numericId = rawId !== '' && rawId !== null ? parseInt(rawId, 10) : null;
+                    this.examEditor.sectionId = Number.isNaN(numericId) ? null : numericId;
+                    if (this.examEditor.sectionId) {
+                        const sec = (this.workspaceSections || []).find((s) => Number(s.id) === Number(this.examEditor.sectionId));
+                        this.examEditor.sectionLabel = sec ? `${sec.name} (#${sec.id})` : ('Section #' + this.examEditor.sectionId);
+                    } else {
+                        this.examEditor.sectionLabel = 'All sections';
+                    }
+                    this.markExamDirty();
+                },
+
+                filteredBlockedStudentOptions() {
+                    const students = Array.isArray(this.workspaceStudents) ? this.workspaceStudents : [];
+                    const selectedSectionId = this.examEditor?.sectionId ? Number(this.examEditor.sectionId) : null;
+                    const blocked = Array.isArray(this.examEditor?.blockedUserIds) ? this.examEditor.blockedUserIds : [];
+                    const q = (this.blockedStudentSearch || '').trim().toLowerCase();
+
+                    return students.filter((stu) => {
+                        const isBlocked = blocked.includes(stu.id);
+                        const inSection = !selectedSectionId
+                            || isBlocked
+                            || (Array.isArray(stu.sectionIds) && stu.sectionIds.includes(selectedSectionId));
+                        if (!inSection) return false;
+                        return q === '' || (stu.name || '').toLowerCase().includes(q);
+                    });
+                },
+
+                toggleBlockedStudent(studentId) {
+                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    const current = Array.isArray(this.examEditor.blockedUserIds) ? [...this.examEditor.blockedUserIds] : [];
+                    const idx = current.indexOf(studentId);
+                    if (idx >= 0) {
+                        current.splice(idx, 1);
+                    } else {
+                        current.push(studentId);
+                    }
+                    this.examEditor.blockedUserIds = current;
+                    this.examEditor.blockedCount = current.length;
+                    this.markExamDirty();
+                },
+
+                examSettingsSummary() {
+                    if (!this.examEditor) return 'Defaults';
+                    const xpText = this.examEditor.xpRewardsEnabled === false ? 'XP Off' : 'XP On';
+                    const setsCount = Math.max(1, parseInt(this.examEditor.setsCount, 10) || 1);
+                    const setsText = setsCount === 1 ? '1 Set' : (setsCount + ' Sets');
+                    const blockedCount = (this.examEditor.blockedUserIds || []).length;
+                    const blockedText = blockedCount + ' Blocked';
+                    return `${xpText} · ${setsText} · ${blockedText}`;
+                },
+
+                formatPreviewDateTime(val) {
+                    if (!val) return '';
+                    const parsed = new Date(val);
+                    if (Number.isNaN(parsed.getTime())) return val;
+                    return parsed.toLocaleString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                    });
+                },
+
+                syncExamPreviewAfterActionsLoaded() {
+                    const examActions = (this.aiActions || []).filter((a) => a && a.examDraft);
+                    if (examActions.length === 0) return;
+
+                    const hadSeenAny = this.seenExamActionIds.length > 0;
+                    const unseenPending = examActions.find(
+                        (a) => a.status === 'pending' && !this.seenExamActionIds.includes(a.id)
+                    );
+                    const unseenUpdated = examActions.find(
+                        (a) => a.status !== 'rejected' && !this.seenExamActionIds.includes(a.id)
+                    );
+
+                    examActions.forEach((a) => {
+                        if (!this.seenExamActionIds.includes(a.id)) {
+                            this.seenExamActionIds.push(a.id);
+                        }
+                    });
+
+                    if (unseenPending) {
+                        this.openExamPreview(unseenPending);
+                        return;
+                    }
+
+                    if (hadSeenAny && unseenUpdated) {
+                        this.openExamPreview(unseenUpdated);
+                        return;
+                    }
+
+                    if (this.examPreviewActionId) {
+                        const current = examActions.find((a) => a.id === this.examPreviewActionId);
+                        if (current) {
+                            this.syncExamEditorFromAction(current, false);
+                        }
+                    }
+                },
+
+                openExamPreview(action) {
+                    const target = action && action.examDraft ? action : this.latestExamAction;
+                    if (!target || !target.examDraft) return;
+                    this.artifactPreviewOpen = false;
+                    this.syncExamEditorFromAction(target, false);
+                    this.examPreviewOpen = true;
+                    if (typeof window !== 'undefined' && window.innerWidth < 1360) {
+                        this.sidebarOpen = false;
+                    }
+                },
+
+                closeExamPreview() {
+                    this.examPreviewOpen = false;
+                },
+
+                toggleExamPreview() {
+                    if (this.examPreviewOpen) {
+                        this.closeExamPreview();
+                    } else {
+                        this.openExamPreview(this.activeExamAction);
+                    }
+                },
+
+                markExamDirty() {
+                    this.examDraftDirty = true;
+                    this.examSaveMessage = null;
+                    this.examSaveError = null;
+                },
+
+                resetExamEditor() {
+                    const action = this.activeExamAction;
+                    if (!action) return;
+                    this.syncExamEditorFromAction(action, true);
+                    this.examSaveMessage = null;
+                    this.examSaveError = null;
+                },
+
+                addExamQuestion(type = 'multiple_choice') {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const item = {
+                        _uid: 'q_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                        text: '',
+                        type,
+                        points: type === 'essay' ? 5 : (type === 'enumeration' || type === 'matching' ? 2 : 1),
+                        correct_answer: '',
+                        grading_method: 'ai',
+                        accepted_answers: [],
+                        enumeration_items: [],
+                        matching_items: [],
+                        options: [],
+                    };
+                    if (type === 'multiple_choice') {
+                        item.options = [
+                            { text: 'Choice A', is_correct: true },
+                            { text: 'Choice B', is_correct: false },
+                            { text: 'Choice C', is_correct: false },
+                            { text: 'Choice D', is_correct: false },
+                        ];
+                    } else if (type === 'true_false') {
+                        item.options = [
+                            { text: 'True', is_correct: true },
+                            { text: 'False', is_correct: false },
+                        ];
+                    } else if (type === 'enumeration') {
+                        item.enumeration_items = [
+                            { answer: 'Item 1', points: 1 },
+                            { answer: 'Item 2', points: 1 },
+                        ];
+                    } else if (type === 'matching') {
+                        item.matching_items = [
+                            { prompt: 'Term A', answer: 'Definition A', points: 1 },
+                            { prompt: 'Term B', answer: 'Definition B', points: 1 },
+                        ];
+                    }
+                    this.examEditor.questions.push(item);
+                    this.markExamDirty();
+                },
+
+                removeExamQuestion(qIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    this.examEditor.questions.splice(qIdx, 1);
+                    this.markExamDirty();
+                },
+
+                moveExamQuestion(qIdx, dir) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const targetIdx = qIdx + dir;
+                    const list = this.examEditor.questions;
+                    if (targetIdx < 0 || targetIdx >= list.length) return;
+                    const [moved] = list.splice(qIdx, 1);
+                    list.splice(targetIdx, 0, moved);
+                    this.markExamDirty();
+                },
+
+                changeExamQuestionType(qIdx, newType) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || q.type === newType) return;
+                    q.type = newType;
+                    if (newType === 'true_false') {
+                        q.options = [
+                            { text: 'True', is_correct: true },
+                            { text: 'False', is_correct: false },
+                        ];
+                        q.correct_answer = '';
+                        q.accepted_answers = [];
+                        q.enumeration_items = [];
+                        q.matching_items = [];
+                    } else if (newType === 'multiple_choice') {
+                        if (!Array.isArray(q.options) || q.options.length < 2) {
+                            q.options = [
+                                { text: 'Choice A', is_correct: true },
+                                { text: 'Choice B', is_correct: false },
+                                { text: 'Choice C', is_correct: false },
+                                { text: 'Choice D', is_correct: false },
+                            ];
+                        }
+                        q.correct_answer = '';
+                        q.accepted_answers = [];
+                        q.enumeration_items = [];
+                        q.matching_items = [];
+                    } else if (newType === 'enumeration') {
+                        q.options = [];
+                        q.correct_answer = '';
+                        q.accepted_answers = [];
+                        q.matching_items = [];
+                        if (!Array.isArray(q.enumeration_items) || q.enumeration_items.length === 0) {
+                            q.enumeration_items = [
+                                { answer: 'Item 1', points: 1 },
+                                { answer: 'Item 2', points: 1 },
+                            ];
+                        }
+                    } else if (newType === 'matching') {
+                        q.options = [];
+                        q.correct_answer = '';
+                        q.accepted_answers = [];
+                        q.enumeration_items = [];
+                        if (!Array.isArray(q.matching_items) || q.matching_items.length === 0) {
+                            q.matching_items = [
+                                { prompt: 'Term A', answer: 'Definition A', points: 1 },
+                                { prompt: 'Term B', answer: 'Definition B', points: 1 },
+                            ];
+                        }
+                    } else {
+                        q.options = [];
+                        q.enumeration_items = [];
+                        q.matching_items = [];
+                        if (newType === 'identification' && !Array.isArray(q.accepted_answers)) {
+                            q.accepted_answers = [];
+                        }
+                        if (newType === 'essay' && !q.grading_method) {
+                            q.grading_method = 'ai';
+                        }
+                    }
+                    this.markExamDirty();
+                },
+
+                addAcceptedAnswer(qIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q) return;
+                    q.accepted_answers = Array.isArray(q.accepted_answers) ? q.accepted_answers : [];
+                    if (q.accepted_answers.length >= 20) return;
+                    q.accepted_answers.push({ answer: '' });
+                    this.markExamDirty();
+                },
+
+                removeAcceptedAnswer(qIdx, aIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || !Array.isArray(q.accepted_answers)) return;
+                    q.accepted_answers.splice(aIdx, 1);
+                    this.markExamDirty();
+                },
+
+                addEnumerationItem(qIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q) return;
+                    q.enumeration_items = Array.isArray(q.enumeration_items) ? q.enumeration_items : [];
+                    if (q.enumeration_items.length >= 30) return;
+                    q.enumeration_items.push({ answer: 'Item ' + (q.enumeration_items.length + 1), points: 1 });
+                    this.markExamDirty();
+                },
+
+                removeEnumerationItem(qIdx, eIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || !Array.isArray(q.enumeration_items) || q.enumeration_items.length <= 1) return;
+                    q.enumeration_items.splice(eIdx, 1);
+                    this.markExamDirty();
+                },
+
+                addMatchingPair(qIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q) return;
+                    q.matching_items = Array.isArray(q.matching_items) ? q.matching_items : [];
+                    if (q.matching_items.length >= 30) return;
+                    q.matching_items.push({ prompt: 'Term ' + String.fromCharCode(65 + q.matching_items.length), answer: 'Match', points: 1 });
+                    this.markExamDirty();
+                },
+
+                removeMatchingPair(qIdx, mIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || !Array.isArray(q.matching_items) || q.matching_items.length <= 1) return;
+                    q.matching_items.splice(mIdx, 1);
+                    this.markExamDirty();
+                },
+
+                addQuestionOption(qIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q) return;
+                    q.options = Array.isArray(q.options) ? q.options : [];
+                    if (q.options.length >= 8) return;
+                    const letter = String.fromCharCode(65 + q.options.length);
+                    q.options.push({ text: 'Choice ' + letter, is_correct: q.options.length === 0 });
+                    this.markExamDirty();
+                },
+
+                removeQuestionOption(qIdx, oIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || !Array.isArray(q.options) || q.options.length <= 2) return;
+                    q.options.splice(oIdx, 1);
+                    if (!q.options.some((o) => o.is_correct)) {
+                        q.options[0].is_correct = true;
+                    }
+                    this.markExamDirty();
+                },
+
+                toggleCorrectOption(qIdx, oIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || !Array.isArray(q.options) || !q.options[oIdx]) return;
+                    q.options.forEach((opt, idx) => {
+                        opt.is_correct = idx === oIdx;
+                    });
+                    this.markExamDirty();
+                },
+
+                setTrueFalseAnswer(qIdx, oIdx) {
+                    this.toggleCorrectOption(qIdx, oIdx);
+                },
+
+                questionPoints(q) {
+                    if (!q) return 1;
+                    if (q.type === 'enumeration' && Array.isArray(q.enumeration_items) && q.enumeration_items.length > 0) {
+                        const sum = q.enumeration_items.reduce((acc, item) => acc + Math.max(1, parseInt(item.points, 10) || 1), 0);
+                        return Math.max(1, sum);
+                    }
+                    if (q.type === 'matching' && Array.isArray(q.matching_items) && q.matching_items.length > 0) {
+                        const sum = q.matching_items.reduce((acc, item) => acc + Math.max(1, parseInt(item.points, 10) || 1), 0);
+                        return Math.max(1, sum);
+                    }
+                    return Math.max(1, parseInt(q.points, 10) || 1);
+                },
+
+                pairAnswersForStudent(item) {
+                    if (!item || !Array.isArray(item.matching_items)) return [];
+                    return [...new Set(
+                        item.matching_items
+                            .map((pair) => (pair.answer || '').trim())
+                            .filter(Boolean)
+                    )].sort((a, b) => a.localeCompare(b));
+                },
+
+                computedExamTotalPoints() {
+                    if (!this.examEditor || !Array.isArray(this.examEditor.questions)) return 0;
+                    return this.examEditor.questions.reduce((sum, q) => sum + this.questionPoints(q), 0);
+                },
+
+                computedStudentParts() {
+                    if (!this.examEditor || !Array.isArray(this.examEditor.questions)) return [];
+                    const labels = {
+                        multiple_choice: 'Multiple Choice',
+                        true_false: 'True/False',
+                        identification: 'Identification',
+                        enumeration: 'Enumeration',
+                        matching: 'Matching Type',
+                        essay: 'Essay',
+                    };
+                    const order = [];
+                    const buckets = {};
+                    let runningNumber = 1;
+
+                    this.examEditor.questions.forEach((q) => {
+                        const type = q.type || 'multiple_choice';
+                        if (!buckets[type]) {
+                            buckets[type] = [];
+                            order.push(type);
+                        }
+                        buckets[type].push({
+                            ...q,
+                            number: runningNumber++,
+                            points: this.questionPoints(q),
+                        });
+                    });
+
+                    return order.map((type, idx) => {
+                        const label = labels[type] || 'Questions';
+                        const items = buckets[type];
+                        const totalPoints = items.reduce((sum, item) => sum + item.points, 0);
+                        return {
+                            partNumber: idx + 1,
+                            type,
+                            title: 'Part ' + (idx + 1) + ': ' + label,
+                            instructions: 'Answer all ' + label + ' questions.',
+                            totalPoints,
+                            questions: items,
+                        };
+                    });
+                },
+
+                async saveExamDraft() {
+                    const action = this.activeExamAction;
+                    if (!this.canEditExamDraft || !this.examEditor) return false;
+                    const title = (this.examEditor.title || '').trim();
+                    if (!title) {
+                        this.examSaveError = 'Exam title cannot be empty.';
+                        return false;
+                    }
+                    const invalidQ = (this.examEditor.questions || []).find((q) => !(q.text || '').trim());
+                    if (invalidQ) {
+                        this.examSaveError = 'Every question must have non-empty question text.';
+                        return false;
+                    }
+
+                    this.examSaving = true;
+                    this.examSaveError = null;
+                    this.examSaveMessage = null;
+
+                    try {
+                        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || this.csrfToken;
+                        const payload = {
+                            nonce: action.nonce || null,
+                            title,
+                            description: this.examEditor.description || null,
+                            term: (this.examEditor.term || '').trim() || null,
+                            section_id: this.examEditor.sectionId ? Number(this.examEditor.sectionId) : null,
+                            grading_component: this.examEditor.gradingComponent || null,
+                            status: this.examEditor.examStatus || 'draft',
+                            url: (this.examEditor.url || '').trim() || null,
+                            xp_rewards_enabled: Boolean(this.examEditor.xpRewardsEnabled),
+                            completion_xp: Math.min(100, Math.max(0, parseInt(this.examEditor.completionXp, 10) || 0)),
+                            on_time_xp: Math.min(100, Math.max(0, parseInt(this.examEditor.onTimeXp, 10) || 0)),
+                            accuracy_xp_enabled: Boolean(this.examEditor.accuracyXpEnabled),
+                            sets_count: Math.min(26, Math.max(1, parseInt(this.examEditor.setsCount, 10) || 1)),
+                            set_title: (this.examEditor.setTitle || '').trim() || null,
+                            blocked_user_ids: Array.isArray(this.examEditor.blockedUserIds) ? this.examEditor.blockedUserIds : [],
+                            duration_minutes: Math.min(600, Math.max(5, parseInt(this.examEditor.durationMinutes, 10) || 60)),
+                            exam_date: this.examEditor.examDateInput || null,
+                            ends_at: (this.examEditor.endsAtInput || '').trim(),
+                            questions: (this.examEditor.questions || []).map((q) => ({
+                                text: (q.text || '').trim(),
+                                type: q.type || 'multiple_choice',
+                                points: this.questionPoints(q),
+                                correct_answer: (q.correct_answer || '').trim() || null,
+                                grading_method: q.type === 'essay' ? (q.grading_method || 'ai') : undefined,
+                                accepted_answers: q.type === 'identification'
+                                    ? (q.accepted_answers || [])
+                                        .filter((a) => (a.answer || '').trim() !== '')
+                                        .map((a) => ({ answer: a.answer.trim() }))
+                                    : undefined,
+                                enumeration_items: q.type === 'enumeration'
+                                    ? (q.enumeration_items || [])
+                                        .filter((e) => (e.answer || '').trim() !== '')
+                                        .map((e) => ({ answer: e.answer.trim(), points: Math.min(100, Math.max(1, parseInt(e.points, 10) || 1)) }))
+                                    : undefined,
+                                matching_items: q.type === 'matching'
+                                    ? (q.matching_items || [])
+                                        .filter((m) => (m.prompt || '').trim() !== '' && (m.answer || '').trim() !== '')
+                                        .map((m) => ({
+                                            prompt: m.prompt.trim(),
+                                            answer: m.answer.trim(),
+                                            points: Math.min(100, Math.max(1, parseInt(m.points, 10) || 1)),
+                                        }))
+                                    : undefined,
+                                options: (q.type === 'multiple_choice' || q.type === 'true_false')
+                                    ? (q.options || [])
+                                        .filter((o) => (o.text || '').trim() !== '')
+                                        .map((o) => ({ text: o.text.trim(), is_correct: Boolean(o.is_correct) }))
+                                    : [],
+                            })),
+                        };
+
+                        const res = await fetch(`/api/ai-actions/${action.id}/draft`, {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': token,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            body: JSON.stringify(payload),
+                        });
+
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || !data.data) {
+                            this.examSaveError = data.message || ('Could not save draft changes (HTTP ' + res.status + ').');
+                            if (data.data) {
+                                Object.assign(action, data.data);
+                            }
+                            return false;
+                        }
+
+                        const updated = data.data;
+                        const idx = (this.aiActions || []).findIndex((a) => a.id === updated.id);
+                        if (idx >= 0) {
+                            this.aiActions[idx] = {
+                                ...this.aiActions[idx],
+                                ...updated,
+                            };
+                        }
+                        this.syncExamEditorFromAction(updated, true);
+                        this.examSaveMessage = 'Saved v' + (updated.examDraft?.revision || 2);
+                        setTimeout(() => {
+                            this.examSaveMessage = null;
+                        }, 3000);
+                        return true;
+                    } catch (e) {
+                        this.examSaveError = e.message || 'Could not save draft changes.';
+                        return false;
+                    } finally {
+                        this.examSaving = false;
+                    }
+                },
+
+                async approveExamFromPreview() {
+                    const action = this.activeExamAction;
+                    if (!action) return;
+                    if (this.examDraftDirty) {
+                        const saved = await this.saveExamDraft();
+                        if (!saved) return;
+                    }
+                    const freshAction = this.activeExamAction;
+                    await this.approveAction(freshAction);
+                },
+
+                scheduleStreamRender(index, text) {
+                    this._pendingStreamTargetIndex = index;
+                    this._pendingStreamText = text;
+                    if (typeof requestAnimationFrame !== 'function') {
+                        this.flushStreamRender();
+                        return;
+                    }
+                    if (this._streamRafId) return;
+                    this._streamRafId = requestAnimationFrame(() => {
+                        this._streamRafId = null;
+                        this.flushStreamRender();
+                    });
+                },
+
+                flushStreamRender() {
+                    if (this._streamRafId && typeof cancelAnimationFrame === 'function') {
+                        cancelAnimationFrame(this._streamRafId);
+                        this._streamRafId = null;
+                    }
+                    if (this._pendingStreamTargetIndex !== null && this._pendingStreamText !== null) {
+                        const target = this.messages[this._pendingStreamTargetIndex];
+                        if (target) {
+                            target.content = this._pendingStreamText;
+                            this.scrollToBottom();
+                        }
+                    }
+                    this._pendingStreamTargetIndex = null;
+                    this._pendingStreamText = null;
+                },
+
+                async selectModel(modelId) {
+                    const clean = String(modelId || '').trim();
+                    if (!clean || !this.isSuperAdmin || this.modelSwitching) return;
+                    this.modelSwitching = true;
+                    try {
+                        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || this.csrfToken;
+                        const res = await fetch('/api/chats/preferences/model', {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': token,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            body: JSON.stringify({ model: clean }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok && data.model) {
+                            this.modelName = data.model;
+                            if (Array.isArray(data.availableModels)) {
+                                this.availableModels = data.availableModels;
+                            }
+                            this.customModelInput = '';
+                            this.modelMenuOpen = false;
+                        }
+                    } catch (e) {
+                        console.error('Model switch failed:', e);
+                    } finally {
+                        this.modelSwitching = false;
+                    }
+                },
+
+                async saveUserPreferences() {
+                    if (this.preferencesSaving) return;
+                    this.preferencesSaving = true;
+                    this.preferencesError = null;
+                    this.preferencesSavedMessage = null;
+                    try {
+                        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || this.csrfToken;
+                        const res = await fetch('/api/chats/preferences', {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': token,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            body: JSON.stringify({
+                                response_style: this.userPreferences.responseStyle || 'balanced',
+                                custom_instructions: this.userPreferences.customInstructions || '',
+                            }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                            this.preferencesError = (data.errors && Object.values(data.errors).flat().join(' ')) || data.message || 'Could not save preferences.';
+                            return;
+                        }
+                        if (data.preferences) {
+                            this.userPreferences = data.preferences;
+                        }
+                        this.preferencesSavedMessage = 'Saved';
+                        setTimeout(() => { this.preferencesSavedMessage = null; }, 2500);
+                    } catch (e) {
+                        this.preferencesError = e.message || 'Could not save preferences.';
+                    } finally {
+                        this.preferencesSaving = false;
+                    }
+                },
+
+                startEditMessage(index) {
+                    const msg = this.messages[index];
+                    if (!msg || msg.role !== 'user' || this.isStreaming) return;
+                    this.editingMessageIndex = index;
+                    this.editingMessageText = msg.content || '';
+                },
+
+                cancelEditMessage() {
+                    this.editingMessageIndex = null;
+                    this.editingMessageText = '';
+                },
+
+                submitEditedMessage(index) {
+                    const msg = this.messages[index];
+                    const nextText = (this.editingMessageText || '').trim();
+                    if (!msg || !nextText || this.isStreaming) return;
+                    const editId = msg.id || null;
+                    this.cancelEditMessage();
+                    this.messages = this.messages.slice(0, index);
+                    this.sendMessage(nextText, false, {
+                        editMessageId: editId,
+                        truncateFromIndex: index,
+                    });
+                },
+
+                async submitMessageFeedback(msg, rating, note = null) {
+                    if (!msg || !msg.id || !this.activeSessionId) return;
+                    try {
+                        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || this.csrfToken;
+                        const res = await fetch(`/api/chats/${this.activeSessionId}/messages/${msg.id}/feedback`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': token,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            body: JSON.stringify({
+                                feedback: rating,
+                                feedback_note: note,
+                            }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok && data.data) {
+                            msg.feedback = data.data.feedback;
+                            msg.feedbackNote = data.data.feedbackNote;
+                        }
+                    } catch (e) {
+                        console.error('Feedback error:', e);
+                    }
+                },
+
+                handleComposerInput(event) {
+                    const el = event?.target;
+                    const value = String(this.inputMessage || '');
+                    const cursor = el && typeof el.selectionStart === 'number' ? el.selectionStart : value.length;
+                    const beforeCursor = value.slice(0, cursor);
+
+                    const slashMatch = beforeCursor.match(/(?:^|\s)(\/[a-z0-9_-]*)$/i);
+                    if (slashMatch) {
+                        const query = slashMatch[1].slice(1).toLowerCase();
+                        const startOffset = cursor - slashMatch[1].length;
+                        this._composerTriggerInfo = { mode: 'slash', start: startOffset, end: cursor };
+                        const items = this.slashCommands.filter((c) => c.command.slice(1).includes(query) || c.label.toLowerCase().includes(query));
+                        this.composerMenuMode = 'slash';
+                        this.composerMenuItems = items;
+                        this.composerMenuIndex = 0;
+                        this.composerMenuOpen = items.length > 0;
+                        return;
+                    }
+
+                    const mentionMatch = beforeCursor.match(/(?:^|\s)(@[^\s@"]*)$/);
+                    if (mentionMatch) {
+                        const query = mentionMatch[1].slice(1);
+                        const startOffset = cursor - mentionMatch[1].length;
+                        this._composerTriggerInfo = { mode: 'mention', start: startOffset, end: cursor };
+                        this.composerMenuMode = 'mention';
+                        this.populateLocalMentions(query);
+                        this.fetchRemoteMentions(query);
+                        return;
+                    }
+
+                    this.closeComposerMenu();
+                },
+
+                populateLocalMentions(query) {
+                    const q = String(query || '').trim().toLowerCase();
+                    const local = [];
+                    (this.workspaceSections || []).forEach((s) => {
+                        if (!q || s.name.toLowerCase().includes(q)) {
+                            local.push({
+                                type: 'section',
+                                id: s.id,
+                                label: s.name,
+                                subtitle: 'Section',
+                                insertText: '@' + 'Section "' + s.name + '"',
+                                url: `/admin/sections/${s.id}/edit`,
+                            });
+                        }
+                    });
+                    (this.workspaceStudents || []).forEach((stu) => {
+                        if (!q || stu.name.toLowerCase().includes(q)) {
+                            local.push({
+                                type: 'student',
+                                id: stu.id,
+                                label: stu.name,
+                                subtitle: 'Student',
+                                insertText: '@' + 'Student "' + stu.name + '"',
+                                url: `/admin/users/${stu.id}`,
+                            });
+                        }
+                    });
+                    this.composerMenuItems = local.slice(0, 8);
+                    this.composerMenuIndex = 0;
+                    this.composerMenuOpen = this.composerMenuItems.length > 0;
+                },
+
+                fetchRemoteMentions(query) {
+                    if (this._mentionTimer) clearTimeout(this._mentionTimer);
+                    this._mentionTimer = setTimeout(async () => {
+                        try {
+                            const res = await fetch('/api/chats/mentions?q=' + encodeURIComponent(query || ''), {
+                                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                            });
+                            if (!res.ok || !this._composerTriggerInfo || this._composerTriggerInfo.mode !== 'mention') return;
+                            const data = await res.json();
+                            if (Array.isArray(data.data) && data.data.length > 0) {
+                                this.composerMenuItems = data.data;
+                                this.composerMenuIndex = 0;
+                                this.composerMenuOpen = true;
+                            }
+                        } catch (e) {}
+                    }, 180);
+                },
+
+                selectComposerMenuItem(item) {
+                    if (!item) return;
+                    const trigger = this._composerTriggerInfo;
+                    if (this.composerMenuMode === 'slash') {
+                        const replacement = item.template || '';
+                        if (trigger && trigger.start > 0) {
+                            const raw = String(this.inputMessage || '');
+                            this.inputMessage = raw.slice(0, trigger.start) + replacement + raw.slice(trigger.end);
+                        } else {
+                            this.inputMessage = replacement;
+                        }
+                    } else {
+                        const raw = String(this.inputMessage || '');
+                        const insert = (item.insertText || ('@' + item.label)) + ' ';
+                        if (trigger) {
+                            this.inputMessage = raw.slice(0, trigger.start) + insert + raw.slice(trigger.end);
+                        } else {
+                            this.inputMessage = raw + insert;
+                        }
+                    }
+
+                    this.closeComposerMenu();
+                    this.$nextTick(() => {
+                        const input = this.$refs.composerInput || this.$refs.welcomeComposerInput;
+                        if (input) {
+                            this.autoGrowTextarea({ target: input });
+                            input.focus();
+                        }
+                    });
+                },
+
+                closeComposerMenu() {
+                    this.composerMenuOpen = false;
+                    this.composerMenuItems = [];
+                    this.composerMenuIndex = 0;
+                    this._composerTriggerInfo = null;
+                },
+
+                pillHref(pill) {
+                    if (!pill || !window.EchoChat || typeof window.EchoChat.resolvePillHref !== 'function') {
+                        return null;
+                    }
+                    return window.EchoChat.resolvePillHref(pill, this.workspaceEntities || []);
+                },
+
+                getMessageArtifact(msg) {
+                    if (!msg || msg.role !== 'assistant' || !msg.content) return null;
+                    if (!window.EchoChat || typeof window.EchoChat.extractMessageArtifact !== 'function') return null;
+                    return window.EchoChat.extractMessageArtifact(msg.content);
+                },
+
+                openMessageArtifact(msg) {
+                    const artifact = this.getMessageArtifact(msg);
+                    if (!artifact) return;
+                    this.examPreviewOpen = false;
+                    this.artifactPreviewActionId = null;
+                    this.activeMessageArtifact = artifact;
+                    this.artifactEditor = { ...artifact, revision: 1 };
+                    this.artifactPreviewTab = 'edit';
+                    this.artifactDirty = false;
+                    this.artifactSaveMessage = null;
+                    this.artifactSaveError = null;
+                    this.artifactPreviewOpen = true;
+                },
+
+                get latestArtifactAction() {
+                    return (this.aiActions || []).find((a) => Boolean(a && a.artifactDraft)) || null;
+                },
+
+                get activeArtifactAction() {
+                    if (this.artifactPreviewActionId) {
+                        const match = (this.aiActions || []).find((a) => a && a.id === this.artifactPreviewActionId && a.artifactDraft);
+                        if (match) return match;
+                    }
+                    return this.artifactPreviewActionId ? null : this.latestArtifactAction;
+                },
+
+                get canEditArtifactDraft() {
+                    const action = this.activeArtifactAction;
+                    if (!action) return false;
+                    if (action.status === 'pending') return Boolean(action.nonce);
+                    return action.status === 'executed';
+                },
+
+                resetArtifactPreviewState() {
+                    this.artifactPreviewOpen = false;
+                    this.artifactPreviewActionId = null;
+                    this.artifactPreviewTab = 'edit';
+                    this.artifactEditor = null;
+                    this.artifactDirty = false;
+                    this.artifactSaving = false;
+                    this.artifactSaveMessage = null;
+                    this.artifactSaveError = null;
+                    this.activeMessageArtifact = null;
+                    this.seenArtifactActionIds = [];
+                },
+
+                syncArtifactPreviewAfterActionsLoaded() {
+                    const actions = (this.aiActions || []).filter((a) => a && a.artifactDraft);
+                    if (actions.length === 0) return;
+
+                    const unseenPending = actions.find((a) => a.status === 'pending' && !this.seenArtifactActionIds.includes(a.id));
+                    actions.forEach((a) => {
+                        if (!this.seenArtifactActionIds.includes(a.id)) {
+                            this.seenArtifactActionIds.push(a.id);
+                        }
+                    });
+
+                    if (unseenPending && !this.examPreviewOpen) {
+                        this.openArtifactPreview(unseenPending);
+                    }
+                },
+
+                openArtifactPreview(action) {
+                    const target = action && action.artifactDraft ? action : this.latestArtifactAction;
+                    if (!target || !target.artifactDraft) return;
+                    this.examPreviewOpen = false;
+                    this.activeMessageArtifact = null;
+                    this.artifactPreviewActionId = target.id;
+                    this.artifactEditor = { ...target.artifactDraft };
+                    this.artifactPreviewTab = target.artifactDraft.kind === 'report' ? 'edit' : 'edit';
+                    this.artifactDirty = false;
+                    this.artifactSaveMessage = null;
+                    this.artifactSaveError = null;
+                    this.artifactPreviewOpen = true;
+                    if (typeof window !== 'undefined' && window.innerWidth < 1360) {
+                        this.sidebarOpen = false;
+                    }
+                },
+
+                closeArtifactPreview() {
+                    this.artifactPreviewOpen = false;
+                },
+
+                toggleArtifactPreview() {
+                    if (this.artifactPreviewOpen) {
+                        this.closeArtifactPreview();
+                    } else if (this.latestArtifactAction) {
+                        this.openArtifactPreview(this.latestArtifactAction);
+                    } else if (this.activeMessageArtifact) {
+                        this.artifactPreviewOpen = true;
+                    }
+                },
+
+                async saveArtifactDraft() {
+                    const action = this.activeArtifactAction;
+                    if (!action || !this.canEditArtifactDraft || !this.artifactEditor) return false;
+                    const title = (this.artifactEditor.title || '').trim();
+                    if (!title) {
+                        this.artifactSaveError = 'Title cannot be empty.';
+                        return false;
+                    }
+                    this.artifactSaving = true;
+                    this.artifactSaveError = null;
+                    this.artifactSaveMessage = null;
+                    try {
+                        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || this.csrfToken;
+                        const payload = {
+                            nonce: action.nonce || null,
+                            title,
+                            description: this.artifactEditor.description || null,
+                            link: this.artifactEditor.link || null,
+                            max_score: this.artifactEditor.maxScore || null,
+                            due_date: this.artifactEditor.dueDateInput || null,
+                        };
+                        const res = await fetch(`/api/ai-actions/${action.id}/artifact-draft`, {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': token,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            body: JSON.stringify(payload),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || !data.data) {
+                            this.artifactSaveError = data.message || ('Could not save draft (HTTP ' + res.status + ').');
+                            return false;
+                        }
+                        const updated = data.data;
+                        const idx = (this.aiActions || []).findIndex((a) => a.id === updated.id);
+                        if (idx >= 0) {
+                            this.aiActions[idx] = { ...this.aiActions[idx], ...updated };
+                        }
+                        if (updated.artifactDraft) {
+                            this.artifactEditor = { ...updated.artifactDraft };
+                        }
+                        this.artifactDirty = false;
+                        this.artifactSaveMessage = 'Saved v' + (updated.artifactDraft?.revision || 2);
+                        setTimeout(() => { this.artifactSaveMessage = null; }, 3000);
+                        return true;
+                    } catch (e) {
+                        this.artifactSaveError = e.message || 'Could not save draft.';
+                        return false;
+                    } finally {
+                        this.artifactSaving = false;
+                    }
+                },
+
+                async approveArtifactFromPreview() {
+                    const action = this.activeArtifactAction;
+                    if (!action) return;
+                    if (this.artifactDirty) {
+                        const saved = await this.saveArtifactDraft();
+                        if (!saved) return;
+                    }
+                    await this.approveAction(action);
+                    const fresh = (this.aiActions || []).find((a) => a.id === action.id);
+                    if (fresh && fresh.artifactDraft) {
+                        this.artifactEditor = { ...fresh.artifactDraft };
+                    }
+                },
+
+                artifactCopyContent() {
+                    if (!this.artifactEditor) return '';
+                    if (this.artifactEditor.kind === 'announcement' || this.artifactEditor.kind === 'assignment') {
+                        return (this.artifactEditor.title || '') + '\n\n' + (this.artifactEditor.description || '');
+                    }
+                    return this.artifactEditor.content || this.artifactEditor.summary || '';
+                },
+
+                downloadCurrentArtifact() {
+                    if (!this.artifactEditor) return;
+                    const ext = this.artifactEditor.extension || 'md';
+                    const content = this.artifactCopyContent();
+                    const slug = String(this.artifactEditor.title || 'artifact').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'artifact';
+                    const blob = new Blob([content], { type: ext === 'csv' ? 'text/csv;charset=utf-8;' : 'text/markdown;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = slug + '.' + ext;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
                 },
 
                 // Rendering lives in /js/ai-chat-format.js (window.EchoChat) so
