@@ -307,16 +307,16 @@
                         </span>
                         @if ($team_room['chitchat_enabled'])
                             <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset {{ $toneClasses('primary') }}">
-                                Chitchat on · {{ $team_room['chitchat_providers_count'] }} {{ $team_room['chitchat_providers_count'] === 1 ? 'provider' : 'providers' }}
+                                Lounge dialogue on · {{ $team_room['chitchat_providers_count'] }} {{ $team_room['chitchat_providers_count'] === 1 ? 'provider' : 'providers' }}
                             </span>
                         @else
                             <a href="{{ $ai_bots_settings_url }}" class="rounded-full px-2 py-0.5 text-[11px] font-medium text-gray-500 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-400 dark:ring-white/10 dark:hover:bg-white/5">
-                                Enable 3D chitchat in Settings
+                                Configure 3D lounge in Settings
                             </a>
                         @endif
                     </div>
                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                        Watch bots move around the 3D office and chitchat, or switch to the 2D floor to drag bots between stations.
+                        Watch each bot work in their own 3D office or take breaks at the coffee bar, gaming station, and nap lounge — or switch to the 2D floor to drag bots between stations.
                     </p>
                 </div>
 
@@ -328,7 +328,7 @@
                             wire:loading.attr="disabled"
                             class="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-primary-500 disabled:opacity-50"
                         >
-                            <span>Chat now</span>
+                            <span>Start dialogue</span>
                         </button>
                     @endif
 
@@ -390,8 +390,9 @@
                     <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <div class="flex flex-wrap items-center gap-1.5">
                             <button type="button" @click="officeController?.setCameraPreset('overview')" class="{{ $filterButton }} bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10">Overview</button>
-                            <button type="button" @click="officeController?.setCameraPreset('working')" class="{{ $filterButton }} bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10">Active Desk</button>
-                            <button type="button" @click="officeController?.setCameraPreset('sleeping')" class="{{ $filterButton }} bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10">Lounge</button>
+                            <button type="button" @click="officeController?.setCameraPreset('offices')" class="{{ $filterButton }} bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10">Offices</button>
+                            <button type="button" @click="officeController?.setCameraPreset('commons')" class="{{ $filterButton }} bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10">Coffee & Hub</button>
+                            <button type="button" @click="officeController?.setCameraPreset('recreation')" class="{{ $filterButton }} bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10">Gaming & Nap</button>
                         </div>
                         <span class="text-[11px] text-gray-500 dark:text-gray-400">
                             Drag to orbit · Scroll to zoom · Click a bot to inspect
@@ -401,7 +402,7 @@
                     <div
                         wire:ignore
                         x-ref="officeStage"
-                        class="relative h-[520px] w-full overflow-hidden rounded-xl border border-gray-200 bg-slate-50 dark:border-white/10 dark:bg-zinc-950"
+                        class="relative h-[560px] w-full overflow-hidden rounded-xl border border-gray-200 bg-slate-50 dark:border-white/10 dark:bg-zinc-950"
                     >
                         <div data-office-canvas class="h-full w-full"></div>
                         <div data-office-bubbles class="pointer-events-none absolute inset-0 overflow-hidden"></div>
@@ -656,12 +657,12 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h3 class="font-semibold text-gray-950 dark:text-white">Bot team room</h3>
-                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">How the specialists explain what they saw, suggest what happens next, and share casual office chitchat. Internal, super-admin only, and read-only — approval always stays with you.</p>
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">How the specialists explain what they saw, suggest what happens next, and share brief lounge remarks. Internal, super-admin only, and read-only — approval always stays with you.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5">
                         <button type="button" @click="roomFilter = 'all'" :class="roomFilter === 'all' ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900' : 'bg-gray-100 text-gray-600 dark:bg-white/5 dark:text-gray-300'" class="rounded-lg px-2.5 py-1 text-xs font-semibold transition">All</button>
                         <button type="button" @click="roomFilter = 'watchers'" :class="roomFilter === 'watchers' ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900' : 'bg-gray-100 text-gray-600 dark:bg-white/5 dark:text-gray-300'" class="rounded-lg px-2.5 py-1 text-xs font-semibold transition">Watchers</button>
-                        <button type="button" @click="roomFilter = 'chitchat'" :class="roomFilter === 'chitchat' ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900' : 'bg-gray-100 text-gray-600 dark:bg-white/5 dark:text-gray-300'" class="rounded-lg px-2.5 py-1 text-xs font-semibold transition">Chitchat</button>
+                        <button type="button" @click="roomFilter = 'chitchat'" :class="roomFilter === 'chitchat' ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900' : 'bg-gray-100 text-gray-600 dark:bg-white/5 dark:text-gray-300'" class="rounded-lg px-2.5 py-1 text-xs font-semibold transition">Lounge</button>
                         @if ($team_room['watchers_enabled'])
                             <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $toneClasses('success') }}">Watchers on</span>
                         @else
@@ -700,7 +701,7 @@
                                         'all_clear' => $toneClasses('success'),
                                         'chitchat' => 'bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-400/20',
                                         default => $toneClasses('gray'),
-                                    } }}">{{ str_replace('_', ' ', $entry['kind']) }}</span>
+                                    } }}">{{ $entry['kind'] === 'chitchat' ? 'lounge' : str_replace('_', ' ', $entry['kind']) }}</span>
                                     @if ($entry['severity'] === 'critical' || $entry['severity'] === 'warning')
                                         <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ring-inset {{ $severityClasses($entry['severity']) }}">{{ $entry['severity'] }}</span>
                                     @endif

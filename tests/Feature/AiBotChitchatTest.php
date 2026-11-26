@@ -186,11 +186,11 @@ it('renders the 3D office state and lets super admins trigger chitchat from Bot 
         ->assertOk()
         ->assertSee('3D Office')
         ->assertSee('bot-office-3d-state')
-        ->assertSee('Chat now');
+        ->assertSee('Start dialogue');
 
     Livewire::test(BotOperations::class)
         ->call('triggerChitchat')
-        ->assertNotified('Office chitchat posted');
+        ->assertNotified('Workplace dialogue posted');
 
     expect(AiBotTeamMessage::query()->where('kind', AiBotTeamMessage::KIND_CHITCHAT)->count())->toBe(2);
 });
