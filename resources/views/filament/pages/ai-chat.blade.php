@@ -15,6 +15,8 @@
         initialActiveSession: {{ Js::from($initialActiveSession) }},
         botPicker: {{ Js::from($botPicker) }},
         workspaceStats: {{ Js::from($workspaceStats) }},
+        workspaceSections: {{ Js::from($workspaceSections ?? []) }},
+        workspaceStudents: {{ Js::from($workspaceStudents ?? []) }},
     })"
     class="relative flex h-dvh w-full overflow-hidden bg-[#fafafa] text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100"
     data-ai-chat
@@ -593,6 +595,29 @@
                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
                                                 </svg>
                                             </button>
+                                            <button
+                                                type="button"
+                                                role="switch"
+                                                :aria-checked="autoApprove"
+                                                data-ai-auto-approve-toggle
+                                                @click="toggleAutoApprove()"
+                                                class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium transition"
+                                                :class="autoApprove
+                                                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/35 dark:bg-emerald-400/12 dark:text-emerald-300'
+                                                    : 'border-zinc-200/80 bg-zinc-100/70 text-zinc-500 hover:text-zinc-800 dark:border-zinc-700/80 dark:bg-zinc-800/70 dark:text-zinc-400 dark:hover:text-zinc-200'"
+                                                :title="autoApprove ? 'Auto-approve is ON for standard changes (high-impact actions still ask)' : 'Turn on Auto-approve to run standard staged actions without clicking Approve each time'"
+                                            >
+                                                <span
+                                                    class="relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors"
+                                                    :class="autoApprove ? 'bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700'"
+                                                >
+                                                    <span
+                                                        class="inline-block h-2.5 w-2.5 rounded-full bg-white shadow-2xs transition-transform"
+                                                        :class="autoApprove ? 'translate-x-3' : 'translate-x-0.5'"
+                                                    ></span>
+                                                </span>
+                                                <span>Auto-approve</span>
+                                            </button>
                                             <span class="hidden items-center gap-1.5 sm:flex">
                                                 <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
                                                 <span class="font-medium text-zinc-500 dark:text-zinc-400" x-text="providerLabel"></span>
@@ -963,6 +988,13 @@
                                                             Echo prepared this change for your review. Nothing is saved to the workspace until you approve.
                                                         </p>
                                                         <p
+                                                            x-show="autoApprove && action.impact?.level === 'high'"
+                                                            x-cloak
+                                                            class="mt-1 text-[11px] font-medium text-amber-700 dark:text-amber-300"
+                                                        >
+                                                            Auto-approve is skipped for high-impact operations; manual confirmation is required.
+                                                        </p>
+                                                        <p
                                                             x-show="action.impact?.level === 'high'"
                                                             x-cloak
                                                             class="mt-1 text-[11px] font-medium text-red-600 dark:text-red-400"
@@ -1092,7 +1124,18 @@
                                                             </div>
                                                         </div>
 
-                                                        <div x-show="continuationActionId !== action.id && !isStreaming" class="flex justify-end pt-0.5">
+                                                        <div x-show="continuationActionId === action.id" x-cloak class="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/8 px-3 py-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
+                                                            <span class="font-medium">Continuing to next step with Echo...</span>
+                                                            <button
+                                                                type="button"
+                                                                @click.stop.prevent="cancelAutoProceed()"
+                                                                class="cursor-pointer rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-700 ring-1 ring-zinc-200 transition hover:bg-zinc-50 dark:bg-zinc-900 dark:text-zinc-200 dark:ring-zinc-700"
+                                                            >
+                                                                Cancel
+                                                            </button>
+                                                        </div>
+
+                                                        <div x-show="!autoApprove && continuationActionId !== action.id && !isStreaming && hasRemainingMultiStepWork(action)" x-cloak class="flex justify-end pt-0.5">
                                                             <button
                                                                 type="button"
                                                                 @click.stop.prevent="manualContinue(action)"
@@ -1377,6 +1420,29 @@
                                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
                                     </svg>
+                                </button>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    :aria-checked="autoApprove"
+                                    data-ai-auto-approve-toggle
+                                    @click="toggleAutoApprove()"
+                                    class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium transition"
+                                    :class="autoApprove
+                                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/35 dark:bg-emerald-400/12 dark:text-emerald-300'
+                                        : 'border-zinc-200/80 bg-zinc-100/70 text-zinc-500 hover:text-zinc-800 dark:border-zinc-700/80 dark:bg-zinc-800/70 dark:text-zinc-400 dark:hover:text-zinc-200'"
+                                    :title="autoApprove ? 'Auto-approve is ON for standard changes (high-impact actions still ask)' : 'Turn on Auto-approve to run standard staged actions without clicking Approve each time'"
+                                >
+                                    <span
+                                        class="relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors"
+                                        :class="autoApprove ? 'bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700'"
+                                    >
+                                        <span
+                                            class="inline-block h-2.5 w-2.5 rounded-full bg-white shadow-2xs transition-transform"
+                                            :class="autoApprove ? 'translate-x-3' : 'translate-x-0.5'"
+                                        ></span>
+                                    </span>
+                                    <span>Auto-approve</span>
                                 </button>
                                 <span class="hidden sm:inline" x-text="providerLabel + ' · ' + modelName"></span>
                             </div>
