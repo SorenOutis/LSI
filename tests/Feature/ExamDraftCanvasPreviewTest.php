@@ -4,6 +4,7 @@ use App\Ai\Tools\CreateExamTool;
 use App\Ai\Tools\PostAnnouncementTool;
 use App\Filament\Pages\AdminAiChat;
 use App\Models\Exam;
+use App\Models\ExamSubmission;
 use App\Models\PendingAiAction;
 use App\Models\Section;
 use App\Models\User;
@@ -432,4 +433,175 @@ it('renders auto-approve toggle and ends_at preview controls on AdminAiChat', fu
         ->assertSee('data-ai-auto-approve-toggle', escape: false)
         ->assertSee('Ends At')
         ->assertSee('More Exam Settings');
+});
+
+it('allows inline editing of status, grading sheet, schedule, settings, and questions after exam approval', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    $workspaceId = app(WorkspaceContext::class)->id();
+    $section = Section::factory()->create([
+        'workspace_id' => $workspaceId,
+        'name' => 'BSIT-3A',
+    ]);
+    $student = User::factory()->create([
+        'is_admin' => false,
+        'current_workspace_id' => $workspaceId,
+    ]);
+    $student->workspaces()->attach($workspaceId, ['role' => 'student']);
+    $student->sections()->attach($section->id);
+
+    (new CreateExamTool)->handle(new Request([
+        'title' => 'Quiz: Queues',
+        'exam_date' => '2026-12-10 09:00',
+        'ends_at' => '2026-12-10 18:00',
+        'duration_minutes' => 15,
+        'status' => 'draft',
+        'questions' => [
+            [
+                'text' => 'A queue operates on FIFO.',
+                'type' => 'true_false',
+                'points' => 1,
+                'correct_answer' => 'True',
+            ],
+        ],
+    ]));
+
+    $action = PendingAiAction::query()->where('action_type', 'create_exam')->firstOrFail();
+    $nonce = app(PendingAiActionService::class)->present($action)['nonce'];
+
+    // Approve first (creates the draft exam in workspace, simulating Auto-approve or manual approve)
+    $this->postJson("/api/ai-actions/{$action->public_id}/approve", [
+        'nonce' => $nonce,
+    ])->assertOk();
+
+    $exam = Exam::query()->where('title', 'Quiz: Queues')->firstOrFail();
+    expect($exam->status)->toBe('draft')
+        ->and($exam->parts)->toHaveCount(1);
+
+    // Edit EVERY field post-creation without requiring a nonce
+    $patchRes = $this->patchJson("/api/ai-actions/{$action->public_id}/draft", [
+        'title' => 'Quiz: Queues (Updated)',
+        'description' => 'Updated directions for students.',
+        'term' => 'Finals',
+        'section_id' => $section->id,
+        'grading_component' => 'written_work',
+        'status' => 'published',
+        'url' => 'https://example.edu/queues-notes',
+        'xp_rewards_enabled' => true,
+        'completion_xp' => 15,
+        'on_time_xp' => 8,
+        'accuracy_xp_enabled' => false,
+        'sets_count' => 2,
+        'set_title' => 'Morning Batch',
+        'blocked_user_ids' => [$student->id],
+        'duration_minutes' => 30,
+        'exam_date' => '2026-12-12T10:00',
+        'ends_at' => '2026-12-12T20:00',
+        'questions' => [
+            [
+                'text' => 'Which method removes from the front of a queue?',
+                'type' => 'identification',
+                'points' => 2,
+                'correct_answer' => 'dequeue',
+            ],
+        ],
+    ])->assertOk();
+
+    $draft = $patchRes->json('data.examDraft');
+    expect($draft['status'])->toBe('executed')
+        ->and($draft['hasSubmissions'])->toBeFalse()
+        ->and($draft['examStatus'])->toBe('published')
+        ->and($draft['gradingComponent'])->toBe('written_work')
+        ->and($draft['term'])->toBe('Finals')
+        ->and($draft['sectionId'])->toBe($section->id)
+        ->and($draft['url'])->toBe('https://example.edu/queues-notes')
+        ->and($draft['completionXp'])->toBe(15)
+        ->and($draft['onTimeXp'])->toBe(8)
+        ->and($draft['accuracyXpEnabled'])->toBeFalse()
+        ->and($draft['setsCount'])->toBe(2)
+        ->and($draft['setTitle'])->toBe('Morning Batch')
+        ->and($draft['blockedUserIds'])->toBe([$student->id])
+        ->and($draft['totalPoints'])->toBe(2)
+        ->and($draft['questions'][0]['text'])->toBe('Which method removes from the front of a queue?');
+
+    $exam->refresh()->load(['sets', 'parts', 'blockedUsers']);
+    expect($exam->title)->toBe('Quiz: Queues (Updated)')
+        ->and($exam->status)->toBe('published')
+        ->and($exam->grading_component)->toBe('written_work')
+        ->and($exam->term)->toBe('Finals')
+        ->and($exam->section_id)->toBe($section->id)
+        ->and($exam->url)->toBe('https://example.edu/queues-notes')
+        ->and((int) $exam->completion_xp)->toBe(15)
+        ->and((int) $exam->on_time_xp)->toBe(8)
+        ->and($exam->accuracy_xp_enabled)->toBeFalse()
+        ->and($exam->sets)->toHaveCount(2)
+        ->and($exam->sets->first()->title)->toBe('Morning Batch')
+        ->and($exam->blockedUsers->pluck('id')->all())->toBe([$student->id])
+        ->and($exam->parts)->toHaveCount(1)
+        ->and($exam->parts->first()->type)->toBe('identification');
+
+    // Hydrate from live Exam on GET /api/ai-actions even if edited outside Echo
+    $exam->update(['status' => 'closed']);
+    $listRes = $this->getJson('/api/ai-actions')->assertOk();
+    $listed = collect($listRes->json('data'))->firstWhere('id', $action->public_id);
+    expect($listed['examDraft']['examStatus'])->toBe('closed');
+});
+
+it('locks executed exam questions when submissions exist while keeping status and settings editable', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    $student = User::factory()->create(['is_admin' => false]);
+
+    (new CreateExamTool)->handle(new Request([
+        'title' => 'Submitted Exam',
+        'exam_date' => '2026-12-10 09:00',
+        'duration_minutes' => 20,
+        'status' => 'published',
+        'questions' => [
+            [
+                'text' => 'Original live question stem',
+                'type' => 'true_false',
+                'points' => 1,
+                'correct_answer' => 'True',
+            ],
+        ],
+    ]));
+
+    $action = PendingAiAction::query()->where('action_type', 'create_exam')->firstOrFail();
+    $nonce = app(PendingAiActionService::class)->present($action)['nonce'];
+    $this->postJson("/api/ai-actions/{$action->public_id}/approve", ['nonce' => $nonce])->assertOk();
+
+    $exam = Exam::query()->where('title', 'Submitted Exam')->with('parts')->firstOrFail();
+    $part = $exam->parts->firstOrFail();
+
+    ExamSubmission::query()->create([
+        'user_id' => $student->id,
+        'exam_id' => $exam->id,
+        'exam_part_id' => $part->id,
+        'answers' => [0 => 'True'],
+        'status' => 'submitted',
+    ]);
+
+    $res = $this->patchJson("/api/ai-actions/{$action->public_id}/draft", [
+        'title' => 'Submitted Exam',
+        'status' => 'closed',
+        'grading_component' => 'performance_task',
+        'duration_minutes' => 25,
+        'exam_date' => '2026-12-10T09:00',
+        'ends_at' => '2026-12-11T09:00',
+        'questions' => [
+            [
+                'text' => 'Should NOT overwrite live submitted question',
+                'type' => 'essay',
+                'points' => 10,
+            ],
+        ],
+    ])->assertOk();
+
+    expect($res->json('data.examDraft.hasSubmissions'))->toBeTrue()
+        ->and($res->json('data.examDraft.examStatus'))->toBe('closed')
+        ->and($res->json('data.examDraft.gradingComponent'))->toBe('performance_task')
+        ->and($res->json('data.examDraft.questions.0.text'))->toBe('Original live question stem');
 });

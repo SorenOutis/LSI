@@ -119,7 +119,7 @@
                             'bg-red-500/12 text-red-700 dark:text-red-300': activeExamAction?.status === 'rejected',
                             'bg-zinc-200/80 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400': !['pending', 'executed', 'rejected'].includes(activeExamAction?.status || ''),
                         }"
-                        x-text="activeExamAction?.status === 'pending' ? 'Draft · Editable' : (activeExamAction?.status === 'executed' ? 'Saved as Draft Exam' : (activeExamAction?.status || 'Draft'))"
+                        x-text="activeExamAction?.status === 'pending' ? 'Draft · Editable' : (activeExamAction?.status === 'executed' ? ((examEditor.examStatus === 'published' ? 'Published' : (examEditor.examStatus === 'closed' ? 'Closed' : 'Saved Draft')) + (canEditExamDraft ? ' · Editable' : '')) : (activeExamAction?.status || 'Draft'))"
                     ></span>
                 </div>
 
@@ -432,6 +432,13 @@
                 </p>
             </div>
 
+            <div
+                x-show="activeExamAction?.status === 'executed' && examEditor?.hasSubmissions"
+                class="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-200"
+            >
+                Questions are locked because students already have submissions. Status, schedule, grading sheet, and exam settings remain editable.
+            </div>
+
             {{-- Empty State --}}
             <div
                 x-show="(examEditor.questions || []).length === 0"
@@ -453,7 +460,7 @@
                                 <select
                                     :value="q.type"
                                     @change="changeExamQuestionType(qIdx, $event.target.value)"
-                                    :disabled="!canEditExamDraft"
+                                    :disabled="!canEditExamQuestions"
                                     class="rounded-lg border border-zinc-200/80 bg-zinc-50 px-2 py-1 text-[11px] font-medium text-zinc-700 focus:border-amber-500/60 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                                 >
                                     <option value="multiple_choice">Multiple Choice</option>
@@ -471,13 +478,13 @@
                                         max="100"
                                         x-model.number="q.points"
                                         @input="markExamDirty()"
-                                        :readonly="!canEditExamDraft"
+                                        :readonly="!canEditExamQuestions"
                                         class="w-10 border-0 bg-transparent p-0 text-right font-mono text-[11px] font-semibold text-zinc-900 focus:ring-0 focus:outline-none dark:text-zinc-100"
                                     />
                                     <span>pts</span>
                                 </label>
 
-                                <div x-show="canEditExamDraft" class="flex items-center gap-0.5">
+                                <div x-show="canEditExamQuestions" class="flex items-center gap-0.5">
                                     <button
                                         type="button"
                                         @click="moveExamQuestion(qIdx, -1)"
@@ -519,7 +526,7 @@
                             rows="2"
                             x-model="q.text"
                             @input="markExamDirty()"
-                            :readonly="!canEditExamDraft"
+                            :readonly="!canEditExamQuestions"
                             placeholder="Enter question text..."
                             class="w-full resize-none rounded-xl border border-zinc-200/80 bg-[#fafafa] px-3 py-2 text-xs leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-amber-500/60 focus:bg-white focus:outline-none dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-100 dark:focus:bg-zinc-950"
                         ></textarea>
@@ -536,7 +543,7 @@
                                     <button
                                         type="button"
                                         @click="toggleCorrectOption(qIdx, oIdx)"
-                                        :disabled="!canEditExamDraft"
+                                        :disabled="!canEditExamQuestions"
                                         class="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[10px] font-semibold transition disabled:cursor-default"
                                         :class="opt.is_correct
                                             ? 'bg-emerald-500 text-white'
@@ -549,14 +556,14 @@
                                         type="text"
                                         x-model="opt.text"
                                         @input="markExamDirty()"
-                                        :readonly="!canEditExamDraft"
+                                        :readonly="!canEditExamQuestions"
                                         class="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-zinc-800 focus:ring-0 focus:outline-none dark:text-zinc-200"
                                     />
 
                                     <span x-show="opt.is_correct" class="shrink-0 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">Key</span>
 
                                     <button
-                                        x-show="canEditExamDraft && (q.options || []).length > 2"
+                                        x-show="canEditExamQuestions && (q.options || []).length > 2"
                                         type="button"
                                         @click="removeQuestionOption(qIdx, oIdx)"
                                         class="cursor-pointer rounded p-0.5 text-zinc-400 transition hover:text-red-500"
@@ -570,7 +577,7 @@
                             </template>
 
                             <button
-                                x-show="canEditExamDraft && (q.options || []).length < 8"
+                                x-show="canEditExamQuestions && (q.options || []).length < 8"
                                 type="button"
                                 @click="addQuestionOption(qIdx)"
                                 class="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
@@ -585,7 +592,7 @@
                                 <button
                                     type="button"
                                     @click="setTrueFalseAnswer(qIdx, oIdx)"
-                                    :disabled="!canEditExamDraft"
+                                    :disabled="!canEditExamQuestions"
                                     class="flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-xs font-medium transition disabled:cursor-default"
                                     :class="opt.is_correct
                                         ? 'border-emerald-500/45 bg-emerald-500/10 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200'
@@ -604,7 +611,7 @@
                                 type="text"
                                 x-model="q.correct_answer"
                                 @input="markExamDirty()"
-                                :readonly="!canEditExamDraft"
+                                :readonly="!canEditExamQuestions"
                                 placeholder="Exact expected answer..."
                                 class="w-full rounded-xl border border-emerald-500/35 bg-emerald-500/6 px-3 py-1.5 text-xs font-medium text-emerald-900 placeholder:text-emerald-700/50 focus:border-emerald-500 focus:outline-none dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
                             />
@@ -617,7 +624,7 @@
                                 <div class="inline-flex rounded-lg bg-zinc-100 p-0.5 text-[11px] dark:bg-zinc-800">
                                     <button
                                         type="button"
-                                        @click="if (canEditExamDraft) { q.grading_method = 'ai'; markExamDirty(); }"
+                                        @click="if (canEditExamQuestions) { q.grading_method = 'ai'; markExamDirty(); }"
                                         class="cursor-pointer rounded-md px-2 py-0.5 font-medium transition"
                                         :class="(q.grading_method || 'ai') === 'ai' ? 'bg-white text-zinc-900 shadow-2xs dark:bg-zinc-900 dark:text-zinc-100' : 'text-zinc-500 dark:text-zinc-400'"
                                     >
@@ -625,7 +632,7 @@
                                     </button>
                                     <button
                                         type="button"
-                                        @click="if (canEditExamDraft) { q.grading_method = 'manual'; markExamDirty(); }"
+                                        @click="if (canEditExamQuestions) { q.grading_method = 'manual'; markExamDirty(); }"
                                         class="cursor-pointer rounded-md px-2 py-0.5 font-medium transition"
                                         :class="q.grading_method === 'manual' ? 'bg-white text-zinc-900 shadow-2xs dark:bg-zinc-900 dark:text-zinc-100' : 'text-zinc-500 dark:text-zinc-400'"
                                     >
@@ -637,7 +644,7 @@
                                 type="text"
                                 x-model="q.correct_answer"
                                 @input="markExamDirty()"
-                                :readonly="!canEditExamDraft"
+                                :readonly="!canEditExamQuestions"
                                 placeholder="Optional grading rubric / key concepts..."
                                 class="w-full rounded-xl border border-zinc-200/80 bg-[#fafafa] px-3 py-1.5 text-xs text-zinc-700 placeholder:text-zinc-400 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-300"
                             />
@@ -647,7 +654,7 @@
             </div>
 
             {{-- Quick Add Question Bar --}}
-            <div x-show="canEditExamDraft" class="rounded-2xl border border-dashed border-zinc-200/90 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-900/40">
+            <div x-show="canEditExamQuestions" class="rounded-2xl border border-dashed border-zinc-200/90 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-900/40">
                 <p class="mb-2 text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Add question item</p>
                 <div class="flex flex-wrap gap-1.5">
                     <button type="button" @click="addExamQuestion('multiple_choice')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ Multiple Choice</button>
@@ -766,7 +773,7 @@
                     @click="saveExamDraft()"
                     :disabled="examSaving"
                     class="cursor-pointer rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-500/25 disabled:opacity-50 dark:bg-amber-400/15 dark:text-amber-200"
-                    x-text="examSaving ? 'Saving...' : 'Save Draft Changes'"
+                    x-text="examSaving ? 'Saving...' : (activeExamAction?.status === 'executed' ? 'Save Exam Changes' : 'Save Draft Changes')"
                 ></button>
             </div>
         </div>
@@ -794,7 +801,10 @@
         </div>
 
         <div x-show="activeExamAction?.status === 'executed'" class="flex items-center justify-between gap-2">
-            <span class="text-xs font-medium text-emerald-700 dark:text-emerald-300">Draft exam saved to workspace</span>
+            <span
+                class="text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                x-text="examEditor?.examStatus === 'published' ? 'Published exam in workspace' : (examEditor?.examStatus === 'closed' ? 'Closed exam in workspace' : 'Draft exam saved to workspace')"
+            ></span>
             <a
                 :href="activeExamAction?.examDraft?.editorUrl || '/admin/exams'"
                 target="_top"

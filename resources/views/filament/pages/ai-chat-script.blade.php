@@ -1876,7 +1876,18 @@
 
                 get canEditExamDraft() {
                     const action = this.activeExamAction;
-                    return Boolean(action && action.status === 'pending' && action.nonce);
+                    if (!action) return false;
+                    if (action.status === 'pending') return Boolean(action.nonce);
+                    return action.status === 'executed' && Boolean(action.examDraft?.createdExamId);
+                },
+
+                get canEditExamQuestions() {
+                    if (!this.canEditExamDraft) return false;
+                    const action = this.activeExamAction;
+                    if (action?.status === 'executed' && this.examEditor?.hasSubmissions) {
+                        return false;
+                    }
+                    return true;
                 },
 
                 resetExamPreviewState() {
@@ -1927,6 +1938,7 @@
                         blockedCount: draft.blockedCount ?? 0,
                         examDateInput: draft.examDateInput || '',
                         endsAtInput: draft.endsAtInput || '',
+                        hasSubmissions: Boolean(draft.hasSubmissions),
                         questions,
                     };
                 },
@@ -2082,7 +2094,7 @@
                 },
 
                 addExamQuestion(type = 'multiple_choice') {
-                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
                     const item = {
                         _uid: 'q_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
                         text: '',
@@ -2110,13 +2122,13 @@
                 },
 
                 removeExamQuestion(qIdx) {
-                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
                     this.examEditor.questions.splice(qIdx, 1);
                     this.markExamDirty();
                 },
 
                 moveExamQuestion(qIdx, dir) {
-                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
                     const targetIdx = qIdx + dir;
                     const list = this.examEditor.questions;
                     if (targetIdx < 0 || targetIdx >= list.length) return;
@@ -2126,7 +2138,7 @@
                 },
 
                 changeExamQuestionType(qIdx, newType) {
-                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
                     const q = this.examEditor.questions[qIdx];
                     if (!q || q.type === newType) return;
                     q.type = newType;
@@ -2156,7 +2168,7 @@
                 },
 
                 addQuestionOption(qIdx) {
-                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
                     const q = this.examEditor.questions[qIdx];
                     if (!q) return;
                     q.options = Array.isArray(q.options) ? q.options : [];
@@ -2167,7 +2179,7 @@
                 },
 
                 removeQuestionOption(qIdx, oIdx) {
-                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
                     const q = this.examEditor.questions[qIdx];
                     if (!q || !Array.isArray(q.options) || q.options.length <= 2) return;
                     q.options.splice(oIdx, 1);
@@ -2178,7 +2190,7 @@
                 },
 
                 toggleCorrectOption(qIdx, oIdx) {
-                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
                     const q = this.examEditor.questions[qIdx];
                     if (!q || !Array.isArray(q.options) || !q.options[oIdx]) return;
                     q.options.forEach((opt, idx) => {
@@ -2238,7 +2250,7 @@
 
                 async saveExamDraft() {
                     const action = this.activeExamAction;
-                    if (!action || !action.nonce || !this.examEditor) return false;
+                    if (!this.canEditExamDraft || !this.examEditor) return false;
                     const title = (this.examEditor.title || '').trim();
                     if (!title) {
                         this.examSaveError = 'Exam title cannot be empty.';
@@ -2257,7 +2269,7 @@
                     try {
                         const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || this.csrfToken;
                         const payload = {
-                            nonce: action.nonce,
+                            nonce: action.nonce || null,
                             title,
                             description: this.examEditor.description || null,
                             term: (this.examEditor.term || '').trim() || null,

@@ -137,6 +137,10 @@
             box-shadow: none;
         }
 
+        .dark .echo-exam-preview-pane {
+            color-scheme: dark;
+        }
+
         @media (min-width: 1024px) {
             .echo-chat-main {
                 min-width: 380px;
