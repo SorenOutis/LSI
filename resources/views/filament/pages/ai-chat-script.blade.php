@@ -64,6 +64,17 @@
                 voiceErrorTimer: null,
                 isSpeaking: false,
 
+                examPreviewOpen: false,
+                examPreviewActionId: null,
+                examPreviewTab: 'key',
+                examEditor: null,
+                examDraftDirty: false,
+                examSaving: false,
+                examSaveMessage: null,
+                examSaveError: null,
+                examRevisionPrompt: '',
+                seenExamActionIds: [],
+
                 init() {
                     this.isListening = false;
                     this.isStreaming = false;
@@ -341,6 +352,7 @@
 
                     this.messages = [];
                     this.aiActions = [];
+                    this.resetExamPreviewState();
 
                     try {
                         const res = await fetch(`/api/chats/${identifier}/messages`, {
@@ -413,6 +425,7 @@
                     this.activeSessionUuid = null;
                     this.messages = [];
                     this.aiActions = [];
+                    this.resetExamPreviewState();
                     this.inputMessage = '';
 
                     const url = new URL(window.location.href);
@@ -561,6 +574,7 @@
                                     _collapsed: existing?._collapsed ?? false
                                 };
                             });
+                            this.syncExamPreviewAfterActionsLoaded();
                         }
                     } catch (e) {
                         console.error('Error loading AI actions:', e);
@@ -991,6 +1005,11 @@
                             if (inList) {
                                 inList.status = data.data.status;
                                 inList.result = data.data.result;
+                                inList.examDraft = data.data.examDraft || inList.examDraft;
+                            }
+                            action.examDraft = data.data.examDraft || action.examDraft;
+                            if (this.examPreviewActionId === action.id) {
+                                this.syncExamEditorFromAction(action, true);
                             }
                             this.handleActionApproved(action);
                         } else {
@@ -1062,6 +1081,11 @@
                             const inList = this.aiActions.find(a => a.id === action.id);
                             if (inList) {
                                 inList.status = data.data.status;
+                                inList.examDraft = data.data.examDraft || inList.examDraft;
+                            }
+                            action.examDraft = data.data.examDraft || action.examDraft;
+                            if (this.examPreviewActionId === action.id) {
+                                this.syncExamEditorFromAction(action, true);
                             }
                         } else {
                             action.error = res.status === 409
@@ -1746,6 +1770,391 @@
                         this.isSpeaking = false;
                         this.speakingContent = null;
                     }
+                },
+
+                // Exam Draft Canvas & Inline Editor -----------------------------
+                get latestExamAction() {
+                    return (this.aiActions || []).find((a) => Boolean(a && a.examDraft)) || null;
+                },
+
+                get activeExamAction() {
+                    if (this.examPreviewActionId) {
+                        const match = (this.aiActions || []).find((a) => a && a.id === this.examPreviewActionId && a.examDraft);
+                        if (match) return match;
+                    }
+                    return this.latestExamAction;
+                },
+
+                get canEditExamDraft() {
+                    const action = this.activeExamAction;
+                    return Boolean(action && action.status === 'pending' && action.nonce);
+                },
+
+                resetExamPreviewState() {
+                    this.examPreviewOpen = false;
+                    this.examPreviewActionId = null;
+                    this.examPreviewTab = 'key';
+                    this.examEditor = null;
+                    this.examDraftDirty = false;
+                    this.examSaving = false;
+                    this.examSaveMessage = null;
+                    this.examSaveError = null;
+                    this.examRevisionPrompt = '';
+                    this.seenExamActionIds = [];
+                },
+
+                cloneExamDraft(draft) {
+                    if (!draft) return null;
+                    const questions = (Array.isArray(draft.questions) ? draft.questions : []).map((q, idx) => ({
+                        _uid: 'q_' + idx + '_' + Math.random().toString(36).slice(2, 7),
+                        text: q.text || '',
+                        type: q.type || 'multiple_choice',
+                        points: Math.max(1, parseInt(q.points, 10) || 1),
+                        correct_answer: q.correct_answer || '',
+                        grading_method: q.grading_method || 'ai',
+                        options: (Array.isArray(q.options) ? q.options : []).map((o) => ({
+                            text: o.text || '',
+                            is_correct: Boolean(o.is_correct),
+                        })),
+                    }));
+                    return {
+                        ...draft,
+                        questions,
+                    };
+                },
+
+                syncExamEditorFromAction(action, force = false) {
+                    if (!action || !action.examDraft) return;
+                    const sameAction = this.examPreviewActionId === action.id;
+                    const sameRev = this.examEditor && this.examEditor.revision === action.examDraft.revision && this.examEditor.status === action.status;
+                    if (!force && sameAction && sameRev && this.examDraftDirty) {
+                        return;
+                    }
+                    this.examPreviewActionId = action.id;
+                    this.examEditor = this.cloneExamDraft(action.examDraft);
+                    this.examDraftDirty = false;
+                    this.examSaveError = null;
+                },
+
+                syncExamPreviewAfterActionsLoaded() {
+                    const examActions = (this.aiActions || []).filter((a) => a && a.examDraft);
+                    if (examActions.length === 0) return;
+
+                    const unseenPending = examActions.find(
+                        (a) => a.status === 'pending' && !this.seenExamActionIds.includes(a.id)
+                    );
+
+                    examActions.forEach((a) => {
+                        if (!this.seenExamActionIds.includes(a.id)) {
+                            this.seenExamActionIds.push(a.id);
+                        }
+                    });
+
+                    if (unseenPending) {
+                        this.openExamPreview(unseenPending);
+                        return;
+                    }
+
+                    if (this.examPreviewActionId) {
+                        const current = examActions.find((a) => a.id === this.examPreviewActionId);
+                        if (current) {
+                            this.syncExamEditorFromAction(current, false);
+                        }
+                    }
+                },
+
+                openExamPreview(action) {
+                    const target = action && action.examDraft ? action : this.latestExamAction;
+                    if (!target || !target.examDraft) return;
+                    this.syncExamEditorFromAction(target, false);
+                    this.examPreviewOpen = true;
+                    if (typeof window !== 'undefined' && window.innerWidth < 1360) {
+                        this.sidebarOpen = false;
+                    }
+                },
+
+                closeExamPreview() {
+                    this.examPreviewOpen = false;
+                },
+
+                toggleExamPreview() {
+                    if (this.examPreviewOpen) {
+                        this.closeExamPreview();
+                    } else {
+                        this.openExamPreview(this.activeExamAction);
+                    }
+                },
+
+                markExamDirty() {
+                    this.examDraftDirty = true;
+                    this.examSaveMessage = null;
+                    this.examSaveError = null;
+                },
+
+                resetExamEditor() {
+                    const action = this.activeExamAction;
+                    if (!action) return;
+                    this.syncExamEditorFromAction(action, true);
+                    this.examSaveMessage = null;
+                    this.examSaveError = null;
+                },
+
+                addExamQuestion(type = 'multiple_choice') {
+                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    const item = {
+                        _uid: 'q_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                        text: '',
+                        type,
+                        points: type === 'essay' ? 5 : 1,
+                        correct_answer: '',
+                        grading_method: 'ai',
+                        options: [],
+                    };
+                    if (type === 'multiple_choice') {
+                        item.options = [
+                            { text: 'Choice A', is_correct: true },
+                            { text: 'Choice B', is_correct: false },
+                            { text: 'Choice C', is_correct: false },
+                            { text: 'Choice D', is_correct: false },
+                        ];
+                    } else if (type === 'true_false') {
+                        item.options = [
+                            { text: 'True', is_correct: true },
+                            { text: 'False', is_correct: false },
+                        ];
+                    }
+                    this.examEditor.questions.push(item);
+                    this.markExamDirty();
+                },
+
+                removeExamQuestion(qIdx) {
+                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    this.examEditor.questions.splice(qIdx, 1);
+                    this.markExamDirty();
+                },
+
+                moveExamQuestion(qIdx, dir) {
+                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    const targetIdx = qIdx + dir;
+                    const list = this.examEditor.questions;
+                    if (targetIdx < 0 || targetIdx >= list.length) return;
+                    const [moved] = list.splice(qIdx, 1);
+                    list.splice(targetIdx, 0, moved);
+                    this.markExamDirty();
+                },
+
+                changeExamQuestionType(qIdx, newType) {
+                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || q.type === newType) return;
+                    q.type = newType;
+                    if (newType === 'true_false') {
+                        q.options = [
+                            { text: 'True', is_correct: true },
+                            { text: 'False', is_correct: false },
+                        ];
+                        q.correct_answer = '';
+                    } else if (newType === 'multiple_choice') {
+                        if (!Array.isArray(q.options) || q.options.length < 2) {
+                            q.options = [
+                                { text: 'Choice A', is_correct: true },
+                                { text: 'Choice B', is_correct: false },
+                                { text: 'Choice C', is_correct: false },
+                                { text: 'Choice D', is_correct: false },
+                            ];
+                        }
+                        q.correct_answer = '';
+                    } else {
+                        q.options = [];
+                        if (newType === 'essay' && !q.grading_method) {
+                            q.grading_method = 'ai';
+                        }
+                    }
+                    this.markExamDirty();
+                },
+
+                addQuestionOption(qIdx) {
+                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q) return;
+                    q.options = Array.isArray(q.options) ? q.options : [];
+                    if (q.options.length >= 8) return;
+                    const letter = String.fromCharCode(65 + q.options.length);
+                    q.options.push({ text: 'Choice ' + letter, is_correct: q.options.length === 0 });
+                    this.markExamDirty();
+                },
+
+                removeQuestionOption(qIdx, oIdx) {
+                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || !Array.isArray(q.options) || q.options.length <= 2) return;
+                    q.options.splice(oIdx, 1);
+                    if (!q.options.some((o) => o.is_correct)) {
+                        q.options[0].is_correct = true;
+                    }
+                    this.markExamDirty();
+                },
+
+                toggleCorrectOption(qIdx, oIdx) {
+                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || !Array.isArray(q.options) || !q.options[oIdx]) return;
+                    q.options.forEach((opt, idx) => {
+                        opt.is_correct = idx === oIdx;
+                    });
+                    this.markExamDirty();
+                },
+
+                setTrueFalseAnswer(qIdx, oIdx) {
+                    this.toggleCorrectOption(qIdx, oIdx);
+                },
+
+                computedExamTotalPoints() {
+                    if (!this.examEditor || !Array.isArray(this.examEditor.questions)) return 0;
+                    return this.examEditor.questions.reduce((sum, q) => sum + Math.max(1, parseInt(q.points, 10) || 1), 0);
+                },
+
+                computedStudentParts() {
+                    if (!this.examEditor || !Array.isArray(this.examEditor.questions)) return [];
+                    const labels = {
+                        multiple_choice: 'Multiple Choice',
+                        true_false: 'True/False',
+                        identification: 'Identification',
+                        essay: 'Essay',
+                    };
+                    const order = [];
+                    const buckets = {};
+                    let runningNumber = 1;
+
+                    this.examEditor.questions.forEach((q) => {
+                        const type = q.type || 'multiple_choice';
+                        if (!buckets[type]) {
+                            buckets[type] = [];
+                            order.push(type);
+                        }
+                        buckets[type].push({
+                            ...q,
+                            number: runningNumber++,
+                            points: Math.max(1, parseInt(q.points, 10) || 1),
+                        });
+                    });
+
+                    return order.map((type, idx) => {
+                        const label = labels[type] || 'Questions';
+                        const items = buckets[type];
+                        const totalPoints = items.reduce((sum, item) => sum + item.points, 0);
+                        return {
+                            partNumber: idx + 1,
+                            type,
+                            title: 'Part ' + (idx + 1) + ': ' + label,
+                            instructions: 'Answer all ' + label + ' questions.',
+                            totalPoints,
+                            questions: items,
+                        };
+                    });
+                },
+
+                async saveExamDraft() {
+                    const action = this.activeExamAction;
+                    if (!action || !action.nonce || !this.examEditor) return false;
+                    const title = (this.examEditor.title || '').trim();
+                    if (!title) {
+                        this.examSaveError = 'Exam title cannot be empty.';
+                        return false;
+                    }
+                    const invalidQ = (this.examEditor.questions || []).find((q) => !(q.text || '').trim());
+                    if (invalidQ) {
+                        this.examSaveError = 'Every question must have non-empty question text.';
+                        return false;
+                    }
+
+                    this.examSaving = true;
+                    this.examSaveError = null;
+                    this.examSaveMessage = null;
+
+                    try {
+                        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || this.csrfToken;
+                        const payload = {
+                            nonce: action.nonce,
+                            title,
+                            description: this.examEditor.description || null,
+                            term: (this.examEditor.term || '').trim() || null,
+                            duration_minutes: Math.min(600, Math.max(5, parseInt(this.examEditor.durationMinutes, 10) || 60)),
+                            exam_date: this.examEditor.examDateInput || null,
+                            ends_at: this.examEditor.endsAtInput || null,
+                            questions: (this.examEditor.questions || []).map((q) => ({
+                                text: (q.text || '').trim(),
+                                type: q.type || 'multiple_choice',
+                                points: Math.min(100, Math.max(1, parseInt(q.points, 10) || 1)),
+                                correct_answer: (q.correct_answer || '').trim() || null,
+                                grading_method: q.type === 'essay' ? (q.grading_method || 'ai') : undefined,
+                                options: (q.type === 'multiple_choice' || q.type === 'true_false')
+                                    ? (q.options || [])
+                                        .filter((o) => (o.text || '').trim() !== '')
+                                        .map((o) => ({ text: o.text.trim(), is_correct: Boolean(o.is_correct) }))
+                                    : [],
+                            })),
+                        };
+
+                        const res = await fetch(`/api/ai-actions/${action.id}/draft`, {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': token,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            body: JSON.stringify(payload),
+                        });
+
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || !data.data) {
+                            this.examSaveError = data.message || ('Could not save draft changes (HTTP ' + res.status + ').');
+                            if (data.data) {
+                                Object.assign(action, data.data);
+                            }
+                            return false;
+                        }
+
+                        const updated = data.data;
+                        const idx = (this.aiActions || []).findIndex((a) => a.id === updated.id);
+                        if (idx >= 0) {
+                            this.aiActions[idx] = {
+                                ...this.aiActions[idx],
+                                ...updated,
+                            };
+                        }
+                        this.syncExamEditorFromAction(updated, true);
+                        this.examSaveMessage = 'Saved v' + (updated.examDraft?.revision || 2);
+                        setTimeout(() => {
+                            this.examSaveMessage = null;
+                        }, 3000);
+                        return true;
+                    } catch (e) {
+                        this.examSaveError = e.message || 'Could not save draft changes.';
+                        return false;
+                    } finally {
+                        this.examSaving = false;
+                    }
+                },
+
+                async approveExamFromPreview() {
+                    const action = this.activeExamAction;
+                    if (!action) return;
+                    if (this.examDraftDirty) {
+                        const saved = await this.saveExamDraft();
+                        if (!saved) return;
+                    }
+                    const freshAction = this.activeExamAction;
+                    await this.approveAction(freshAction);
+                },
+
+                sendExamRevisionPrompt() {
+                    const text = (this.examRevisionPrompt || '').trim();
+                    if (!text || this.isStreaming) return;
+                    const title = this.examEditor?.title || 'the draft exam';
+                    this.examRevisionPrompt = '';
+                    this.sendMessage(`Regarding "${title}": ${text}`);
                 },
 
                 // Rendering lives in /js/ai-chat-format.js (window.EchoChat) so

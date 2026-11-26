@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Ai\Support\ExamDraftPresenter;
 use App\Exceptions\PendingAiActionException;
 use App\Models\ChatSession;
 use App\Models\PendingAiAction;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Support\WorkspaceContext;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -319,6 +321,182 @@ class PendingAiActionService
         return PendingAiAction::query()->with('workspace:id,public_id,name')->findOrFail($action->id);
     }
 
+    /**
+     * Apply inline teacher edits to a staged draft exam before approval.
+     *
+     * Re-evaluates policy checks, recomputes the canonical payload hash, and
+     * rotates the server nonce so the approval contract remains immutable per
+     * revision.
+     *
+     * @param  array<string, mixed>  $draft
+     * @param  array<string, mixed>  $auditMetadata
+     */
+    public function updateExamDraft(
+        PendingAiAction $action,
+        User $user,
+        string $nonce,
+        array $draft,
+        array $auditMetadata = [],
+    ): PendingAiAction {
+        $this->assertActor($action, $user);
+        $this->assertWorkspaceAccess($user, (int) $action->workspace_id);
+        $this->assertIntegrity($action, $nonce);
+
+        if ($action->action_type !== 'create_exam') {
+            throw new PendingAiActionException('Only staged exam drafts can be edited inline.', 422);
+        }
+
+        $existingPayload = is_array($action->payload) ? $action->payload : [];
+
+        $title = Str::limit(trim((string) ($draft['title'] ?? $existingPayload['title'] ?? '')), 255, '');
+        if ($title === '') {
+            throw new PendingAiActionException('Exam title is required.', 422);
+        }
+
+        $descriptionRaw = array_key_exists('description', $draft)
+            ? trim((string) ($draft['description'] ?? ''))
+            : trim((string) ($existingPayload['description'] ?? ''));
+        $description = $descriptionRaw !== '' ? Str::limit($descriptionRaw, 20000, '') : null;
+
+        $termRaw = array_key_exists('term', $draft)
+            ? trim((string) ($draft['term'] ?? ''))
+            : trim((string) ($existingPayload['term'] ?? ''));
+        $term = $termRaw !== '' ? Str::limit($termRaw, 100, '') : ($existingPayload['term'] ?? 'Midterm');
+
+        $duration = array_key_exists('duration_minutes', $draft)
+            ? (int) $draft['duration_minutes']
+            : (int) ($existingPayload['duration_minutes'] ?? 60);
+
+        $rawExamDate = array_key_exists('exam_date', $draft) && trim((string) $draft['exam_date']) !== ''
+            ? (string) $draft['exam_date']
+            : (string) ($existingPayload['exam_date'] ?? '');
+
+        try {
+            $examDate = $rawExamDate !== '' ? Carbon::parse($rawExamDate) : now()->addDay()->setTime(9, 0);
+        } catch (Throwable) {
+            throw new PendingAiActionException('Start date/time is invalid.', 422);
+        }
+
+        $endsAt = null;
+        $endsAtInput = array_key_exists('ends_at', $draft)
+            ? trim((string) ($draft['ends_at'] ?? ''))
+            : trim((string) ($existingPayload['ends_at'] ?? ''));
+
+        if ($endsAtInput !== '') {
+            try {
+                $endsAt = Carbon::parse($endsAtInput);
+            } catch (Throwable) {
+                throw new PendingAiActionException('End date/time is invalid.', 422);
+            }
+
+            if ($endsAt->lte($examDate)) {
+                throw new PendingAiActionException('End date/time must be after the exam start time.', 422);
+            }
+        }
+
+        $questions = ExamDraftPresenter::normalizeQuestions(
+            is_array($draft['questions'] ?? null) ? $draft['questions'] : (array) ($existingPayload['questions'] ?? [])
+        );
+
+        $newPayload = [
+            'title' => $title,
+            'description' => $description,
+            'term' => $term,
+            'exam_date' => $examDate->toIso8601String(),
+            'ends_at' => $endsAt?->toIso8601String(),
+            'duration_minutes' => $duration,
+            'section_id' => $existingPayload['section_id'] ?? null,
+            'section_name' => $existingPayload['section_name'] ?? null,
+            'section_expected_updated_at' => $existingPayload['section_expected_updated_at'] ?? null,
+            'blocked_user_ids' => array_values((array) ($existingPayload['blocked_user_ids'] ?? [])),
+            'questions' => $questions,
+        ];
+
+        $policyEvaluation = ($this->policyEngine ?? app(AiPolicyEngineService::class))->evaluateAction(
+            'create_exam',
+            $newPayload,
+            $user,
+            (int) $action->workspace_id,
+        );
+
+        if (! $policyEvaluation->allowed) {
+            throw new PendingAiActionException(
+                $policyEvaluation->reason ?: 'The proposed exam draft violates platform safety policies.',
+                422,
+            );
+        }
+
+        $expired = DB::transaction(function () use ($action, $user, $nonce, $newPayload, $title, $policyEvaluation, $auditMetadata): bool {
+            $locked = PendingAiAction::query()->lockForUpdate()->findOrFail($action->id);
+            $this->assertActor($locked, $user);
+            $this->assertIntegrity($locked, $nonce);
+
+            if ($locked->status !== PendingAiAction::STATUS_PENDING) {
+                throw new PendingAiActionException("This action is already {$locked->status}.", 409);
+            }
+
+            if ($locked->expires_at->isPast()) {
+                $locked->forceFill(['status' => PendingAiAction::STATUS_EXPIRED])->save();
+                $this->audit($locked, 'expired', $auditMetadata);
+
+                return true;
+            }
+
+            $locked->loadMissing('workspace:id,name');
+
+            $sectionLabel = 'All sections';
+            $workspaceName = $locked->workspace?->name ?? 'Active Workspace';
+
+            foreach ((array) ($locked->preview['changes'] ?? []) as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $field = strtolower((string) ($row['field'] ?? ''));
+                if ($field === 'section' && filled($row['after'] ?? null)) {
+                    $sectionLabel = (string) $row['after'];
+                } elseif ($field === 'workspace' && filled($row['after'] ?? null)) {
+                    $workspaceName = (string) $row['after'];
+                }
+            }
+
+            $nextRevision = max(1, (int) ($locked->preview['revision'] ?? 1)) + 1;
+            $newChanges = ExamDraftPresenter::buildChangesPreview($newPayload, $sectionLabel, $workspaceName);
+
+            $newPreview = [
+                'changes' => $newChanges,
+                'policy' => $policyEvaluation->policyCode,
+                'policy_checks' => $policyEvaluation->checks,
+                'revision' => $nextRevision,
+            ];
+
+            $newNonce = Str::random(64);
+            $newHash = $this->payloadHash($newPayload, $newPreview);
+
+            $locked->forceFill([
+                'summary' => "Create the draft exam \"{$title}\" for {$sectionLabel}.",
+                'payload' => $newPayload,
+                'payload_hash' => $newHash,
+                'preview' => $newPreview,
+                'nonce_ciphertext' => Crypt::encryptString($newNonce),
+                'expires_at' => now()->addMinutes(self::EXPIRATION_MINUTES),
+            ])->save();
+
+            $this->audit($locked, 'draft_updated', array_merge($auditMetadata, [
+                'revision' => $nextRevision,
+                'question_count' => count($newPayload['questions']),
+                'payload_hash' => $newHash,
+            ]));
+
+            return false;
+        });
+
+        if ($expired) {
+            throw new PendingAiActionException('This approval request expired. Ask Echo to prepare it again.', 410);
+        }
+
+        return PendingAiAction::query()->with('workspace:id,public_id,name')->findOrFail($action->id);
+    }
+
     /** @param array<string, mixed> $auditMetadata */
     public function reject(PendingAiAction $action, User $user, string $nonce, array $auditMetadata = []): PendingAiAction
     {
@@ -395,6 +573,7 @@ class PendingAiActionService
                 'name' => $action->workspace->name,
             ] : null,
             'changes' => $action->preview['changes'] ?? [],
+            'examDraft' => ExamDraftPresenter::present($action),
             'createdAt' => $action->created_at?->toIso8601String(),
             'expiresAt' => $action->expires_at?->toIso8601String(),
             'approvedAt' => $action->approved_at?->toIso8601String(),

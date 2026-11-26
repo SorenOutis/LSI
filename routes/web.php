@@ -347,6 +347,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::post('api/ai-actions/{action:public_id}/reject', [PendingAiActionController::class, 'reject'])
         ->middleware('throttle:ai-actions')
         ->name('ai-actions.reject');
+    Route::patch('api/ai-actions/{action:public_id}/draft', [PendingAiActionController::class, 'updateDraft'])
+        ->middleware('throttle:ai-actions')
+        ->name('ai-actions.update-draft');
 
     Route::get('ai-reports/{workspace}/{filename}', AiReportDownloadController::class)
         ->middleware('signed')
