@@ -21,6 +21,9 @@
                 activeBotId: null,
                 sessions: config.initialSessions || [],
                 initialActiveSession: config.initialActiveSession || null,
+                initialMessages: Array.isArray(config.initialMessages) ? config.initialMessages : null,
+                isLoadingSession: false,
+                _sessionLoadSeq: 0,
                 workspaceStats: config.workspaceStats || {},
                 workspaceSections: config.workspaceSections || [],
                 workspaceStudents: config.workspaceStudents || [],
@@ -127,7 +130,25 @@
                     const urlParams = new URLSearchParams(window.location.search);
                     const requestedParam = urlParams.get('c') || urlParams.get('session');
 
-                    if (this.initialActiveSession) {
+                    if (this.initialActiveSession && Array.isArray(this.initialMessages)) {
+                        this.activeSessionId = this.initialActiveSession.id;
+                        this.activeSessionUuid = this.initialActiveSession.uuid || null;
+                        this.activeSessionMode = this.initialActiveSession.mode || 'solo';
+                        this.activeBotId = this.initialActiveSession.bot ? this.initialActiveSession.bot.id : null;
+                        this.teamBotIds = Array.isArray(this.initialActiveSession.participantBotIds)
+                            ? [...this.initialActiveSession.participantBotIds]
+                            : [];
+                        this.messages = this.mapServerMessages(this.initialMessages);
+                        this.scrollToBottom(true);
+                        this.$nextTick(() => {
+                            if (this.$refs.composerInput) {
+                                this.$refs.composerInput.focus();
+                            }
+                        });
+                        this.loadAiActions(this.activeSessionId).then(() => {
+                            this.associateActionsWithMessages();
+                        });
+                    } else if (this.initialActiveSession) {
                         this.selectSession(this.initialActiveSession, false);
                     } else if (requestedParam && requestedParam !== 'undefined' && requestedParam !== 'null') {
                         this.selectSession(requestedParam, false);
@@ -144,6 +165,8 @@
                             }
                         } else {
                             if (this.activeSessionId !== null || this.activeSessionUuid !== null) {
+                                this._sessionLoadSeq++;
+                                this.isLoadingSession = false;
                                 this.activeSessionId = null;
                                 this.activeSessionUuid = null;
                                 this.messages = [];
@@ -322,6 +345,37 @@
                     return { today, yesterday, previousWeek, older };
                 },
 
+                mapServerMessages(rawList) {
+                    return (Array.isArray(rawList) ? rawList : []).map(m => {
+                        const rawSteps = Array.isArray(m.activitySteps) ? m.activitySteps : [];
+                        const hasToolSteps = rawSteps.length > 0;
+                        const hasSavedTrace = m.role === 'assistant' && (hasToolSteps || Boolean(m.thinking) || Boolean(m.thinkingMs));
+                        const resolvedSteps = hasToolSteps
+                            ? rawSteps
+                            : (hasSavedTrace ? this.buildCompletedConversationalSteps() : []);
+                        return {
+                            id: m.id,
+                            role: m.role,
+                            content: m.content,
+                            attachments: Array.isArray(m.attachments) ? m.attachments : [],
+                            thinking: m.thinking || null,
+                            thinkingMs: m.thinkingMs || (hasSavedTrace ? 1 : null),
+                            thinkingOpen: false,
+                            traceOpen: hasToolSteps || Boolean(m.thinking),
+                            typing: false,
+                            createdAt: m.createdAt || null,
+                            actionIds: [],
+                            activity: hasSavedTrace ? {
+                                title: 'Completed',
+                                status: 'completed',
+                                hasToolCalls: hasToolSteps,
+                                hasStaging: false,
+                                steps: resolvedSteps,
+                            } : null,
+                        };
+                    });
+                },
+
                 async selectSession(target, updateUrl = true) {
                     if (this.isStreaming) return;
                     if (!target || target === 'undefined' || target === 'null') return;
@@ -338,6 +392,11 @@
                     }
 
                     if (!identifier || identifier === 'undefined' || identifier === 'null') return;
+
+                    const seq = ++this._sessionLoadSeq;
+                    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                        this.sidebarOpen = false;
+                    }
 
                     if (session) {
                         this.activeSessionId = session.id;
@@ -363,6 +422,7 @@
                         window.history.pushState({ sessionUuid: urlParam }, '', url.toString());
                     }
 
+                    this.isLoadingSession = true;
                     this.messages = [];
                     this.aiActions = [];
                     this.resetExamPreviewState();
@@ -374,8 +434,12 @@
                                 'X-Requested-With': 'XMLHttpRequest'
                             }
                         });
+                        if (seq !== this._sessionLoadSeq) return;
+
                         if (res.ok) {
                             const data = await res.json();
+                            if (seq !== this._sessionLoadSeq) return;
+
                             if (data.session) {
                                 this.activeSessionId = data.session.id;
                                 this.activeSessionUuid = data.session.uuid;
@@ -390,34 +454,7 @@
                                 }
                             }
 
-                            this.messages = (data.data || []).map(m => {
-                                const rawSteps = Array.isArray(m.activitySteps) ? m.activitySteps : [];
-                                const hasToolSteps = rawSteps.length > 0;
-                                const hasSavedTrace = m.role === 'assistant' && (hasToolSteps || Boolean(m.thinking) || Boolean(m.thinkingMs));
-                                const resolvedSteps = hasToolSteps
-                                    ? rawSteps
-                                    : (hasSavedTrace ? this.buildCompletedConversationalSteps() : []);
-                                return {
-                                    id: m.id,
-                                    role: m.role,
-                                    content: m.content,
-                                    attachments: Array.isArray(m.attachments) ? m.attachments : [],
-                                    thinking: m.thinking || null,
-                                    thinkingMs: m.thinkingMs || (hasSavedTrace ? 1 : null),
-                                    thinkingOpen: false,
-                                    traceOpen: hasToolSteps || Boolean(m.thinking),
-                                    typing: false,
-                                    createdAt: m.createdAt || null,
-                                    actionIds: [],
-                                    activity: hasSavedTrace ? {
-                                        title: 'Completed',
-                                        status: 'completed',
-                                        hasToolCalls: hasToolSteps,
-                                        hasStaging: false,
-                                        steps: resolvedSteps,
-                                    } : null,
-                                };
-                            });
+                            this.messages = this.mapServerMessages(data.data || []);
                             this.scrollToBottom(true);
                             this.$nextTick(() => {
                                 if (this.$refs.composerInput) {
@@ -426,14 +463,21 @@
                             });
                         }
                         await this.loadAiActions(this.activeSessionId || identifier);
+                        if (seq !== this._sessionLoadSeq) return;
                         this.associateActionsWithMessages();
                     } catch (e) {
                         console.error('Error loading session messages:', e);
+                    } finally {
+                        if (seq === this._sessionLoadSeq) {
+                            this.isLoadingSession = false;
+                        }
                     }
                 },
 
                 newChat() {
                     if (this.isStreaming) return;
+                    this._sessionLoadSeq++;
+                    this.isLoadingSession = false;
                     this.activeSessionId = null;
                     this.activeSessionUuid = null;
                     this.messages = [];

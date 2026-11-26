@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\AiBot;
+use App\Models\ChatMessage;
 use App\Models\ChatSession;
 use App\Models\PendingAiAction;
 use App\Models\Section;
@@ -204,6 +205,34 @@ class AdminAiChat extends Page
                 ->all()
             : [];
 
+        $initialMessages = $initialActiveSession
+            ? $initialActiveSession->messages()
+                ->with('bot:id,name,slug')
+                ->select(['id', 'session_id', 'bot_id', 'role', 'content', 'thinking', 'activity_steps', 'thinking_ms', 'attachments', 'created_at'])
+                ->reorder()
+                ->latest('id')
+                ->limit(50)
+                ->get()
+                ->reverse()
+                ->values()
+                ->map(fn (ChatMessage $message): array => [
+                    'id' => $message->id,
+                    'role' => $message->role,
+                    'content' => $message->content,
+                    'thinking' => $message->thinking,
+                    'activitySteps' => $message->activity_steps ?? [],
+                    'thinkingMs' => $message->thinking_ms ? max(1, (int) round($message->thinking_ms / 1000)) : null,
+                    'attachments' => $message->attachments,
+                    'bot' => $message->bot ? [
+                        'id' => $message->bot->id,
+                        'name' => $message->bot->name,
+                        'slug' => $message->bot->slug,
+                    ] : null,
+                    'createdAt' => $message->created_at?->toIso8601String(),
+                ])
+                ->all()
+            : null;
+
         return [
             'provider' => $provider,
             'providerLabel' => $providerLabel,
@@ -236,6 +265,7 @@ class AdminAiChat extends Page
                 ] : null,
                 'participantBotIds' => array_values(array_map('intval', (array) $initialActiveSession->participant_bot_ids)),
             ] : null,
+            'initialMessages' => $initialMessages,
             'workspaceStats' => $workspaceStats,
             'botsDisabled' => ! AiBotsGate::enabled(),
             'aiBotsSettingsUrl' => AiSettings::getUrl(),

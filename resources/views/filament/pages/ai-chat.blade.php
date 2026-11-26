@@ -13,6 +13,7 @@
         adminUser: {{ Js::from($adminUser) }},
         initialSessions: {{ Js::from($initialSessions) }},
         initialActiveSession: {{ Js::from($initialActiveSession) }},
+        initialMessages: {{ Js::from($initialMessages ?? null) }},
         botPicker: {{ Js::from($botPicker) }},
         workspaceStats: {{ Js::from($workspaceStats) }},
         workspaceSections: {{ Js::from($workspaceSections ?? []) }},
@@ -69,7 +70,7 @@
                         <a href="{{ $aiBotsSettingsUrl }}" class="mt-1.5 inline-block font-semibold underline underline-offset-2">Re-enable in Platform Settings</a>
                     </div>
                 @else
-                <div x-show="botPicker && (botPicker.coordinator || (botPicker.specialists || []).length)" class="mb-2 rounded-xl bg-zinc-200/50 px-2.5 py-2 text-xs dark:bg-zinc-900/90">
+                <div x-show="botPicker && (botPicker.coordinator || (botPicker.specialists || []).length)" x-cloak class="mb-2 rounded-xl bg-zinc-200/50 px-2.5 py-2 text-xs dark:bg-zinc-900/90">
                     <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Teammate</label>
                     <select
                         x-model="selectedBot"
@@ -139,25 +140,25 @@
                     </template>
 
                     {{-- Group: Today --}}
-                    <div x-show="groupedSessions.today.length > 0">
+                    <div x-show="groupedSessions.today.length > 0" x-cloak>
                         <p class="px-2.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Today</p>
                         @include('filament.pages.ai-chat-session-list', ['source' => 'groupedSessions.today'])
                     </div>
 
                     {{-- Group: Yesterday --}}
-                    <div x-show="groupedSessions.yesterday.length > 0">
+                    <div x-show="groupedSessions.yesterday.length > 0" x-cloak>
                         <p class="px-2.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Yesterday</p>
                         @include('filament.pages.ai-chat-session-list', ['source' => 'groupedSessions.yesterday'])
                     </div>
 
                     {{-- Group: Previous 7 Days --}}
-                    <div x-show="groupedSessions.previousWeek.length > 0">
+                    <div x-show="groupedSessions.previousWeek.length > 0" x-cloak>
                         <p class="px-2.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Previous 7 Days</p>
                         @include('filament.pages.ai-chat-session-list', ['source' => 'groupedSessions.previousWeek'])
                     </div>
 
                     {{-- Group: Older --}}
-                    <div x-show="groupedSessions.older.length > 0">
+                    <div x-show="groupedSessions.older.length > 0" x-cloak>
                         <p class="px-2.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Older</p>
                         @include('filament.pages.ai-chat-session-list', ['source' => 'groupedSessions.older'])
                     </div>
@@ -392,8 +393,8 @@
                 @scroll="handleScroll()"
                 class="flex-1 overflow-y-auto px-4 py-6 sm:px-8"
             >
-                {{-- Welcome Screen (when no messages exist) --}}
-                <template x-if="messages.length === 0">
+                {{-- Welcome Screen (when no messages exist and not loading a session) --}}
+                <template x-if="!isLoadingSession && messages.length === 0">
                     <div class="relative flex min-h-full flex-col items-center justify-center px-4 py-8 text-center sm:py-12">
                         <div class="relative z-10 m-auto flex w-full max-w-xl flex-col items-center">
                             {{-- Brand mark — school logo when uploaded, fox mark otherwise --}}
@@ -739,6 +740,20 @@
                         </div>
                     </div>
                 </template>
+
+                {{-- Loading Skeleton while switching conversations --}}
+                <div x-show="isLoadingSession" x-cloak class="mx-auto max-w-3xl space-y-6 py-4" data-ai-session-loading aria-busy="true">
+                    <div class="flex justify-end">
+                        <div class="h-10 w-48 animate-pulse rounded-2xl bg-zinc-200/70 dark:bg-zinc-800/70"></div>
+                    </div>
+                    <div class="flex items-start gap-3">
+                        <div class="h-7 w-7 shrink-0 animate-pulse rounded-lg bg-zinc-200/70 dark:bg-zinc-800/70"></div>
+                        <div class="flex-1 space-y-2 pt-1">
+                            <div class="h-3.5 w-3/4 animate-pulse rounded bg-zinc-200/70 dark:bg-zinc-800/70"></div>
+                            <div class="h-3.5 w-1/2 animate-pulse rounded bg-zinc-200/60 dark:bg-zinc-800/60"></div>
+                        </div>
+                    </div>
+                </div>
 
                 {{-- Messages List --}}
                 <div class="mx-auto max-w-3xl space-y-6">
@@ -1323,7 +1338,7 @@
 
             {{-- Docked Floating Composer ---------------------------------------- --}}
             <div
-                x-show="messages.length > 0"
+                x-show="messages.length > 0 || isLoadingSession"
                 x-cloak
                 class="bg-gradient-to-t from-[#fafafa] via-[#fafafa]/95 to-transparent px-3 pb-3 pt-2 backdrop-blur-xs dark:from-zinc-950 dark:via-zinc-950/95"
             >
