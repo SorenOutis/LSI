@@ -89,9 +89,7 @@ const TOOL_DESCRIPTIONS: Record<string, ToolMeta> = {
 
 const truncate = (value: string, max = 38): string => {
     const clean = value.trim();
-    return clean.length > max
-        ? `${clean.slice(0, max - 1).trimEnd()}…`
-        : clean;
+    return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
 };
 
 export function formatThinkingTimer(
@@ -131,13 +129,21 @@ export function describeToolStep(
 
     const meta = TOOL_DESCRIPTIONS[toolName] ?? {
         icon: 'sparkles',
-        label: `Checking ${toolName.replace(/Tool$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase()}`,
+        label: `Checking ${toolName
+            .replace(/Tool$/, '')
+            .replace(/([a-z])([A-Z])/g, '$1 $2')
+            .replace(/_/g, ' ')
+            .toLowerCase()}`,
         write: false,
     };
 
     const pills: ChatActivityPill[] = [];
 
-    if (toolName === 'research_topic' && typeof args.topic === 'string' && args.topic.trim()) {
+    if (
+        toolName === 'research_topic' &&
+        typeof args.topic === 'string' &&
+        args.topic.trim()
+    ) {
         pills.push({
             dot: 'slate',
             code: 'WIKI',
@@ -221,9 +227,8 @@ export function extractResultPills(
     ) {
         return decoded
             .slice(0, 2)
-            .filter(
-                (item): item is Record<string, unknown> =>
-                    Boolean(item && typeof item === 'object' && item.title),
+            .filter((item): item is Record<string, unknown> =>
+                Boolean(item && typeof item === 'object' && item.title),
             )
             .map((item) => ({
                 dot: item.submitted ? 'emerald' : 'amber',
@@ -242,9 +247,8 @@ export function extractResultPills(
     ) {
         return decoded
             .slice(0, 2)
-            .filter(
-                (item): item is Record<string, unknown> =>
-                    Boolean(item && typeof item === 'object' && item.title),
+            .filter((item): item is Record<string, unknown> =>
+                Boolean(item && typeof item === 'object' && item.title),
             )
             .map((item) => ({
                 dot: 'blue',

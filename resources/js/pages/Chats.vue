@@ -51,11 +51,8 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useMobile } from '@/composables/useMobile';
 import AppLayout from '@/layouts/AppLayout.vue';
-import {
-    type ChatActivityStep,
-    describeToolStep,
-    extractResultPills,
-} from '@/lib/chatActivity';
+import { describeToolStep, extractResultPills } from '@/lib/chatActivity';
+import type { ChatActivityStep } from '@/lib/chatActivity';
 import { resolveChatError, withErrorReference } from '@/lib/chatErrors';
 import { renderMarkdown } from '@/lib/markdown';
 import type { TourStep } from '@/lib/onboarding';
@@ -539,9 +536,9 @@ const buildInitialTraceSteps = (
 const hasTraceForMessage = (msg: ChatMessage): boolean =>
     Boolean(
         msg.typing ||
-            msg.thinking ||
-            msg.thinkingMs ||
-            (msg.activitySteps && msg.activitySteps.length > 0),
+        msg.thinking ||
+        msg.thinkingMs ||
+        (msg.activitySteps && msg.activitySteps.length > 0),
     );
 
 const typeMessage = async (
@@ -1201,7 +1198,9 @@ const streamMessage = async (
             const hasRealSteps =
                 (target.activitySteps?.some(
                     (s) => Boolean(s.tool) || s.id.startsWith('att_'),
-                ) ?? false) || Boolean(target.thinking);
+                ) ??
+                    false) ||
+                Boolean(target.thinking);
             if (!hasRealSteps) {
                 const baseSteps = (target.activitySteps ?? []).filter(
                     (s) => s.id !== 'analyze',
@@ -1415,7 +1414,7 @@ onBeforeUnmount(() => {
             <!-- ─── Chat Pane ─── -->
             <Card
                 data-testid="chat-workspace"
-                class="relative min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-hidden rounded-none border-0 bg-[#fafafa] py-0 shadow-none dark:bg-background md:rounded-xl md:border md:border-border/40"
+                class="relative min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-hidden rounded-none border-0 bg-[#fafafa] py-0 shadow-none md:rounded-xl md:border md:border-border/40 dark:bg-background"
                 :style="{ '--school-accent': brandAccentColor }"
                 @dragenter="onDragEnter"
                 @dragover="onDragOver"
@@ -1878,7 +1877,9 @@ onBeforeUnmount(() => {
                                     <ChatThoughtTrace
                                         v-if="hasTraceForMessage(msg)"
                                         :open="msg.traceOpen !== false"
-                                        :active="Boolean(msg.typing && !msg.content)"
+                                        :active="
+                                            Boolean(msg.typing && !msg.content)
+                                        "
                                         :elapsed-ms="msg.elapsedMs"
                                         :thinking-seconds="msg.thinkingMs"
                                         :steps="msg.activitySteps ?? []"
