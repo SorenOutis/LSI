@@ -673,7 +673,7 @@
                                         @input="markExamDirty()"
                                         :readonly="!canEditExamQuestions"
                                         placeholder="Expected item..."
-                                        class="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs font-medium text-emerald-950 focus:ring-0 focus:outline-none dark:text-emerald-100"
+                                        class="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs font-medium text-emerald-950 focus:ring-0 focus:outline-none dark:text-emerald-200"
                                     />
                                     <label class="flex items-center gap-0.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">
                                         <input
