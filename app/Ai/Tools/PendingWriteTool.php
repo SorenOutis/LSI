@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Exceptions\PendingAiActionException;
+use App\Models\PendingAiAction;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\PendingAiActionService;
@@ -10,6 +11,8 @@ use App\Support\WorkspaceContext;
 
 abstract class PendingWriteTool
 {
+    protected ?PendingAiAction $lastStagedAction = null;
+
     public function __construct(
         protected ?PendingAiActionService $pendingActions = null,
         protected ?int $chatSessionId = null,
@@ -65,9 +68,12 @@ abstract class PendingWriteTool
                 $this->handoffId,
             );
         } catch (PendingAiActionException $exception) {
+            $this->lastStagedAction = null;
+
             return 'Error preparing approval: '.$exception->getMessage();
         }
 
+        $this->lastStagedAction = $action;
         $expiresAt = $action->expires_at?->toIso8601String();
         $expiresHuman = $action->expires_at?->format('g:i A');
 

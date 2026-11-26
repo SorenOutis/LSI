@@ -466,6 +466,8 @@
                                     <option value="multiple_choice">Multiple Choice</option>
                                     <option value="true_false">True / False</option>
                                     <option value="identification">Identification</option>
+                                    <option value="enumeration">Enumeration</option>
+                                    <option value="matching">Matching Type</option>
                                     <option value="essay">Essay</option>
                                 </select>
                             </div>
@@ -473,6 +475,7 @@
                             <div class="flex items-center gap-1.5">
                                 <label class="flex items-center gap-1 rounded-lg bg-zinc-100/90 px-2 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
                                     <input
+                                        x-show="q.type !== 'enumeration' && q.type !== 'matching'"
                                         type="number"
                                         min="1"
                                         max="100"
@@ -481,6 +484,11 @@
                                         :readonly="!canEditExamQuestions"
                                         class="w-10 border-0 bg-transparent p-0 text-right font-mono text-[11px] font-semibold text-zinc-900 focus:ring-0 focus:outline-none dark:text-zinc-100"
                                     />
+                                    <span
+                                        x-show="q.type === 'enumeration' || q.type === 'matching'"
+                                        class="font-mono text-[11px] font-semibold text-zinc-900 dark:text-zinc-100"
+                                        x-text="questionPoints(q)"
+                                    ></span>
                                     <span>pts</span>
                                 </label>
 
@@ -605,19 +613,157 @@
                         </div>
 
                         {{-- Type 3: Identification --}}
-                        <div x-show="q.type === 'identification'" class="mt-2.5">
-                            <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Accepted Answer Key</label>
-                            <input
-                                type="text"
-                                x-model="q.correct_answer"
-                                @input="markExamDirty()"
-                                :readonly="!canEditExamQuestions"
-                                placeholder="Exact expected answer..."
-                                class="w-full rounded-xl border border-emerald-500/35 bg-emerald-500/6 px-3 py-1.5 text-xs font-medium text-emerald-900 placeholder:text-emerald-700/50 focus:border-emerald-500 focus:outline-none dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
-                            />
+                        <div x-show="q.type === 'identification'" class="mt-2.5 space-y-2">
+                            <div>
+                                <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Accepted Answer Key</label>
+                                <input
+                                    type="text"
+                                    x-model="q.correct_answer"
+                                    @input="markExamDirty()"
+                                    :readonly="!canEditExamQuestions"
+                                    placeholder="Exact expected answer..."
+                                    class="w-full rounded-xl border border-emerald-500/35 bg-emerald-500/6 px-3 py-1.5 text-xs font-medium text-emerald-900 placeholder:text-emerald-700/50 focus:border-emerald-500 focus:outline-none dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+                                />
+                            </div>
+                            <div x-show="(q.accepted_answers || []).length > 0 || canEditExamQuestions" class="space-y-1.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Other Accepted Answers</span>
+                                    <button
+                                        x-show="canEditExamQuestions"
+                                        type="button"
+                                        @click="addAcceptedAnswer(qIdx)"
+                                        class="cursor-pointer text-[10px] font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                                    >+ Add alternative</button>
+                                </div>
+                                <template x-for="(alt, aIdx) in (q.accepted_answers || [])" :key="aIdx">
+                                    <div class="flex items-center gap-1.5">
+                                        <input
+                                            type="text"
+                                            x-model="alt.answer"
+                                            @input="markExamDirty()"
+                                            :readonly="!canEditExamQuestions"
+                                            placeholder="Alternative accepted spelling or term..."
+                                            class="min-w-0 flex-1 rounded-xl border border-zinc-200/80 bg-[#fafafa] px-2.5 py-1 text-xs text-zinc-800 focus:border-emerald-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-200"
+                                        />
+                                        <button
+                                            x-show="canEditExamQuestions"
+                                            type="button"
+                                            @click="removeAcceptedAnswer(qIdx, aIdx)"
+                                            class="cursor-pointer rounded p-1 text-zinc-400 transition hover:text-red-500"
+                                            title="Remove accepted answer"
+                                        >
+                                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                        </button>
+                                    </div>
+                                </template>
+                            </div>
                         </div>
 
-                        {{-- Type 4: Essay --}}
+                        {{-- Type 4: Enumeration --}}
+                        <div x-show="q.type === 'enumeration'" class="mt-2.5 space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[10px] font-medium uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Expected Enumeration Answers (Any Order)</span>
+                            </div>
+                            <template x-for="(item, eIdx) in (q.enumeration_items || [])" :key="eIdx">
+                                <div class="flex items-center gap-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-2.5 py-1.5 dark:border-emerald-500/25 dark:bg-emerald-500/8">
+                                    <span class="w-4 shrink-0 font-mono text-[10px] text-zinc-400" x-text="(eIdx + 1) + '.'"></span>
+                                    <input
+                                        type="text"
+                                        x-model="item.answer"
+                                        @input="markExamDirty()"
+                                        :readonly="!canEditExamQuestions"
+                                        placeholder="Expected item..."
+                                        class="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs font-medium text-emerald-950 focus:ring-0 focus:outline-none dark:text-emerald-100"
+                                    />
+                                    <label class="flex items-center gap-0.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="100"
+                                            x-model.number="item.points"
+                                            @input="markExamDirty()"
+                                            :readonly="!canEditExamQuestions"
+                                            class="w-7 border-0 bg-transparent p-0 text-right font-mono text-[10px] font-semibold focus:ring-0 focus:outline-none"
+                                        />
+                                        <span>pt</span>
+                                    </label>
+                                    <button
+                                        x-show="canEditExamQuestions && (q.enumeration_items || []).length > 1"
+                                        type="button"
+                                        @click="removeEnumerationItem(qIdx, eIdx)"
+                                        class="cursor-pointer rounded p-0.5 text-zinc-400 transition hover:text-red-500"
+                                        title="Remove item"
+                                    >
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                    </button>
+                                </div>
+                            </template>
+                            <button
+                                x-show="canEditExamQuestions && (q.enumeration_items || []).length < 30"
+                                type="button"
+                                @click="addEnumerationItem(qIdx)"
+                                class="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                            >
+                                <span>+ Add expected answer</span>
+                            </button>
+                        </div>
+
+                        {{-- Type 5: Matching Type --}}
+                        <div x-show="q.type === 'matching'" class="mt-2.5 space-y-1.5">
+                            <span class="block text-[10px] font-medium uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Matching Pairs (Prompt → Correct Match)</span>
+                            <template x-for="(pair, mIdx) in (q.matching_items || [])" :key="mIdx">
+                                <div class="flex flex-wrap items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-[#fafafa] p-2 dark:border-zinc-800 dark:bg-zinc-950/60">
+                                    <input
+                                        type="text"
+                                        x-model="pair.prompt"
+                                        @input="markExamDirty()"
+                                        :readonly="!canEditExamQuestions"
+                                        placeholder="Left item..."
+                                        class="min-w-0 flex-1 rounded-lg border border-zinc-200/80 bg-white px-2 py-1 text-xs text-zinc-800 focus:border-amber-500/60 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                                    />
+                                    <span class="text-[11px] text-zinc-400">→</span>
+                                    <input
+                                        type="text"
+                                        x-model="pair.answer"
+                                        @input="markExamDirty()"
+                                        :readonly="!canEditExamQuestions"
+                                        placeholder="Correct match..."
+                                        class="min-w-0 flex-1 rounded-lg border border-emerald-500/35 bg-emerald-500/8 px-2 py-1 text-xs font-medium text-emerald-900 focus:border-emerald-500 focus:outline-none dark:border-emerald-500/30 dark:bg-emerald-500/12 dark:text-emerald-200"
+                                    />
+                                    <label class="flex items-center gap-0.5 rounded-md bg-zinc-200/60 px-1.5 py-0.5 text-[10px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="100"
+                                            x-model.number="pair.points"
+                                            @input="markExamDirty()"
+                                            :readonly="!canEditExamQuestions"
+                                            class="w-7 border-0 bg-transparent p-0 text-right font-mono text-[10px] font-semibold focus:ring-0 focus:outline-none"
+                                        />
+                                        <span>pt</span>
+                                    </label>
+                                    <button
+                                        x-show="canEditExamQuestions && (q.matching_items || []).length > 1"
+                                        type="button"
+                                        @click="removeMatchingPair(qIdx, mIdx)"
+                                        class="cursor-pointer rounded p-0.5 text-zinc-400 transition hover:text-red-500"
+                                        title="Remove matching pair"
+                                    >
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                    </button>
+                                </div>
+                            </template>
+                            <button
+                                x-show="canEditExamQuestions && (q.matching_items || []).length < 30"
+                                type="button"
+                                @click="addMatchingPair(qIdx)"
+                                class="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                            >
+                                <span>+ Add matching pair</span>
+                            </button>
+                        </div>
+
+                        {{-- Type 6: Essay --}}
                         <div x-show="q.type === 'essay'" class="mt-2.5 space-y-2">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Essay Grading</span>
@@ -660,6 +806,8 @@
                     <button type="button" @click="addExamQuestion('multiple_choice')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ Multiple Choice</button>
                     <button type="button" @click="addExamQuestion('true_false')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ True / False</button>
                     <button type="button" @click="addExamQuestion('identification')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ Identification</button>
+                    <button type="button" @click="addExamQuestion('enumeration')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ Enumeration</button>
+                    <button type="button" @click="addExamQuestion('matching')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ Matching</button>
                     <button type="button" @click="addExamQuestion('essay')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ Essay</button>
                 </div>
             </div>
@@ -719,6 +867,32 @@
                                     </div>
                                 </div>
 
+                                <div x-show="item.type === 'enumeration'" class="mt-2.5 space-y-1.5">
+                                    <template x-for="(eItem, eIdx) in (item.enumeration_items || [])" :key="eIdx">
+                                        <div class="flex items-center gap-2 rounded-xl border border-dashed border-zinc-300 bg-[#fafafa]/60 px-3 py-1.5 text-[11px] text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950/50">
+                                            <span class="font-mono text-zinc-400" x-text="(eIdx + 1) + '.'"></span>
+                                            <span>Student lists answer...</span>
+                                        </div>
+                                    </template>
+                                </div>
+
+                                <div x-show="item.type === 'matching'" class="mt-2.5 space-y-2">
+                                    <div class="space-y-1.5">
+                                        <template x-for="(mPair, mIdx) in (item.matching_items || [])" :key="mIdx">
+                                            <div class="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-[#fafafa]/70 px-3 py-1.5 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950/50 dark:text-zinc-300">
+                                                <span x-text="(mIdx + 1) + '. ' + mPair.prompt"></span>
+                                                <span class="rounded-md border border-dashed border-zinc-300 px-2 py-0.5 text-[10px] text-zinc-400 dark:border-zinc-700">Select match...</span>
+                                            </div>
+                                        </template>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-500 dark:text-zinc-400">
+                                        <span class="font-semibold uppercase tracking-wider">Choices:</span>
+                                        <template x-for="(choiceLabel, cIdx) in pairAnswersForStudent(item)" :key="cIdx">
+                                            <span class="rounded-full bg-zinc-100 px-2 py-0.5 dark:bg-zinc-800" x-text="choiceLabel"></span>
+                                        </template>
+                                    </div>
+                                </div>
+
                                 <div x-show="item.type === 'essay'" class="mt-2.5">
                                     <div class="h-16 rounded-xl border border-dashed border-zinc-300 bg-[#fafafa]/60 px-3 py-2 text-[11px] text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950/50">
                                         Student writes essay response here...
@@ -735,12 +909,12 @@
     {{-- Sticky Canvas Footer ----------------------------------------------- --}}
     <div class="shrink-0 space-y-2.5 border-t border-zinc-200/80 bg-[#fafafa]/95 px-4 py-3 dark:border-zinc-800/80 dark:bg-zinc-950/90">
         {{-- Quick AI Revision Prompt --}}
-        <form x-show="activeExamAction?.status === 'pending'" @submit.prevent="sendExamRevisionPrompt()" class="flex items-center gap-1.5">
+        <form x-show="canEditExamDraft && canEditExamQuestions" @submit.prevent="sendExamRevisionPrompt()" class="flex items-center gap-1.5">
             <input
                 type="text"
                 x-model="examRevisionPrompt"
                 :disabled="isStreaming"
-                placeholder="Ask Echo to revise (e.g. make Q2 harder)..."
+                placeholder="Ask Echo to revise (e.g. change Q1 into MCQ)..."
                 class="min-w-0 flex-1 rounded-xl border border-zinc-200/90 bg-white px-3 py-1.5 text-xs text-zinc-800 placeholder:text-zinc-400 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:placeholder:text-zinc-500"
             />
             <button
@@ -795,7 +969,7 @@
                     @click="approveExamFromPreview()"
                     :disabled="activeExamAction?._loading || actionLoading[activeExamAction?.id] || isStreaming || examSaving"
                     class="cursor-pointer rounded-xl bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-amber-500 dark:text-amber-950 dark:hover:bg-amber-400"
-                    x-text="examSaving ? 'Saving & Creating...' : ((activeExamAction?._loading || actionLoading[activeExamAction?.id]) ? 'Creating Exam...' : (examDraftDirty ? 'Save & Create Draft Exam' : 'Approve & Create Draft Exam'))"
+                    x-text="examSaving ? (activeExamAction?.actionType === 'update_exam' ? 'Saving & Updating...' : 'Saving & Creating...') : ((activeExamAction?._loading || actionLoading[activeExamAction?.id]) ? (activeExamAction?.actionType === 'update_exam' ? 'Updating Exam...' : 'Creating Exam...') : (examDraftDirty ? (activeExamAction?.actionType === 'update_exam' ? 'Save & Update Exam' : 'Save & Create Draft Exam') : (activeExamAction?.actionType === 'update_exam' ? 'Approve & Update Exam' : 'Approve & Create Draft Exam')))"
                 ></button>
             </div>
         </div>

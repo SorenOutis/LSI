@@ -345,4 +345,82 @@ describe('ai-chat-script inline component', () => {
         component.addExamQuestion('essay');
         expect(component.examEditor?.questions).toHaveLength(1);
     });
+
+    it('supports identification alternatives, enumeration items, matching pairs, and follow-up update actions', () => {
+        const { component } = loadComponent();
+
+        const pendingAction = {
+            id: 'exec-all-types',
+            actionType: 'create_exam',
+            status: 'pending',
+            nonce: 'n'.repeat(64),
+            examDraft: {
+                actionId: 'exec-all-types',
+                actionType: 'create_exam',
+                revision: 1,
+                status: 'pending',
+                examStatus: 'draft',
+                title: 'Comprehensive Exam',
+                questions: [],
+            },
+        };
+        component.aiActions = [pendingAction];
+        component.syncExamPreviewAfterActionsLoaded();
+        expect(component.examPreviewOpen).toBe(true);
+
+        // Add identification + alternative answer
+        component.addExamQuestion('identification');
+        component.addAcceptedAnswer(0);
+        expect(component.examEditor?.questions[0].accepted_answers).toHaveLength(1);
+        component.removeAcceptedAnswer(0, 0);
+        expect(component.examEditor?.questions[0].accepted_answers).toHaveLength(0);
+
+        // Add enumeration + add item (default 2 items -> 3 items = 3 pts)
+        component.addExamQuestion('enumeration');
+        component.addEnumerationItem(1);
+        expect(component.examEditor?.questions[1].enumeration_items).toHaveLength(3);
+        expect(component.questionPoints(component.examEditor?.questions[1])).toBe(3);
+
+        // Add matching + add pair (default 2 pairs -> 3 pairs = 3 pts)
+        component.addExamQuestion('matching');
+        component.addMatchingPair(2);
+        expect(component.examEditor?.questions[2].matching_items).toHaveLength(3);
+        expect(component.questionPoints(component.examEditor?.questions[2])).toBe(3);
+        expect(component.pairAnswersForStudent(component.examEditor?.questions[2]).length).toBeGreaterThanOrEqual(2);
+
+        // Total points: 1 (id) + 3 (enum) + 3 (matching) = 7
+        expect(component.computedExamTotalPoints()).toBe(7);
+        const parts = component.computedStudentParts();
+        expect(parts.map((p: { title: string }) => p.title)).toEqual([
+            'Part 1: Identification',
+            'Part 2: Enumeration',
+            'Part 3: Matching Type',
+        ]);
+
+        // Unseen auto-approved update_exam action switches preview to the latest revision
+        const followUpUpdate = {
+            id: 'upd-1',
+            actionType: 'update_exam',
+            status: 'executed',
+            nonce: null,
+            examDraft: {
+                actionId: 'upd-1',
+                actionType: 'update_exam',
+                targetExamId: 13,
+                createdExamId: 13,
+                revision: 2,
+                status: 'executed',
+                examStatus: 'published',
+                title: 'Comprehensive Exam',
+                questions: [
+                    { text: 'Revised Q1', type: 'multiple_choice', points: 2, options: [{ text: 'A', is_correct: true }, { text: 'B', is_correct: false }] },
+                ],
+            },
+        };
+        component.aiActions = [followUpUpdate, pendingAction];
+        component.syncExamPreviewAfterActionsLoaded();
+        expect(component.examPreviewActionId).toBe('upd-1');
+        expect(component.examEditor?.questions[0].text).toBe('Revised Q1');
+        expect(component.canEditExamDraft).toBe(true);
+    });
 });

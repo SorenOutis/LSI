@@ -67,7 +67,8 @@ final class AdminAssistantIntent
 
         $groups = [];
 
-        if (preg_match('/\b(exam|quiz|test|question|block student|publish draft)\b/u', $m)) {
+        if (preg_match('/\b(exam|quiz|test|question|multiple choice|true or false|true\/false|identification|enumeration|matching type|matching pair|essay|answer key|grading sheet|block student|publish draft)\b/u', $m)
+            || preg_match('/\b(?:question|item|number)\s*#?\d+\b/u', $m)) {
             $groups[] = self::EXAMS;
         }
         if (preg_match('/\b(grade|score|submission|marking|rubric)\b/u', $m)) {

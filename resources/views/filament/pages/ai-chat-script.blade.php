@@ -1878,7 +1878,7 @@
                     const action = this.activeExamAction;
                     if (!action) return false;
                     if (action.status === 'pending') return Boolean(action.nonce);
-                    return action.status === 'executed' && Boolean(action.examDraft?.createdExamId);
+                    return action.status === 'executed' && Boolean(action.examDraft?.createdExamId || action.examDraft?.targetExamId);
                 },
 
                 get canEditExamQuestions() {
@@ -1916,6 +1916,18 @@
                         points: Math.max(1, parseInt(q.points, 10) || 1),
                         correct_answer: q.correct_answer || '',
                         grading_method: q.grading_method || 'ai',
+                        accepted_answers: (Array.isArray(q.accepted_answers) ? q.accepted_answers : []).map((a) => ({
+                            answer: a.answer || '',
+                        })),
+                        enumeration_items: (Array.isArray(q.enumeration_items) ? q.enumeration_items : []).map((e) => ({
+                            answer: e.answer || '',
+                            points: Math.max(1, parseInt(e.points, 10) || 1),
+                        })),
+                        matching_items: (Array.isArray(q.matching_items) ? q.matching_items : []).map((m) => ({
+                            prompt: m.prompt || '',
+                            answer: m.answer || '',
+                            points: Math.max(1, parseInt(m.points, 10) || 1),
+                        })),
                         options: (Array.isArray(q.options) ? q.options : []).map((o) => ({
                             text: o.text || '',
                             is_correct: Boolean(o.is_correct),
@@ -2034,8 +2046,12 @@
                     const examActions = (this.aiActions || []).filter((a) => a && a.examDraft);
                     if (examActions.length === 0) return;
 
+                    const hadSeenAny = this.seenExamActionIds.length > 0;
                     const unseenPending = examActions.find(
                         (a) => a.status === 'pending' && !this.seenExamActionIds.includes(a.id)
+                    );
+                    const unseenUpdated = examActions.find(
+                        (a) => a.status !== 'rejected' && !this.seenExamActionIds.includes(a.id)
                     );
 
                     examActions.forEach((a) => {
@@ -2046,6 +2062,11 @@
 
                     if (unseenPending) {
                         this.openExamPreview(unseenPending);
+                        return;
+                    }
+
+                    if (hadSeenAny && unseenUpdated) {
+                        this.openExamPreview(unseenUpdated);
                         return;
                     }
 
@@ -2099,9 +2120,12 @@
                         _uid: 'q_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
                         text: '',
                         type,
-                        points: type === 'essay' ? 5 : 1,
+                        points: type === 'essay' ? 5 : (type === 'enumeration' || type === 'matching' ? 2 : 1),
                         correct_answer: '',
                         grading_method: 'ai',
+                        accepted_answers: [],
+                        enumeration_items: [],
+                        matching_items: [],
                         options: [],
                     };
                     if (type === 'multiple_choice') {
@@ -2115,6 +2139,16 @@
                         item.options = [
                             { text: 'True', is_correct: true },
                             { text: 'False', is_correct: false },
+                        ];
+                    } else if (type === 'enumeration') {
+                        item.enumeration_items = [
+                            { answer: 'Item 1', points: 1 },
+                            { answer: 'Item 2', points: 1 },
+                        ];
+                    } else if (type === 'matching') {
+                        item.matching_items = [
+                            { prompt: 'Term A', answer: 'Definition A', points: 1 },
+                            { prompt: 'Term B', answer: 'Definition B', points: 1 },
                         ];
                     }
                     this.examEditor.questions.push(item);
@@ -2148,6 +2182,9 @@
                             { text: 'False', is_correct: false },
                         ];
                         q.correct_answer = '';
+                        q.accepted_answers = [];
+                        q.enumeration_items = [];
+                        q.matching_items = [];
                     } else if (newType === 'multiple_choice') {
                         if (!Array.isArray(q.options) || q.options.length < 2) {
                             q.options = [
@@ -2158,12 +2195,96 @@
                             ];
                         }
                         q.correct_answer = '';
+                        q.accepted_answers = [];
+                        q.enumeration_items = [];
+                        q.matching_items = [];
+                    } else if (newType === 'enumeration') {
+                        q.options = [];
+                        q.correct_answer = '';
+                        q.accepted_answers = [];
+                        q.matching_items = [];
+                        if (!Array.isArray(q.enumeration_items) || q.enumeration_items.length === 0) {
+                            q.enumeration_items = [
+                                { answer: 'Item 1', points: 1 },
+                                { answer: 'Item 2', points: 1 },
+                            ];
+                        }
+                    } else if (newType === 'matching') {
+                        q.options = [];
+                        q.correct_answer = '';
+                        q.accepted_answers = [];
+                        q.enumeration_items = [];
+                        if (!Array.isArray(q.matching_items) || q.matching_items.length === 0) {
+                            q.matching_items = [
+                                { prompt: 'Term A', answer: 'Definition A', points: 1 },
+                                { prompt: 'Term B', answer: 'Definition B', points: 1 },
+                            ];
+                        }
                     } else {
                         q.options = [];
+                        q.enumeration_items = [];
+                        q.matching_items = [];
+                        if (newType === 'identification' && !Array.isArray(q.accepted_answers)) {
+                            q.accepted_answers = [];
+                        }
                         if (newType === 'essay' && !q.grading_method) {
                             q.grading_method = 'ai';
                         }
                     }
+                    this.markExamDirty();
+                },
+
+                addAcceptedAnswer(qIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q) return;
+                    q.accepted_answers = Array.isArray(q.accepted_answers) ? q.accepted_answers : [];
+                    if (q.accepted_answers.length >= 20) return;
+                    q.accepted_answers.push({ answer: '' });
+                    this.markExamDirty();
+                },
+
+                removeAcceptedAnswer(qIdx, aIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || !Array.isArray(q.accepted_answers)) return;
+                    q.accepted_answers.splice(aIdx, 1);
+                    this.markExamDirty();
+                },
+
+                addEnumerationItem(qIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q) return;
+                    q.enumeration_items = Array.isArray(q.enumeration_items) ? q.enumeration_items : [];
+                    if (q.enumeration_items.length >= 30) return;
+                    q.enumeration_items.push({ answer: 'Item ' + (q.enumeration_items.length + 1), points: 1 });
+                    this.markExamDirty();
+                },
+
+                removeEnumerationItem(qIdx, eIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || !Array.isArray(q.enumeration_items) || q.enumeration_items.length <= 1) return;
+                    q.enumeration_items.splice(eIdx, 1);
+                    this.markExamDirty();
+                },
+
+                addMatchingPair(qIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q) return;
+                    q.matching_items = Array.isArray(q.matching_items) ? q.matching_items : [];
+                    if (q.matching_items.length >= 30) return;
+                    q.matching_items.push({ prompt: 'Term ' + String.fromCharCode(65 + q.matching_items.length), answer: 'Match', points: 1 });
+                    this.markExamDirty();
+                },
+
+                removeMatchingPair(qIdx, mIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || !Array.isArray(q.matching_items) || q.matching_items.length <= 1) return;
+                    q.matching_items.splice(mIdx, 1);
                     this.markExamDirty();
                 },
 
@@ -2203,9 +2324,31 @@
                     this.toggleCorrectOption(qIdx, oIdx);
                 },
 
+                questionPoints(q) {
+                    if (!q) return 1;
+                    if (q.type === 'enumeration' && Array.isArray(q.enumeration_items) && q.enumeration_items.length > 0) {
+                        const sum = q.enumeration_items.reduce((acc, item) => acc + Math.max(1, parseInt(item.points, 10) || 1), 0);
+                        return Math.max(1, sum);
+                    }
+                    if (q.type === 'matching' && Array.isArray(q.matching_items) && q.matching_items.length > 0) {
+                        const sum = q.matching_items.reduce((acc, item) => acc + Math.max(1, parseInt(item.points, 10) || 1), 0);
+                        return Math.max(1, sum);
+                    }
+                    return Math.max(1, parseInt(q.points, 10) || 1);
+                },
+
+                pairAnswersForStudent(item) {
+                    if (!item || !Array.isArray(item.matching_items)) return [];
+                    return [...new Set(
+                        item.matching_items
+                            .map((pair) => (pair.answer || '').trim())
+                            .filter(Boolean)
+                    )].sort((a, b) => a.localeCompare(b));
+                },
+
                 computedExamTotalPoints() {
                     if (!this.examEditor || !Array.isArray(this.examEditor.questions)) return 0;
-                    return this.examEditor.questions.reduce((sum, q) => sum + Math.max(1, parseInt(q.points, 10) || 1), 0);
+                    return this.examEditor.questions.reduce((sum, q) => sum + this.questionPoints(q), 0);
                 },
 
                 computedStudentParts() {
@@ -2214,6 +2357,8 @@
                         multiple_choice: 'Multiple Choice',
                         true_false: 'True/False',
                         identification: 'Identification',
+                        enumeration: 'Enumeration',
+                        matching: 'Matching Type',
                         essay: 'Essay',
                     };
                     const order = [];
@@ -2229,7 +2374,7 @@
                         buckets[type].push({
                             ...q,
                             number: runningNumber++,
-                            points: Math.max(1, parseInt(q.points, 10) || 1),
+                            points: this.questionPoints(q),
                         });
                     });
 
@@ -2290,9 +2435,28 @@
                             questions: (this.examEditor.questions || []).map((q) => ({
                                 text: (q.text || '').trim(),
                                 type: q.type || 'multiple_choice',
-                                points: Math.min(100, Math.max(1, parseInt(q.points, 10) || 1)),
+                                points: this.questionPoints(q),
                                 correct_answer: (q.correct_answer || '').trim() || null,
                                 grading_method: q.type === 'essay' ? (q.grading_method || 'ai') : undefined,
+                                accepted_answers: q.type === 'identification'
+                                    ? (q.accepted_answers || [])
+                                        .filter((a) => (a.answer || '').trim() !== '')
+                                        .map((a) => ({ answer: a.answer.trim() }))
+                                    : undefined,
+                                enumeration_items: q.type === 'enumeration'
+                                    ? (q.enumeration_items || [])
+                                        .filter((e) => (e.answer || '').trim() !== '')
+                                        .map((e) => ({ answer: e.answer.trim(), points: Math.min(100, Math.max(1, parseInt(e.points, 10) || 1)) }))
+                                    : undefined,
+                                matching_items: q.type === 'matching'
+                                    ? (q.matching_items || [])
+                                        .filter((m) => (m.prompt || '').trim() !== '' && (m.answer || '').trim() !== '')
+                                        .map((m) => ({
+                                            prompt: m.prompt.trim(),
+                                            answer: m.answer.trim(),
+                                            points: Math.min(100, Math.max(1, parseInt(m.points, 10) || 1)),
+                                        }))
+                                    : undefined,
                                 options: (q.type === 'multiple_choice' || q.type === 'true_false')
                                     ? (q.options || [])
                                         .filter((o) => (o.text || '').trim() !== '')
@@ -2357,9 +2521,11 @@
                 sendExamRevisionPrompt() {
                     const text = (this.examRevisionPrompt || '').trim();
                     if (!text || this.isStreaming) return;
-                    const title = this.examEditor?.title || 'the draft exam';
+                    const title = this.examEditor?.title || 'the exam';
+                    const examId = this.examEditor?.createdExamId || this.examEditor?.targetExamId || null;
                     this.examRevisionPrompt = '';
-                    this.sendMessage(`Regarding "${title}": ${text}`);
+                    const prefix = examId ? `Regarding exam "${title}" (ID ${examId}): ` : `Regarding "${title}": `;
+                    this.sendMessage(prefix + text);
                 },
 
                 // Rendering lives in /js/ai-chat-format.js (window.EchoChat) so
