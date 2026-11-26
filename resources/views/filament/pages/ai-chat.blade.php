@@ -198,7 +198,7 @@
 
         {{-- Main Chat Area ------------------------------------------------------ --}}
         <main
-            class="relative flex min-w-0 flex-1 flex-col bg-[#fafafa] dark:bg-zinc-950"
+            class="{{ ! $embedded ? 'echo-chat-main' : '' }} relative flex min-w-0 flex-1 flex-col bg-[#fafafa] dark:bg-zinc-950"
             @dragenter.prevent="dragDepth++"
             @dragover.prevent="isDragging = true"
             @dragleave.prevent="dragDepth = Math.max(0, dragDepth - 1); if (dragDepth === 0) isDragging = false"

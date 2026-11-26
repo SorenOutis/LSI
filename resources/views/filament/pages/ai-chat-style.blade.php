@@ -138,7 +138,7 @@
         }
 
         @media (min-width: 1024px) {
-            [data-ai-chat]:not([data-ai-chat-embed]) > main {
+            .echo-chat-main {
                 min-width: 380px;
             }
 
