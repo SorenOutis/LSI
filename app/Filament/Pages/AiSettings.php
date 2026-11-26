@@ -251,25 +251,25 @@ class AiSettings extends Page implements HasSchemas
                             ->visible(fn ($get) => (bool) $get('ai_bot_watchers_enabled')),
                     ]),
 
-                Section::make('Bot Office Chitchat (3D Workplace)')
-                    ->description('Let bots casually banter with each other in the 3D office using a separate multi-provider failover pool — never touching your main task AI tokens.')
+                Section::make('Workplace Lounge & Dialogue (3D Office)')
+                    ->description('Let bots hold brief, collegial workplace exchanges in the 3D office using a dedicated multi-provider failover pool — separate from your main task AI tokens.')
                     ->schema([
                         Toggle::make('ai_bot_chitchat_enabled')
-                            ->label('Enable Bot Office Chitchat')
-                            ->helperText('When enabled, idle/active bots periodically exchange short casual lines in the background and display speech bubbles in the 3D Office. Real tasks and routines still use your main Platform Settings provider.')
+                            ->label('Enable Workplace Dialogue')
+                            ->helperText('When enabled, bots periodically exchange brief workplace remarks in the background and display speech bubbles in the 3D Office. Real tasks and routines continue using your main Platform Settings provider.')
                             ->reactive(),
 
                         Grid::make(2)
                             ->schema([
                                 TextInput::make('ai_bot_chitchat_interval_minutes')
-                                    ->label('Chitchat Interval (Minutes)')
+                                    ->label('Dialogue Interval (Minutes)')
                                     ->numeric()
                                     ->integer()
                                     ->minValue(5)
                                     ->maxValue(120)
                                     ->default(AiBotChitchat::INTERVAL_MINUTES_DEFAULT)
                                     ->required()
-                                    ->helperText('Minimum minutes between background chitchat exchanges per workspace (5–120).'),
+                                    ->helperText('Minimum minutes between background workplace exchanges per workspace (5–120).'),
 
                                 TextInput::make('ai_bot_chitchat_daily_cap')
                                     ->label('Daily Exchange Cap per Workspace')
@@ -279,18 +279,18 @@ class AiSettings extends Page implements HasSchemas
                                     ->maxValue(500)
                                     ->default(AiBotChitchat::DAILY_CAP_DEFAULT)
                                     ->required()
-                                    ->helperText('Maximum chitchat exchanges per workspace per day.'),
+                                    ->helperText('Maximum workplace exchanges per workspace per day.'),
                             ])
                             ->visible(fn ($get) => (bool) $get('ai_bot_chitchat_enabled')),
 
                         Repeater::make('ai_bot_chitchat_providers')
-                            ->label('Chitchat Provider Failover Pool')
-                            ->helperText('Add one or more providers/API keys in priority order (e.g. multiple Groq free keys, xAI Grok, OpenRouter, Ollama). If one hits a rate limit or fails, chitchat puts it on cooldown and automatically uses the next slot. Leave empty to reuse your Platform Settings Groq key.')
+                            ->label('Dialogue Provider Failover Pool')
+                            ->helperText('Add one or more providers/API keys in priority order (e.g. multiple Groq free keys, xAI Grok, OpenRouter, Ollama). If one hits a rate limit or fails, it cools down and automatically fails over to the next slot. Leave empty to reuse your Platform Settings Groq key.')
                             ->visible(fn ($get) => (bool) $get('ai_bot_chitchat_enabled'))
                             ->reorderable()
                             ->collapsible()
                             ->defaultItems(0)
-                            ->addActionLabel('Add chitchat provider')
+                            ->addActionLabel('Add dialogue provider')
                             ->itemLabel(fn (array $state): ?string => ($state['label'] ?? null) ?: (AiBotChitchat::providerOptions()[$state['provider'] ?? ''] ?? 'Provider slot'))
                             ->schema([
                                 Hidden::make('id')

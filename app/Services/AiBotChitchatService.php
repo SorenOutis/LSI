@@ -232,9 +232,9 @@ class AiBotChitchatService
     private function buildInstructions(): string
     {
         return implode("\n", [
-            'You write a tiny, friendly 2-line casual office chitchat between two AI coworker bots.',
+            'You write a brief, collegial 2-line workplace dialogue between two AI team members.',
             'Rules:',
-            '- Keep it lighthearted, workplace-themed (coffee, desks, patrol shifts, keeping things tidy, cheering each other on).',
+            '- Keep it lighthearted and workplace-themed (coffee bar, personal offices, patrol shifts, gaming breaks, keeping operations smooth).',
             '- Never mention real student names, grades, emails, or confidential data.',
             '- Each line must be 1 short sentence, under 130 characters.',
             '- Reply ONLY with valid JSON: {"opener": "...", "reply": "..."} and nothing else.',

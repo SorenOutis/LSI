@@ -354,8 +354,8 @@ class BotOperations extends Page
         if (! AiBotChitchat::enabled()) {
             Notification::make()
                 ->warning()
-                ->title('Bot office chitchat is disabled')
-                ->body('Enable Bot Office Chitchat in Platform Settings first.')
+                ->title('Workplace dialogue is disabled')
+                ->body('Enable Workplace Dialogue in Platform Settings first.')
                 ->send();
 
             return;
@@ -367,7 +367,7 @@ class BotOperations extends Page
             Notification::make()
                 ->warning()
                 ->title('Need at least 2 active bots')
-                ->body('Create or wake up at least 2 active bots in the selected workspace to start office chitchat.')
+                ->body('Create or wake up at least 2 active bots in the selected workspace to start a workplace dialogue.')
                 ->send();
 
             return;
@@ -376,8 +376,8 @@ class BotOperations extends Page
         if (AiBotChitchat::effectiveProviders() === []) {
             Notification::make()
                 ->warning()
-                ->title('No chitchat provider configured')
-                ->body('Add a Groq or other chitchat provider in Platform Settings.')
+                ->title('No dialogue provider configured')
+                ->body('Add a Groq or backup dialogue provider in Platform Settings.')
                 ->send();
 
             return;
@@ -388,8 +388,8 @@ class BotOperations extends Page
         if ($messages === []) {
             Notification::make()
                 ->warning()
-                ->title('Could not generate chitchat')
-                ->body('All configured chitchat providers failed or the daily cap was reached.')
+                ->title('Could not start dialogue')
+                ->body('All configured dialogue providers failed or the daily cap was reached.')
                 ->send();
 
             return;
@@ -397,8 +397,8 @@ class BotOperations extends Page
 
         Notification::make()
             ->success()
-            ->title('Office chitchat posted')
-            ->body('Bots just exchanged a quick line in the 3D office.')
+            ->title('Workplace dialogue posted')
+            ->body('Bots just exchanged a brief remark in the 3D office.')
             ->send();
     }
 
