@@ -1244,6 +1244,23 @@ class GradingSheetExporter
                         : trim((string) ($nameCell->getValue() ?? ''));
                 }
 
+                $lowerName = mb_strtolower($rawName);
+                if (
+                    str_contains($lowerName, 'total no. of students')
+                    || str_contains($lowerName, 'nothing follows')
+                    || str_contains($lowerName, 'prepared by:')
+                    || str_contains($lowerName, 'i hereby certify')
+                ) {
+                    break;
+                }
+
+                if (
+                    str_contains($lowerName, 'alphabetically')
+                    || str_contains($lowerName, 'family name')
+                ) {
+                    continue;
+                }
+
                 $remarkCell = $worksheet->getCell("{$remarksColLetter}{$r}");
                 $remarkVal = $remarkCell->getValue();
 
@@ -1269,7 +1286,11 @@ class GradingSheetExporter
                             "=IF({$ref}>=".Section::COLLEGE_FFG_OUTSTANDING_GRADE.',"OUTSTANDING",IF('.$ref.'>='.Section::COLLEGE_FFG_PASSING_GRADE.',"PASSED","FAILED"))'
                         );
                     }
-                } elseif ($rawName !== '' && ! str_contains(mb_strtolower($rawName), 'alphabetically') && ! str_contains(mb_strtolower($rawName), 'nothing follows')) {
+                } elseif (
+                    $rawName !== ''
+                    && $remarkVal !== null
+                    && trim((string) $remarkVal) !== ''
+                ) {
                     $firstStudentRow ??= $r;
                     $lastStudentRow = $r;
 
