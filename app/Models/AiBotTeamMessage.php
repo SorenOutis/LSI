@@ -24,6 +24,8 @@ class AiBotTeamMessage extends Model
 
     public const KIND_ALL_CLEAR = 'all_clear';
 
+    public const KIND_CHITCHAT = 'chitchat';
+
     protected $fillable = [
         'workspace_id',
         'bot_id',
@@ -53,6 +55,14 @@ class AiBotTeamMessage extends Model
     {
         return $query
             ->where('kind', self::KIND_ALL_CLEAR)
+            ->where('created_at', '>=', now()->startOfDay());
+    }
+
+    /** @return Builder<AiBotTeamMessage> */
+    public function scopeChitchatToday(Builder $query): Builder
+    {
+        return $query
+            ->where('kind', self::KIND_CHITCHAT)
             ->where('created_at', '>=', now()->startOfDay());
     }
 }
