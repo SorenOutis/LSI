@@ -242,6 +242,39 @@ final class ChatActivityPresenter
 
         $pills = [];
 
+        if ($toolName === 'workspace_overview') {
+            if (isset($decoded['students'])) {
+                $count = (int) $decoded['students'];
+                $pills[] = [
+                    'dot' => 'violet',
+                    'code' => 'STU',
+                    'label' => $count.' student'.($count === 1 ? '' : 's'),
+                    'tag' => null,
+                ];
+            }
+            if (is_array($decoded['sections'] ?? null)) {
+                $count = count($decoded['sections']);
+                $pills[] = [
+                    'dot' => 'slate',
+                    'code' => 'SEC',
+                    'label' => $count.' section'.($count === 1 ? '' : 's'),
+                    'tag' => null,
+                ];
+            }
+            if (isset($decoded['exams']['total'])) {
+                $count = (int) $decoded['exams']['total'];
+                $published = (int) ($decoded['exams']['published'] ?? 0);
+                $pills[] = [
+                    'dot' => 'blue',
+                    'code' => 'EXAM',
+                    'label' => $count.' exam'.($count === 1 ? '' : 's'),
+                    'tag' => $published.' live',
+                ];
+            }
+
+            return $pills;
+        }
+
         if ($toolName === 'students' && isset($decoded['students']) && is_array($decoded['students'])) {
             foreach (array_slice($decoded['students'], 0, 3) as $student) {
                 if (! is_array($student) || empty($student['name'])) {

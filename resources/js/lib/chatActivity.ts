@@ -179,6 +179,43 @@ export function extractResultPills(
     }
 
     if (
+        toolName === 'workspace_overview' &&
+        decoded &&
+        typeof decoded === 'object' &&
+        !Array.isArray(decoded)
+    ) {
+        const overview = decoded as {
+            students?: unknown;
+            sections?: unknown[];
+            exams?: { total?: unknown; published?: unknown };
+        };
+        const pills: ChatActivityPill[] = [];
+        if (typeof overview.students === 'number') {
+            pills.push({
+                dot: 'violet',
+                code: 'STU',
+                label: `${overview.students} student${overview.students === 1 ? '' : 's'}`,
+            });
+        }
+        if (Array.isArray(overview.sections)) {
+            pills.push({
+                dot: 'slate',
+                code: 'SEC',
+                label: `${overview.sections.length} section${overview.sections.length === 1 ? '' : 's'}`,
+            });
+        }
+        if (overview.exams && typeof overview.exams.total === 'number') {
+            pills.push({
+                dot: 'blue',
+                code: 'EXAM',
+                label: `${overview.exams.total} exam${overview.exams.total === 1 ? '' : 's'}`,
+                tag: `${Number(overview.exams.published ?? 0)} live`,
+            });
+        }
+        return pills;
+    }
+
+    if (
         (toolName === 'AssignmentsTool' || toolName === 'assignments_admin') &&
         Array.isArray(decoded)
     ) {

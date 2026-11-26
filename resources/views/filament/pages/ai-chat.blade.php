@@ -1087,12 +1087,12 @@
                                         {{-- Message Body (Markdown formatted) with streaming cursor --}}
                                         <div x-show="msg.content" class="flex items-start">
                                             <div
-                                                class="echo-markdown prose prose-sm dark:prose-invert max-w-none pt-0.5 text-xs leading-relaxed text-zinc-800 sm:text-sm dark:text-zinc-200"
+                                                class="echo-markdown max-w-none pt-0.5 text-[14px] leading-[1.7] text-zinc-800 sm:text-[15px] dark:text-zinc-200"
                                                 x-html="formatMarkdown(msg.content)"
                                             ></div>
                                             <span
                                                 x-show="msg.typing"
-                                                class="mt-1 ml-0.5 inline-block h-3.5 w-1.5 animate-pulse rounded-xs bg-amber-500"
+                                                class="mt-1.5 ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-xs bg-amber-500"
                                                 title="Generating..." aria-label="Generating..."
                                             ></span>
                                         </div>
@@ -1155,6 +1155,37 @@
                                                 </svg>
                                                 <span x-text="speakingContent === msg.content ? 'Speaking...' : 'Listen'"></span>
                                             </button>
+
+                                            <button
+                                                x-show="index === messages.length - 1"
+                                                type="button"
+                                                @click="regenerateReply(index)"
+                                                :disabled="isStreaming"
+                                                class="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                                                title="Regenerate response" aria-label="Regenerate response"
+                                            >
+                                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                </svg>
+                                                <span>Regenerate</span>
+                                            </button>
+                                        </div>
+
+                                        {{-- Suggested Next Prompts (prefill only, never auto-send) --}}
+                                        <div
+                                            x-show="!msg.typing && msg.content && index === messages.length - 1 && !isErrorReply(msg) && getActionsForMessage(msg, index).length === 0 && followUpPrompts(msg, index).length > 0"
+                                            x-cloak
+                                            class="flex flex-wrap items-center gap-1.5 pt-1"
+                                            data-ai-followups
+                                        >
+                                            <template x-for="(suggestion, sIdx) in followUpPrompts(msg, index)" :key="sIdx">
+                                                <button
+                                                    type="button"
+                                                    @click="prefillPrompt(suggestion.prompt)"
+                                                    class="cursor-pointer rounded-full border border-zinc-200/80 bg-white/80 px-2.5 py-1 text-[11px] font-medium text-zinc-600 transition hover:border-amber-500/40 hover:bg-amber-50/60 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-400 dark:hover:border-amber-400/30 dark:hover:bg-amber-500/10 dark:hover:text-zinc-100"
+                                                    x-text="suggestion.label"
+                                                ></button>
+                                            </template>
                                         </div>
                                     </div>
                                 </div>
@@ -1332,7 +1363,7 @@
 
     @include('filament.pages.ai-chat-style')
 
-    <script src="{{ asset('js/ai-chat-format.js') }}"></script>
+    <script src="{{ asset('js/ai-chat-format.js') }}?v={{ @filemtime(public_path('js/ai-chat-format.js')) ?: 1 }}"></script>
 
     @include('filament.pages.ai-chat-script')
 </div>
