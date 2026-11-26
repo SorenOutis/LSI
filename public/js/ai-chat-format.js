@@ -2,8 +2,9 @@
  * Shared Echo chat rendering helpers.
  *
  * Extracted from the admin chat Alpine component so the markdown formatter,
- * HTML escaper, and SSE frame parser can be unit-tested with Vitest instead
- * of only existing inside a Blade-inlined Alpine factory.
+ * HTML escaper, SSE frame parser, and activity-trace presenters can be
+ * unit-tested with Vitest instead of only existing inside a Blade-inlined
+ * Alpine factory.
  */
 (function () {
     if (window.EchoChat) return;
@@ -135,5 +136,170 @@
         };
     };
 
-    window.EchoChat = { escapeHtml, formatMarkdown, createSseParser };
+    const TOOL_DESCRIPTIONS = {
+        workspace_overview: { icon: 'chart', label: 'Reviewing workspace overview', write: false },
+        students: { icon: 'users', label: 'Looking up enrolled students', write: false },
+        user_activity: { icon: 'chart', label: 'Checking student activity', write: false },
+        at_risk_students: { icon: 'users', label: 'Checking students needing support', write: false },
+        section_performance: { icon: 'chart', label: 'Analyzing section performance', write: false },
+        leaderboard: { icon: 'trophy', label: 'Checking leaderboard standings', write: false },
+        ai_action_log: { icon: 'shield', label: 'Checking recent approval history', write: false },
+        support_tickets: { icon: 'file-text', label: 'Reading support tickets', write: false },
+        exams_admin: { icon: 'calendar', label: 'Checking exams in the workspace', write: false },
+        courses_admin: { icon: 'book', label: 'Reading workspace courses', write: false },
+        sections_admin: { icon: 'users', label: 'Checking class sections', write: false },
+        assignments_admin: { icon: 'file-text', label: 'Checking workspace assignments', write: false },
+        announcements_admin: { icon: 'megaphone', label: 'Reading school announcements', write: false },
+        materials_admin: { icon: 'book', label: 'Reading learning materials', write: false },
+        research_topic: { icon: 'globe', label: 'Researching the topic', write: false },
+        activity_tasks_admin: { icon: 'file-text', label: 'Checking activity tasks', write: false },
+        submissions_to_grade: { icon: 'file-text', label: 'Reviewing submissions to grade', write: false },
+        grades_admin: { icon: 'chart', label: 'Reviewing student grades', write: false },
+        daily_report: { icon: 'file-text', label: 'Reading the daily report', write: false },
+        list_workspaces: { icon: 'globe', label: 'Checking available workspaces', write: false },
+        platform_counts: { icon: 'chart', label: 'Checking platform totals', write: false },
+        failed_jobs: { icon: 'shield', label: 'Checking background job health', write: false },
+        generate_exam_questions: { icon: 'pen', label: 'Drafting exam questions & answer key', write: true },
+        create_exam: { icon: 'pen', label: 'Preparing the exam draft', write: true },
+        update_exam: { icon: 'pen', label: 'Preparing exam updates', write: true },
+        delete_exam: { icon: 'shield', label: 'Preparing exam removal for review', write: true },
+        manage_exam_blocks: { icon: 'shield', label: 'Preparing exam access updates', write: true },
+        record_grade: { icon: 'pen', label: 'Preparing the grade record', write: true },
+        update_grade: { icon: 'pen', label: 'Preparing grade updates', write: true },
+        delete_grade: { icon: 'shield', label: 'Preparing grade removal for review', write: true },
+        grade_submission: { icon: 'pen', label: 'Preparing submission score & feedback', write: true },
+        create_user: { icon: 'users', label: 'Preparing new user account', write: true },
+        update_user: { icon: 'users', label: 'Preparing user profile updates', write: true },
+        reset_user_password: { icon: 'shield', label: 'Preparing password reset', write: true },
+        delete_user: { icon: 'shield', label: 'Preparing account removal for review', write: true },
+        send_notification: { icon: 'megaphone', label: 'Preparing notification', write: true },
+        create_section: { icon: 'users', label: 'Preparing new class section', write: true },
+        update_section: { icon: 'users', label: 'Preparing section updates', write: true },
+        delete_section: { icon: 'shield', label: 'Preparing section removal for review', write: true },
+        create_course: { icon: 'book', label: 'Preparing new course', write: true },
+        update_course: { icon: 'book', label: 'Preparing course updates', write: true },
+        delete_course: { icon: 'shield', label: 'Preparing course removal for review', write: true },
+        post_announcement: { icon: 'megaphone', label: 'Drafting the announcement', write: true },
+        update_announcement: { icon: 'megaphone', label: 'Preparing announcement updates', write: true },
+        delete_announcement: { icon: 'shield', label: 'Preparing announcement removal', write: true },
+        create_assignment: { icon: 'pen', label: 'Preparing the assignment draft', write: true },
+        update_assignment: { icon: 'pen', label: 'Preparing assignment updates', write: true },
+        delete_assignment: { icon: 'shield', label: 'Preparing assignment removal', write: true },
+        create_learning_material: { icon: 'book', label: 'Preparing learning material', write: true },
+        update_learning_material: { icon: 'book', label: 'Preparing material updates', write: true },
+        delete_learning_material: { icon: 'shield', label: 'Preparing material removal', write: true },
+        create_activity_task: { icon: 'pen', label: 'Preparing activity task', write: true },
+        update_activity_task: { icon: 'pen', label: 'Preparing activity task updates', write: true },
+        delete_activity_task: { icon: 'shield', label: 'Preparing activity task removal', write: true },
+        record_activity_task_score: { icon: 'pen', label: 'Preparing activity task scores', write: true },
+        award_student_xp: { icon: 'trophy', label: 'Preparing student XP reward', write: true },
+        season_admin: { icon: 'trophy', label: 'Preparing season configuration', write: true },
+        manage_badges_rewards: { icon: 'trophy', label: 'Preparing badges & rewards update', write: true },
+        reply_support_ticket: { icon: 'pen', label: 'Drafting support ticket reply', write: true },
+        manage_lesson: { icon: 'book', label: 'Preparing lesson updates', write: true },
+        manage_lesson_quiz: { icon: 'pen', label: 'Preparing lesson quiz updates', write: true },
+        manage_maintenance: { icon: 'shield', label: 'Preparing maintenance mode review', write: true },
+        export_report: { icon: 'file-text', label: 'Preparing downloadable report', write: true },
+        delegate_to_bot: { icon: 'users', label: 'Handing off to a specialist', write: false },
+        remember_bot_memory: { icon: 'sparkles', label: 'Saving workspace memory', write: false },
+    };
+
+    const truncate = (str, max = 40) => {
+        const s = String(str ?? '').trim();
+        return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
+    };
+
+    const describeToolStep = (toolName, rawArgs) => {
+        let args = {};
+        try {
+            args = typeof rawArgs === 'string' ? JSON.parse(rawArgs) : (rawArgs || {});
+        } catch {
+            args = {};
+        }
+
+        const meta = TOOL_DESCRIPTIONS[toolName] || {
+            icon: 'sparkles',
+            label: `Checking ${String(toolName || 'workspace').replace(/_/g, ' ')}`,
+            write: false,
+        };
+
+        const pills = [];
+        let label = meta.label;
+
+        if (toolName === 'research_topic' && args.topic) {
+            label = 'Researching the topic';
+            pills.push({ dot: 'slate', code: 'WIKI', label: truncate(args.topic, 38), tag: null });
+        } else if (toolName === 'delegate_to_bot' && args.bot) {
+            pills.push({ dot: 'blue', code: 'BOT', label: truncate(String(args.bot).replace(/[-_]/g, ' '), 32), tag: 'queued' });
+        } else if (meta.write) {
+            const draftTitle = args.title || args.name || args.subject;
+            if (draftTitle) {
+                pills.push({ dot: 'amber', code: null, label: truncate(draftTitle, 38), tag: 'Needs review' });
+            }
+        }
+
+        return {
+            icon: meta.icon,
+            label,
+            badge: meta.write ? 'Needs review' : null,
+            write: meta.write,
+            pills,
+        };
+    };
+
+    const extractResultPills = (toolName, rawResult) => {
+        if (!rawResult || typeof rawResult !== 'string') return [];
+        const trimmed = rawResult.trim();
+        if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return [];
+
+        let decoded;
+        try {
+            decoded = JSON.parse(trimmed);
+        } catch {
+            return [];
+        }
+
+        if (toolName === 'students' && decoded && Array.isArray(decoded.students)) {
+            return decoded.students.slice(0, 3)
+                .filter((s) => s && s.name)
+                .map((s) => ({
+                    dot: 'violet',
+                    code: Array.isArray(s.sections) && s.sections[0] ? truncate(s.sections[0], 14) : 'STU',
+                    label: truncate(s.name, 28),
+                    tag: s.system_level ? `Lv ${s.system_level}` : null,
+                }));
+        }
+
+        if ((toolName === 'exams_admin' || toolName === 'assignments_admin') && Array.isArray(decoded)) {
+            return decoded.slice(0, 2)
+                .filter((row) => row && row.title)
+                .map((row) => ({
+                    dot: toolName === 'exams_admin' ? 'blue' : 'emerald',
+                    code: row.section ? truncate(row.section, 14) : null,
+                    label: truncate(row.title, 32),
+                    tag: row.status ? String(row.status) : null,
+                }));
+        }
+
+        return [];
+    };
+
+    const formatElapsed = (ms, active) => {
+        const safeMs = Math.max(100, Number(ms) || 100);
+        if (active) {
+            return safeMs < 10000
+                ? `${(safeMs / 1000).toFixed(1)}s`
+                : `${Math.round(safeMs / 1000)}s`;
+        }
+        return `${Math.max(1, Math.round(safeMs / 1000))}s`;
+    };
+
+    window.EchoChat = {
+        escapeHtml,
+        formatMarkdown,
+        createSseParser,
+        describeToolStep,
+        extractResultPills,
+        formatElapsed,
+    };
 })();

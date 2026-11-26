@@ -168,3 +168,55 @@ it('uses the school logo when uploaded and falls back otherwise', function () {
         ->assertOk()
         ->assertSee('wolf-persona');
 });
+
+it('renders the in-panel Echo AI copilot trigger and slide-over drawer across the admin panel for authorized admins', function () {
+    Setting::setGlobal('admin_ai_chat_enabled', '1');
+
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin)
+        ->get(route('filament.admin.pages.admin-dashboard'))
+        ->assertOk()
+        ->assertSee('data-echo-copilot-trigger', escape: false)
+        ->assertSee('data-echo-copilot-drawer', escape: false)
+        ->assertSee('data-dashboard-echo-trigger', escape: false)
+        ->assertSee('Ask Echo AI');
+
+    Setting::setGlobal('admin_ai_chat_enabled', '0');
+
+    $this->actingAs($admin)
+        ->get(route('filament.admin.pages.admin-dashboard'))
+        ->assertOk()
+        ->assertDontSee('data-echo-copilot-trigger', escape: false)
+        ->assertDontSee('data-echo-copilot-drawer', escape: false)
+        ->assertDontSee('data-dashboard-echo-trigger', escape: false);
+
+    $this->actingAs(User::factory()->superAdmin()->create())
+        ->get(route('filament.admin.pages.admin-dashboard'))
+        ->assertOk()
+        ->assertSee('data-echo-copilot-trigger', escape: false)
+        ->assertSee('data-echo-copilot-drawer', escape: false);
+});
+
+it('omits the copilot drawer inside embed mode and exposes attachments and settings recovery on admin chat', function () {
+    $superAdmin = User::factory()->superAdmin()->create();
+
+    $this->actingAs($superAdmin)
+        ->get(AdminAiChat::getUrl().'?embed=1')
+        ->assertOk()
+        ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
+        ->assertSee('data-ai-chat-embed', escape: false)
+        ->assertDontSee('data-echo-copilot-trigger', escape: false)
+        ->assertDontSee('data-echo-copilot-drawer', escape: false)
+        ->assertSee('attachments', escape: false)
+        ->assertSee('Check AI Settings', escape: false);
+
+    $this->actingAs($superAdmin)
+        ->get(AdminAiApp::getUrl().'?embed=1')
+        ->assertOk()
+        ->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+
+    $this->actingAs($superAdmin)
+        ->get(AdminAiChat::getUrl())
+        ->assertOk()
+        ->assertHeader('X-Frame-Options', 'DENY');
+});

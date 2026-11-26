@@ -38,7 +38,98 @@
             to { opacity: 1; }
         }
 
-        /* â”€â”€ Thinking 3-dots animation â”€â”€ */
+        /* ── Quiet Luminance Shimmer ("Thinking 0.8s") ── */
+        .echo-thinking-shimmer {
+            background: linear-gradient(
+                90deg,
+                #71717a 0%,
+                #71717a 36%,
+                #18181b 50%,
+                #71717a 64%,
+                #71717a 100%
+            );
+            background-size: 240% 100%;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: echo-shimmer 2.1s linear infinite;
+        }
+
+        .dark .echo-thinking-shimmer {
+            background: linear-gradient(
+                90deg,
+                #a1a1aa 0%,
+                #a1a1aa 36%,
+                #fafafa 50%,
+                #a1a1aa 64%,
+                #a1a1aa 100%
+            );
+            background-size: 240% 100%;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .echo-step-active {
+            animation: echo-step-pulse 1.9s ease-in-out infinite;
+        }
+
+        .echo-markdown ul {
+            list-style-type: disc;
+            padding-left: 1.25rem;
+            margin: 0.5rem 0;
+        }
+
+        .echo-markdown ol {
+            list-style-type: decimal;
+            padding-left: 1.25rem;
+            margin: 0.5rem 0;
+        }
+
+        .echo-markdown li {
+            margin: 0.2rem 0;
+        }
+
+        .echo-markdown p + p {
+            margin-top: 0.5rem;
+        }
+
+        .echo-trace-step {
+            animation: echo-step-in 0.22s cubic-bezier(0.23, 1, 0.32, 1) backwards;
+        }
+
+        @keyframes echo-shimmer {
+            0% {
+                background-position: 100% 0;
+            }
+            100% {
+                background-position: -100% 0;
+            }
+        }
+
+        @keyframes echo-step-pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.58;
+            }
+        }
+
+        @keyframes echo-step-in {
+            from {
+                opacity: 0;
+                transform: translateY(4px);
+                filter: blur(2px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+                filter: blur(0);
+            }
+        }
+
+        /* ── Thinking 3-dots animation ── */
         .thinking-dot {
             display: inline-block;
             width: 4px;
@@ -68,7 +159,7 @@
             }
         }
 
-        /* â”€â”€ Geometric Fox (ChatAiOrb from Student Chat) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+        /* ── Geometric Fox (ChatAiOrb from Student Chat) ────────── */
         .wolf-persona {
             --wolf-inner: #ffffff;
         }
@@ -97,7 +188,7 @@
             opacity: 0;
         }
 
-        /* â”€â”€ Tri-form cycle: Fox -> Circle -> Spark -> Fox (3.6s) â”€â”€ */
+        /* ── Tri-form cycle: Fox -> Circle -> Spark -> Fox (3.6s) ── */
         [data-motion='welcome'] .wolf-head {
             animation: wolf-to-circle 3.6s cubic-bezier(0.77, 0, 0.175, 1) infinite !important;
         }
@@ -213,6 +304,21 @@
             .welcome-input,
             .welcome-suggestions {
                 animation: welcome-fade 0.2s ease-out both;
+            }
+            .echo-thinking-shimmer {
+                background: none;
+                -webkit-background-clip: border-box;
+                background-clip: border-box;
+                color: #71717a;
+                animation: none;
+            }
+            .dark .echo-thinking-shimmer {
+                color: #a1a1aa;
+            }
+            .echo-step-active,
+            .echo-trace-step {
+                animation: none;
+                filter: none;
             }
             .fox-float,
             .wolf-head,

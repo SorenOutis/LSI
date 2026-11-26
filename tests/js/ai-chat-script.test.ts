@@ -89,4 +89,45 @@ describe('ai-chat-script inline component', () => {
         expect(component.activeSessionId).toBe(42);
         expect(component.activeSessionUuid).toBe('uuid-42');
     });
+
+    it('builds attachment and conversational completion trace steps cleanly', () => {
+        const { component } = loadComponent();
+        const steps = component.buildInitialTraceSteps(false, [
+            { name: 'rubric.pdf', kind: 'document' },
+            { name: 'chart.png', kind: 'image' },
+        ]);
+
+        expect(steps.map((s: { label: string }) => s.label)).toEqual([
+            'Reading workspace context',
+            'Reading rubric.pdf',
+            'Placing chart.png',
+            'Thinking through your request',
+        ]);
+
+        const completed = component.buildCompletedConversationalSteps();
+        expect(completed.map((s: { label: string }) => s.label)).toEqual([
+            'Reading workspace context',
+            'Adding the finishing touches',
+        ]);
+    });
+
+    it('detects provider failure replies for the admin settings hint', () => {
+        const { component } = loadComponent();
+
+        expect(
+            component.isErrorReply({
+                role: 'assistant',
+                typing: false,
+                content: 'Sorry, something went wrong. Please try again in a moment.',
+            }),
+        ).toBe(true);
+
+        expect(
+            component.isErrorReply({
+                role: 'assistant',
+                typing: false,
+                content: 'Here are the quiz questions you requested.',
+            }),
+        ).toBe(false);
+    });
 });
