@@ -6,6 +6,7 @@ namespace App\Ai\Support;
 
 use App\Enums\QuestionType;
 use App\Filament\Resources\Exams\ExamResource;
+use App\Models\Exam;
 use App\Models\PendingAiAction;
 use App\Models\Section;
 use Carbon\Carbon;
@@ -230,6 +231,72 @@ class ExamDraftPresenter
         }
 
         $payload = is_array($action->payload) ? $action->payload : [];
+        $createdExamId = null;
+        $editorUrl = null;
+        $hasSubmissions = false;
+        $liveExam = null;
+
+        if ($action->status === PendingAiAction::STATUS_EXECUTED && is_string($action->result)) {
+            if (preg_match('/\(ID\s+(\d+)\)/i', $action->result, $matches) === 1) {
+                $createdExamId = (int) $matches[1];
+                $editorUrl = self::buildEditorUrl($createdExamId);
+
+                $liveExam = Exam::query()
+                    ->withoutGlobalScope('workspace')
+                    ->where('workspace_id', $action->workspace_id)
+                    ->with([
+                        'section:id,name',
+                        'sets' => fn ($q) => $q->orderBy('sort_order')->orderBy('id'),
+                        'blockedUsers:id',
+                        'parts' => fn ($q) => $q->orderBy('sort_order')->orderBy('id'),
+                    ])
+                    ->find($createdExamId);
+            }
+        }
+
+        if ($liveExam !== null) {
+            $hasSubmissions = $liveExam->submissions()->exists();
+            $firstSet = $liveExam->sets->first();
+            $primaryParts = $firstSet
+                ? $liveExam->parts->where('exam_set_id', $firstSet->id)
+                : $liveExam->parts;
+
+            $liveQuestions = [];
+            foreach ($primaryParts as $part) {
+                foreach ((array) $part->questions as $question) {
+                    if (! is_array($question)) {
+                        continue;
+                    }
+                    if (! isset($question['type']) || $question['type'] === '') {
+                        $question['type'] = $part->type;
+                    }
+                    $liveQuestions[] = $question;
+                }
+            }
+
+            $payload = array_merge($payload, [
+                'title' => $liveExam->title,
+                'description' => $liveExam->description,
+                'term' => $liveExam->term,
+                'grading_component' => $liveExam->grading_component,
+                'status' => $liveExam->status,
+                'url' => $liveExam->url,
+                'xp_rewards_enabled' => (bool) $liveExam->xp_rewards_enabled,
+                'completion_xp' => (int) $liveExam->completion_xp,
+                'on_time_xp' => (int) $liveExam->on_time_xp,
+                'accuracy_xp_enabled' => (bool) $liveExam->accuracy_xp_enabled,
+                'sets_count' => max(1, $liveExam->sets->count()),
+                'set_title' => $firstSet?->title ?? '',
+                'exam_date' => $liveExam->starts_at ?? $liveExam->exam_date,
+                'ends_at' => $liveExam->ends_at,
+                'duration_minutes' => (int) $liveExam->duration_minutes,
+                'section_id' => $liveExam->section_id,
+                'section_name' => $liveExam->section?->name,
+                'blocked_user_ids' => $liveExam->blockedUsers->pluck('id')->all(),
+                'questions' => $liveQuestions,
+            ]);
+        }
+
         $questions = self::normalizeQuestions((array) ($payload['questions'] ?? []));
 
         $totalPoints = array_sum(array_map(
@@ -260,17 +327,9 @@ class ExamDraftPresenter
 
         $examDate = self::parseDate($payload['exam_date'] ?? null);
         $endsAt = self::parseDate($payload['ends_at'] ?? null);
-        $sectionLabel = self::resolveSectionLabel($action, $payload);
-
-        $createdExamId = null;
-        $editorUrl = null;
-
-        if ($action->status === PendingAiAction::STATUS_EXECUTED && is_string($action->result)) {
-            if (preg_match('/\(ID\s+(\d+)\)/i', $action->result, $matches) === 1) {
-                $createdExamId = (int) $matches[1];
-                $editorUrl = self::buildEditorUrl($createdExamId);
-            }
-        }
+        $sectionLabel = $liveExam !== null
+            ? ($liveExam->section ? "{$liveExam->section->name} (#{$liveExam->section->id})" : 'All sections')
+            : self::resolveSectionLabel($action, $payload);
 
         $blockedIds = array_values(array_unique(array_filter(
             array_map('intval', (array) ($payload['blocked_user_ids'] ?? [])),
@@ -281,6 +340,7 @@ class ExamDraftPresenter
             'actionId' => $action->public_id,
             'revision' => max(1, (int) ($action->preview['revision'] ?? 1)),
             'status' => $action->status,
+            'hasSubmissions' => $hasSubmissions,
             'examStatus' => in_array($payload['status'] ?? null, ['draft', 'published', 'closed'], true)
                 ? (string) $payload['status']
                 : 'draft',

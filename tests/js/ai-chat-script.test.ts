@@ -294,4 +294,55 @@ describe('ai-chat-script inline component', () => {
         component.toggleBlockedStudent(11);
         expect(component.examSettingsSummary()).toContain('1 Blocked');
     });
+
+    it('unlocks exam metadata, status, and questions on executed exams and locks questions only when submissions exist', () => {
+        const { component } = loadComponent();
+
+        const executedUnlocked = {
+            id: 'exec-1',
+            status: 'executed',
+            nonce: null,
+            examDraft: {
+                actionId: 'exec-1',
+                revision: 1,
+                status: 'executed',
+                createdExamId: 13,
+                hasSubmissions: false,
+                examStatus: 'draft',
+                title: 'Quiz: Queues',
+                questions: [{ text: 'Q1', type: 'true_false', points: 1, options: [{ text: 'True', is_correct: true }, { text: 'False', is_correct: false }] }],
+            },
+        };
+        component.aiActions = [executedUnlocked];
+        component.openExamPreview(executedUnlocked);
+        expect(component.canEditExamDraft).toBe(true);
+        expect(component.canEditExamQuestions).toBe(true);
+
+        component.addExamQuestion('identification');
+        expect(component.examEditor?.questions).toHaveLength(2);
+        expect(component.examDraftDirty).toBe(true);
+
+        const executedSubmitted = {
+            id: 'exec-2',
+            status: 'executed',
+            nonce: null,
+            examDraft: {
+                actionId: 'exec-2',
+                revision: 2,
+                status: 'executed',
+                createdExamId: 14,
+                hasSubmissions: true,
+                examStatus: 'published',
+                title: 'Midterm',
+                questions: [{ text: 'Live Q', type: 'true_false', points: 1, options: [{ text: 'True', is_correct: true }, { text: 'False', is_correct: false }] }],
+            },
+        };
+        component.aiActions = [executedSubmitted];
+        component.openExamPreview(executedSubmitted);
+        expect(component.canEditExamDraft).toBe(true);
+        expect(component.canEditExamQuestions).toBe(false);
+
+        component.addExamQuestion('essay');
+        expect(component.examEditor?.questions).toHaveLength(1);
+    });
 });

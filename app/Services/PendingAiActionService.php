@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Ai\Support\ExamDraftPresenter;
+use App\Enums\QuestionType;
 use App\Exceptions\PendingAiActionException;
 use App\Models\ChatSession;
+use App\Models\Exam;
+use App\Models\ExamSet;
 use App\Models\PendingAiAction;
 use App\Models\Section;
 use App\Models\User;
@@ -12,6 +15,7 @@ use App\Models\Workspace;
 use App\Support\WorkspaceContext;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -323,11 +327,11 @@ class PendingAiActionService
     }
 
     /**
-     * Apply inline teacher edits to a staged draft exam before approval.
+     * Apply inline teacher edits to a staged draft exam or its created workspace exam.
      *
-     * Re-evaluates policy checks, recomputes the canonical payload hash, and
-     * rotates the server nonce so the approval contract remains immutable per
-     * revision.
+     * For pending drafts, re-evaluates policy checks, recomputes the canonical payload
+     * hash, and rotates the server nonce. For already-created exams, persists changes
+     * directly to the workspace exam, sets, blocks, and (when unlocked) parts.
      *
      * @param  array<string, mixed>  $draft
      * @param  array<string, mixed>  $auditMetadata
@@ -335,16 +339,24 @@ class PendingAiActionService
     public function updateExamDraft(
         PendingAiAction $action,
         User $user,
-        string $nonce,
+        ?string $nonce,
         array $draft,
         array $auditMetadata = [],
     ): PendingAiAction {
         $this->assertActor($action, $user);
         $this->assertWorkspaceAccess($user, (int) $action->workspace_id);
-        $this->assertIntegrity($action, $nonce);
 
         if ($action->action_type !== 'create_exam') {
-            throw new PendingAiActionException('Only staged exam drafts can be edited inline.', 422);
+            throw new PendingAiActionException('Only exam drafts can be edited inline.', 422);
+        }
+
+        if ($action->status === PendingAiAction::STATUS_PENDING) {
+            if (! is_string($nonce) || $nonce === '') {
+                throw new PendingAiActionException('The approval token is invalid. Refresh the action and try again.', 403);
+            }
+            $this->assertIntegrity($action, $nonce);
+        } elseif ($action->status !== PendingAiAction::STATUS_EXECUTED) {
+            throw new PendingAiActionException("This action is already {$action->status}.", 409);
         }
 
         $existingPayload = is_array($action->payload) ? $action->payload : [];
@@ -538,50 +550,179 @@ class PendingAiActionService
             );
         }
 
-        $expired = DB::transaction(function () use ($action, $user, $nonce, $newPayload, $title, $policyEvaluation, $auditMetadata): bool {
+        $expired = DB::transaction(function () use (
+            $action,
+            $user,
+            $nonce,
+            $newPayload,
+            $title,
+            $description,
+            $term,
+            $gradingComponent,
+            $examStatus,
+            $url,
+            $xpRewardsEnabled,
+            $completionXp,
+            $onTimeXp,
+            $accuracyXpEnabled,
+            $setsCount,
+            $setTitle,
+            $examDate,
+            $endsAt,
+            $duration,
+            $sectionId,
+            $blockedUserIds,
+            $questions,
+            $policyEvaluation,
+            $auditMetadata,
+        ): bool {
             $locked = PendingAiAction::query()->lockForUpdate()->findOrFail($action->id);
             $this->assertActor($locked, $user);
-            $this->assertIntegrity($locked, $nonce);
 
-            if ($locked->status !== PendingAiAction::STATUS_PENDING) {
+            if ($locked->status === PendingAiAction::STATUS_PENDING) {
+                $this->assertIntegrity($locked, (string) $nonce);
+
+                if ($locked->expires_at->isPast()) {
+                    $locked->forceFill(['status' => PendingAiAction::STATUS_EXPIRED])->save();
+                    $this->audit($locked, 'expired', $auditMetadata);
+
+                    return true;
+                }
+
+                [$sectionLabel, $workspaceName] = $this->resolveExamDisplayContext($locked, $newPayload);
+
+                $nextRevision = max(1, (int) ($locked->preview['revision'] ?? 1)) + 1;
+                $newChanges = ExamDraftPresenter::buildChangesPreview($newPayload, $sectionLabel, $workspaceName);
+
+                $newPreview = [
+                    'changes' => $newChanges,
+                    'policy' => $policyEvaluation->policyCode,
+                    'policy_checks' => $policyEvaluation->checks,
+                    'revision' => $nextRevision,
+                ];
+
+                $newNonce = Str::random(64);
+                $newHash = $this->payloadHash($newPayload, $newPreview);
+
+                $locked->forceFill([
+                    'summary' => "Create the {$examStatus} exam \"{$title}\" for {$sectionLabel}.",
+                    'payload' => $newPayload,
+                    'payload_hash' => $newHash,
+                    'preview' => $newPreview,
+                    'nonce_ciphertext' => Crypt::encryptString($newNonce),
+                    'expires_at' => now()->addMinutes(self::EXPIRATION_MINUTES),
+                ])->save();
+
+                $this->audit($locked, 'draft_updated', array_merge($auditMetadata, [
+                    'revision' => $nextRevision,
+                    'question_count' => count($newPayload['questions']),
+                    'payload_hash' => $newHash,
+                ]));
+
+                return false;
+            }
+
+            if ($locked->status !== PendingAiAction::STATUS_EXECUTED) {
                 throw new PendingAiActionException("This action is already {$locked->status}.", 409);
             }
 
-            if ($locked->expires_at->isPast()) {
-                $locked->forceFill(['status' => PendingAiAction::STATUS_EXPIRED])->save();
-                $this->audit($locked, 'expired', $auditMetadata);
-
-                return true;
+            if (! is_string($locked->result) || preg_match('/\(ID\s+(\d+)\)/i', $locked->result, $matches) !== 1) {
+                throw new PendingAiActionException('The created exam reference could not be found.', 409);
             }
 
-            $locked->loadMissing('workspace:id,name');
+            $exam = Exam::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $locked->workspace_id)
+                ->lockForUpdate()
+                ->find((int) $matches[1]);
 
-            $sectionLabel = 'All sections';
-            $workspaceName = $locked->workspace?->name ?? 'Active Workspace';
-
-            if (! empty($newPayload['section_id'])) {
-                $matchedSection = Section::query()
-                    ->withoutGlobalScope('workspace')
-                    ->find((int) $newPayload['section_id']);
-                if ($matchedSection) {
-                    $sectionLabel = "{$matchedSection->name} (#{$matchedSection->id})";
-                }
-            } elseif (! empty($newPayload['section_name'])) {
-                $sectionLabel = "{$newPayload['section_name']} (new section)";
+            if (! $exam) {
+                throw new PendingAiActionException('The created exam no longer exists in this workspace.', 404);
             }
 
-            foreach ((array) ($locked->preview['changes'] ?? []) as $row) {
-                if (! is_array($row)) {
-                    continue;
+            $exam->fill([
+                'title' => $title,
+                'description' => $description,
+                'term' => $term,
+                'grading_component' => $gradingComponent,
+                'status' => $examStatus,
+                'url' => $url,
+                'xp_rewards_enabled' => $xpRewardsEnabled,
+                'completion_xp' => $completionXp,
+                'on_time_xp' => $onTimeXp,
+                'accuracy_xp_enabled' => $accuracyXpEnabled,
+                'exam_date' => $examDate,
+                'starts_at' => $examDate,
+                'ends_at' => $endsAt,
+                'duration_minutes' => $duration,
+                'section_id' => $sectionId,
+            ])->save();
+
+            app(ExamBlockService::class)->sync($exam, $blockedUserIds);
+
+            $existingSets = $exam->sets()->orderBy('sort_order')->orderBy('id')->get();
+            $firstSet = $existingSets->first() ?? ExamSet::ensureDefaultForExam((int) $exam->id);
+            $resolvedFirstSetTitle = $setTitle !== null && $setTitle !== ''
+                ? $setTitle
+                : (filled($firstSet->title) ? $firstSet->title : ExamSet::titleForIndex(0));
+
+            if ($firstSet->title !== $resolvedFirstSetTitle) {
+                $firstSet->update(['title' => $resolvedFirstSetTitle]);
+            }
+
+            $currentSetsCount = max(1, $existingSets->count());
+            if ($setsCount > $currentSetsCount) {
+                for ($i = $currentSetsCount + 1; $i <= $setsCount; $i++) {
+                    ExamSet::query()->create([
+                        'exam_id' => $exam->id,
+                        'title' => ExamSet::titleForIndex($i - 1),
+                        'sort_order' => $i - 1,
+                    ]);
                 }
-                if (strtolower((string) ($row['field'] ?? '')) === 'workspace' && filled($row['after'] ?? null)) {
-                    $workspaceName = (string) $row['after'];
+            } elseif ($setsCount < $currentSetsCount) {
+                foreach ($existingSets->slice($setsCount)->reverse() as $extraSet) {
+                    if (! $extraSet->parts()->exists() && ! $extraSet->assignments()->exists()) {
+                        $extraSet->delete();
+                    }
                 }
             }
+
+            $hasSubmissions = $exam->submissions()->exists();
+            if (! $hasSubmissions) {
+                $exam->parts()
+                    ->where(static function ($query) use ($firstSet): void {
+                        $query->where('exam_set_id', $firstSet->id)
+                            ->orWhereNull('exam_set_id');
+                    })
+                    ->delete();
+
+                $grouped = collect($questions)->groupBy(static fn (array $q): string => (string) ($q['type'] ?? 'multiple_choice'));
+                $partIndex = 1;
+
+                foreach ($grouped as $type => $groupQuestions) {
+                    $questionsList = $groupQuestions->values()->all();
+                    $label = QuestionType::tryFromStored($type)?->label() ?? 'Questions';
+                    $points = (int) ($questionsList[0]['points'] ?? 1);
+
+                    $exam->parts()->create([
+                        'exam_set_id' => $firstSet->id,
+                        'title' => "Part {$partIndex}: {$label}",
+                        'type' => $type,
+                        'instructions' => "Answer all {$label} questions to the best of your ability.",
+                        'sort_order' => $partIndex,
+                        'points' => $points,
+                        'questions' => $questionsList,
+                    ]);
+                    $partIndex++;
+                }
+
+                Cache::forget("exam_structure_{$exam->id}");
+            }
+
+            [$sectionLabel, $workspaceName] = $this->resolveExamDisplayContext($locked, $newPayload);
 
             $nextRevision = max(1, (int) ($locked->preview['revision'] ?? 1)) + 1;
             $newChanges = ExamDraftPresenter::buildChangesPreview($newPayload, $sectionLabel, $workspaceName);
-            $examStatus = (string) ($newPayload['status'] ?? 'draft');
 
             $newPreview = [
                 'changes' => $newChanges,
@@ -590,21 +731,25 @@ class PendingAiActionService
                 'revision' => $nextRevision,
             ];
 
-            $newNonce = Str::random(64);
             $newHash = $this->payloadHash($newPayload, $newPreview);
+            $questionCount = $hasSubmissions
+                ? $exam->parts()->get()->sum(static fn ($p): int => is_array($p->questions) ? count($p->questions) : 0)
+                : count($questions);
+            $prefix = $exam->status === 'draft' ? 'Draft exam updated' : ucfirst($exam->status).' exam updated';
 
             $locked->forceFill([
                 'summary' => "Create the {$examStatus} exam \"{$title}\" for {$sectionLabel}.",
                 'payload' => $newPayload,
                 'payload_hash' => $newHash,
                 'preview' => $newPreview,
-                'nonce_ciphertext' => Crypt::encryptString($newNonce),
-                'expires_at' => now()->addMinutes(self::EXPIRATION_MINUTES),
+                'result' => "{$prefix}: \"{$exam->title}\" (ID {$exam->id}) with {$questionCount} question(s) saved.",
             ])->save();
 
-            $this->audit($locked, 'draft_updated', array_merge($auditMetadata, [
+            $this->audit($locked, 'executed_exam_updated', array_merge($auditMetadata, [
+                'exam_id' => $exam->id,
                 'revision' => $nextRevision,
-                'question_count' => count($newPayload['questions']),
+                'questions_locked_by_submissions' => $hasSubmissions,
+                'question_count' => $questionCount,
                 'payload_hash' => $newHash,
             ]));
 
@@ -737,6 +882,42 @@ class PendingAiActionService
             'label' => 'Standard change',
             'note' => 'Nothing is saved until you approve.',
         ];
+    }
+
+    /**
+     * Resolve display labels for the section and workspace on an exam action.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{0: string, 1: string}
+     */
+    private function resolveExamDisplayContext(PendingAiAction $action, array $payload): array
+    {
+        $action->loadMissing('workspace:id,name');
+
+        $sectionLabel = 'All sections';
+        $workspaceName = $action->workspace?->name ?? 'Active Workspace';
+
+        if (! empty($payload['section_id'])) {
+            $matchedSection = Section::query()
+                ->withoutGlobalScope('workspace')
+                ->find((int) $payload['section_id']);
+            if ($matchedSection) {
+                $sectionLabel = "{$matchedSection->name} (#{$matchedSection->id})";
+            }
+        } elseif (! empty($payload['section_name'])) {
+            $sectionLabel = "{$payload['section_name']} (new section)";
+        }
+
+        foreach ((array) ($action->preview['changes'] ?? []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            if (strtolower((string) ($row['field'] ?? '')) === 'workspace' && filled($row['after'] ?? null)) {
+                $workspaceName = (string) $row['after'];
+            }
+        }
+
+        return [$sectionLabel, $workspaceName];
     }
 
     /** @param array<string, mixed> $metadata */

@@ -91,7 +91,7 @@ class PendingAiActionController extends Controller
     public function updateDraft(Request $request, PendingAiAction $action): JsonResponse
     {
         $validated = $request->validate([
-            'nonce' => ['required', 'string', 'size:64'],
+            'nonce' => ['nullable', 'string', 'size:64'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:20000'],
             'term' => ['nullable', 'string', 'max:100'],
@@ -125,7 +125,7 @@ class PendingAiActionController extends Controller
             $action = $this->actions->updateExamDraft(
                 $action,
                 $request->user(),
-                $validated['nonce'],
+                $validated['nonce'] ?? null,
                 $validated,
                 $this->auditMetadata($request),
             );
