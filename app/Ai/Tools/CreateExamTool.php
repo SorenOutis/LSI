@@ -166,10 +166,46 @@ class CreateExamTool extends PendingWriteTool implements Tool
             ? "{$section->name} (#{$section->id})"
             : ($sectionName !== '' ? "{$sectionName} (new section)" : 'All sections');
 
+        $gradingComponent = trim((string) ($request['grading_component'] ?? ''));
+        if (! in_array($gradingComponent, ['written_work', 'performance_task', 'quarterly_assessment', 'exclude'], true)) {
+            $gradingComponent = null;
+        }
+
+        $examStatus = trim((string) ($request['status'] ?? 'draft'));
+        if (! in_array($examStatus, ['draft', 'published', 'closed'], true)) {
+            $examStatus = 'draft';
+        }
+
+        $url = trim((string) ($request['url'] ?? '')) ?: null;
+        if ($url !== null && filter_var($url, FILTER_VALIDATE_URL) === false) {
+            return 'Error: url must be a valid URL, e.g. "https://example.com".';
+        }
+
+        $allRequest = $request->all();
+        $xpRewardsEnabled = array_key_exists('xp_rewards_enabled', $allRequest)
+            ? filter_var($allRequest['xp_rewards_enabled'], FILTER_VALIDATE_BOOLEAN)
+            : true;
+        $completionXp = min(100, max(0, (int) ($request['completion_xp'] ?? 10)));
+        $onTimeXp = min(100, max(0, (int) ($request['on_time_xp'] ?? 5)));
+        $accuracyXpEnabled = array_key_exists('accuracy_xp_enabled', $allRequest)
+            ? filter_var($allRequest['accuracy_xp_enabled'], FILTER_VALIDATE_BOOLEAN)
+            : true;
+        $setsCount = min(26, max(1, (int) ($request['sets_count'] ?? 1)));
+        $setTitle = Str::limit(trim((string) ($request['set_title'] ?? '')), 255, '') ?: null;
+
         $payload = [
             'title' => $title,
             'description' => $description,
             'term' => $term,
+            'grading_component' => $gradingComponent,
+            'status' => $examStatus,
+            'url' => $url,
+            'xp_rewards_enabled' => $xpRewardsEnabled,
+            'completion_xp' => $completionXp,
+            'on_time_xp' => $onTimeXp,
+            'accuracy_xp_enabled' => $accuracyXpEnabled,
+            'sets_count' => $setsCount,
+            'set_title' => $setTitle,
             'exam_date' => $examDate->toIso8601String(),
             'ends_at' => $endsAt?->toIso8601String(),
             'duration_minutes' => $duration,
@@ -180,35 +216,12 @@ class CreateExamTool extends PendingWriteTool implements Tool
             'questions' => $questions,
         ];
 
-        $blockedLabel = count($blockedUserIds) > 0
-            ? count($blockedUserIds).' student(s) blocked'
-            : 'None (open to all students)';
-
-        $preview = [
-            ['field' => 'Record', 'before' => null, 'after' => 'New draft exam'],
-            ['field' => 'Title', 'before' => null, 'after' => $title],
-            ['field' => 'Term / Period', 'before' => null, 'after' => $term],
-            ['field' => 'Description', 'before' => null, 'after' => $description],
-            ['field' => 'Starts at', 'before' => null, 'after' => $examDate->format('M d, Y g:i A')],
-            ['field' => 'Ends at', 'before' => null, 'after' => $endsAt?->format('M d, Y g:i A') ?? 'Open until manually closed'],
-            ['field' => 'Duration', 'before' => null, 'after' => "{$duration} minutes"],
-            ['field' => 'Section', 'before' => null, 'after' => $sectionLabel],
-            ['field' => 'Blocked Students', 'before' => null, 'after' => $blockedLabel],
-            ['field' => 'Status', 'before' => null, 'after' => 'draft'],
-        ];
-
-        if ($questions !== []) {
-            $preview[] = [
-                'field' => 'Questions',
-                'before' => null,
-                'after' => count($questions).' question(s) with answer keys attached',
-            ];
-        }
+        $preview = ExamDraftPresenter::buildChangesPreview($payload, $sectionLabel);
 
         $stagedMessage = $this->stageAction(
             'create_exam',
             'Create draft exam',
-            "Create the draft exam \"{$title}\" for {$sectionLabel}.",
+            "Create the {$examStatus} exam \"{$title}\" for {$sectionLabel}.",
             $payload,
             $preview,
         );
@@ -237,6 +250,15 @@ class CreateExamTool extends PendingWriteTool implements Tool
             'blocked_user_ids' => $schema->array()->items($schema->integer())->description('Optional array of integer user IDs of students to block from taking this exam. Defaults to [] (no students blocked; open to all students). NEVER ask who to block unless the teacher explicitly asks to block someone.'),
             'blocked_students' => $schema->array()->items($schema->string())->description('Optional list of student names to block from taking this exam.'),
             'description' => $schema->string()->description('Optional exam description.'),
+            'grading_component' => $schema->string()->description('Optional grading sheet category: written_work, performance_task, quarterly_assessment, or exclude. Omit to auto-detect from title.'),
+            'status' => $schema->string()->description('Exam lifecycle status: draft (default), published, or closed.'),
+            'url' => $schema->string()->description('Optional external resource URL for the exam.'),
+            'xp_rewards_enabled' => $schema->boolean()->description('Whether XP rewards are enabled on submission (default true).'),
+            'completion_xp' => $schema->integer()->description('Completion XP bonus (0–100, default 10).'),
+            'on_time_xp' => $schema->integer()->description('On-time XP bonus (0–100, default 5).'),
+            'accuracy_xp_enabled' => $schema->boolean()->description('Whether accuracy tier XP bonuses are enabled (default true).'),
+            'sets_count' => $schema->integer()->description('Number of shuffled exam sets (1–26, default 1).'),
+            'set_title' => $schema->string()->description('Optional custom title for the first set (defaults to Set A).'),
             'questions' => $schema->array()->items(
                 $schema->object([
                     'text' => $schema->string()->description('Question text.')->required(),

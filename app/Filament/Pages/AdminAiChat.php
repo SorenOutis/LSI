@@ -7,6 +7,7 @@ use App\Models\ChatSession;
 use App\Models\PendingAiAction;
 use App\Models\Section;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\AiSdkProviderService;
 use App\Services\GeminiAIService;
 use App\Support\AiBotsGate;
@@ -169,6 +170,40 @@ class AdminAiChat extends Page
             ->values()
             ->all();
 
+        $workspaceSections = $workspaceId
+            ? Section::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $workspaceId)
+                ->orderBy('name')
+                ->get(['id', 'name', 'school_level'])
+                ->map(fn (Section $section): array => [
+                    'id' => $section->id,
+                    'name' => $section->name,
+                    'schoolLevel' => $section->school_level,
+                ])
+                ->all()
+            : [];
+
+        $workspaceStudents = $workspaceId
+            ? User::query()
+                ->where('is_admin', false)
+                ->where(function ($membership) use ($workspaceId): void {
+                    $membership->whereHas('workspaces', fn ($q) => $q->whereKey($workspaceId))
+                        ->orWhereHas('sections', fn ($q) => $q->where('sections.workspace_id', $workspaceId))
+                        ->orWhere('current_workspace_id', $workspaceId);
+                })
+                ->with(['sections' => fn ($q) => $q->withoutGlobalScope('workspace')->where('sections.workspace_id', $workspaceId)->select('sections.id')])
+                ->orderBy('name')
+                ->limit(300)
+                ->get(['id', 'name'])
+                ->map(fn (User $student): array => [
+                    'id' => $student->id,
+                    'name' => $student->name,
+                    'sectionIds' => $student->sections->pluck('id')->map(fn ($id): int => (int) $id)->values()->all(),
+                ])
+                ->all()
+            : [];
+
         return [
             'provider' => $provider,
             'providerLabel' => $providerLabel,
@@ -180,6 +215,8 @@ class AdminAiChat extends Page
                 'id' => $workspace?->id,
                 'name' => $workspace?->name ?? 'Default Workspace',
             ],
+            'workspaceSections' => $workspaceSections,
+            'workspaceStudents' => $workspaceStudents,
             'adminUser' => [
                 'id' => $user?->id,
                 'name' => $user?->name ?? 'Administrator',

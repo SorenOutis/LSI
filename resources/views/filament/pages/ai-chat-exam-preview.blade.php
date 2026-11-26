@@ -134,7 +134,23 @@
                     />
                 </div>
 
-                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {{-- Section & Term --}}
+                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                        <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Section</label>
+                        <select
+                            :value="examEditor.sectionId !== null && examEditor.sectionId !== undefined ? String(examEditor.sectionId) : ''"
+                            @change="updateExamSection($event.target.value)"
+                            :disabled="!canEditExamDraft"
+                            class="w-full rounded-xl border border-zinc-200/80 bg-white px-2.5 py-1.5 text-xs text-zinc-800 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+                        >
+                            <option value="">All sections</option>
+                            <template x-for="sec in (workspaceSections || [])" :key="sec.id">
+                                <option :value="String(sec.id)" x-text="sec.name"></option>
+                            </template>
+                        </select>
+                    </div>
+
                     <div>
                         <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Term / Period</label>
                         <input
@@ -156,7 +172,47 @@
                             <option value="Second Semester - 2nd Quarter"></option>
                         </datalist>
                     </div>
+                </div>
 
+                {{-- Starts At & Ends At --}}
+                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                        <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Starts At</label>
+                        <input
+                            type="datetime-local"
+                            x-model="examEditor.examDateInput"
+                            @input="markExamDirty()"
+                            :readonly="!canEditExamDraft"
+                            class="w-full rounded-xl border border-zinc-200/80 bg-white px-2 py-1.5 text-[11px] text-zinc-800 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+                        />
+                    </div>
+
+                    <div>
+                        <div class="mb-1 flex items-center justify-between gap-2">
+                            <label class="block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Ends At</label>
+                            <button
+                                x-show="canEditExamDraft && examEditor.endsAtInput"
+                                type="button"
+                                @click="examEditor.endsAtInput = ''; markExamDirty();"
+                                class="cursor-pointer text-[10px] font-medium text-amber-600 hover:underline dark:text-amber-400"
+                            >
+                                Clear
+                            </button>
+                        </div>
+                        <input
+                            type="datetime-local"
+                            name="ends_at"
+                            x-model="examEditor.endsAtInput"
+                            @input="markExamDirty()"
+                            :readonly="!canEditExamDraft"
+                            class="w-full rounded-xl border border-zinc-200/80 bg-white px-2 py-1.5 text-[11px] text-zinc-800 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+                        />
+                        <p x-show="!examEditor.endsAtInput" class="mt-1 text-[10px] text-zinc-400 dark:text-zinc-500">Open until manually closed</p>
+                    </div>
+                </div>
+
+                {{-- Duration, Status & Grading Sheet Component --}}
+                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     <div>
                         <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Duration (min)</label>
                         <input
@@ -171,14 +227,33 @@
                     </div>
 
                     <div>
-                        <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Starts At</label>
-                        <input
-                            type="datetime-local"
-                            x-model="examEditor.examDateInput"
-                            @input="markExamDirty()"
-                            :readonly="!canEditExamDraft"
+                        <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Status</label>
+                        <select
+                            x-model="examEditor.examStatus"
+                            @change="markExamDirty()"
+                            :disabled="!canEditExamDraft"
+                            class="w-full rounded-xl border border-zinc-200/80 bg-white px-2.5 py-1.5 text-xs text-zinc-800 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+                        >
+                            <option value="draft">Draft</option>
+                            <option value="published">Published</option>
+                            <option value="closed">Closed</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Grading Sheet</label>
+                        <select
+                            x-model="examEditor.gradingComponent"
+                            @change="markExamDirty()"
+                            :disabled="!canEditExamDraft"
                             class="w-full rounded-xl border border-zinc-200/80 bg-white px-2 py-1.5 text-[11px] text-zinc-800 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
-                        />
+                        >
+                            <option value="">Auto-detect</option>
+                            <option value="written_work">Written Work / Class Standing</option>
+                            <option value="performance_task">Performance Task</option>
+                            <option value="quarterly_assessment">Major Exam / QA</option>
+                            <option value="exclude">Exclude from Sheet</option>
+                        </select>
                     </div>
                 </div>
 
@@ -192,6 +267,158 @@
                         placeholder="Optional exam description or general directions..."
                         class="w-full resize-none rounded-xl border border-zinc-200/80 bg-white px-3 py-1.5 text-xs leading-relaxed text-zinc-700 placeholder:text-zinc-400 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:placeholder:text-zinc-500"
                     ></textarea>
+                </div>
+
+                {{-- Collapsible More Exam Settings (XP, Sets, URL, Blocked Students) --}}
+                <div class="border-t border-zinc-200/80 pt-2.5 dark:border-zinc-800">
+                    <button
+                        type="button"
+                        @click="advancedExamSettingsOpen = !advancedExamSettingsOpen"
+                        class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-1 py-1 text-left text-[11px] font-medium text-zinc-600 transition hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
+                        :aria-expanded="advancedExamSettingsOpen"
+                    >
+                        <span class="flex items-center gap-1.5">
+                            <svg class="h-3.5 w-3.5 text-zinc-400 transition-transform" :class="advancedExamSettingsOpen ? 'rotate-90' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                            </svg>
+                            <span>More Exam Settings</span>
+                        </span>
+                        <span class="rounded-full bg-zinc-200/70 px-2 py-0.5 text-[10px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400" x-text="examSettingsSummary()"></span>
+                    </button>
+
+                    <div x-show="advancedExamSettingsOpen" x-cloak class="mt-2.5 space-y-3 rounded-xl border border-zinc-200/80 bg-white/80 p-3 dark:border-zinc-800 dark:bg-zinc-950/60">
+                        {{-- Sets & Reference URL --}}
+                        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                            <div>
+                                <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Number of Sets</label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    max="26"
+                                    x-model.number="examEditor.setsCount"
+                                    @input="markExamDirty()"
+                                    :readonly="!canEditExamDraft"
+                                    class="w-full rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs text-zinc-800 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+                                />
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Set A Title</label>
+                                <input
+                                    type="text"
+                                    x-model="examEditor.setTitle"
+                                    @input="markExamDirty()"
+                                    :readonly="!canEditExamDraft"
+                                    placeholder="Set A (automatic when blank)"
+                                    class="w-full rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs text-zinc-800 placeholder:text-zinc-400 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+                                />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">External Resource URL</label>
+                            <input
+                                type="url"
+                                x-model="examEditor.url"
+                                @input="markExamDirty()"
+                                :readonly="!canEditExamDraft"
+                                placeholder="https://... (optional)"
+                                class="w-full rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs text-zinc-800 placeholder:text-zinc-400 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+                            />
+                        </div>
+
+                        {{-- XP Rewards --}}
+                        <div class="space-y-2 border-t border-zinc-200/70 pt-2.5 dark:border-zinc-800">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                                    <input
+                                        type="checkbox"
+                                        x-model="examEditor.xpRewardsEnabled"
+                                        @change="markExamDirty()"
+                                        :disabled="!canEditExamDraft"
+                                        class="rounded border-zinc-300 text-amber-500 focus:ring-amber-500/50"
+                                    />
+                                    <span>Enable XP rewards</span>
+                                </label>
+                                <label x-show="examEditor.xpRewardsEnabled" class="flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400">
+                                    <input
+                                        type="checkbox"
+                                        x-model="examEditor.accuracyXpEnabled"
+                                        @change="markExamDirty()"
+                                        :disabled="!canEditExamDraft"
+                                        class="rounded border-zinc-300 text-amber-500 focus:ring-amber-500/50"
+                                    />
+                                    <span>Accuracy XP</span>
+                                </label>
+                            </div>
+
+                            <div x-show="examEditor.xpRewardsEnabled" class="grid grid-cols-2 gap-2.5">
+                                <div>
+                                    <label class="mb-1 block text-[10px] text-zinc-400 dark:text-zinc-500">Completion XP</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        max="100"
+                                        x-model.number="examEditor.completionXp"
+                                        @input="markExamDirty()"
+                                        :readonly="!canEditExamDraft"
+                                        class="w-full rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs text-zinc-800 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+                                    />
+                                </div>
+                                <div>
+                                    <label class="mb-1 block text-[10px] text-zinc-400 dark:text-zinc-500">On-Time XP</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        max="100"
+                                        x-model.number="examEditor.onTimeXp"
+                                        @input="markExamDirty()"
+                                        :readonly="!canEditExamDraft"
+                                        class="w-full rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs text-zinc-800 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        {{-- Blocked Students --}}
+                        <div class="space-y-2 border-t border-zinc-200/70 pt-2.5 dark:border-zinc-800">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                                    Blocked Students (<span x-text="(examEditor.blockedUserIds || []).length"></span>)
+                                </span>
+                                <button
+                                    x-show="canEditExamDraft && (examEditor.blockedUserIds || []).length > 0"
+                                    type="button"
+                                    @click="examEditor.blockedUserIds = []; examEditor.blockedCount = 0; markExamDirty();"
+                                    class="cursor-pointer text-[10px] font-medium text-amber-600 hover:underline dark:text-amber-400"
+                                >
+                                    Clear blocks
+                                </button>
+                            </div>
+                            <input
+                                type="text"
+                                x-model="blockedStudentSearch"
+                                placeholder="Search student name to block..."
+                                class="w-full rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs text-zinc-800 placeholder:text-zinc-400 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+                            />
+                            <div class="max-h-28 space-y-1 overflow-y-auto pe-1">
+                                <template x-if="filteredBlockedStudentOptions().length === 0">
+                                    <p class="py-1 text-[11px] text-zinc-400 dark:text-zinc-500">No matching students in this section/workspace.</p>
+                                </template>
+                                <template x-for="stu in filteredBlockedStudentOptions()" :key="stu.id">
+                                    <label class="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-0.5 text-xs text-zinc-700 hover:bg-zinc-100/70 dark:text-zinc-300 dark:hover:bg-zinc-800/60">
+                                        <input
+                                            type="checkbox"
+                                            :checked="(examEditor.blockedUserIds || []).includes(stu.id)"
+                                            @change="toggleBlockedStudent(stu.id)"
+                                            :disabled="!canEditExamDraft"
+                                            class="rounded border-zinc-300 text-amber-500 focus:ring-amber-500/50"
+                                        />
+                                        <span class="truncate" x-text="stu.name"></span>
+                                    </label>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -440,6 +667,10 @@
                 </div>
                 <h2 class="mt-2 text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100" x-text="examEditor.title || 'Untitled Exam'"></h2>
                 <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400" x-text="examEditor.sectionLabel || 'All sections'"></p>
+                <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <span>Starts: <strong class="font-medium text-zinc-700 dark:text-zinc-300" x-text="formatPreviewDateTime(examEditor.examDateInput) || examEditor.examDateFormatted || 'Tomorrow 9:00 AM'"></strong></span>
+                    <span>Ends: <strong class="font-medium text-zinc-700 dark:text-zinc-300" x-text="examEditor.endsAtInput ? formatPreviewDateTime(examEditor.endsAtInput) : 'Open until manually closed'"></strong></span>
+                </div>
                 <p x-show="examEditor.description" class="mt-2.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300" x-text="examEditor.description"></p>
             </div>
 

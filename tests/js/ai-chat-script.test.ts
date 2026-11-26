@@ -18,13 +18,24 @@ const source = () => {
 
 const loadComponent = (config: Record<string, unknown> = {}) => {
     const data = vi.fn();
+    const storage: Record<string, string> = {};
     const fakeWindow: Record<string, unknown> = {
         Alpine: { data },
         innerWidth: 1200,
         matchMedia: () => ({ matches: false }),
+        localStorage: {
+            getItem: (key: string) => storage[key] ?? null,
+            setItem: (key: string, val: string) => {
+                storage[key] = val;
+            },
+            removeItem: (key: string) => {
+                delete storage[key];
+            },
+        },
     };
     const fakeDocument = {
         addEventListener: vi.fn(),
+        querySelector: vi.fn(() => null),
     };
 
     new Function('window', 'document', source())(fakeWindow, fakeDocument);
@@ -224,5 +235,63 @@ describe('ai-chat-script inline component', () => {
             'Part 3: Identification',
         ]);
         expect(parts[2].questions[0].number).toBe(3);
+    });
+
+    it('handles Auto-approve persistence, skips high-impact writes, and avoids single-step next-step prompts', async () => {
+        const { component } = loadComponent({
+            workspaceSections: [{ id: 5, name: 'BSCS-2A', schoolLevel: 'college' }],
+            workspaceStudents: [
+                { id: 11, name: 'Alice Cruz', sectionIds: [5] },
+                { id: 12, name: 'Bob Reyes', sectionIds: [6] },
+            ],
+        });
+
+        expect(component.autoApprove).toBe(false);
+        component.toggleAutoApprove();
+        expect(component.autoApprove).toBe(true);
+
+        const approveSpy = vi.fn().mockResolvedValue(undefined);
+        component.approveAction = approveSpy;
+        component.aiActions = [
+            { id: 'std-1', status: 'pending', nonce: 'n'.repeat(64), impact: { level: 'standard' } },
+            { id: 'high-1', status: 'pending', nonce: 'n'.repeat(64), impact: { level: 'high' } },
+        ];
+
+        await component.processAutoApproveQueue();
+        expect(approveSpy).toHaveBeenCalledTimes(1);
+        expect(approveSpy.mock.calls[0][0].id).toBe('std-1');
+
+        // Single-step action must not trigger multi-step continuation nag
+        component.messages = [
+            { role: 'user', content: 'Create a 15-minute draft quiz on Stacks.' },
+            { role: 'assistant', content: 'Prepared your draft exam under action_id 123.', actionIds: ['std-1'] },
+        ];
+        expect(
+            component.hasRemainingMultiStepWork({ id: 'std-1', status: 'executed' }),
+        ).toBe(false);
+
+        // Chained multi-step prompt triggers continuation awareness
+        component.messages = [
+            { role: 'user', content: 'Create Section Z and then create a Midterm exam for Section Z.' },
+            { role: 'assistant', content: 'Staged Section Z. Once approved, then I will create the exam.', actionIds: ['std-2'] },
+        ];
+        expect(
+            component.hasRemainingMultiStepWork({ id: 'std-2', status: 'executed' }),
+        ).toBe(true);
+
+        // Workspace section & blocked student filtering helpers
+        const previewExamAction = {
+            id: 'exam-1',
+            status: 'pending',
+            nonce: 'n'.repeat(64),
+            examDraft: { title: 'Test', questions: [], sectionId: null, blockedUserIds: [] },
+        };
+        component.aiActions = [previewExamAction];
+        component.openExamPreview(previewExamAction);
+        component.updateExamSection('5');
+        expect(component.examEditor?.sectionId).toBe(5);
+        expect(component.filteredBlockedStudentOptions().map((s: { name: string }) => s.name)).toEqual(['Alice Cruz']);
+        component.toggleBlockedStudent(11);
+        expect(component.examSettingsSummary()).toContain('1 Blocked');
     });
 });

@@ -300,3 +300,136 @@ it('exposes typed JsonSchema items on CreateExamTool and decodes JSON-stringifie
 
     expect($emptyResult)->toContain('questions_attached: 0');
 });
+
+it('updates full ExamForm fields including ends_at, section, grading component, sets, XP rewards, and blocked students', function () {
+    $admin = User::factory()->admin()->create();
+    $student = User::factory()->create(['name' => 'Blocked Student']);
+    $this->actingAs($admin);
+
+    $workspaceId = app(WorkspaceContext::class)->id();
+    $sectionA = Section::factory()->create([
+        'workspace_id' => $workspaceId,
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'name' => 'BSCS-3A',
+    ]);
+    $sectionB = Section::factory()->create([
+        'workspace_id' => $workspaceId,
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'name' => 'STEM-12A',
+    ]);
+    $sectionB->users()->attach($student->id);
+
+    (new CreateExamTool)->handle(new Request([
+        'title' => 'Full Parity Draft Exam',
+        'section_id' => $sectionA->id,
+        'ends_at' => '2026-12-15 11:00',
+    ]));
+
+    $action = PendingAiAction::query()->where('action_type', 'create_exam')->firstOrFail();
+    $nonce1 = app(PendingAiActionService::class)->present($action)['nonce'];
+
+    // Update all advanced fields + change section + update ends_at
+    $res1 = $this->patchJson("/api/ai-actions/{$action->public_id}/draft", [
+        'nonce' => $nonce1,
+        'title' => 'Full Parity Draft Exam',
+        'description' => 'Updated directions',
+        'term' => 'Second Semester - 1st Quarter',
+        'section_id' => $sectionB->id,
+        'grading_component' => 'quarterly_assessment',
+        'status' => 'published',
+        'url' => 'https://example.edu/exam-guide',
+        'xp_rewards_enabled' => false,
+        'completion_xp' => 20,
+        'on_time_xp' => 10,
+        'accuracy_xp_enabled' => false,
+        'sets_count' => 2,
+        'set_title' => 'Version Alpha',
+        'blocked_user_ids' => [$student->id],
+        'duration_minutes' => 90,
+        'exam_date' => '2026-12-16T08:00',
+        'ends_at' => '2026-12-16T10:30',
+        'questions' => [
+            [
+                'text' => 'What is encapsulation?',
+                'type' => 'essay',
+                'points' => 10,
+                'grading_method' => 'manual',
+            ],
+        ],
+    ])->assertOk();
+
+    $draft1 = $res1->json('data.examDraft');
+    expect($draft1['sectionId'])->toBe($sectionB->id)
+        ->and($draft1['gradingComponent'])->toBe('quarterly_assessment')
+        ->and($draft1['examStatus'])->toBe('published')
+        ->and($draft1['url'])->toBe('https://example.edu/exam-guide')
+        ->and($draft1['xpRewardsEnabled'])->toBeFalse()
+        ->and($draft1['completionXp'])->toBe(20)
+        ->and($draft1['onTimeXp'])->toBe(10)
+        ->and($draft1['accuracyXpEnabled'])->toBeFalse()
+        ->and($draft1['setsCount'])->toBe(2)
+        ->and($draft1['setTitle'])->toBe('Version Alpha')
+        ->and($draft1['blockedUserIds'])->toBe([$student->id])
+        ->and($draft1['endsAtInput'])->toBe('2026-12-16T10:30');
+
+    // Approve and confirm persisted Exam + Sets + Blocked Users
+    $nonce2 = $res1->json('data.nonce');
+    $this->postJson("/api/ai-actions/{$action->public_id}/approve", [
+        'nonce' => $nonce2,
+    ])->assertOk();
+
+    $created = Exam::query()
+        ->with(['sets', 'blockedUsers'])
+        ->where('title', 'Full Parity Draft Exam')
+        ->firstOrFail();
+
+    expect($created->section_id)->toBe($sectionB->id)
+        ->and($created->grading_component)->toBe('quarterly_assessment')
+        ->and($created->status)->toBe('published')
+        ->and($created->url)->toBe('https://example.edu/exam-guide')
+        ->and($created->xp_rewards_enabled)->toBeFalse()
+        ->and((int) $created->completion_xp)->toBe(20)
+        ->and((int) $created->on_time_xp)->toBe(10)
+        ->and($created->accuracy_xp_enabled)->toBeFalse()
+        ->and($created->ends_at?->format('Y-m-d H:i'))->toBe('2026-12-16 10:30')
+        ->and($created->sets)->toHaveCount(2)
+        ->and($created->sets->first()->title)->toBe('Version Alpha')
+        ->and($created->blockedUsers->pluck('id')->all())->toBe([$student->id]);
+});
+
+it('allows clearing ends_at back to open-ended via inline draft update', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    (new CreateExamTool)->handle(new Request([
+        'title' => 'Clearable End Time Quiz',
+        'exam_date' => '2026-12-20 09:00',
+        'ends_at' => '2026-12-20 11:00',
+    ]));
+
+    $action = PendingAiAction::query()->where('action_type', 'create_exam')->firstOrFail();
+    $nonce = app(PendingAiActionService::class)->present($action)['nonce'];
+
+    $res = $this->patchJson("/api/ai-actions/{$action->public_id}/draft", [
+        'nonce' => $nonce,
+        'title' => 'Clearable End Time Quiz',
+        'duration_minutes' => 60,
+        'exam_date' => '2026-12-20T09:00',
+        'ends_at' => '',
+        'questions' => [],
+    ])->assertOk();
+
+    expect($res->json('data.examDraft.endsAt'))->toBeNull()
+        ->and($res->json('data.examDraft.endsAtFormatted'))->toBe('Open until manually closed');
+});
+
+it('renders auto-approve toggle and ends_at preview controls on AdminAiChat', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    Livewire::test(AdminAiChat::class)
+        ->assertOk()
+        ->assertSee('data-ai-auto-approve-toggle', escape: false)
+        ->assertSee('Ends At')
+        ->assertSee('More Exam Settings');
+});

@@ -6,6 +6,7 @@ use App\Ai\Support\ExamDraftPresenter;
 use App\Exceptions\PendingAiActionException;
 use App\Models\ChatSession;
 use App\Models\PendingAiAction;
+use App\Models\Section;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Support\WorkspaceContext;
@@ -378,20 +379,122 @@ class PendingAiActionService
         }
 
         $endsAt = null;
-        $endsAtInput = array_key_exists('ends_at', $draft)
-            ? trim((string) ($draft['ends_at'] ?? ''))
-            : trim((string) ($existingPayload['ends_at'] ?? ''));
+        if (array_key_exists('ends_at', $draft)) {
+            $endsAtInput = trim((string) ($draft['ends_at'] ?? ''));
+            if ($endsAtInput !== '') {
+                try {
+                    $endsAt = Carbon::parse($endsAtInput);
+                } catch (Throwable) {
+                    throw new PendingAiActionException('End date/time is invalid.', 422);
+                }
 
-        if ($endsAtInput !== '') {
+                if ($endsAt->lte($examDate)) {
+                    throw new PendingAiActionException('End date/time must be after the exam start time.', 422);
+                }
+            }
+        } elseif (filled($existingPayload['ends_at'] ?? null)) {
             try {
-                $endsAt = Carbon::parse($endsAtInput);
+                $endsAt = Carbon::parse((string) $existingPayload['ends_at']);
             } catch (Throwable) {
-                throw new PendingAiActionException('End date/time is invalid.', 422);
+                $endsAt = null;
             }
+        }
 
-            if ($endsAt->lte($examDate)) {
-                throw new PendingAiActionException('End date/time must be after the exam start time.', 422);
+        $sectionId = $existingPayload['section_id'] ?? null;
+        $sectionName = $existingPayload['section_name'] ?? null;
+        $sectionExpectedUpdatedAt = $existingPayload['section_expected_updated_at'] ?? null;
+
+        if (array_key_exists('section_id', $draft)) {
+            $requestedSectionId = $draft['section_id'] !== null && $draft['section_id'] !== ''
+                ? (int) $draft['section_id']
+                : null;
+
+            if ($requestedSectionId === null) {
+                $sectionId = null;
+                $sectionName = null;
+                $sectionExpectedUpdatedAt = null;
+            } else {
+                $sectionRecord = Section::query()
+                    ->withoutGlobalScope('workspace')
+                    ->whereKey($requestedSectionId)
+                    ->where('workspace_id', $action->workspace_id)
+                    ->first();
+
+                if (! $sectionRecord) {
+                    throw new PendingAiActionException('Selected section does not exist in this workspace.', 422);
+                }
+
+                $sectionId = $sectionRecord->id;
+                $sectionName = null;
+                $sectionExpectedUpdatedAt = $sectionRecord->updated_at?->toJSON();
             }
+        }
+
+        $gradingComponent = array_key_exists('grading_component', $draft)
+            ? (trim((string) ($draft['grading_component'] ?? '')) ?: null)
+            : ($existingPayload['grading_component'] ?? null);
+        if ($gradingComponent !== null && ! in_array($gradingComponent, ['written_work', 'performance_task', 'quarterly_assessment', 'exclude'], true)) {
+            $gradingComponent = null;
+        }
+
+        $examStatus = array_key_exists('status', $draft)
+            ? (trim((string) ($draft['status'] ?? '')) ?: 'draft')
+            : (string) ($existingPayload['status'] ?? 'draft');
+        if (! in_array($examStatus, ['draft', 'published', 'closed'], true)) {
+            $examStatus = 'draft';
+        }
+
+        $url = array_key_exists('url', $draft)
+            ? (trim((string) ($draft['url'] ?? '')) ?: null)
+            : ($existingPayload['url'] ?? null);
+
+        $xpRewardsEnabled = array_key_exists('xp_rewards_enabled', $draft)
+            ? filter_var($draft['xp_rewards_enabled'], FILTER_VALIDATE_BOOLEAN)
+            : (bool) ($existingPayload['xp_rewards_enabled'] ?? true);
+
+        $completionXp = array_key_exists('completion_xp', $draft)
+            ? min(100, max(0, (int) $draft['completion_xp']))
+            : (int) ($existingPayload['completion_xp'] ?? 10);
+
+        $onTimeXp = array_key_exists('on_time_xp', $draft)
+            ? min(100, max(0, (int) $draft['on_time_xp']))
+            : (int) ($existingPayload['on_time_xp'] ?? 5);
+
+        $accuracyXpEnabled = array_key_exists('accuracy_xp_enabled', $draft)
+            ? filter_var($draft['accuracy_xp_enabled'], FILTER_VALIDATE_BOOLEAN)
+            : (bool) ($existingPayload['accuracy_xp_enabled'] ?? true);
+
+        $setsCount = array_key_exists('sets_count', $draft)
+            ? min(26, max(1, (int) $draft['sets_count']))
+            : min(26, max(1, (int) ($existingPayload['sets_count'] ?? 1)));
+
+        $setTitle = array_key_exists('set_title', $draft)
+            ? (Str::limit(trim((string) ($draft['set_title'] ?? '')), 255, '') ?: null)
+            : ($existingPayload['set_title'] ?? null);
+
+        $blockedUserIds = array_values((array) ($existingPayload['blocked_user_ids'] ?? []));
+        if (array_key_exists('blocked_user_ids', $draft) && is_array($draft['blocked_user_ids'])) {
+            $candidateIds = collect($draft['blocked_user_ids'])
+                ->map(static fn ($id): int => (int) $id)
+                ->filter(static fn (int $id): bool => $id > 0)
+                ->unique()
+                ->values();
+
+            $blockedUserIds = $candidateIds->isEmpty()
+                ? []
+                : User::query()
+                    ->whereIn('id', $candidateIds)
+                    ->where('is_admin', false)
+                    ->where(function ($membership) use ($action): void {
+                        $wsId = (int) $action->workspace_id;
+                        $membership->whereHas('workspaces', fn ($q) => $q->whereKey($wsId))
+                            ->orWhereHas('sections', fn ($q) => $q->where('sections.workspace_id', $wsId))
+                            ->orWhere('current_workspace_id', $wsId);
+                    })
+                    ->pluck('id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->values()
+                    ->all();
         }
 
         $questions = ExamDraftPresenter::normalizeQuestions(
@@ -402,13 +505,22 @@ class PendingAiActionService
             'title' => $title,
             'description' => $description,
             'term' => $term,
+            'grading_component' => $gradingComponent,
+            'status' => $examStatus,
+            'url' => $url,
+            'xp_rewards_enabled' => $xpRewardsEnabled,
+            'completion_xp' => $completionXp,
+            'on_time_xp' => $onTimeXp,
+            'accuracy_xp_enabled' => $accuracyXpEnabled,
+            'sets_count' => $setsCount,
+            'set_title' => $setTitle,
             'exam_date' => $examDate->toIso8601String(),
             'ends_at' => $endsAt?->toIso8601String(),
             'duration_minutes' => $duration,
-            'section_id' => $existingPayload['section_id'] ?? null,
-            'section_name' => $existingPayload['section_name'] ?? null,
-            'section_expected_updated_at' => $existingPayload['section_expected_updated_at'] ?? null,
-            'blocked_user_ids' => array_values((array) ($existingPayload['blocked_user_ids'] ?? [])),
+            'section_id' => $sectionId,
+            'section_name' => $sectionName,
+            'section_expected_updated_at' => $sectionExpectedUpdatedAt,
+            'blocked_user_ids' => $blockedUserIds,
             'questions' => $questions,
         ];
 
@@ -447,20 +559,29 @@ class PendingAiActionService
             $sectionLabel = 'All sections';
             $workspaceName = $locked->workspace?->name ?? 'Active Workspace';
 
+            if (! empty($newPayload['section_id'])) {
+                $matchedSection = Section::query()
+                    ->withoutGlobalScope('workspace')
+                    ->find((int) $newPayload['section_id']);
+                if ($matchedSection) {
+                    $sectionLabel = "{$matchedSection->name} (#{$matchedSection->id})";
+                }
+            } elseif (! empty($newPayload['section_name'])) {
+                $sectionLabel = "{$newPayload['section_name']} (new section)";
+            }
+
             foreach ((array) ($locked->preview['changes'] ?? []) as $row) {
                 if (! is_array($row)) {
                     continue;
                 }
-                $field = strtolower((string) ($row['field'] ?? ''));
-                if ($field === 'section' && filled($row['after'] ?? null)) {
-                    $sectionLabel = (string) $row['after'];
-                } elseif ($field === 'workspace' && filled($row['after'] ?? null)) {
+                if (strtolower((string) ($row['field'] ?? '')) === 'workspace' && filled($row['after'] ?? null)) {
                     $workspaceName = (string) $row['after'];
                 }
             }
 
             $nextRevision = max(1, (int) ($locked->preview['revision'] ?? 1)) + 1;
             $newChanges = ExamDraftPresenter::buildChangesPreview($newPayload, $sectionLabel, $workspaceName);
+            $examStatus = (string) ($newPayload['status'] ?? 'draft');
 
             $newPreview = [
                 'changes' => $newChanges,
@@ -473,7 +594,7 @@ class PendingAiActionService
             $newHash = $this->payloadHash($newPayload, $newPreview);
 
             $locked->forceFill([
-                'summary' => "Create the draft exam \"{$title}\" for {$sectionLabel}.",
+                'summary' => "Create the {$examStatus} exam \"{$title}\" for {$sectionLabel}.",
                 'payload' => $newPayload,
                 'payload_hash' => $newHash,
                 'preview' => $newPreview,

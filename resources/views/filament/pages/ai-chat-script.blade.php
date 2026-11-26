@@ -22,6 +22,8 @@
                 sessions: config.initialSessions || [],
                 initialActiveSession: config.initialActiveSession || null,
                 workspaceStats: config.workspaceStats || {},
+                workspaceSections: config.workspaceSections || [],
+                workspaceStudents: config.workspaceStudents || [],
 
                 // Attachments & drag/drop state
                 attachments: [],
@@ -74,13 +76,25 @@
                 examSaveError: null,
                 examRevisionPrompt: '',
                 seenExamActionIds: [],
+                advancedExamSettingsOpen: false,
+                blockedStudentSearch: '',
+
+                autoApprove: false,
+                autoApprovedActionIds: [],
+                autoStepCount: 0,
 
                 init() {
                     this.isListening = false;
                     this.isStreaming = false;
                     this.voiceError = null;
                     this.isSpeaking = false;
-                        this.speakingContent = null;
+                    this.speakingContent = null;
+
+                    try {
+                        this.autoApprove = window.localStorage.getItem('echoAi.autoApprove') === '1';
+                    } catch (e) {
+                        this.autoApprove = false;
+                    }
 
                     const rememberSession = () => {
                         try {
@@ -1030,12 +1044,24 @@
                 },
 
                 handleActionApproved(action) {
-                    // Auto-proceed disabled: the manual continue button is the only path forward.
+                    if (!this.autoApprove || !action || this.autoStepCount >= 5) {
+                        return;
+                    }
+                    if (!this.hasRemainingMultiStepWork(action)) {
+                        return;
+                    }
+
+                    this.autoStepCount += 1;
+                    this.continuationActionId = action.id;
+                    this.continuationInterval = setTimeout(() => {
+                        this.continuationInterval = null;
+                        this.manualContinue(action, true);
+                    }, 900);
                 },
 
                 cancelAutoProceed() {
                     if (this.continuationInterval) {
-                        clearInterval(this.continuationInterval);
+                        clearTimeout(this.continuationInterval);
                         this.continuationInterval = null;
                     }
                     this.continuationActionId = null;
@@ -1043,11 +1069,68 @@
                     this.continuationFollowUp = '';
                 },
 
-                manualContinue(action) {
+                hasRemainingMultiStepWork(action) {
+                    if (!action || action.status !== 'executed') return false;
+                    const assistantMsg = (this.messages || []).find(
+                        (m) => m.role === 'assistant' && Array.isArray(m.actionIds) && m.actionIds.includes(action.id)
+                    );
+                    if (!assistantMsg) return false;
+
+                    const msgIndex = this.messages.indexOf(assistantMsg);
+                    const hasLaterAssistant = this.messages.slice(msgIndex + 1).some((m) => m.role === 'assistant');
+                    if (hasLaterAssistant) return false;
+
+                    const assistantText = (assistantMsg.content || '').toLowerCase();
+                    let userText = '';
+                    for (let i = msgIndex - 1; i >= 0; i--) {
+                        if (this.messages[i]?.role === 'user') {
+                            userText = (this.messages[i].content || '').toLowerCase();
+                            break;
+                        }
+                    }
+
+                    const modelSignalsMore = /\b(next step|once (?:you )?approv|after (?:you )?approv|then i(?:'ll| will) |step 2\b|second step|once that's created|once created,?\s*i)\b/i.test(assistantText);
+                    const userChained = /\b(and then|after that|followed by|step 1\b|then (?:create|post|add|generate|assign|record|send|publish))\b/i.test(userText) && this.autoStepCount === 0;
+
+                    return modelSignalsMore || userChained;
+                },
+
+                toggleAutoApprove() {
+                    this.autoApprove = !this.autoApprove;
+                    try {
+                        window.localStorage.setItem('echoAi.autoApprove', this.autoApprove ? '1' : '0');
+                    } catch (e) {}
+
+                    if (this.autoApprove && !this.isStreaming) {
+                        this.processAutoApproveQueue();
+                    } else if (!this.autoApprove) {
+                        this.cancelAutoProceed();
+                    }
+                },
+
+                async processAutoApproveQueue() {
+                    if (!this.autoApprove || this.isStreaming) return;
+                    const candidates = (this.aiActions || []).filter(
+                        (a) => a
+                            && a.status === 'pending'
+                            && a.nonce
+                            && a.impact?.level !== 'high'
+                            && !a._loading
+                            && !this.autoApprovedActionIds.includes(a.id)
+                    );
+
+                    for (const action of candidates) {
+                        if (!this.autoApprove) break;
+                        this.autoApprovedActionIds.push(action.id);
+                        await this.approveAction(action);
+                    }
+                },
+
+                manualContinue(action, isAutoContinuation = false) {
                     if (!action || this.isStreaming) return;
                     this.cancelAutoProceed();
                     const followUpText = `Approved: ${action.result || action.title}. Please proceed immediately with the next steps from my previous request.`;
-                    this.sendMessage(followUpText);
+                    this.sendMessage(followUpText, isAutoContinuation);
                 },
 
                 async rejectAction(action) {
@@ -1241,8 +1324,11 @@
                     ];
                 },
 
-                async sendMessage(explicitText = null) {
+                async sendMessage(explicitText = null, isAutoContinuation = false) {
                     this.cancelAutoProceed();
+                    if (!isAutoContinuation) {
+                        this.autoStepCount = 0;
+                    }
                     if (explicitText !== null) {
                         this.inputMessage = explicitText;
                     }
@@ -1496,6 +1582,9 @@
                             }
                         }
                         this.scrollToBottom();
+                        if (this.autoApprove) {
+                            await this.processAutoApproveQueue();
+                        }
                     }
                 },
 
@@ -1801,6 +1890,10 @@
                     this.examSaveError = null;
                     this.examRevisionPrompt = '';
                     this.seenExamActionIds = [];
+                    this.advancedExamSettingsOpen = false;
+                    this.blockedStudentSearch = '';
+                    this.autoApprovedActionIds = [];
+                    this.autoStepCount = 0;
                 },
 
                 cloneExamDraft(draft) {
@@ -1819,6 +1912,21 @@
                     }));
                     return {
                         ...draft,
+                        sectionId: draft.sectionId ?? null,
+                        sectionLabel: draft.sectionLabel || 'All sections',
+                        gradingComponent: draft.gradingComponent || '',
+                        examStatus: draft.examStatus || 'draft',
+                        url: draft.url || '',
+                        xpRewardsEnabled: draft.xpRewardsEnabled !== undefined ? Boolean(draft.xpRewardsEnabled) : true,
+                        completionXp: draft.completionXp ?? 10,
+                        onTimeXp: draft.onTimeXp ?? 5,
+                        accuracyXpEnabled: draft.accuracyXpEnabled !== undefined ? Boolean(draft.accuracyXpEnabled) : true,
+                        setsCount: draft.setsCount ?? 1,
+                        setTitle: draft.setTitle || '',
+                        blockedUserIds: Array.isArray(draft.blockedUserIds) ? [...draft.blockedUserIds] : [],
+                        blockedCount: draft.blockedCount ?? 0,
+                        examDateInput: draft.examDateInput || '',
+                        endsAtInput: draft.endsAtInput || '',
                         questions,
                     };
                 },
@@ -1834,6 +1942,80 @@
                     this.examEditor = this.cloneExamDraft(action.examDraft);
                     this.examDraftDirty = false;
                     this.examSaveError = null;
+                    if (
+                        (this.examEditor.setsCount || 1) > 1
+                        || (this.examEditor.blockedUserIds || []).length > 0
+                        || Boolean(this.examEditor.url)
+                        || this.examEditor.xpRewardsEnabled === false
+                    ) {
+                        this.advancedExamSettingsOpen = true;
+                    }
+                },
+
+                updateExamSection(rawId) {
+                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    const numericId = rawId !== '' && rawId !== null ? parseInt(rawId, 10) : null;
+                    this.examEditor.sectionId = Number.isNaN(numericId) ? null : numericId;
+                    if (this.examEditor.sectionId) {
+                        const sec = (this.workspaceSections || []).find((s) => Number(s.id) === Number(this.examEditor.sectionId));
+                        this.examEditor.sectionLabel = sec ? `${sec.name} (#${sec.id})` : ('Section #' + this.examEditor.sectionId);
+                    } else {
+                        this.examEditor.sectionLabel = 'All sections';
+                    }
+                    this.markExamDirty();
+                },
+
+                filteredBlockedStudentOptions() {
+                    const students = Array.isArray(this.workspaceStudents) ? this.workspaceStudents : [];
+                    const selectedSectionId = this.examEditor?.sectionId ? Number(this.examEditor.sectionId) : null;
+                    const blocked = Array.isArray(this.examEditor?.blockedUserIds) ? this.examEditor.blockedUserIds : [];
+                    const q = (this.blockedStudentSearch || '').trim().toLowerCase();
+
+                    return students.filter((stu) => {
+                        const isBlocked = blocked.includes(stu.id);
+                        const inSection = !selectedSectionId
+                            || isBlocked
+                            || (Array.isArray(stu.sectionIds) && stu.sectionIds.includes(selectedSectionId));
+                        if (!inSection) return false;
+                        return q === '' || (stu.name || '').toLowerCase().includes(q);
+                    });
+                },
+
+                toggleBlockedStudent(studentId) {
+                    if (!this.examEditor || !this.canEditExamDraft) return;
+                    const current = Array.isArray(this.examEditor.blockedUserIds) ? [...this.examEditor.blockedUserIds] : [];
+                    const idx = current.indexOf(studentId);
+                    if (idx >= 0) {
+                        current.splice(idx, 1);
+                    } else {
+                        current.push(studentId);
+                    }
+                    this.examEditor.blockedUserIds = current;
+                    this.examEditor.blockedCount = current.length;
+                    this.markExamDirty();
+                },
+
+                examSettingsSummary() {
+                    if (!this.examEditor) return 'Defaults';
+                    const xpText = this.examEditor.xpRewardsEnabled === false ? 'XP Off' : 'XP On';
+                    const setsCount = Math.max(1, parseInt(this.examEditor.setsCount, 10) || 1);
+                    const setsText = setsCount === 1 ? '1 Set' : (setsCount + ' Sets');
+                    const blockedCount = (this.examEditor.blockedUserIds || []).length;
+                    const blockedText = blockedCount + ' Blocked';
+                    return `${xpText} · ${setsText} · ${blockedText}`;
+                },
+
+                formatPreviewDateTime(val) {
+                    if (!val) return '';
+                    const parsed = new Date(val);
+                    if (Number.isNaN(parsed.getTime())) return val;
+                    return parsed.toLocaleString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                    });
                 },
 
                 syncExamPreviewAfterActionsLoaded() {
@@ -2079,9 +2261,20 @@
                             title,
                             description: this.examEditor.description || null,
                             term: (this.examEditor.term || '').trim() || null,
+                            section_id: this.examEditor.sectionId ? Number(this.examEditor.sectionId) : null,
+                            grading_component: this.examEditor.gradingComponent || null,
+                            status: this.examEditor.examStatus || 'draft',
+                            url: (this.examEditor.url || '').trim() || null,
+                            xp_rewards_enabled: Boolean(this.examEditor.xpRewardsEnabled),
+                            completion_xp: Math.min(100, Math.max(0, parseInt(this.examEditor.completionXp, 10) || 0)),
+                            on_time_xp: Math.min(100, Math.max(0, parseInt(this.examEditor.onTimeXp, 10) || 0)),
+                            accuracy_xp_enabled: Boolean(this.examEditor.accuracyXpEnabled),
+                            sets_count: Math.min(26, Math.max(1, parseInt(this.examEditor.setsCount, 10) || 1)),
+                            set_title: (this.examEditor.setTitle || '').trim() || null,
+                            blocked_user_ids: Array.isArray(this.examEditor.blockedUserIds) ? this.examEditor.blockedUserIds : [],
                             duration_minutes: Math.min(600, Math.max(5, parseInt(this.examEditor.durationMinutes, 10) || 60)),
                             exam_date: this.examEditor.examDateInput || null,
-                            ends_at: this.examEditor.endsAtInput || null,
+                            ends_at: (this.examEditor.endsAtInput || '').trim(),
                             questions: (this.examEditor.questions || []).map((q) => ({
                                 text: (q.text || '').trim(),
                                 type: q.type || 'multiple_choice',

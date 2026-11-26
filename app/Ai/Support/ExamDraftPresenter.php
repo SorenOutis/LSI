@@ -133,13 +133,35 @@ class ExamDraftPresenter
         $duration = min(max((int) ($payload['duration_minutes'] ?? 60), 5), 600);
         $blockedCount = count((array) ($payload['blocked_user_ids'] ?? []));
         $questions = self::normalizeQuestions((array) ($payload['questions'] ?? []));
+        $status = in_array($payload['status'] ?? null, ['draft', 'published', 'closed'], true)
+            ? (string) $payload['status']
+            : 'draft';
+        $gradingComponent = is_string($payload['grading_component'] ?? null) && $payload['grading_component'] !== ''
+            ? $payload['grading_component']
+            : null;
+        $url = is_string($payload['url'] ?? null) && trim($payload['url']) !== ''
+            ? trim($payload['url'])
+            : null;
+        $xpRewardsEnabled = array_key_exists('xp_rewards_enabled', $payload)
+            ? (bool) $payload['xp_rewards_enabled']
+            : true;
+        $completionXp = min(100, max(0, (int) ($payload['completion_xp'] ?? 10)));
+        $onTimeXp = min(100, max(0, (int) ($payload['on_time_xp'] ?? 5)));
+        $setsCount = min(26, max(1, (int) ($payload['sets_count'] ?? 1)));
 
         $blockedLabel = $blockedCount > 0
             ? "{$blockedCount} student(s) blocked"
             : 'None (open to all students)';
 
+        $gradingLabels = [
+            'written_work' => 'Written Work / Class Standing',
+            'performance_task' => 'Performance Task',
+            'quarterly_assessment' => 'Quarterly Assessment / Major Exam',
+            'exclude' => 'Excluded from Grading Sheet',
+        ];
+
         $changes = [
-            ['field' => 'Record', 'before' => null, 'after' => 'New draft exam'],
+            ['field' => 'Record', 'before' => null, 'after' => "New {$status} exam"],
             ['field' => 'Title', 'before' => null, 'after' => $title],
             ['field' => 'Term / Period', 'before' => null, 'after' => $term],
             ['field' => 'Description', 'before' => null, 'after' => $description],
@@ -148,8 +170,38 @@ class ExamDraftPresenter
             ['field' => 'Duration', 'before' => null, 'after' => "{$duration} minutes"],
             ['field' => 'Section', 'before' => null, 'after' => $sectionLabel],
             ['field' => 'Blocked Students', 'before' => null, 'after' => $blockedLabel],
-            ['field' => 'Status', 'before' => null, 'after' => 'draft'],
+            ['field' => 'Status', 'before' => null, 'after' => $status],
         ];
+
+        if ($gradingComponent !== null) {
+            $changes[] = [
+                'field' => 'Grading Sheet',
+                'before' => null,
+                'after' => $gradingLabels[$gradingComponent] ?? $gradingComponent,
+            ];
+        }
+
+        if ($setsCount > 1) {
+            $changes[] = [
+                'field' => 'Exam Sets',
+                'before' => null,
+                'after' => "{$setsCount} randomized sets",
+            ];
+        }
+
+        if (! $xpRewardsEnabled || $completionXp !== 10 || $onTimeXp !== 5) {
+            $changes[] = [
+                'field' => 'XP Rewards',
+                'before' => null,
+                'after' => $xpRewardsEnabled
+                    ? "{$completionXp} completion XP · {$onTimeXp} on-time XP"
+                    : 'Disabled',
+            ];
+        }
+
+        if ($url !== null) {
+            $changes[] = ['field' => 'External URL', 'before' => null, 'after' => $url];
+        }
 
         if ($questions !== []) {
             $changes[] = [
@@ -220,13 +272,22 @@ class ExamDraftPresenter
             }
         }
 
+        $blockedIds = array_values(array_unique(array_filter(
+            array_map('intval', (array) ($payload['blocked_user_ids'] ?? [])),
+            static fn (int $id): bool => $id > 0,
+        )));
+
         return [
             'actionId' => $action->public_id,
             'revision' => max(1, (int) ($action->preview['revision'] ?? 1)),
             'status' => $action->status,
+            'examStatus' => in_array($payload['status'] ?? null, ['draft', 'published', 'closed'], true)
+                ? (string) $payload['status']
+                : 'draft',
             'title' => (string) ($payload['title'] ?? 'Untitled Draft Exam'),
             'description' => ($payload['description'] ?? null) !== null ? (string) $payload['description'] : '',
             'term' => (string) ($payload['term'] ?? 'Midterm'),
+            'gradingComponent' => is_string($payload['grading_component'] ?? null) ? $payload['grading_component'] : '',
             'durationMinutes' => min(max((int) ($payload['duration_minutes'] ?? 60), 5), 600),
             'examDate' => $examDate?->toIso8601String(),
             'examDateFormatted' => $examDate?->format('M d, Y g:i A'),
@@ -235,8 +296,17 @@ class ExamDraftPresenter
             'endsAtFormatted' => $endsAt?->format('M d, Y g:i A') ?? 'Open until manually closed',
             'endsAtInput' => $endsAt?->format('Y-m-d\TH:i') ?? '',
             'sectionId' => isset($payload['section_id']) ? (int) $payload['section_id'] : null,
+            'sectionName' => is_string($payload['section_name'] ?? null) ? $payload['section_name'] : null,
             'sectionLabel' => $sectionLabel,
-            'blockedCount' => count((array) ($payload['blocked_user_ids'] ?? [])),
+            'url' => is_string($payload['url'] ?? null) ? $payload['url'] : '',
+            'xpRewardsEnabled' => array_key_exists('xp_rewards_enabled', $payload) ? (bool) $payload['xp_rewards_enabled'] : true,
+            'completionXp' => min(100, max(0, (int) ($payload['completion_xp'] ?? 10))),
+            'onTimeXp' => min(100, max(0, (int) ($payload['on_time_xp'] ?? 5))),
+            'accuracyXpEnabled' => array_key_exists('accuracy_xp_enabled', $payload) ? (bool) $payload['accuracy_xp_enabled'] : true,
+            'setsCount' => min(26, max(1, (int) ($payload['sets_count'] ?? 1))),
+            'setTitle' => is_string($payload['set_title'] ?? null) ? $payload['set_title'] : '',
+            'blockedUserIds' => $blockedIds,
+            'blockedCount' => count($blockedIds),
             'questionCount' => count($questions),
             'totalPoints' => $totalPoints,
             'questions' => $questions,

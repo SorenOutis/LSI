@@ -15,6 +15,7 @@ use App\Models\Badge;
 use App\Models\Course;
 use App\Models\CourseModule;
 use App\Models\Exam;
+use App\Models\ExamSet;
 use App\Models\ExamSubmission;
 use App\Models\Grade;
 use App\Models\LearningMaterial;
@@ -120,6 +121,9 @@ class AiActionExecutor
             }
 
             $examDate = Carbon::parse($payload['exam_date']);
+            $examStatus = in_array($payload['status'] ?? null, ['draft', 'published', 'closed'], true)
+                ? (string) $payload['status']
+                : 'draft';
 
             $exam = Exam::query()->create([
                 'workspace_id' => $action->workspace_id,
@@ -127,17 +131,41 @@ class AiActionExecutor
                 'title' => $payload['title'],
                 'description' => $payload['description'] ?? null,
                 'term' => $payload['term'] ?? null,
+                'grading_component' => $payload['grading_component'] ?? null,
                 'exam_date' => $examDate,
                 // Keep the legacy alias in sync with the schedule.
                 'starts_at' => $examDate,
-                'ends_at' => $payload['ends_at'] ?? null,
+                'ends_at' => ! empty($payload['ends_at']) ? Carbon::parse((string) $payload['ends_at']) : null,
                 'duration_minutes' => (int) ($payload['duration_minutes'] ?? 60),
-                'status' => 'draft',
+                'status' => $examStatus,
+                'url' => $payload['url'] ?? null,
+                'xp_rewards_enabled' => array_key_exists('xp_rewards_enabled', $payload) ? (bool) $payload['xp_rewards_enabled'] : true,
+                'completion_xp' => min(100, max(0, (int) ($payload['completion_xp'] ?? 10))),
+                'on_time_xp' => min(100, max(0, (int) ($payload['on_time_xp'] ?? 5))),
+                'accuracy_xp_enabled' => array_key_exists('accuracy_xp_enabled', $payload) ? (bool) $payload['accuracy_xp_enabled'] : true,
                 'section_id' => $sectionId,
             ]);
 
             if (! empty($payload['blocked_user_ids']) && is_array($payload['blocked_user_ids'])) {
                 app(ExamBlockService::class)->sync($exam, $payload['blocked_user_ids']);
+            }
+
+            $setsCount = min(26, max(1, (int) ($payload['sets_count'] ?? 1)));
+            $firstSetTitle = trim((string) ($payload['set_title'] ?? ''));
+
+            if ($setsCount > 1 || $firstSetTitle !== '') {
+                $firstSet = ExamSet::ensureDefaultForExam((int) $exam->id);
+                if ($firstSetTitle !== '') {
+                    $firstSet->update(['title' => $firstSetTitle]);
+                }
+
+                for ($i = 2; $i <= $setsCount; $i++) {
+                    ExamSet::query()->create([
+                        'exam_id' => $exam->id,
+                        'title' => ExamSet::titleForIndex($i - 1),
+                        'sort_order' => $i - 1,
+                    ]);
+                }
             }
 
             $questionMessage = '';
@@ -171,8 +199,10 @@ class AiActionExecutor
             }
 
             $blockedMessage = ! empty($payload['blocked_user_ids']) ? ' ('.count($payload['blocked_user_ids']).' student(s) blocked)' : '';
+            $setsMessage = $setsCount > 1 ? " ({$setsCount} sets)" : '';
+            $prefix = $exam->status === 'draft' ? 'Draft exam created' : ucfirst($exam->status).' exam created';
 
-            return "Draft exam created: \"{$exam->title}\" (ID {$exam->id}){$questionMessage}{$blockedMessage}.";
+            return "{$prefix}: \"{$exam->title}\" (ID {$exam->id}){$questionMessage}{$setsMessage}{$blockedMessage}.";
         };
     }
 
