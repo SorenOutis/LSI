@@ -908,24 +908,6 @@
 
     {{-- Sticky Canvas Footer ----------------------------------------------- --}}
     <div class="shrink-0 space-y-2.5 border-t border-zinc-200/80 bg-[#fafafa]/95 px-4 py-3 dark:border-zinc-800/80 dark:bg-zinc-950/90">
-        {{-- Quick AI Revision Prompt --}}
-        <form x-show="canEditExamDraft && canEditExamQuestions" @submit.prevent="sendExamRevisionPrompt()" class="flex items-center gap-1.5">
-            <input
-                type="text"
-                x-model="examRevisionPrompt"
-                :disabled="isStreaming"
-                placeholder="Ask Echo to revise (e.g. change Q1 into MCQ)..."
-                class="min-w-0 flex-1 rounded-xl border border-zinc-200/90 bg-white px-3 py-1.5 text-xs text-zinc-800 placeholder:text-zinc-400 focus:border-amber-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:placeholder:text-zinc-500"
-            />
-            <button
-                type="submit"
-                :disabled="!examRevisionPrompt.trim() || isStreaming"
-                class="cursor-pointer rounded-xl border border-zinc-200/90 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            >
-                Revise
-            </button>
-        </form>
-
         {{-- Save Inline Changes Row --}}
         <div x-show="examSaveError || examSaveMessage || (canEditExamDraft && examDraftDirty)" class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="min-w-0 flex-1">

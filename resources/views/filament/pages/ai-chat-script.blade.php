@@ -74,7 +74,6 @@
                 examSaving: false,
                 examSaveMessage: null,
                 examSaveError: null,
-                examRevisionPrompt: '',
                 seenExamActionIds: [],
                 advancedExamSettingsOpen: false,
                 blockedStudentSearch: '',
@@ -1899,7 +1898,6 @@
                     this.examSaving = false;
                     this.examSaveMessage = null;
                     this.examSaveError = null;
-                    this.examRevisionPrompt = '';
                     this.seenExamActionIds = [];
                     this.advancedExamSettingsOpen = false;
                     this.blockedStudentSearch = '';
@@ -2516,16 +2514,6 @@
                     }
                     const freshAction = this.activeExamAction;
                     await this.approveAction(freshAction);
-                },
-
-                sendExamRevisionPrompt() {
-                    const text = (this.examRevisionPrompt || '').trim();
-                    if (!text || this.isStreaming) return;
-                    const title = this.examEditor?.title || 'the exam';
-                    const examId = this.examEditor?.createdExamId || this.examEditor?.targetExamId || null;
-                    this.examRevisionPrompt = '';
-                    const prefix = examId ? `Regarding exam "${title}" (ID ${examId}): ` : `Regarding "${title}": `;
-                    this.sendMessage(prefix + text);
                 },
 
                 // Rendering lives in /js/ai-chat-format.js (window.EchoChat) so
