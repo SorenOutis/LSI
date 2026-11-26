@@ -14,10 +14,14 @@ import {
     History,
     Image as ImageIcon,
     Paperclip,
+    Pencil,
     Plus,
     RotateCcw,
     Send,
+    SlidersHorizontal,
     Square,
+    ThumbsDown,
+    ThumbsUp,
     Trash2,
     Trophy,
     User,
@@ -73,6 +77,8 @@ interface ChatMessage {
     role: 'user' | 'assistant';
     content: string;
     attachments?: ChatAttachment[];
+    feedback?: 'up' | 'down' | null;
+    feedbackNote?: string | null;
     /** True while the reply is still streaming/typing into this bubble. */
     typing?: boolean;
     /** The assistant's reasoning ("thinking") text, if the model emitted it. */
@@ -325,11 +331,380 @@ const regenerateReply = (assistantIndex: number) => {
     for (let i = assistantIndex - 1; i >= 0; i--) {
         const candidate = messages.value[i];
         if (candidate?.role === 'user' && candidate.content) {
-            inputMessage.value = candidate.content;
-            void sendMessage();
+            const promptText = candidate.content;
+            const editId = candidate.id;
+            messages.value = messages.value.slice(0, i);
+            void sendMessage(promptText, {
+                editMessageId: editId,
+                truncateFromIndex: i,
+                regenerate: !editId,
+            });
             return;
         }
     }
+};
+
+// ─── Edit & Re-Run, Feedback, Model Switcher, Style Preferences, Slash/Mentions, Artifact ───
+const editingIndex = ref<number | null>(null);
+const editingText = ref('');
+
+const startEditMessage = (index: number) => {
+    const msg = messages.value[index];
+    if (!msg || msg.role !== 'user' || isLoading.value) return;
+    editingIndex.value = index;
+    editingText.value = msg.content;
+};
+
+const cancelEditMessage = () => {
+    editingIndex.value = null;
+    editingText.value = '';
+};
+
+const submitEditedMessage = (index: number) => {
+    const msg = messages.value[index];
+    const nextText = editingText.value.trim();
+    if (!msg || !nextText || isLoading.value) return;
+    const editId = msg.id;
+    cancelEditMessage();
+    messages.value = messages.value.slice(0, index);
+    void sendMessage(nextText, {
+        editMessageId: editId,
+        truncateFromIndex: index,
+    });
+};
+
+const submitFeedback = async (
+    msg: ChatMessage,
+    rating: 'up' | 'down' | null,
+    note: string | null = null,
+) => {
+    if (!msg.id || !activeSession.value?.id) return;
+    try {
+        const response = await axios.post(
+            `/api/chats/${activeSession.value.id}/messages/${msg.id}/feedback`,
+            {
+                feedback: rating,
+                feedback_note: note,
+            },
+        );
+        if (response.data?.data) {
+            msg.feedback = response.data.data.feedback ?? null;
+            msg.feedbackNote = response.data.data.feedbackNote ?? null;
+        }
+    } catch (error) {
+        console.error('Failed to save feedback:', error);
+    }
+};
+
+const isSuperAdmin = computed(() =>
+    Boolean((page.props.aiChat as { isSuperAdmin?: boolean })?.isSuperAdmin),
+);
+const providerLabel = computed(
+    () =>
+        (page.props.aiChat as { providerLabel?: string })?.providerLabel ||
+        'Echo',
+);
+const activeModelName = ref(
+    (page.props.aiChat as { modelName?: string })?.modelName || '',
+);
+const availableModels = ref<Array<{ id: string; label: string; tier: string }>>(
+    (
+        page.props.aiChat as {
+            availableModels?: Array<{
+                id: string;
+                label: string;
+                tier: string;
+            }>;
+        }
+    )?.availableModels ?? [],
+);
+const modelMenuOpen = ref(false);
+const modelSwitching = ref(false);
+
+const selectModel = async (modelId: string) => {
+    if (!isSuperAdmin.value || modelSwitching.value || !modelId.trim()) return;
+    modelSwitching.value = true;
+    try {
+        const response = await axios.patch('/api/chats/preferences/model', {
+            model: modelId.trim(),
+        });
+        if (response.data?.model) {
+            activeModelName.value = response.data.model;
+            if (Array.isArray(response.data.availableModels)) {
+                availableModels.value = response.data.availableModels;
+            }
+            modelMenuOpen.value = false;
+        }
+    } catch (error) {
+        console.error('Failed to switch model:', error);
+    } finally {
+        modelSwitching.value = false;
+    }
+};
+
+const initialPrefs = (
+    page.props.aiChat as {
+        preferences?: { responseStyle?: string; customInstructions?: string };
+    }
+)?.preferences;
+const styleMenuOpen = ref(false);
+const responseStyle = ref<'concise' | 'balanced' | 'detailed'>(
+    (initialPrefs?.responseStyle as 'concise' | 'balanced' | 'detailed') ||
+        'balanced',
+);
+const customInstructions = ref(initialPrefs?.customInstructions || '');
+const prefsSaving = ref(false);
+const prefsSavedMsg = ref<string | null>(null);
+const prefsError = ref<string | null>(null);
+
+const savePreferences = async () => {
+    if (prefsSaving.value) return;
+    prefsSaving.value = true;
+    prefsError.value = null;
+    prefsSavedMsg.value = null;
+    try {
+        await axios.patch('/api/chats/preferences', {
+            response_style: responseStyle.value,
+            custom_instructions: customInstructions.value,
+        });
+        prefsSavedMsg.value = 'Saved';
+        setTimeout(() => {
+            prefsSavedMsg.value = null;
+        }, 2500);
+    } catch (error: any) {
+        prefsError.value =
+            error?.response?.data?.message || 'Could not save preferences.';
+    } finally {
+        prefsSaving.value = false;
+    }
+};
+
+interface ComposerMenuItem {
+    key: string;
+    badge: string;
+    label: string;
+    description?: string;
+    template?: string;
+    insertText?: string;
+}
+
+const SLASH_COMMANDS: ComposerMenuItem[] = [
+    {
+        key: 'assignments',
+        badge: '/assignments',
+        label: 'My Assignments',
+        description: 'Check deadlines & status',
+        template: 'What are my upcoming assignments?',
+    },
+    {
+        key: 'exams',
+        badge: '/exams',
+        label: 'Upcoming Exams',
+        description: 'View schedules & parts',
+        template: 'What exams do I have coming up?',
+    },
+    {
+        key: 'grades',
+        badge: '/grades',
+        label: 'My Grades',
+        description: 'Review subject grades',
+        template: 'Show me my recorded grades and recent exam scores.',
+    },
+    {
+        key: 'progress',
+        badge: '/progress',
+        label: 'XP & Streak',
+        description: 'Level, XP & streak summary',
+        template: 'Show me my learning progress, XP, and current streak.',
+    },
+    {
+        key: 'claim',
+        badge: '/claim',
+        label: 'Claim Daily XP',
+        description: 'Claim today’s XP reward',
+        template: 'Claim my daily XP reward',
+    },
+    {
+        key: 'study',
+        badge: '/study',
+        label: 'Study Guide',
+        description: 'Generate a structured study table',
+        template: 'Create a structured study guide table in Markdown for ',
+    },
+];
+
+const composerMenuOpen = ref(false);
+const composerMenuMode = ref<'slash' | 'mention'>('slash');
+const composerMenuItems = ref<ComposerMenuItem[]>([]);
+const composerMenuIndex = ref(0);
+let composerTrigger: {
+    mode: 'slash' | 'mention';
+    start: number;
+    end: number;
+} | null = null;
+let mentionFetchTimer: ReturnType<typeof setTimeout> | null = null;
+
+const closeComposerMenu = () => {
+    composerMenuOpen.value = false;
+    composerMenuItems.value = [];
+    composerMenuIndex.value = 0;
+    composerTrigger = null;
+};
+
+const handleComposerInput = (event: Event) => {
+    const target = event.target as HTMLTextAreaElement | null;
+    const value = inputMessage.value || '';
+    const cursor =
+        target && typeof target.selectionStart === 'number'
+            ? target.selectionStart
+            : value.length;
+    const before = value.slice(0, cursor);
+
+    const slashMatch = before.match(/(?:^|\s)(\/[a-z0-9_-]*)$/i);
+    if (slashMatch) {
+        const q = slashMatch[1].slice(1).toLowerCase();
+        composerTrigger = {
+            mode: 'slash',
+            start: cursor - slashMatch[1].length,
+            end: cursor,
+        };
+        composerMenuMode.value = 'slash';
+        composerMenuItems.value = SLASH_COMMANDS.filter(
+            (c) => c.key.includes(q) || c.label.toLowerCase().includes(q),
+        );
+        composerMenuIndex.value = 0;
+        composerMenuOpen.value = composerMenuItems.value.length > 0;
+        return;
+    }
+
+    const mentionMatch = before.match(/(?:^|\s)(@[^\s@"]*)$/);
+    if (mentionMatch) {
+        const q = mentionMatch[1].slice(1);
+        composerTrigger = {
+            mode: 'mention',
+            start: cursor - mentionMatch[1].length,
+            end: cursor,
+        };
+        composerMenuMode.value = 'mention';
+        if (mentionFetchTimer) clearTimeout(mentionFetchTimer);
+        mentionFetchTimer = setTimeout(async () => {
+            try {
+                const res = await axios.get('/api/chats/mentions', {
+                    params: { q },
+                });
+                if (!composerTrigger || composerTrigger.mode !== 'mention')
+                    return;
+                const rows = (res.data?.data ?? []) as Array<{
+                    type: string;
+                    id: number;
+                    label: string;
+                    subtitle?: string;
+                    insertText: string;
+                }>;
+                composerMenuItems.value = rows.map((r) => ({
+                    key: `${r.type}_${r.id}`,
+                    badge: `@${r.subtitle || r.type}`,
+                    label: r.label,
+                    insertText: r.insertText,
+                }));
+                composerMenuIndex.value = 0;
+                composerMenuOpen.value = composerMenuItems.value.length > 0;
+            } catch {
+                // Ignore mention lookup failures
+            }
+        }, 160);
+        return;
+    }
+
+    closeComposerMenu();
+};
+
+const selectComposerMenuItem = (item: ComposerMenuItem) => {
+    const raw = inputMessage.value || '';
+    if (composerMenuMode.value === 'slash') {
+        const replacement = item.template || '';
+        inputMessage.value =
+            composerTrigger && composerTrigger.start > 0
+                ? raw.slice(0, composerTrigger.start) +
+                  replacement +
+                  raw.slice(composerTrigger.end)
+                : replacement;
+    } else {
+        const insert = `${item.insertText || `@${item.label}`} `;
+        inputMessage.value = composerTrigger
+            ? raw.slice(0, composerTrigger.start) +
+              insert +
+              raw.slice(composerTrigger.end)
+            : raw + insert;
+    }
+    closeComposerMenu();
+};
+
+interface ChatArtifact {
+    kind: 'csv' | 'table' | 'document';
+    title: string;
+    content: string;
+    extension: 'csv' | 'md';
+}
+
+const activeArtifact = ref<ChatArtifact | null>(null);
+const artifactPreviewTab = ref<'preview' | 'raw'>('preview');
+
+const extractChatArtifact = (raw: string): ChatArtifact | null => {
+    const text = (raw || '').trim();
+    if (!text) return null;
+    const csvMatch = text.match(/```(csv)\n([\s\S]*?)```/i);
+    if (
+        csvMatch &&
+        csvMatch[2].split('\n').filter((l) => l.trim() !== '').length >= 3
+    ) {
+        return {
+            kind: 'csv',
+            title: 'Exported CSV Table',
+            content: csvMatch[2].trim(),
+            extension: 'csv',
+        };
+    }
+    const headingMatch = text.match(/^#{1,3}\s+(.+)$/m);
+    const lines = text.split('\n').filter((l) => l.trim() !== '');
+    const hasTable = /^\|.+\|$/m.test(text);
+    if (
+        (headingMatch && (hasTable || lines.length >= 10)) ||
+        lines.length >= 16
+    ) {
+        return {
+            kind: hasTable ? 'table' : 'document',
+            title: headingMatch
+                ? headingMatch[1].replace(/[*_`]/g, '').trim()
+                : 'Study Artifact',
+            content: text,
+            extension: 'md',
+        };
+    }
+    return null;
+};
+
+const openChatArtifact = (artifact: ChatArtifact) => {
+    activeArtifact.value = { ...artifact };
+    artifactPreviewTab.value = 'preview';
+};
+
+const downloadArtifact = () => {
+    if (!activeArtifact.value) return;
+    const blob = new Blob([activeArtifact.value.content], {
+        type:
+            activeArtifact.value.extension === 'csv'
+                ? 'text/csv;charset=utf-8;'
+                : 'text/markdown;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${activeArtifact.value.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'artifact'}.${activeArtifact.value.extension}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
 };
 
 // Abort controller for the in-flight reply, so the user can stop generation.
@@ -595,6 +970,34 @@ const useSuggestion = (suggestion: string) => {
 
 const handleComposerKeydown = (event: KeyboardEvent) => {
     if (!aiChatEnabled.value) return;
+    if (composerMenuOpen.value && composerMenuItems.value.length > 0) {
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            composerMenuIndex.value =
+                (composerMenuIndex.value + 1) % composerMenuItems.value.length;
+            return;
+        }
+        if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            composerMenuIndex.value =
+                (composerMenuIndex.value - 1 + composerMenuItems.value.length) %
+                composerMenuItems.value.length;
+            return;
+        }
+        if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
+            event.preventDefault();
+            const chosen =
+                composerMenuItems.value[composerMenuIndex.value] ||
+                composerMenuItems.value[0];
+            if (chosen) selectComposerMenuItem(chosen);
+            return;
+        }
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeComposerMenu();
+            return;
+        }
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
         sendMessage();
@@ -929,6 +1332,11 @@ const streamMessage = async (
     userMessage: string,
     sessionIdValue: number | string,
     userAttachments: ChatAttachment[],
+    branchOptions: {
+        editMessageId?: number;
+        truncateFromIndex?: number;
+        regenerate?: boolean;
+    } = {},
 ) => {
     // Show Echo's quiet Thinking trace up front so the reply streams cleanly
     // into an open-canvas turn underneath.
@@ -962,6 +1370,21 @@ const streamMessage = async (
     try {
         const formData = new FormData();
         formData.append('message', userMessage);
+        if (branchOptions.editMessageId) {
+            formData.append(
+                'edit_message_id',
+                String(branchOptions.editMessageId),
+            );
+        }
+        if (branchOptions.truncateFromIndex !== undefined) {
+            formData.append(
+                'truncate_from_index',
+                String(branchOptions.truncateFromIndex),
+            );
+        }
+        if (branchOptions.regenerate) {
+            formData.append('regenerate', '1');
+        }
         for (const attachment of userAttachments) {
             if (attachment.file) {
                 formData.append(
@@ -1017,6 +1440,26 @@ const streamMessage = async (
         const decoder = new TextDecoder();
         let buffer = '';
         let assistantText = '';
+        let rafPending = false;
+
+        const flushDeltaRender = () => {
+            rafPending = false;
+            const target = messages.value[assistantIndex];
+            if (target) {
+                target.content = assistantText;
+                void scrollToBottom();
+            }
+        };
+
+        const scheduleDeltaRender = () => {
+            if (typeof requestAnimationFrame !== 'function') {
+                flushDeltaRender();
+                return;
+            }
+            if (rafPending) return;
+            rafPending = true;
+            requestAnimationFrame(flushDeltaRender);
+        };
 
         try {
             let streamDone = false;
@@ -1163,8 +1606,25 @@ const streamMessage = async (
                             }
                             stopThinkingTicker();
                             assistantText += event.delta;
-                            target.content = assistantText;
-                            scrollToBottom();
+                            scheduleDeltaRender();
+                        } else if (event.type === 'session_meta') {
+                            if (event.title && activeSession.value) {
+                                activeSession.value.title = event.title;
+                                const sRow = sessions.value.find(
+                                    (s) => s.id === activeSession.value?.id,
+                                );
+                                if (sRow) sRow.title = event.title;
+                            }
+                            const uMsg = messages.value[assistantIndex - 1];
+                            if (
+                                event.user_message_id &&
+                                uMsg?.role === 'user'
+                            ) {
+                                uMsg.id = event.user_message_id;
+                            }
+                            if (event.assistant_message_id && target) {
+                                target.id = event.assistant_message_id;
+                            }
                         }
                     } catch {
                         // Ignore malformed frames.
@@ -1172,6 +1632,7 @@ const streamMessage = async (
                 }
             }
         } finally {
+            flushDeltaRender();
             reader.releaseLock();
         }
 
@@ -1247,7 +1708,18 @@ const streamMessage = async (
 const truncateTitle = (text: string, length = 60): string =>
     text.length > length ? `${text.slice(0, length).trimEnd()}…` : text;
 
-const sendMessage = async () => {
+const sendMessage = async (
+    explicitText?: string,
+    branchOptions: {
+        editMessageId?: number;
+        truncateFromIndex?: number;
+        regenerate?: boolean;
+    } = {},
+) => {
+    closeComposerMenu();
+    if (explicitText !== undefined) {
+        inputMessage.value = explicitText;
+    }
     if (!aiChatEnabled.value || !inputMessage.value.trim() || isLoading.value)
         return;
     // Claim the loading state up front — session creation below is async, and
@@ -1306,7 +1778,12 @@ const sendMessage = async () => {
 
     try {
         // Try streaming first; fall back to the classic JSON endpoint.
-        await streamMessage(userMessage, sessionId, userAttachments);
+        await streamMessage(
+            userMessage,
+            sessionId,
+            userAttachments,
+            branchOptions,
+        );
     } catch (error) {
         const resolved = resolveChatError(error);
         console.warn('Streaming failed, falling back to non-streaming:', {
@@ -1480,33 +1957,169 @@ onBeforeUnmount(() => {
                             </p>
                         </div>
                     </div>
-                    <div class="flex shrink-0 items-center gap-1 md:hidden">
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            class="h-9 w-9 rounded-xl"
-                            title="New chat"
-                            :disabled="
-                                !aiChatEnabled || isCreatingSession || isLoading
-                            "
-                            @click="createNewChat"
+                    <div class="flex shrink-0 items-center gap-1.5">
+                        <!-- Super Admin Inline Model Switcher -->
+                        <div
+                            v-if="isSuperAdmin"
+                            class="relative hidden sm:block"
                         >
-                            <Plus class="h-4 w-4" />
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            class="h-9 w-9 rounded-xl"
-                            title="Chat history"
-                            aria-haspopup="dialog"
-                            data-tour="chats-history"
-                            :aria-expanded="isMobileHistoryOpen"
-                            @click="isMobileHistoryOpen = true"
-                        >
-                            <History class="h-4 w-4" />
-                        </Button>
+                            <button
+                                type="button"
+                                data-testid="chats-model-switcher"
+                                class="flex cursor-pointer items-center gap-1.5 rounded-full border border-border/70 bg-card px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                                @click="
+                                    modelMenuOpen = !modelMenuOpen;
+                                    styleMenuOpen = false;
+                                "
+                            >
+                                <span
+                                    class="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                                />
+                                <span class="font-medium">{{
+                                    providerLabel
+                                }}</span>
+                                <span
+                                    class="max-w-[110px] truncate font-mono text-[10px]"
+                                    >{{ activeModelName }}</span
+                                >
+                            </button>
+                            <div
+                                v-if="modelMenuOpen"
+                                class="absolute top-full right-0 z-40 mt-1.5 w-64 rounded-xl border border-border bg-card p-1.5 shadow-xl"
+                            >
+                                <button
+                                    v-for="m in availableModels"
+                                    :key="m.id"
+                                    type="button"
+                                    class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-muted"
+                                    :class="
+                                        activeModelName === m.id
+                                            ? 'bg-primary/10 font-semibold text-foreground'
+                                            : 'text-muted-foreground'
+                                    "
+                                    :disabled="modelSwitching"
+                                    @click="selectModel(m.id)"
+                                >
+                                    <span class="truncate">{{ m.label }}</span>
+                                    <span class="text-[10px] opacity-75">{{
+                                        m.tier
+                                    }}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Response Style Preferences Popover -->
+                        <div class="relative">
+                            <button
+                                type="button"
+                                data-testid="chats-style-trigger"
+                                class="flex cursor-pointer items-center gap-1 rounded-full border border-border/70 bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground capitalize transition-colors hover:text-foreground"
+                                title="Response style & preferences"
+                                @click="
+                                    styleMenuOpen = !styleMenuOpen;
+                                    modelMenuOpen = false;
+                                "
+                            >
+                                <SlidersHorizontal class="h-3 w-3" />
+                                <span>{{ responseStyle }}</span>
+                            </button>
+                            <div
+                                v-if="styleMenuOpen"
+                                data-testid="chats-style-popover"
+                                class="absolute top-full right-0 z-40 mt-1.5 w-72 rounded-xl border border-border bg-card p-3 shadow-xl"
+                            >
+                                <p
+                                    class="text-xs font-semibold text-foreground"
+                                >
+                                    Response Style
+                                </p>
+                                <div
+                                    class="mt-1.5 grid grid-cols-3 gap-1 rounded-lg bg-muted p-0.5 text-[11px]"
+                                >
+                                    <button
+                                        v-for="opt in [
+                                            'concise',
+                                            'balanced',
+                                            'detailed',
+                                        ] as const"
+                                        :key="opt"
+                                        type="button"
+                                        class="cursor-pointer rounded-md py-1 font-medium capitalize transition-colors"
+                                        :class="
+                                            responseStyle === opt
+                                                ? 'bg-background text-foreground shadow-2xs'
+                                                : 'text-muted-foreground'
+                                        "
+                                        @click="responseStyle = opt"
+                                    >
+                                        {{ opt }}
+                                    </button>
+                                </div>
+                                <Textarea
+                                    v-model="customInstructions"
+                                    rows="2"
+                                    maxlength="600"
+                                    placeholder="Custom study instructions (e.g. give step-by-step hints)..."
+                                    class="mt-2 resize-none text-xs"
+                                />
+                                <p
+                                    v-if="prefsError"
+                                    class="mt-1 text-[11px] text-destructive"
+                                >
+                                    {{ prefsError }}
+                                </p>
+                                <div
+                                    class="mt-2 flex items-center justify-between"
+                                >
+                                    <span
+                                        v-if="prefsSavedMsg"
+                                        class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400"
+                                    >
+                                        {{ prefsSavedMsg }}
+                                    </span>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        class="ml-auto h-7 text-xs"
+                                        :disabled="prefsSaving"
+                                        @click="savePreferences"
+                                    >
+                                        {{ prefsSaving ? 'Saving…' : 'Save' }}
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex shrink-0 items-center gap-1 md:hidden">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                class="h-9 w-9 rounded-xl"
+                                title="New chat"
+                                :disabled="
+                                    !aiChatEnabled ||
+                                    isCreatingSession ||
+                                    isLoading
+                                "
+                                @click="createNewChat"
+                            >
+                                <Plus class="h-4 w-4" />
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                class="h-9 w-9 rounded-xl"
+                                title="Chat history"
+                                aria-haspopup="dialog"
+                                data-tour="chats-history"
+                                :aria-expanded="isMobileHistoryOpen"
+                                @click="isMobileHistoryOpen = true"
+                            >
+                                <History class="h-4 w-4" />
+                            </Button>
+                        </div>
                     </div>
                 </CardHeader>
 
@@ -1583,7 +2196,7 @@ onBeforeUnmount(() => {
                                     v-if="aiChatEnabled"
                                     data-tour="chats-composer"
                                     class="welcome-input mt-5 w-full max-w-2xl sm:mt-8"
-                                    @submit.prevent="sendMessage"
+                                    @submit.prevent="() => sendMessage()"
                                 >
                                     <div
                                         v-if="attachmentError"
@@ -1642,12 +2255,57 @@ onBeforeUnmount(() => {
                                     <div
                                         class="group relative rounded-2xl border border-border/80 bg-card/90 shadow-md backdrop-blur-xl transition-all duration-200 focus-within:border-[var(--school-accent,#f59e0b)]/40 focus-within:ring-1 focus-within:ring-[var(--school-accent,#f59e0b)]/20"
                                     >
+                                        <div
+                                            v-if="
+                                                composerMenuOpen &&
+                                                composerMenuItems.length > 0
+                                            "
+                                            data-testid="chats-composer-menu"
+                                            class="absolute inset-x-0 bottom-full z-40 mb-2 rounded-xl border border-border bg-card p-1.5 text-left shadow-xl"
+                                        >
+                                            <button
+                                                v-for="(
+                                                    item, mIdx
+                                                ) in composerMenuItems"
+                                                :key="item.key"
+                                                type="button"
+                                                class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
+                                                :class="
+                                                    mIdx === composerMenuIndex
+                                                        ? 'bg-primary/10 text-foreground'
+                                                        : 'text-muted-foreground hover:bg-muted'
+                                                "
+                                                @mousedown.prevent="
+                                                    selectComposerMenuItem(item)
+                                                "
+                                            >
+                                                <span
+                                                    class="flex items-center gap-2"
+                                                >
+                                                    <span
+                                                        class="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground"
+                                                        >{{ item.badge }}</span
+                                                    >
+                                                    <span
+                                                        class="font-medium text-foreground"
+                                                        >{{ item.label }}</span
+                                                    >
+                                                </span>
+                                                <span
+                                                    v-if="item.description"
+                                                    class="hidden text-[11px] sm:inline"
+                                                >
+                                                    {{ item.description }}
+                                                </span>
+                                            </button>
+                                        </div>
                                         <Textarea
                                             ref="welcomeInputRef"
                                             v-model="inputMessage"
-                                            placeholder="Message Echo or ask a question about your courses..."
+                                            placeholder="Message Echo, or type / for commands, @ to mention..."
                                             :maxlength="MAX_MESSAGE_CHARACTERS"
                                             class="min-h-[68px] w-full resize-none border-0 bg-transparent px-3 pt-3 pb-2 text-base leading-relaxed shadow-none placeholder:text-muted-foreground/60 focus:outline-none! focus-visible:ring-0 focus-visible:ring-offset-0 sm:min-h-[80px] sm:px-4 sm:pt-3.5 sm:text-[15px]"
+                                            @input="handleComposerInput"
                                             @keydown="handleComposerKeydown"
                                         />
                                         <div
@@ -1794,7 +2452,7 @@ onBeforeUnmount(() => {
                             <div
                                 v-for="(msg, index) in messages"
                                 :key="index"
-                                class="message-enter flex w-full gap-3"
+                                class="message-enter group/turn flex w-full gap-3"
                                 :class="[
                                     msg.role === 'user'
                                         ? 'message-enter-user ml-auto max-w-[85%] flex-row-reverse'
@@ -1865,8 +2523,63 @@ onBeforeUnmount(() => {
                                             </span>
                                         </div>
                                     </div>
-                                    {{ msg.content }}
+                                    <div
+                                        v-if="editingIndex === index"
+                                        class="w-64 space-y-2 sm:w-80"
+                                    >
+                                        <Textarea
+                                            v-model="editingText"
+                                            rows="3"
+                                            class="resize-none bg-background text-xs sm:text-sm"
+                                            @keydown.escape.prevent="
+                                                cancelEditMessage
+                                            "
+                                        />
+                                        <div class="flex justify-end gap-1.5">
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                class="h-7 text-xs"
+                                                @click="cancelEditMessage"
+                                            >
+                                                Cancel
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                class="h-7 text-xs"
+                                                :disabled="
+                                                    !editingText.trim() ||
+                                                    isLoading
+                                                "
+                                                @click="
+                                                    submitEditedMessage(index)
+                                                "
+                                            >
+                                                Save &amp; Submit
+                                            </Button>
+                                        </div>
+                                    </div>
+                                    <template v-else>{{
+                                        msg.content
+                                    }}</template>
                                 </div>
+                                <button
+                                    v-if="
+                                        msg.role === 'user' &&
+                                        editingIndex !== index &&
+                                        !isLoading
+                                    "
+                                    type="button"
+                                    data-testid="chats-edit-message"
+                                    class="mt-2 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-hover/turn:opacity-100 hover:bg-muted hover:text-foreground focus:opacity-100"
+                                    title="Edit & re-run"
+                                    aria-label="Edit message"
+                                    @click="startEditMessage(index)"
+                                >
+                                    <Pencil class="h-3 w-3" />
+                                </button>
                                 <!-- Assistant side (open-canvas): unified quiet
                                      Thinking / Thought trace stacked above clean
                                      open-canvas prose. -->
@@ -1887,55 +2600,200 @@ onBeforeUnmount(() => {
                                         @update:open="msg.traceOpen = $event"
                                     />
 
-                                    <span
-                                        v-if="msg.typing && msg.content"
-                                        class="max-w-full text-[14px] leading-relaxed whitespace-pre-wrap text-foreground"
-                                        >{{ msg.content }}</span
-                                    >
                                     <div
-                                        v-else-if="msg.content"
+                                        v-if="msg.content"
                                         class="chat-markdown max-w-full text-[14px] leading-relaxed text-foreground"
-                                        v-html="renderMarkdown(msg.content)"
-                                    ></div>
+                                    >
+                                        <span
+                                            v-html="
+                                                renderMarkdown(
+                                                    msg.content,
+                                                    Boolean(msg.typing),
+                                                )
+                                            "
+                                        />
+                                        <span
+                                            v-if="msg.typing"
+                                            class="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-xs bg-[var(--school-accent,#f59e0b)] align-middle"
+                                        />
+                                    </div>
 
                                     <div
-                                        v-if="!msg.typing && msg.content"
-                                        class="flex items-center gap-2 pt-0.5"
+                                        v-if="
+                                            !msg.typing &&
+                                            extractChatArtifact(msg.content)
+                                        "
+                                        class="mt-1 flex w-full max-w-md items-center justify-between gap-2 rounded-xl border border-border/70 bg-card px-3 py-2 text-xs"
                                     >
-                                        <button
+                                        <div class="min-w-0">
+                                            <p
+                                                class="truncate font-semibold text-foreground"
+                                            >
+                                                {{
+                                                    extractChatArtifact(
+                                                        msg.content,
+                                                    )?.title
+                                                }}
+                                            </p>
+                                            <p
+                                                class="text-[10px] text-muted-foreground uppercase"
+                                            >
+                                                {{
+                                                    extractChatArtifact(
+                                                        msg.content,
+                                                    )?.kind
+                                                }}
+                                            </p>
+                                        </div>
+                                        <Button
                                             type="button"
-                                            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                            size="sm"
+                                            class="h-7 shrink-0 text-[11px]"
                                             @click="
-                                                copyAssistantReply(
-                                                    msg.content,
-                                                    index,
+                                                openChatArtifact(
+                                                    extractChatArtifact(
+                                                        msg.content,
+                                                    )!,
                                                 )
                                             "
                                         >
-                                            <Check
-                                                v-if="
-                                                    copiedMessageIndex === index
-                                                "
-                                                class="h-3 w-3 text-emerald-500"
-                                            />
-                                            <Copy v-else class="h-3 w-3" />
-                                            <span>{{
-                                                copiedMessageIndex === index
-                                                    ? 'Copied'
-                                                    : 'Copy'
-                                            }}</span>
-                                        </button>
+                                            Open Canvas
+                                        </Button>
+                                    </div>
 
-                                        <button
-                                            v-if="index === messages.length - 1"
-                                            type="button"
-                                            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-                                            :disabled="isLoading"
-                                            @click="regenerateReply(index)"
+                                    <div
+                                        v-if="!msg.typing && msg.content"
+                                        class="space-y-1.5 pt-0.5"
+                                    >
+                                        <div
+                                            class="flex flex-wrap items-center gap-2"
                                         >
-                                            <RotateCcw class="h-3 w-3" />
-                                            <span>Regenerate</span>
-                                        </button>
+                                            <button
+                                                type="button"
+                                                class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                                @click="
+                                                    copyAssistantReply(
+                                                        msg.content,
+                                                        index,
+                                                    )
+                                                "
+                                            >
+                                                <Check
+                                                    v-if="
+                                                        copiedMessageIndex ===
+                                                        index
+                                                    "
+                                                    class="h-3 w-3 text-emerald-500"
+                                                />
+                                                <Copy v-else class="h-3 w-3" />
+                                                <span>{{
+                                                    copiedMessageIndex === index
+                                                        ? 'Copied'
+                                                        : 'Copy'
+                                                }}</span>
+                                            </button>
+
+                                            <button
+                                                v-if="
+                                                    index ===
+                                                    messages.length - 1
+                                                "
+                                                type="button"
+                                                class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                                                :disabled="isLoading"
+                                                @click="regenerateReply(index)"
+                                            >
+                                                <RotateCcw class="h-3 w-3" />
+                                                <span>Regenerate</span>
+                                            </button>
+
+                                            <template v-if="msg.id">
+                                                <button
+                                                    type="button"
+                                                    data-testid="chats-feedback-up"
+                                                    class="inline-flex cursor-pointer items-center rounded-md p-1 transition-colors"
+                                                    :class="
+                                                        msg.feedback === 'up'
+                                                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                                                    "
+                                                    title="Helpful"
+                                                    aria-label="Helpful"
+                                                    @click="
+                                                        submitFeedback(
+                                                            msg,
+                                                            msg.feedback ===
+                                                                'up'
+                                                                ? null
+                                                                : 'up',
+                                                        )
+                                                    "
+                                                >
+                                                    <ThumbsUp class="h-3 w-3" />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    data-testid="chats-feedback-down"
+                                                    class="inline-flex cursor-pointer items-center rounded-md p-1 transition-colors"
+                                                    :class="
+                                                        msg.feedback === 'down'
+                                                            ? 'bg-destructive/15 text-destructive'
+                                                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                                                    "
+                                                    title="Not helpful"
+                                                    aria-label="Not helpful"
+                                                    @click="
+                                                        submitFeedback(
+                                                            msg,
+                                                            msg.feedback ===
+                                                                'down'
+                                                                ? null
+                                                                : 'down',
+                                                        )
+                                                    "
+                                                >
+                                                    <ThumbsDown
+                                                        class="h-3 w-3"
+                                                    />
+                                                </button>
+                                            </template>
+                                        </div>
+
+                                        <div
+                                            v-if="msg.feedback === 'down'"
+                                            class="flex flex-wrap items-center gap-1.5"
+                                        >
+                                            <span
+                                                class="text-[10px] text-muted-foreground"
+                                            >
+                                                What felt off?
+                                            </span>
+                                            <button
+                                                v-for="reason in [
+                                                    'Too verbose',
+                                                    'Inaccurate',
+                                                    'Formatting',
+                                                    'Missed context',
+                                                ]"
+                                                :key="reason"
+                                                type="button"
+                                                class="cursor-pointer rounded-full border px-2 py-0.5 text-[10px] transition-colors"
+                                                :class="
+                                                    msg.feedbackNote === reason
+                                                        ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                                                        : 'border-border text-muted-foreground hover:text-foreground'
+                                                "
+                                                @click="
+                                                    submitFeedback(
+                                                        msg,
+                                                        'down',
+                                                        reason,
+                                                    )
+                                                "
+                                            >
+                                                {{ reason }}
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1993,9 +2851,48 @@ onBeforeUnmount(() => {
                     <form
                         v-if="aiChatEnabled"
                         data-tour="chats-composer"
-                        class="mx-auto flex w-full max-w-3xl flex-col items-stretch gap-1.5"
-                        @submit.prevent="sendMessage"
+                        class="relative mx-auto flex w-full max-w-3xl flex-col items-stretch gap-1.5"
+                        @submit.prevent="() => sendMessage()"
                     >
+                        <div
+                            v-if="
+                                composerMenuOpen && composerMenuItems.length > 0
+                            "
+                            data-testid="chats-composer-menu"
+                            class="absolute inset-x-0 bottom-full z-40 mb-2 rounded-xl border border-border bg-card p-1.5 text-left shadow-xl"
+                        >
+                            <button
+                                v-for="(item, mIdx) in composerMenuItems"
+                                :key="item.key"
+                                type="button"
+                                class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
+                                :class="
+                                    mIdx === composerMenuIndex
+                                        ? 'bg-primary/10 text-foreground'
+                                        : 'text-muted-foreground hover:bg-muted'
+                                "
+                                @mousedown.prevent="
+                                    selectComposerMenuItem(item)
+                                "
+                            >
+                                <span class="flex items-center gap-2">
+                                    <span
+                                        class="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground"
+                                    >
+                                        {{ item.badge }}
+                                    </span>
+                                    <span class="font-medium text-foreground">
+                                        {{ item.label }}
+                                    </span>
+                                </span>
+                                <span
+                                    v-if="item.description"
+                                    class="hidden text-[11px] sm:inline"
+                                >
+                                    {{ item.description }}
+                                </span>
+                            </button>
+                        </div>
                         <!-- Attached files -->
                         <div
                             v-if="attachments.length > 0"
@@ -2056,9 +2953,10 @@ onBeforeUnmount(() => {
                             </Button>
                             <Textarea
                                 v-model="inputMessage"
-                                placeholder="Continue the conversation... (drag & drop files)"
+                                placeholder="Continue the conversation, or type / for commands, @ to mention..."
                                 :maxlength="MAX_MESSAGE_CHARACTERS"
                                 class="max-h-[120px] min-h-[40px] flex-1 resize-none rounded-xl border-border/40 bg-background/60 px-3.5 py-2.5 text-[13px] placeholder:text-muted-foreground/50 focus-visible:ring-1 focus-visible:ring-[var(--school-accent,#f59e0b)]/40"
+                                @input="handleComposerInput"
                                 @keydown="handleComposerKeydown"
                             />
                             <Button
@@ -2098,6 +2996,110 @@ onBeforeUnmount(() => {
                     </div>
                 </CardFooter>
             </Card>
+
+            <!-- ─── Student Artifact Canvas Split Pane ─── -->
+            <aside
+                v-if="activeArtifact"
+                data-testid="chats-artifact-preview"
+                class="flex w-full shrink-0 flex-col border-l border-border/60 bg-card md:w-[420px] lg:w-[460px]"
+            >
+                <div
+                    class="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5"
+                >
+                    <div class="min-w-0">
+                        <p
+                            class="truncate text-xs font-semibold text-foreground"
+                        >
+                            {{ activeArtifact.title }}
+                        </p>
+                        <p class="text-[10px] text-muted-foreground uppercase">
+                            {{ activeArtifact.kind }}
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <div
+                            class="inline-flex rounded-lg bg-muted p-0.5 text-[11px]"
+                        >
+                            <button
+                                type="button"
+                                class="cursor-pointer rounded-md px-2 py-0.5 font-medium"
+                                :class="
+                                    artifactPreviewTab === 'preview'
+                                        ? 'bg-background text-foreground shadow-2xs'
+                                        : 'text-muted-foreground'
+                                "
+                                @click="artifactPreviewTab = 'preview'"
+                            >
+                                Preview
+                            </button>
+                            <button
+                                type="button"
+                                class="cursor-pointer rounded-md px-2 py-0.5 font-medium"
+                                :class="
+                                    artifactPreviewTab === 'raw'
+                                        ? 'bg-background text-foreground shadow-2xs'
+                                        : 'text-muted-foreground'
+                                "
+                                @click="artifactPreviewTab = 'raw'"
+                            >
+                                Raw
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            class="cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                            aria-label="Close artifact"
+                            @click="activeArtifact = null"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
+                </div>
+                <div class="min-h-0 flex-1 overflow-y-auto p-4">
+                    <div
+                        v-if="artifactPreviewTab === 'preview'"
+                        class="chat-markdown text-[13.5px] leading-relaxed text-foreground"
+                        v-html="
+                            renderMarkdown(
+                                activeArtifact.kind === 'csv'
+                                    ? '```csv\n' +
+                                          activeArtifact.content +
+                                          '\n```'
+                                    : activeArtifact.content,
+                            )
+                        "
+                    />
+                    <Textarea
+                        v-else
+                        v-model="activeArtifact.content"
+                        rows="18"
+                        class="font-mono text-xs"
+                    />
+                </div>
+                <div
+                    class="flex items-center justify-end gap-2 border-t border-border/60 px-4 py-2.5"
+                >
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        class="h-7 text-xs"
+                        @click="
+                            copyAssistantReply(activeArtifact.content, -999)
+                        "
+                    >
+                        Copy
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        class="h-7 text-xs"
+                        @click="downloadArtifact"
+                    >
+                        Download .{{ activeArtifact.extension }}
+                    </Button>
+                </div>
+            </aside>
         </div>
 
         <!-- ─── Mobile chat history ─── -->

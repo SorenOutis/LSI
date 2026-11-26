@@ -113,6 +113,8 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
         'profile_show_achievements',
         'blur_leaderboard',
         'onboarding_tours',
+        'ai_response_style',
+        'ai_custom_instructions',
     ];
 
     public function isSuperAdmin(): bool

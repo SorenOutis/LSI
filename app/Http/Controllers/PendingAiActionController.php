@@ -147,6 +147,34 @@ class PendingAiActionController extends Controller
         }
     }
 
+    public function updateArtifactDraft(Request $request, PendingAiAction $action): JsonResponse
+    {
+        $validated = $request->validate([
+            'nonce' => ['nullable', 'string', 'size:64'],
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:10000'],
+            'link' => ['nullable', 'url', 'max:500'],
+            'max_score' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'due_date' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        try {
+            $action = $this->actions->updateArtifactDraft(
+                $action,
+                $request->user(),
+                $validated['nonce'] ?? null,
+                $validated,
+                $this->auditMetadata($request),
+            );
+
+            return response()->json([
+                'data' => $this->actions->present($action),
+            ]);
+        } catch (PendingAiActionException $exception) {
+            return $this->error($exception, $action);
+        }
+    }
+
     /** @return array<string, mixed> */
     private function auditMetadata(Request $request): array
     {

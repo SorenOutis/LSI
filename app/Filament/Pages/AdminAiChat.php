@@ -3,12 +3,16 @@
 namespace App\Filament\Pages;
 
 use App\Models\AiBot;
+use App\Models\Announcement;
+use App\Models\Assignment;
 use App\Models\ChatMessage;
 use App\Models\ChatSession;
+use App\Models\Exam;
 use App\Models\PendingAiAction;
 use App\Models\Section;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\AiProviderConfigurator;
 use App\Services\AiSdkProviderService;
 use App\Services\GeminiAIService;
 use App\Support\AiBotsGate;
@@ -208,7 +212,7 @@ class AdminAiChat extends Page
         $initialMessages = $initialActiveSession
             ? $initialActiveSession->messages()
                 ->with('bot:id,name,slug')
-                ->select(['id', 'session_id', 'bot_id', 'role', 'content', 'thinking', 'activity_steps', 'thinking_ms', 'attachments', 'created_at'])
+                ->select(['id', 'session_id', 'bot_id', 'role', 'content', 'thinking', 'activity_steps', 'thinking_ms', 'attachments', 'feedback', 'feedback_note', 'created_at'])
                 ->reorder()
                 ->latest('id')
                 ->limit(50)
@@ -223,6 +227,8 @@ class AdminAiChat extends Page
                     'activitySteps' => $message->activity_steps ?? [],
                     'thinkingMs' => $message->thinking_ms ? max(1, (int) round($message->thinking_ms / 1000)) : null,
                     'attachments' => $message->attachments,
+                    'feedback' => $message->feedback,
+                    'feedbackNote' => $message->feedback_note,
                     'bot' => $message->bot ? [
                         'id' => $message->bot->id,
                         'name' => $message->bot->name,
@@ -233,10 +239,80 @@ class AdminAiChat extends Page
                 ->all()
             : null;
 
+        $availableModels = app(AiProviderConfigurator::class)->availableModels($provider, (string) $model);
+
+        $workspaceEntities = [];
+        if ($workspaceId) {
+            foreach ($workspaceSections as $sec) {
+                $workspaceEntities[] = [
+                    'type' => 'section',
+                    'label' => $sec['name'],
+                    'url' => "/admin/sections/{$sec['id']}/edit",
+                ];
+            }
+
+            $exams = Exam::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $workspaceId)
+                ->latest('id')
+                ->limit(40)
+                ->get(['id', 'title']);
+            foreach ($exams as $exam) {
+                $workspaceEntities[] = [
+                    'type' => 'exam',
+                    'label' => $exam->title,
+                    'url' => "/admin/exams/{$exam->id}/edit",
+                ];
+            }
+
+            $assignments = Assignment::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $workspaceId)
+                ->latest('id')
+                ->limit(30)
+                ->get(['id', 'title']);
+            foreach ($assignments as $assignment) {
+                $workspaceEntities[] = [
+                    'type' => 'assignment',
+                    'label' => $assignment->title,
+                    'url' => "/admin/assignments/{$assignment->id}/edit",
+                ];
+            }
+
+            $announcements = Announcement::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $workspaceId)
+                ->latest('id')
+                ->limit(20)
+                ->get(['id', 'title']);
+            foreach ($announcements as $announcement) {
+                $workspaceEntities[] = [
+                    'type' => 'announcement',
+                    'label' => $announcement->title,
+                    'url' => "/admin/announcements/{$announcement->id}/edit",
+                ];
+            }
+
+            foreach (array_slice($workspaceStudents, 0, 120) as $stu) {
+                $workspaceEntities[] = [
+                    'type' => 'student',
+                    'label' => $stu['name'],
+                    'url' => "/admin/users/{$stu['id']}",
+                ];
+            }
+        }
+
         return [
             'provider' => $provider,
             'providerLabel' => $providerLabel,
             'modelName' => $model,
+            'availableModels' => $availableModels,
+            'isSuperAdmin' => (bool) $user?->isSuperAdmin(),
+            'userPreferences' => [
+                'responseStyle' => $user?->ai_response_style ?: 'balanced',
+                'customInstructions' => (string) ($user?->ai_custom_instructions ?? ''),
+            ],
+            'workspaceEntities' => $workspaceEntities,
             'assistantName' => 'Echo AI',
             'schoolName' => Setting::get('school_name', 'LSI Engine'),
             'assistantLogoUrl' => PublicFileUrl::resolve(Setting::get('school_logo_path')),

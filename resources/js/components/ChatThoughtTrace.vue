@@ -175,10 +175,17 @@ const hasTrailingRow = (index: number): boolean =>
                         v-if="step.pills && step.pills.length > 0"
                         class="mt-2 flex flex-wrap items-center gap-1.5"
                     >
-                        <span
+                        <component
+                            :is="pill.url ? 'a' : 'span'"
                             v-for="(pill, pIdx) in step.pills"
                             :key="pIdx"
+                            :href="pill.url || undefined"
                             class="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 py-0.5 text-[11px] font-medium text-foreground shadow-2xs"
+                            :class="
+                                pill.url
+                                    ? 'transition-colors hover:border-amber-500/45 hover:bg-amber-500/10'
+                                    : ''
+                            "
                         >
                             <span
                                 class="h-1.5 w-1.5 shrink-0 rounded-full"
@@ -199,7 +206,7 @@ const hasTrailingRow = (index: number): boolean =>
                             >
                                 {{ pill.tag }}
                             </span>
-                        </span>
+                        </component>
                     </div>
                 </div>
             </div>

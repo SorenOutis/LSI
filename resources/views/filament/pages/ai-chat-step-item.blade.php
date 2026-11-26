@@ -151,29 +151,46 @@
         <template x-if="step.pills && step.pills.length > 0">
             <div class="mt-2 flex flex-wrap items-center gap-1.5">
                 <template x-for="(pill, pIdx) in step.pills" :key="pIdx">
-                    <span class="inline-flex items-center gap-1.5 rounded-full border border-zinc-200/90 bg-white px-2.5 py-0.5 text-[11px] font-medium text-zinc-800 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
-                        <span
-                            class="h-1.5 w-1.5 shrink-0 rounded-full"
-                            :class="{
-                                'bg-violet-500': pill.dot === 'violet',
-                                'bg-slate-600 dark:bg-slate-400': pill.dot === 'slate',
-                                'bg-emerald-500': pill.dot === 'emerald',
-                                'bg-amber-500': pill.dot === 'amber',
-                                'bg-blue-500': pill.dot === 'blue',
-                            }"
-                        ></span>
-                        <span
-                            x-show="pill.code"
-                            class="text-[10px] font-semibold tracking-wide text-zinc-500 dark:text-zinc-400"
-                            x-text="pill.code"
-                        ></span>
-                        <span class="max-w-[190px] truncate" x-text="pill.label"></span>
-                        <span
-                            x-show="pill.tag"
-                            class="font-normal text-zinc-400 dark:text-zinc-500"
-                            x-text="pill.tag"
-                        ></span>
-                    </span>
+                    <div class="inline-flex">
+                        <template x-if="pillHref(pill)">
+                            <a
+                                :href="pillHref(pill)"
+                                target="_top"
+                                class="inline-flex items-center gap-1.5 rounded-full border border-zinc-200/90 bg-white px-2.5 py-0.5 text-[11px] font-medium text-zinc-800 shadow-2xs transition hover:border-amber-500/45 hover:bg-amber-50/50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-amber-400/40 dark:hover:bg-amber-500/10"
+                            >
+                                <span
+                                    class="h-1.5 w-1.5 shrink-0 rounded-full"
+                                    :class="{
+                                        'bg-violet-500': pill.dot === 'violet',
+                                        'bg-slate-600 dark:bg-slate-400': pill.dot === 'slate',
+                                        'bg-emerald-500': pill.dot === 'emerald',
+                                        'bg-amber-500': pill.dot === 'amber',
+                                        'bg-blue-500': pill.dot === 'blue',
+                                    }"
+                                ></span>
+                                <span x-show="pill.code" class="text-[10px] font-semibold tracking-wide text-zinc-500 dark:text-zinc-400" x-text="pill.code"></span>
+                                <span class="max-w-[190px] truncate" x-text="pill.label"></span>
+                                <span x-show="pill.tag" class="font-normal text-zinc-400 dark:text-zinc-500" x-text="pill.tag"></span>
+                            </a>
+                        </template>
+                        <template x-if="!pillHref(pill)">
+                            <span class="inline-flex items-center gap-1.5 rounded-full border border-zinc-200/90 bg-white px-2.5 py-0.5 text-[11px] font-medium text-zinc-800 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+                                <span
+                                    class="h-1.5 w-1.5 shrink-0 rounded-full"
+                                    :class="{
+                                        'bg-violet-500': pill.dot === 'violet',
+                                        'bg-slate-600 dark:bg-slate-400': pill.dot === 'slate',
+                                        'bg-emerald-500': pill.dot === 'emerald',
+                                        'bg-amber-500': pill.dot === 'amber',
+                                        'bg-blue-500': pill.dot === 'blue',
+                                    }"
+                                ></span>
+                                <span x-show="pill.code" class="text-[10px] font-semibold tracking-wide text-zinc-500 dark:text-zinc-400" x-text="pill.code"></span>
+                                <span class="max-w-[190px] truncate" x-text="pill.label"></span>
+                                <span x-show="pill.tag" class="font-normal text-zinc-400 dark:text-zinc-500" x-text="pill.tag"></span>
+                            </span>
+                        </template>
+                    </div>
                 </template>
             </div>
         </template>

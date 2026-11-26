@@ -11,6 +11,17 @@
                 provider: config.provider,
                 providerLabel: config.providerLabel,
                 modelName: config.modelName,
+                availableModels: Array.isArray(config.availableModels) ? config.availableModels : [],
+                isSuperAdmin: Boolean(config.isSuperAdmin),
+                modelMenuOpen: false,
+                modelSwitching: false,
+                customModelInput: '',
+                userPreferences: config.userPreferences || { responseStyle: 'balanced', customInstructions: '' },
+                styleMenuOpen: false,
+                preferencesSaving: false,
+                preferencesSavedMessage: null,
+                preferencesError: null,
+                workspaceEntities: Array.isArray(config.workspaceEntities) ? config.workspaceEntities : [],
                 aiSettingsUrl: config.aiSettingsUrl || '/admin/ai-settings',
                 workspace: config.workspace,
                 adminUser: config.adminUser,
@@ -85,7 +96,45 @@
                 autoApprovedActionIds: [],
                 autoStepCount: 0,
 
+                editingMessageIndex: null,
+                editingMessageText: '',
+
+                composerMenuOpen: false,
+                composerMenuMode: 'slash',
+                composerMenuItems: [],
+                composerMenuIndex: 0,
+                _composerTriggerInfo: null,
+                _mentionTimer: null,
+                slashCommands: [
+                    { key: 'quiz', command: '/quiz', label: 'Draft Quiz', description: 'Create a draft quiz with questions', template: 'Create a 20-minute draft quiz for Section  with 5 multiple-choice questions.' },
+                    { key: 'announcement', command: '/announcement', label: 'Post Announcement', description: 'Draft a student announcement', template: 'Draft an announcement for students about ' },
+                    { key: 'assignment', command: '/assignment', label: 'Create Assignment', description: 'Stage a new assignment', template: 'Create an assignment titled "" worth 100 points due ' },
+                    { key: 'overview', command: '/overview', label: 'Workspace Pulse', description: 'Students, sections & exams summary', template: 'Give me a quick overview of students, active sections, exams, and pending grading.' },
+                    { key: 'students', command: '/students', label: 'Lookup Student', description: 'Search enrolled students', template: 'Look up student ' },
+                    { key: 'at-risk', command: '/at-risk', label: 'At-Risk Students', description: 'Flag students needing support', template: 'Show students who may be at risk or falling behind in this workspace.' },
+                    { key: 'grades', command: '/grades', label: 'Review Submissions', description: 'List pending exam submissions', template: 'List submissions waiting for review across my published exams.' },
+                    { key: 'rubric', command: '/rubric', label: 'Draft Rubric', description: 'Generate a structured grading rubric', template: 'Create a structured grading rubric table in Markdown for ' },
+                ],
+
+                artifactPreviewOpen: false,
+                artifactPreviewActionId: null,
+                artifactPreviewTab: 'edit',
+                artifactEditor: null,
+                artifactDirty: false,
+                artifactSaving: false,
+                artifactSaveMessage: null,
+                artifactSaveError: null,
+                activeMessageArtifact: null,
+                seenArtifactActionIds: [],
+
+                _streamRafId: null,
+                _pendingStreamText: null,
+                _pendingStreamTargetIndex: null,
+
                 init() {
+                    if (window.EchoChat && typeof window.EchoChat.setWorkspaceEntities === 'function') {
+                        window.EchoChat.setWorkspaceEntities(this.workspaceEntities || []);
+                    }
                     this.isListening = false;
                     this.isStreaming = false;
                     this.voiceError = null;
@@ -206,6 +255,14 @@
                     if (this.attachmentErrorTimer) {
                         clearTimeout(this.attachmentErrorTimer);
                         this.attachmentErrorTimer = null;
+                    }
+                    if (this._mentionTimer) {
+                        clearTimeout(this._mentionTimer);
+                        this._mentionTimer = null;
+                    }
+                    if (this._streamRafId && typeof cancelAnimationFrame === 'function') {
+                        cancelAnimationFrame(this._streamRafId);
+                        this._streamRafId = null;
                     }
                     (this.attachments || []).forEach((att) => {
                         if (att.url) {
@@ -358,6 +415,8 @@
                             role: m.role,
                             content: m.content,
                             attachments: Array.isArray(m.attachments) ? m.attachments : [],
+                            feedback: m.feedback || null,
+                            feedbackNote: m.feedbackNote || null,
                             thinking: m.thinking || null,
                             thinkingMs: m.thinkingMs || (hasSavedTrace ? 1 : null),
                             thinkingOpen: false,
@@ -426,6 +485,9 @@
                     this.messages = [];
                     this.aiActions = [];
                     this.resetExamPreviewState();
+                    this.resetArtifactPreviewState();
+                    this.cancelEditMessage();
+                    this.closeComposerMenu();
 
                     try {
                         const res = await fetch(`/api/chats/${identifier}/messages`, {
@@ -483,6 +545,9 @@
                     this.messages = [];
                     this.aiActions = [];
                     this.resetExamPreviewState();
+                    this.resetArtifactPreviewState();
+                    this.cancelEditMessage();
+                    this.closeComposerMenu();
                     this.inputMessage = '';
 
                     const url = new URL(window.location.href);
@@ -632,6 +697,7 @@
                                 };
                             });
                             this.syncExamPreviewAfterActionsLoaded();
+                            this.syncArtifactPreviewAfterActionsLoaded();
                         }
                     } catch (e) {
                         console.error('Error loading AI actions:', e);
@@ -1337,7 +1403,21 @@
                 },
 
                 regenerateReply(assistantIndex) {
-                    return this.retryFromError(assistantIndex);
+                    if (this.isStreaming) return;
+                    for (let i = assistantIndex - 1; i >= 0; i--) {
+                        const candidate = this.messages[i];
+                        if (candidate?.role === 'user' && candidate?.content) {
+                            const promptText = candidate.content;
+                            const editId = candidate.id || null;
+                            this.messages = this.messages.slice(0, i);
+                            this.sendMessage(promptText, false, {
+                                editMessageId: editId,
+                                truncateFromIndex: i,
+                                regenerate: !editId,
+                            });
+                            return;
+                        }
+                    }
                 },
 
                 followUpPrompts(msg, assistantIndex) {
@@ -1367,8 +1447,9 @@
                     ];
                 },
 
-                async sendMessage(explicitText = null, isAutoContinuation = false) {
+                async sendMessage(explicitText = null, isAutoContinuation = false, options = {}) {
                     this.cancelAutoProceed();
+                    this.closeComposerMenu();
                     if (!isAutoContinuation) {
                         this.autoStepCount = 0;
                     }
@@ -1485,6 +1566,11 @@
                         if (attachedFiles.length > 0) {
                             const formData = new FormData();
                             formData.append('message', text);
+                            if (options.editMessageId) formData.append('edit_message_id', String(options.editMessageId));
+                            if (options.truncateFromIndex !== undefined && options.truncateFromIndex !== null) {
+                                formData.append('truncate_from_index', String(options.truncateFromIndex));
+                            }
+                            if (options.regenerate) formData.append('regenerate', '1');
                             attachedFiles.forEach((att) => {
                                 if (att.file) {
                                     formData.append('attachments[]', att.file, att.name);
@@ -1493,7 +1579,13 @@
                             fetchBody = formData;
                         } else {
                             fetchHeaders['Content-Type'] = 'application/json';
-                            fetchBody = JSON.stringify({ message: text });
+                            const jsonBody = { message: text };
+                            if (options.editMessageId) jsonBody.edit_message_id = options.editMessageId;
+                            if (options.truncateFromIndex !== undefined && options.truncateFromIndex !== null) {
+                                jsonBody.truncate_from_index = options.truncateFromIndex;
+                            }
+                            if (options.regenerate) jsonBody.regenerate = true;
+                            fetchBody = JSON.stringify(jsonBody);
                         }
 
                         const response = await fetch(`/api/chats/${sessionId}/stream`, {
@@ -1562,8 +1654,19 @@
                                             }
                                         }
                                         assistantText += event.delta;
-                                        target.content = assistantText;
-                                        this.scrollToBottom();
+                                        this.scheduleStreamRender(assistantIndex, assistantText);
+                                    } else if (event.type === 'session_meta') {
+                                        if (event.title) {
+                                            const sRow = this.sessions.find((s) => s.id === sessionId);
+                                            if (sRow) sRow.title = event.title;
+                                        }
+                                        const userIdx = assistantIndex - 1;
+                                        if (event.user_message_id && this.messages[userIdx] && this.messages[userIdx].role === 'user') {
+                                            this.messages[userIdx].id = event.user_message_id;
+                                        }
+                                        if (event.assistant_message_id && target) {
+                                            target.id = event.assistant_message_id;
+                                        }
                                     }
                                 } catch (e) {
                                     // Ignore non-json or delta parse errors
@@ -1575,6 +1678,7 @@
                             this.messages[assistantIndex].content += '\n\n*(Echo encountered an issue: ' + (err.message || 'connection failed') + ')*';
                         }
                     } finally {
+                        this.flushStreamRender();
                         if (this.streamingTimer) {
                             clearInterval(this.streamingTimer);
                             this.streamingTimer = null;
@@ -1644,6 +1748,32 @@
                 },
 
                 handleKeyDown(event) {
+                    if (this.composerMenuOpen && this.composerMenuItems.length > 0) {
+                        if (event.key === 'ArrowDown') {
+                            event.preventDefault();
+                            this.composerMenuIndex = (this.composerMenuIndex + 1) % this.composerMenuItems.length;
+                            return;
+                        }
+                        if (event.key === 'ArrowUp') {
+                            event.preventDefault();
+                            this.composerMenuIndex = (this.composerMenuIndex - 1 + this.composerMenuItems.length) % this.composerMenuItems.length;
+                            return;
+                        }
+                        if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
+                            event.preventDefault();
+                            const item = this.composerMenuItems[this.composerMenuIndex] || this.composerMenuItems[0];
+                            if (item) {
+                                this.selectComposerMenuItem(item);
+                            }
+                            return;
+                        }
+                        if (event.key === 'Escape') {
+                            event.preventDefault();
+                            this.closeComposerMenu();
+                            return;
+                        }
+                    }
+
                     if (event.key === 'Enter') {
                         if (event.shiftKey) {
                             // Shift + Enter: create a newline and expand textarea height
@@ -2123,6 +2253,7 @@
                 openExamPreview(action) {
                     const target = action && action.examDraft ? action : this.latestExamAction;
                     if (!target || !target.examDraft) return;
+                    this.artifactPreviewOpen = false;
                     this.syncExamEditorFromAction(target, false);
                     this.examPreviewOpen = true;
                     if (typeof window !== 'undefined' && window.innerWidth < 1360) {
@@ -2558,6 +2689,478 @@
                     }
                     const freshAction = this.activeExamAction;
                     await this.approveAction(freshAction);
+                },
+
+                scheduleStreamRender(index, text) {
+                    this._pendingStreamTargetIndex = index;
+                    this._pendingStreamText = text;
+                    if (typeof requestAnimationFrame !== 'function') {
+                        this.flushStreamRender();
+                        return;
+                    }
+                    if (this._streamRafId) return;
+                    this._streamRafId = requestAnimationFrame(() => {
+                        this._streamRafId = null;
+                        this.flushStreamRender();
+                    });
+                },
+
+                flushStreamRender() {
+                    if (this._streamRafId && typeof cancelAnimationFrame === 'function') {
+                        cancelAnimationFrame(this._streamRafId);
+                        this._streamRafId = null;
+                    }
+                    if (this._pendingStreamTargetIndex !== null && this._pendingStreamText !== null) {
+                        const target = this.messages[this._pendingStreamTargetIndex];
+                        if (target) {
+                            target.content = this._pendingStreamText;
+                            this.scrollToBottom();
+                        }
+                    }
+                    this._pendingStreamTargetIndex = null;
+                    this._pendingStreamText = null;
+                },
+
+                async selectModel(modelId) {
+                    const clean = String(modelId || '').trim();
+                    if (!clean || !this.isSuperAdmin || this.modelSwitching) return;
+                    this.modelSwitching = true;
+                    try {
+                        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || this.csrfToken;
+                        const res = await fetch('/api/chats/preferences/model', {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': token,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            body: JSON.stringify({ model: clean }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok && data.model) {
+                            this.modelName = data.model;
+                            if (Array.isArray(data.availableModels)) {
+                                this.availableModels = data.availableModels;
+                            }
+                            this.customModelInput = '';
+                            this.modelMenuOpen = false;
+                        }
+                    } catch (e) {
+                        console.error('Model switch failed:', e);
+                    } finally {
+                        this.modelSwitching = false;
+                    }
+                },
+
+                async saveUserPreferences() {
+                    if (this.preferencesSaving) return;
+                    this.preferencesSaving = true;
+                    this.preferencesError = null;
+                    this.preferencesSavedMessage = null;
+                    try {
+                        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || this.csrfToken;
+                        const res = await fetch('/api/chats/preferences', {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': token,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            body: JSON.stringify({
+                                response_style: this.userPreferences.responseStyle || 'balanced',
+                                custom_instructions: this.userPreferences.customInstructions || '',
+                            }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                            this.preferencesError = (data.errors && Object.values(data.errors).flat().join(' ')) || data.message || 'Could not save preferences.';
+                            return;
+                        }
+                        if (data.preferences) {
+                            this.userPreferences = data.preferences;
+                        }
+                        this.preferencesSavedMessage = 'Saved';
+                        setTimeout(() => { this.preferencesSavedMessage = null; }, 2500);
+                    } catch (e) {
+                        this.preferencesError = e.message || 'Could not save preferences.';
+                    } finally {
+                        this.preferencesSaving = false;
+                    }
+                },
+
+                startEditMessage(index) {
+                    const msg = this.messages[index];
+                    if (!msg || msg.role !== 'user' || this.isStreaming) return;
+                    this.editingMessageIndex = index;
+                    this.editingMessageText = msg.content || '';
+                },
+
+                cancelEditMessage() {
+                    this.editingMessageIndex = null;
+                    this.editingMessageText = '';
+                },
+
+                submitEditedMessage(index) {
+                    const msg = this.messages[index];
+                    const nextText = (this.editingMessageText || '').trim();
+                    if (!msg || !nextText || this.isStreaming) return;
+                    const editId = msg.id || null;
+                    this.cancelEditMessage();
+                    this.messages = this.messages.slice(0, index);
+                    this.sendMessage(nextText, false, {
+                        editMessageId: editId,
+                        truncateFromIndex: index,
+                    });
+                },
+
+                async submitMessageFeedback(msg, rating, note = null) {
+                    if (!msg || !msg.id || !this.activeSessionId) return;
+                    try {
+                        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || this.csrfToken;
+                        const res = await fetch(`/api/chats/${this.activeSessionId}/messages/${msg.id}/feedback`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': token,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            body: JSON.stringify({
+                                feedback: rating,
+                                feedback_note: note,
+                            }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok && data.data) {
+                            msg.feedback = data.data.feedback;
+                            msg.feedbackNote = data.data.feedbackNote;
+                        }
+                    } catch (e) {
+                        console.error('Feedback error:', e);
+                    }
+                },
+
+                handleComposerInput(event) {
+                    const el = event?.target;
+                    const value = String(this.inputMessage || '');
+                    const cursor = el && typeof el.selectionStart === 'number' ? el.selectionStart : value.length;
+                    const beforeCursor = value.slice(0, cursor);
+
+                    const slashMatch = beforeCursor.match(/(?:^|\s)(\/[a-z0-9_-]*)$/i);
+                    if (slashMatch) {
+                        const query = slashMatch[1].slice(1).toLowerCase();
+                        const startOffset = cursor - slashMatch[1].length;
+                        this._composerTriggerInfo = { mode: 'slash', start: startOffset, end: cursor };
+                        const items = this.slashCommands.filter((c) => c.command.slice(1).includes(query) || c.label.toLowerCase().includes(query));
+                        this.composerMenuMode = 'slash';
+                        this.composerMenuItems = items;
+                        this.composerMenuIndex = 0;
+                        this.composerMenuOpen = items.length > 0;
+                        return;
+                    }
+
+                    const mentionMatch = beforeCursor.match(/(?:^|\s)(@[^\s@"]*)$/);
+                    if (mentionMatch) {
+                        const query = mentionMatch[1].slice(1);
+                        const startOffset = cursor - mentionMatch[1].length;
+                        this._composerTriggerInfo = { mode: 'mention', start: startOffset, end: cursor };
+                        this.composerMenuMode = 'mention';
+                        this.populateLocalMentions(query);
+                        this.fetchRemoteMentions(query);
+                        return;
+                    }
+
+                    this.closeComposerMenu();
+                },
+
+                populateLocalMentions(query) {
+                    const q = String(query || '').trim().toLowerCase();
+                    const local = [];
+                    (this.workspaceSections || []).forEach((s) => {
+                        if (!q || s.name.toLowerCase().includes(q)) {
+                            local.push({
+                                type: 'section',
+                                id: s.id,
+                                label: s.name,
+                                subtitle: 'Section',
+                                insertText: '@' + 'Section "' + s.name + '"',
+                                url: `/admin/sections/${s.id}/edit`,
+                            });
+                        }
+                    });
+                    (this.workspaceStudents || []).forEach((stu) => {
+                        if (!q || stu.name.toLowerCase().includes(q)) {
+                            local.push({
+                                type: 'student',
+                                id: stu.id,
+                                label: stu.name,
+                                subtitle: 'Student',
+                                insertText: '@' + 'Student "' + stu.name + '"',
+                                url: `/admin/users/${stu.id}`,
+                            });
+                        }
+                    });
+                    this.composerMenuItems = local.slice(0, 8);
+                    this.composerMenuIndex = 0;
+                    this.composerMenuOpen = this.composerMenuItems.length > 0;
+                },
+
+                fetchRemoteMentions(query) {
+                    if (this._mentionTimer) clearTimeout(this._mentionTimer);
+                    this._mentionTimer = setTimeout(async () => {
+                        try {
+                            const res = await fetch('/api/chats/mentions?q=' + encodeURIComponent(query || ''), {
+                                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                            });
+                            if (!res.ok || !this._composerTriggerInfo || this._composerTriggerInfo.mode !== 'mention') return;
+                            const data = await res.json();
+                            if (Array.isArray(data.data) && data.data.length > 0) {
+                                this.composerMenuItems = data.data;
+                                this.composerMenuIndex = 0;
+                                this.composerMenuOpen = true;
+                            }
+                        } catch (e) {}
+                    }, 180);
+                },
+
+                selectComposerMenuItem(item) {
+                    if (!item) return;
+                    const trigger = this._composerTriggerInfo;
+                    if (this.composerMenuMode === 'slash') {
+                        const replacement = item.template || '';
+                        if (trigger && trigger.start > 0) {
+                            const raw = String(this.inputMessage || '');
+                            this.inputMessage = raw.slice(0, trigger.start) + replacement + raw.slice(trigger.end);
+                        } else {
+                            this.inputMessage = replacement;
+                        }
+                    } else {
+                        const raw = String(this.inputMessage || '');
+                        const insert = (item.insertText || ('@' + item.label)) + ' ';
+                        if (trigger) {
+                            this.inputMessage = raw.slice(0, trigger.start) + insert + raw.slice(trigger.end);
+                        } else {
+                            this.inputMessage = raw + insert;
+                        }
+                    }
+
+                    this.closeComposerMenu();
+                    this.$nextTick(() => {
+                        const input = this.$refs.composerInput || this.$refs.welcomeComposerInput;
+                        if (input) {
+                            this.autoGrowTextarea({ target: input });
+                            input.focus();
+                        }
+                    });
+                },
+
+                closeComposerMenu() {
+                    this.composerMenuOpen = false;
+                    this.composerMenuItems = [];
+                    this.composerMenuIndex = 0;
+                    this._composerTriggerInfo = null;
+                },
+
+                pillHref(pill) {
+                    if (!pill || !window.EchoChat || typeof window.EchoChat.resolvePillHref !== 'function') {
+                        return null;
+                    }
+                    return window.EchoChat.resolvePillHref(pill, this.workspaceEntities || []);
+                },
+
+                getMessageArtifact(msg) {
+                    if (!msg || msg.role !== 'assistant' || !msg.content) return null;
+                    if (!window.EchoChat || typeof window.EchoChat.extractMessageArtifact !== 'function') return null;
+                    return window.EchoChat.extractMessageArtifact(msg.content);
+                },
+
+                openMessageArtifact(msg) {
+                    const artifact = this.getMessageArtifact(msg);
+                    if (!artifact) return;
+                    this.examPreviewOpen = false;
+                    this.artifactPreviewActionId = null;
+                    this.activeMessageArtifact = artifact;
+                    this.artifactEditor = { ...artifact, revision: 1 };
+                    this.artifactPreviewTab = 'edit';
+                    this.artifactDirty = false;
+                    this.artifactSaveMessage = null;
+                    this.artifactSaveError = null;
+                    this.artifactPreviewOpen = true;
+                },
+
+                get latestArtifactAction() {
+                    return (this.aiActions || []).find((a) => Boolean(a && a.artifactDraft)) || null;
+                },
+
+                get activeArtifactAction() {
+                    if (this.artifactPreviewActionId) {
+                        const match = (this.aiActions || []).find((a) => a && a.id === this.artifactPreviewActionId && a.artifactDraft);
+                        if (match) return match;
+                    }
+                    return this.artifactPreviewActionId ? null : this.latestArtifactAction;
+                },
+
+                get canEditArtifactDraft() {
+                    const action = this.activeArtifactAction;
+                    if (!action) return false;
+                    if (action.status === 'pending') return Boolean(action.nonce);
+                    return action.status === 'executed';
+                },
+
+                resetArtifactPreviewState() {
+                    this.artifactPreviewOpen = false;
+                    this.artifactPreviewActionId = null;
+                    this.artifactPreviewTab = 'edit';
+                    this.artifactEditor = null;
+                    this.artifactDirty = false;
+                    this.artifactSaving = false;
+                    this.artifactSaveMessage = null;
+                    this.artifactSaveError = null;
+                    this.activeMessageArtifact = null;
+                    this.seenArtifactActionIds = [];
+                },
+
+                syncArtifactPreviewAfterActionsLoaded() {
+                    const actions = (this.aiActions || []).filter((a) => a && a.artifactDraft);
+                    if (actions.length === 0) return;
+
+                    const unseenPending = actions.find((a) => a.status === 'pending' && !this.seenArtifactActionIds.includes(a.id));
+                    actions.forEach((a) => {
+                        if (!this.seenArtifactActionIds.includes(a.id)) {
+                            this.seenArtifactActionIds.push(a.id);
+                        }
+                    });
+
+                    if (unseenPending && !this.examPreviewOpen) {
+                        this.openArtifactPreview(unseenPending);
+                    }
+                },
+
+                openArtifactPreview(action) {
+                    const target = action && action.artifactDraft ? action : this.latestArtifactAction;
+                    if (!target || !target.artifactDraft) return;
+                    this.examPreviewOpen = false;
+                    this.activeMessageArtifact = null;
+                    this.artifactPreviewActionId = target.id;
+                    this.artifactEditor = { ...target.artifactDraft };
+                    this.artifactPreviewTab = target.artifactDraft.kind === 'report' ? 'edit' : 'edit';
+                    this.artifactDirty = false;
+                    this.artifactSaveMessage = null;
+                    this.artifactSaveError = null;
+                    this.artifactPreviewOpen = true;
+                    if (typeof window !== 'undefined' && window.innerWidth < 1360) {
+                        this.sidebarOpen = false;
+                    }
+                },
+
+                closeArtifactPreview() {
+                    this.artifactPreviewOpen = false;
+                },
+
+                toggleArtifactPreview() {
+                    if (this.artifactPreviewOpen) {
+                        this.closeArtifactPreview();
+                    } else if (this.latestArtifactAction) {
+                        this.openArtifactPreview(this.latestArtifactAction);
+                    } else if (this.activeMessageArtifact) {
+                        this.artifactPreviewOpen = true;
+                    }
+                },
+
+                async saveArtifactDraft() {
+                    const action = this.activeArtifactAction;
+                    if (!action || !this.canEditArtifactDraft || !this.artifactEditor) return false;
+                    const title = (this.artifactEditor.title || '').trim();
+                    if (!title) {
+                        this.artifactSaveError = 'Title cannot be empty.';
+                        return false;
+                    }
+                    this.artifactSaving = true;
+                    this.artifactSaveError = null;
+                    this.artifactSaveMessage = null;
+                    try {
+                        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || this.csrfToken;
+                        const payload = {
+                            nonce: action.nonce || null,
+                            title,
+                            description: this.artifactEditor.description || null,
+                            link: this.artifactEditor.link || null,
+                            max_score: this.artifactEditor.maxScore || null,
+                            due_date: this.artifactEditor.dueDateInput || null,
+                        };
+                        const res = await fetch(`/api/ai-actions/${action.id}/artifact-draft`, {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': token,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            body: JSON.stringify(payload),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || !data.data) {
+                            this.artifactSaveError = data.message || ('Could not save draft (HTTP ' + res.status + ').');
+                            return false;
+                        }
+                        const updated = data.data;
+                        const idx = (this.aiActions || []).findIndex((a) => a.id === updated.id);
+                        if (idx >= 0) {
+                            this.aiActions[idx] = { ...this.aiActions[idx], ...updated };
+                        }
+                        if (updated.artifactDraft) {
+                            this.artifactEditor = { ...updated.artifactDraft };
+                        }
+                        this.artifactDirty = false;
+                        this.artifactSaveMessage = 'Saved v' + (updated.artifactDraft?.revision || 2);
+                        setTimeout(() => { this.artifactSaveMessage = null; }, 3000);
+                        return true;
+                    } catch (e) {
+                        this.artifactSaveError = e.message || 'Could not save draft.';
+                        return false;
+                    } finally {
+                        this.artifactSaving = false;
+                    }
+                },
+
+                async approveArtifactFromPreview() {
+                    const action = this.activeArtifactAction;
+                    if (!action) return;
+                    if (this.artifactDirty) {
+                        const saved = await this.saveArtifactDraft();
+                        if (!saved) return;
+                    }
+                    await this.approveAction(action);
+                    const fresh = (this.aiActions || []).find((a) => a.id === action.id);
+                    if (fresh && fresh.artifactDraft) {
+                        this.artifactEditor = { ...fresh.artifactDraft };
+                    }
+                },
+
+                artifactCopyContent() {
+                    if (!this.artifactEditor) return '';
+                    if (this.artifactEditor.kind === 'announcement' || this.artifactEditor.kind === 'assignment') {
+                        return (this.artifactEditor.title || '') + '\n\n' + (this.artifactEditor.description || '');
+                    }
+                    return this.artifactEditor.content || this.artifactEditor.summary || '';
+                },
+
+                downloadCurrentArtifact() {
+                    if (!this.artifactEditor) return;
+                    const ext = this.artifactEditor.extension || 'md';
+                    const content = this.artifactCopyContent();
+                    const slug = String(this.artifactEditor.title || 'artifact').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'artifact';
+                    const blob = new Blob([content], { type: ext === 'csv' ? 'text/csv;charset=utf-8;' : 'text/markdown;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = slug + '.' + ext;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
                 },
 
                 // Rendering lives in /js/ai-chat-format.js (window.EchoChat) so

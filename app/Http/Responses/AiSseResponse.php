@@ -20,10 +20,11 @@ class AiSseResponse
 
     /**
      * @param  iterable<int, object>  $events
+     * @param  (\Closure(): ?array<string, mixed>)|null  $afterStream
      */
-    public static function from(iterable $events): StreamedResponse
+    public static function from(iterable $events, ?\Closure $afterStream = null): StreamedResponse
     {
-        return response()->stream(function () use ($events): void {
+        return response()->stream(function () use ($events, $afterStream): void {
             $originalLimit = (int) ini_get('max_execution_time');
             $adjusted = false;
 
@@ -38,6 +39,17 @@ class AiSseResponse
                     $payload = (string) $event;
                     echo 'data: '.$sanitizer->sanitize($payload)."\n\n";
                     self::flush();
+                }
+
+                if ($afterStream !== null) {
+                    $extra = $afterStream();
+                    if (is_array($extra) && $extra !== []) {
+                        $encoded = json_encode($extra, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                        if (is_string($encoded)) {
+                            echo 'data: '.$sanitizer->sanitize($encoded)."\n\n";
+                            self::flush();
+                        }
+                    }
                 }
 
                 echo "data: [DONE]\n\n";
