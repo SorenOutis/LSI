@@ -565,7 +565,7 @@
                         </div>
 
                         @if ($showFfgSignatoriesForm)
-                            <div class="rounded-xl border border-indigo-500/25 bg-indigo-50/40 p-4 dark:border-indigo-400/25 dark:bg-indigo-950/20">
+                            <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/5">
                                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                                     <div>
                                         <h4 class="text-xs font-bold text-gray-900 dark:text-white">Configure FFG Report Signatories &amp; Certification</h4>
@@ -583,7 +583,7 @@
                                 </div>
 
                                 <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-                                    <div class="space-y-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900/70">
+                                    <div class="space-y-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900">
                                         <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Prepared by</div>
                                         <div>
                                             <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Name</label>
@@ -595,7 +595,7 @@
                                         </div>
                                     </div>
 
-                                    <div class="space-y-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900/70">
+                                    <div class="space-y-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900">
                                         <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Noted by</div>
                                         <div>
                                             <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Name</label>
@@ -607,7 +607,7 @@
                                         </div>
                                     </div>
 
-                                    <div class="space-y-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900/70">
+                                    <div class="space-y-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900">
                                         <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Submitted to</div>
                                         <div>
                                             <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Name</label>
