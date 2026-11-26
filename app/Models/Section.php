@@ -21,6 +21,7 @@ class Section extends Model
         'leaderboard_enabled',
         'activity_record_enabled',
         'activity_record_terms',
+        'ffg_settings',
     ];
 
     public const SCHOOL_LEVEL_COLLEGE = 'college';
@@ -29,7 +30,14 @@ class Section extends Model
 
     public const COLLEGE_PERIOD_FFG = 'FFG';
 
+    public const COLLEGE_FFG_OUTSTANDING_GRADE = 85;
+
     public const COLLEGE_FFG_PASSING_GRADE = 75;
+
+    /** @var list<string> */
+    public const COLLEGE_FFG_SPECIAL_REMARKS = ['DROPPED', 'INC', 'NFE'];
+
+    public const DEFAULT_FFG_CERTIFICATION = 'I hereby certify that the above grades are accurate and were computed solely based on the examinations, quizzes and/ or other requirements submitted by the students.';
 
     /**
      * Canonical College Final Final Grade (FFG) weights across the 3 term sheets.
@@ -59,6 +67,7 @@ class Section extends Model
             'leaderboard_enabled' => 'boolean',
             'activity_record_enabled' => 'boolean',
             'activity_record_terms' => 'array',
+            'ffg_settings' => 'array',
         ];
     }
 

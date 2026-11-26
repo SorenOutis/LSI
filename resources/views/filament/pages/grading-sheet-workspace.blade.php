@@ -524,7 +524,7 @@
                                         30% Prelim + 30% Midterm + 40% TFG
                                     </span>
                                     <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-white/10 dark:text-gray-300">
-                                        Rounded Whole Number • Passing ≥ 75
+                                        Rounded Whole Number • Outstanding ≥ 85 • Passing ≥ 75
                                     </span>
                                 </div>
                                 <p class="text-xs text-gray-500 dark:text-gray-400">
@@ -533,6 +533,14 @@
                             </div>
 
                             <div class="flex flex-wrap items-center gap-2">
+                                <x-filament::button
+                                    size="sm"
+                                    color="gray"
+                                    icon="heroicon-m-pencil-square"
+                                    wire:click="toggleFfgSignatoriesForm"
+                                >
+                                    Signatories
+                                </x-filament::button>
                                 <x-filament::button
                                     size="sm"
                                     color="gray"
@@ -556,9 +564,84 @@
                             </div>
                         </div>
 
+                        @if ($showFfgSignatoriesForm)
+                            <div class="rounded-xl border border-indigo-500/25 bg-indigo-50/40 p-4 dark:border-indigo-400/25 dark:bg-indigo-950/20">
+                                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h4 class="text-xs font-bold text-gray-900 dark:text-white">Configure FFG Report Signatories &amp; Certification</h4>
+                                        <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                                            {{ $ffgHasSectionSignatoryOverride ? 'Using section-specific overrides for this class.' : 'Using workspace defaults (or save overrides for this section only).' }}
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        wire:click="toggleFfgSignatoriesForm"
+                                        class="text-xs font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
+                                    >
+                                        Close
+                                    </button>
+                                </div>
+
+                                <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+                                    <div class="space-y-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900/70">
+                                        <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Prepared by</div>
+                                        <div>
+                                            <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Name</label>
+                                            <input type="text" wire:model="ffgPreparedByName" placeholder="e.g. Ortiz P. Bugtong Jr" class="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-900 dark:border-white/15 dark:bg-gray-950 dark:text-white" />
+                                        </div>
+                                        <div>
+                                            <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Role / Title</label>
+                                            <input type="text" wire:model="ffgPreparedByTitle" placeholder="Instructor" class="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-900 dark:border-white/15 dark:bg-gray-950 dark:text-white" />
+                                        </div>
+                                    </div>
+
+                                    <div class="space-y-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900/70">
+                                        <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Noted by</div>
+                                        <div>
+                                            <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Name</label>
+                                            <input type="text" wire:model="ffgNotedByName" placeholder="e.g. Narvey A. Sarol" class="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-900 dark:border-white/15 dark:bg-gray-950 dark:text-white" />
+                                        </div>
+                                        <div>
+                                            <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Role / Title</label>
+                                            <input type="text" wire:model="ffgNotedByTitle" placeholder="VP for Academic Affairs" class="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-900 dark:border-white/15 dark:bg-gray-950 dark:text-white" />
+                                        </div>
+                                    </div>
+
+                                    <div class="space-y-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900/70">
+                                        <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Submitted to</div>
+                                        <div>
+                                            <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Name</label>
+                                            <input type="text" wire:model="ffgSubmittedToName" placeholder="e.g. Jocelyn M. Pilacan" class="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-900 dark:border-white/15 dark:bg-gray-950 dark:text-white" />
+                                        </div>
+                                        <div>
+                                            <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Role / Title</label>
+                                            <input type="text" wire:model="ffgSubmittedToTitle" placeholder="School Registrar" class="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-900 dark:border-white/15 dark:bg-gray-950 dark:text-white" />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="mt-3">
+                                    <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Certification Statement</label>
+                                    <textarea rows="2" wire:model="ffgCertificationText" class="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-900 dark:border-white/15 dark:bg-gray-950 dark:text-white"></textarea>
+                                </div>
+
+                                <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
+                                    <x-filament::button size="xs" color="gray" wire:click="saveFfgSignatories(false)">
+                                        Save for This Section
+                                    </x-filament::button>
+                                    <x-filament::button size="xs" color="primary" wire:click="saveFfgSignatories(true)">
+                                        Save as Workspace Default
+                                    </x-filament::button>
+                                </div>
+                            </div>
+                        @endif
+
                         <div class="flex flex-wrap items-center gap-2 text-xs">
                             <span class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 font-medium text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-200">
-                                Total Students: <strong class="tabular-nums">{{ $ffgSummary['total'] }}</strong>
+                                Enrolled: <strong class="tabular-nums">{{ $ffgSummary['total'] }}</strong>
+                            </span>
+                            <span class="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-1.5 font-medium text-indigo-700 dark:text-indigo-300">
+                                Outstanding: <strong class="tabular-nums">{{ $ffgSummary['outstanding'] }}</strong>
                             </span>
                             <span class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 font-medium text-emerald-700 dark:text-emerald-300">
                                 Passed: <strong class="tabular-nums">{{ $ffgSummary['passed'] }}</strong>
@@ -567,6 +650,15 @@
                                 Failed: <strong class="tabular-nums">{{ $ffgSummary['failed'] }}</strong>
                             </span>
                             <span class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 font-medium text-amber-700 dark:text-amber-300">
+                                DROPPED: <strong class="tabular-nums">{{ $ffgSummary['dropped'] }}</strong>
+                            </span>
+                            <span class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 font-medium text-amber-700 dark:text-amber-300">
+                                INC: <strong class="tabular-nums">{{ $ffgSummary['inc'] }}</strong>
+                            </span>
+                            <span class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 font-medium text-amber-700 dark:text-amber-300">
+                                NFE: <strong class="tabular-nums">{{ $ffgSummary['nfe'] }}</strong>
+                            </span>
+                            <span class="rounded-lg border border-gray-300 bg-gray-100 px-3 py-1.5 font-medium text-gray-600 dark:border-white/15 dark:bg-white/5 dark:text-gray-300">
                                 Incomplete: <strong class="tabular-nums">{{ $ffgSummary['incomplete'] }}</strong>
                             </span>
                         </div>
@@ -616,18 +708,69 @@
                                                     @endif
                                                 </td>
                                                 <td class="px-3 py-2.5 text-center">
-                                                    @if ($fRow['remarks'] === 'PASSED')
-                                                        <span class="inline-flex rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">PASSED</span>
-                                                    @elseif ($fRow['remarks'] === 'FAILED')
-                                                        <span class="inline-flex rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold text-red-700 dark:text-red-300">FAILED</span>
-                                                    @else
-                                                        <span class="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-medium text-gray-500 dark:bg-white/10 dark:text-gray-400">Incomplete</span>
-                                                    @endif
+                                                    <div class="inline-flex items-center gap-1.5">
+                                                        @if ($fRow['remarks'] === 'OUTSTANDING')
+                                                            <span class="inline-flex rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">OUTSTANDING</span>
+                                                        @elseif ($fRow['remarks'] === 'PASSED')
+                                                            <span class="inline-flex rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">PASSED</span>
+                                                        @elseif ($fRow['remarks'] === 'FAILED')
+                                                            <span class="inline-flex rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold text-red-700 dark:text-red-300">FAILED</span>
+                                                        @elseif (in_array($fRow['remarks'], ['DROPPED', 'INC', 'NFE'], true))
+                                                            <span class="inline-flex rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">{{ $fRow['remarks'] }}</span>
+                                                        @else
+                                                            <span class="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-medium text-gray-500 dark:bg-white/10 dark:text-gray-400">Incomplete</span>
+                                                        @endif
+                                                        <select
+                                                            aria-label="Override remark for {{ $fRow['raw_name'] }}"
+                                                            wire:change="setFfgRemarkOverride('{{ $fRow['entry_key'] }}', $event.target.value)"
+                                                            class="rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] text-gray-600 dark:border-white/15 dark:bg-gray-900 dark:text-gray-300"
+                                                        >
+                                                            <option value="" @selected(empty($fRow['remark_override']))>Auto</option>
+                                                            <option value="DROPPED" @selected(($fRow['remark_override'] ?? '') === 'DROPPED')>DROPPED</option>
+                                                            <option value="INC" @selected(($fRow['remark_override'] ?? '') === 'INC')>INC</option>
+                                                            <option value="NFE" @selected(($fRow['remark_override'] ?? '') === 'NFE')>NFE</option>
+                                                        </select>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         @endforeach
                                     </tbody>
                                 </table>
+                            </div>
+
+                            {{-- Official FFG Summary, Certification & Signatories Footer --}}
+                            <div class="rounded-xl border border-gray-200 bg-gray-50/70 p-4 text-xs dark:border-white/10 dark:bg-white/5">
+                                <div class="space-y-1 font-semibold text-gray-800 dark:text-gray-200">
+                                    <p class="italic underline">Total no. of Students enrolled: <span class="tabular-nums not-italic">{{ $ffgSummary['total'] }}</span></p>
+                                    <p>Total no. of Students with Outstanding Remarks : <span class="tabular-nums">{{ $ffgSummary['outstanding'] }}</span></p>
+                                    <p>Total no. of Students with Passed Remarks: <span class="tabular-nums">{{ $ffgSummary['passed'] }}</span></p>
+                                    <p>Total No. of Students Failed : <span class="tabular-nums">{{ $ffgSummary['failed'] }}</span></p>
+                                    <p>Total no. of Students DROPPED : <span class="tabular-nums">{{ $ffgSummary['dropped'] }}</span></p>
+                                    <p>Total no. of Students INC : <span class="tabular-nums">{{ $ffgSummary['inc'] }}</span></p>
+                                    <p>Total no. of Students NFE : <span class="tabular-nums">{{ $ffgSummary['nfe'] }}</span></p>
+                                </div>
+
+                                <p class="mx-auto mt-4 max-w-2xl border-t border-gray-200 pt-3 text-center italic text-gray-600 dark:border-white/10 dark:text-gray-300">
+                                    {{ $ffgCertificationText }}
+                                </p>
+
+                                <div class="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-3">
+                                    <div>
+                                        <p class="text-[11px] text-gray-500 dark:text-gray-400">Prepared by:</p>
+                                        <p class="mt-4 font-bold text-gray-900 dark:text-white">{{ $ffgPreparedByName !== '' ? $ffgPreparedByName : '—' }}</p>
+                                        <p class="text-[11px] text-gray-600 dark:text-gray-300">{{ $ffgPreparedByTitle }}</p>
+                                    </div>
+                                    <div>
+                                        <p class="text-[11px] text-gray-500 dark:text-gray-400">Noted by:</p>
+                                        <p class="mt-4 font-bold text-gray-900 dark:text-white">{{ $ffgNotedByName !== '' ? $ffgNotedByName : '—' }}</p>
+                                        <p class="text-[11px] text-gray-600 dark:text-gray-300">{{ $ffgNotedByTitle }}</p>
+                                    </div>
+                                    <div>
+                                        <p class="text-[11px] text-gray-500 dark:text-gray-400">Submitted to:</p>
+                                        <p class="mt-4 font-bold text-gray-900 dark:text-white">{{ $ffgSubmittedToName !== '' ? $ffgSubmittedToName : '—' }}</p>
+                                        <p class="text-[11px] text-gray-600 dark:text-gray-300">{{ $ffgSubmittedToTitle }}</p>
+                                    </div>
+                                </div>
                             </div>
                         @endif
                     </div>

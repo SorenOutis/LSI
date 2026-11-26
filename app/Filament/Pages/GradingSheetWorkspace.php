@@ -8,6 +8,7 @@ use App\Models\Section;
 use App\Models\User;
 use App\Services\GradingSheets\AiGradingSheetAnalyzer;
 use App\Services\GradingSheets\CollegeFfgSyncService;
+use App\Services\GradingSheets\FfgReportConfigService;
 use App\Services\GradingSheets\GradingFormulaEngine;
 use App\Services\GradingSheets\GradingSheetExporter;
 use App\Services\GradingSheets\GradingSheetPublisher;
@@ -77,6 +78,24 @@ class GradingSheetWorkspace extends Page
     public ?int $activeSheetId = null;
 
     public bool $viewingFfg = false;
+
+    public bool $showFfgSignatoriesForm = false;
+
+    public string $ffgPreparedByName = '';
+
+    public string $ffgPreparedByTitle = 'Instructor';
+
+    public string $ffgNotedByName = '';
+
+    public string $ffgNotedByTitle = 'VP for Academic Affairs';
+
+    public string $ffgSubmittedToName = '';
+
+    public string $ffgSubmittedToTitle = 'School Registrar';
+
+    public string $ffgCertificationText = Section::DEFAULT_FFG_CERTIFICATION;
+
+    public bool $ffgHasSectionSignatoryOverride = false;
 
     public bool $viewingShsFinal = false;
 
@@ -729,11 +748,97 @@ class GradingSheetWorkspace extends Page
         $this->viewingFfg = true;
         $this->viewingShsFinal = false;
         $this->showCreateForm = false;
+        $this->showFfgSignatoriesForm = false;
         $this->activeSectionId = (int) $section->id;
         $this->activeSectionName = $section->name;
         $this->activeSchoolLevel = (string) $section->school_level;
         $this->activeTerm = Section::COLLEGE_PERIOD_FFG;
         $this->activeTitle = "{$section->name} — FFG";
+        $this->loadFfgSignatoryState($section);
+    }
+
+    private function loadFfgSignatoryState(Section $section): void
+    {
+        $resolved = app(FfgReportConfigService::class)->resolveForSection($section, auth()->user());
+        $this->ffgPreparedByName = $resolved['prepared_by_name'];
+        $this->ffgPreparedByTitle = $resolved['prepared_by_title'];
+        $this->ffgNotedByName = $resolved['noted_by_name'];
+        $this->ffgNotedByTitle = $resolved['noted_by_title'];
+        $this->ffgSubmittedToName = $resolved['submitted_to_name'];
+        $this->ffgSubmittedToTitle = $resolved['submitted_to_title'];
+        $this->ffgCertificationText = $resolved['certification_text'];
+        $this->ffgHasSectionSignatoryOverride = (bool) $resolved['has_section_override'];
+    }
+
+    public function toggleFfgSignatoriesForm(): void
+    {
+        $this->showFfgSignatoriesForm = ! $this->showFfgSignatoriesForm;
+    }
+
+    public function saveFfgSignatories(bool $asWorkspaceDefault = false): void
+    {
+        $section = $this->activeSectionId ? Section::query()->find($this->activeSectionId) : null;
+        if (! $section || $section->school_level !== Section::SCHOOL_LEVEL_COLLEGE) {
+            return;
+        }
+
+        $payload = [
+            'prepared_by_name' => $this->ffgPreparedByName,
+            'prepared_by_title' => $this->ffgPreparedByTitle,
+            'noted_by_name' => $this->ffgNotedByName,
+            'noted_by_title' => $this->ffgNotedByTitle,
+            'submitted_to_name' => $this->ffgSubmittedToName,
+            'submitted_to_title' => $this->ffgSubmittedToTitle,
+            'certification_text' => $this->ffgCertificationText,
+        ];
+
+        $config = app(FfgReportConfigService::class);
+        if ($asWorkspaceDefault) {
+            $config->saveWorkspaceDefaults($payload);
+            $config->clearSectionOverrides($section);
+            $label = 'Workspace default signatories updated.';
+        } else {
+            $config->saveSectionOverrides($section, $payload);
+            $label = "Signatories saved for {$section->name}.";
+        }
+
+        $this->loadFfgSignatoryState($section->fresh());
+
+        Notification::make()
+            ->title('FFG Signatories Saved')
+            ->body($label)
+            ->success()
+            ->send();
+    }
+
+    public function setFfgRemarkOverride(string $entryKey, string $remark): void
+    {
+        $section = $this->activeSectionId ? Section::query()->find($this->activeSectionId) : null;
+        if (! $section || $section->school_level !== Section::SCHOOL_LEVEL_COLLEGE) {
+            return;
+        }
+
+        $normalized = strtoupper(trim($remark));
+        app(FfgReportConfigService::class)->setRemarkOverride(
+            $section,
+            $entryKey,
+            $normalized !== '' ? $normalized : null,
+        );
+
+        if (str_starts_with($entryKey, 'u:')) {
+            $userId = (int) substr($entryKey, 2);
+            if ($userId > 0) {
+                $hasPersistedFfg = Grade::query()
+                    ->where('user_id', $userId)
+                    ->where('section_id', $section->id)
+                    ->where('period', Section::COLLEGE_PERIOD_FFG)
+                    ->exists();
+
+                if ($hasPersistedFfg || in_array($normalized, Section::COLLEGE_FFG_SPECIAL_REMARKS, true)) {
+                    app(CollegeFfgSyncService::class)->syncForStudent($userId, (int) $section->id, auth()->id());
+                }
+            }
+        }
     }
 
     /**
@@ -854,8 +959,9 @@ class GradingSheetWorkspace extends Page
                 ->keyBy('id')
             : collect();
 
+        $remarkOverrides = app(FfgReportConfigService::class)->getRemarkOverrides($section);
         $ffgRows = [];
-        foreach ($students as $student) {
+        foreach ($students as $entryKey => $student) {
             $userId = $student['user_id'];
             /** @var User|null $matchedUser */
             $matchedUser = $userId ? $usersById->get($userId) : null;
@@ -871,13 +977,15 @@ class GradingSheetWorkspace extends Page
             $prelim = $student['scores']['Prelim'];
             $midterm = $student['scores']['Midterm'];
             $final = $student['scores']['Final'];
-            $calc = GradingFormulaEngine::computeCollegeFfg($prelim, $midterm, $final);
+            $remarkOverride = $remarkOverrides[(string) $entryKey] ?? null;
+            $calc = GradingFormulaEngine::computeCollegeFfg($prelim, $midterm, $final, $remarkOverride);
 
             $persistedFfgRow = $userId && $persistedGrades->has($userId)
                 ? $persistedGrades->get($userId)->firstWhere('period', Section::COLLEGE_PERIOD_FFG)
                 : null;
 
             $ffgRows[] = [
+                'entry_key' => (string) $entryKey,
                 'user_id' => $userId,
                 'raw_name' => $student['raw_name'] !== '' ? $student['raw_name'] : ($matchedUser?->name ?? 'Student'),
                 'matched_label' => $matchedLabel,
@@ -888,6 +996,7 @@ class GradingSheetWorkspace extends Page
                 'ffg' => $calc['ffg'],
                 'provisional_average' => $calc['provisional_average'],
                 'remarks' => $calc['remarks'],
+                'remark_override' => $remarkOverride,
                 'is_complete' => $calc['is_complete'],
                 'persisted_ffg' => $persistedFfgRow ? (int) round((float) $persistedFfgRow->score, 0, PHP_ROUND_HALF_UP) : null,
             ];
@@ -903,10 +1012,15 @@ class GradingSheetWorkspace extends Page
      */
     public function getFfgSummaryProperty(): array
     {
-        $rows = $this->ffgRows;
-        $complete = collect($rows)->where('is_complete', true);
-        $passed = $complete->where('remarks', 'PASSED')->count();
-        $failed = $complete->where('remarks', 'FAILED')->count();
+        $rows = collect($this->ffgRows);
+        $complete = $rows->where('is_complete', true);
+        $outstanding = $rows->where('remarks', 'OUTSTANDING')->count();
+        $passed = $rows->where('remarks', 'PASSED')->count();
+        $failed = $rows->where('remarks', 'FAILED')->count();
+        $dropped = $rows->where('remarks', 'DROPPED')->count();
+        $inc = $rows->where('remarks', 'INC')->count();
+        $nfe = $rows->where('remarks', 'NFE')->count();
+        $incomplete = $rows->filter(fn (array $row): bool => $row['remarks'] === null)->count();
 
         $sheetStatuses = [];
         if ($this->activeSectionId) {
@@ -921,11 +1035,15 @@ class GradingSheetWorkspace extends Page
         }
 
         return [
-            'total' => count($rows),
+            'total' => $rows->count(),
             'complete' => $complete->count(),
+            'outstanding' => $outstanding,
             'passed' => $passed,
             'failed' => $failed,
-            'incomplete' => count($rows) - $complete->count(),
+            'dropped' => $dropped,
+            'inc' => $inc,
+            'nfe' => $nfe,
+            'incomplete' => $incomplete,
             'sheet_statuses' => $sheetStatuses,
         ];
     }
@@ -998,9 +1116,11 @@ class GradingSheetWorkspace extends Page
             ? Str::slug(pathinfo($sourceFilename, PATHINFO_FILENAME)).'-ffg-updated-'.now()->format('Y-m-d').'.xlsx'
             : Str::slug($section->name).'-ffg-report-'.now()->format('Y-m-d').'.xlsx';
 
+        $signatories = app(FfgReportConfigService::class)->resolveForSection($section, auth()->user());
+
         return response()->streamDownload(
-            function () use ($exporter, $section, $ffgRows, $termSheets): void {
-                $exporter->writeFfgToOutput($section, $ffgRows, $termSheets);
+            function () use ($exporter, $section, $ffgRows, $termSheets, $signatories): void {
+                $exporter->writeFfgToOutput($section, $ffgRows, $termSheets, $signatories);
             },
             $filename,
             [
