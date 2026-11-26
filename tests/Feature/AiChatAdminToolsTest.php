@@ -9,6 +9,7 @@
  */
 
 use App\Ai\Agents\AdminAssistantAgent;
+use App\Ai\Support\AdminAssistantIntent;
 use App\Ai\Tools\CreateActivityTaskTool;
 use App\Ai\Tools\CreateAssignmentTool;
 use App\Ai\Tools\CreateExamTool;
@@ -817,4 +818,19 @@ it('reports recent logins and inactive students within the workspace only', func
     $signups = json_decode((string) (new UserActivityTool)->handle(new Request(['mode' => 'recent_signups', 'days' => 1])), true);
 
     expect($signups['summary']['new_signups_within_days'])->toBe(3);
+});
+
+it('fast-paths casual greetings without mounting workspace tools while keeping bare student lookups intact', function () {
+    expect(AdminAssistantIntent::detect('hello'))->toBe(['conversational'])
+        ->and(AdminAssistantIntent::detect('Good morning Echo!'))->toBe(['conversational'])
+        ->and(AdminAssistantIntent::detect('Thanks'))->toBe(['conversational'])
+        ->and(AdminAssistantIntent::looksLikeBareName('hello'))->toBeFalse()
+        ->and(AdminAssistantIntent::looksLikeBareName('Angeline Cabrera'))->toBeTrue()
+        ->and(AdminAssistantIntent::detect('Angeline Cabrera'))->toBe(['read', 'users']);
+
+    $conversationalAgent = (new AdminAssistantAgent)->setIntentGroups([AdminAssistantIntent::CONVERSATIONAL]);
+    $defaultAgent = new AdminAssistantAgent;
+
+    expect($conversationalAgent->tools())->toBe([])
+        ->and(count($defaultAgent->tools()))->toBe(63);
 });

@@ -11,6 +11,7 @@
                 provider: config.provider,
                 providerLabel: config.providerLabel,
                 modelName: config.modelName,
+                aiSettingsUrl: config.aiSettingsUrl || '/admin/ai-settings',
                 workspace: config.workspace,
                 adminUser: config.adminUser,
                 botPicker: config.botPicker || { coordinator: null, specialists: [] },
@@ -21,6 +22,13 @@
                 sessions: config.initialSessions || [],
                 initialActiveSession: config.initialActiveSession || null,
                 workspaceStats: config.workspaceStats || {},
+
+                // Attachments & drag/drop state
+                attachments: [],
+                isDragging: false,
+                dragDepth: 0,
+                attachmentError: null,
+                attachmentErrorTimer: null,
 
                 // Start with the history sidebar closed on phones and in the
                 // installed app — it covers the whole chat there. Desktop
@@ -148,6 +156,15 @@
                         clearTimeout(this.voiceErrorTimer);
                         this.voiceErrorTimer = null;
                     }
+                    if (this.attachmentErrorTimer) {
+                        clearTimeout(this.attachmentErrorTimer);
+                        this.attachmentErrorTimer = null;
+                    }
+                    (this.attachments || []).forEach((att) => {
+                        if (att.url) {
+                            try { URL.revokeObjectURL(att.url); } catch (e) {}
+                        }
+                    });
                     if (this.abortController) {
                         try {
                             this.abortController.abort();
@@ -348,16 +365,34 @@
                                 }
                             }
 
-                            this.messages = (data.data || []).map(m => ({
-                                id: m.id,
-                                role: m.role,
-                                content: m.content,
-                                thinking: m.thinking || null,
-                                thinkingOpen: false,
-                                typing: false,
-                                createdAt: m.createdAt || null,
-                                actionIds: []
-                            }));
+                            this.messages = (data.data || []).map(m => {
+                                const rawSteps = Array.isArray(m.activitySteps) ? m.activitySteps : [];
+                                const hasToolSteps = rawSteps.length > 0;
+                                const hasSavedTrace = m.role === 'assistant' && (hasToolSteps || Boolean(m.thinking) || Boolean(m.thinkingMs));
+                                const resolvedSteps = hasToolSteps
+                                    ? rawSteps
+                                    : (hasSavedTrace ? this.buildCompletedConversationalSteps() : []);
+                                return {
+                                    id: m.id,
+                                    role: m.role,
+                                    content: m.content,
+                                    attachments: Array.isArray(m.attachments) ? m.attachments : [],
+                                    thinking: m.thinking || null,
+                                    thinkingMs: m.thinkingMs || (hasSavedTrace ? 1 : null),
+                                    thinkingOpen: false,
+                                    traceOpen: hasToolSteps || Boolean(m.thinking),
+                                    typing: false,
+                                    createdAt: m.createdAt || null,
+                                    actionIds: [],
+                                    activity: hasSavedTrace ? {
+                                        title: 'Completed',
+                                        status: 'completed',
+                                        hasToolCalls: hasToolSteps,
+                                        hasStaging: false,
+                                        steps: resolvedSteps,
+                                    } : null,
+                                };
+                            });
                             this.scrollToBottom(true);
                             this.$nextTick(() => {
                                 if (this.$refs.composerInput) {
@@ -720,6 +755,104 @@
                     return 'Echo is preparing your request';
                 },
 
+                traceSteps(msg) {
+                    return (msg && msg.activity && Array.isArray(msg.activity.steps)) ? msg.activity.steps : [];
+                },
+
+                hasTrace(msg) {
+                    if (!msg) return false;
+                    return Boolean(msg.typing || msg.thinking || (msg.activity && Array.isArray(msg.activity.steps) && msg.activity.steps.length > 0));
+                },
+
+                buildCompletedConversationalSteps(attachedFiles = []) {
+                    return this.buildInitialTraceSteps(false, attachedFiles).map((step) => (
+                        step.id === 'analyze'
+                            ? {
+                                id: 'finish',
+                                icon: 'sparkles',
+                                label: 'Adding the finishing touches',
+                                status: 'completed',
+                                pills: [],
+                            }
+                            : { ...step, status: 'completed' }
+                    ));
+                },
+
+                buildInitialTraceSteps(hasLikelyTask, attachedFiles = []) {
+                    const adminLabel = this.firstName || 'Admin';
+                    const specialists = (this.botPicker && Array.isArray(this.botPicker.specialists))
+                        ? this.botPicker.specialists
+                        : [];
+                    const pills = [];
+                    let contextStep = null;
+
+                    if (this.selectedBot === 'team' || this.activeSessionMode === 'group') {
+                        pills.push({ dot: 'violet', code: 'AD', label: adminLabel, tag: 'you' });
+                        (this.teamBotIds || []).slice(0, 3).forEach((id) => {
+                            const bot = specialists.find((b) => String(b.id) === String(id));
+                            if (bot) {
+                                pills.push({ dot: 'slate', code: 'AI', label: bot.name, tag: null });
+                            }
+                        });
+                        contextStep = {
+                            id: 'context',
+                            icon: 'users',
+                            label: pills.length + ' here now',
+                            status: 'completed',
+                            pills: pills,
+                        };
+                    } else if (this.selectedBot || this.activeBotId) {
+                        const targetId = this.selectedBot || this.activeBotId;
+                        const bot = specialists.find((b) => String(b.id) === String(targetId));
+                        pills.push({ dot: 'violet', code: 'AD', label: adminLabel, tag: 'you' });
+                        if (bot) {
+                            pills.push({ dot: 'slate', code: 'AI', label: bot.name, tag: null });
+                        }
+                        contextStep = {
+                            id: 'context',
+                            icon: 'users',
+                            label: pills.length + ' here now',
+                            status: 'completed',
+                            pills: pills,
+                        };
+                    } else {
+                        pills.push({
+                            dot: 'violet',
+                            code: 'WS',
+                            label: this.workspace?.name || 'Active Workspace',
+                            tag: adminLabel + ' · you',
+                        });
+                        contextStep = {
+                            id: 'context',
+                            icon: 'users',
+                            label: 'Reading workspace context',
+                            status: 'completed',
+                            pills: pills,
+                        };
+                    }
+
+                    const attachmentSteps = (attachedFiles || []).map((att, idx) => ({
+                        id: 'att_' + idx,
+                        icon: att.kind === 'image' ? 'image' : 'file-text',
+                        label: att.kind === 'image' ? ('Placing ' + att.name) : ('Reading ' + att.name),
+                        status: 'completed',
+                        pills: [],
+                    }));
+
+                    return [
+                        contextStep,
+                        ...attachmentSteps,
+                        {
+                            id: 'analyze',
+                            icon: 'sparkles',
+                            label: hasLikelyTask ? 'Planning workspace steps' : 'Thinking through your request',
+                            status: 'running',
+                            startTime: Date.now(),
+                            pills: [],
+                        },
+                    ];
+                },
+
                 handleToolCallEvent(target, event) {
                     if (!target) return;
                     if (!target.activity) {
@@ -729,140 +862,47 @@
                             startedAt: Date.now(),
                             collapsed: false,
                             hasToolCalls: true,
-                            steps: [
-                                {
-                                    id: 'auth',
-                                    label: 'Workspace context loaded',
-                                    target: this.workspace?.name || 'Active Workspace',
-                                    status: 'completed',
-                                    time: null
-                                }
-                            ]
+                            hasStaging: false,
+                            steps: this.buildInitialTraceSteps(true).slice(0, 1),
                         };
                     } else {
                         target.activity.hasToolCalls = true;
+                        // Remove placeholder analyze step once real tool calls arrive
+                        target.activity.steps = target.activity.steps.filter(s => s.id !== 'analyze');
                     }
 
                     // Mark previous running step as completed
                     const prevRunning = target.activity.steps.find(s => s.status === 'running');
                     if (prevRunning) {
                         prevRunning.status = 'completed';
-                        const elapsed = Math.max(1, Math.round((Date.now() - (prevRunning.startTime || Date.now())) / 1000));
-                        prevRunning.time = this.formatDuration(elapsed);
-                    }
-
-                    let args = {};
-                    try {
-                        args = typeof event.arguments === 'string' ? JSON.parse(event.arguments) : (event.arguments || {});
-                    } catch (e) {
-                        args = {};
                     }
 
                     const toolName = event.tool_name || 'agent_tool';
-                    const step = {
-                        id: toolName + '_' + Date.now(),
-                        tool: toolName,
-                        label: '',
-                        target: '',
-                        badge: null,
-                        status: 'running',
-                        startTime: Date.now(),
-                        time: null
-                    };
+                    const described = window.EchoChat?.describeToolStep
+                        ? window.EchoChat.describeToolStep(toolName, event.arguments)
+                        : {
+                            icon: 'sparkles',
+                            label: 'Checking ' + String(toolName).replace(/_/g, ' '),
+                            badge: null,
+                            write: false,
+                            pills: [],
+                        };
 
-                    if (toolName === 'research_topic') {
-                        step.label = 'Researching topic & curriculum';
-                        step.target = args.topic ? ('Wikipedia · ' + args.topic) : 'Wikipedia / Knowledge Base';
-                        target.activity.title = args.topic ? ('Autonomous research: ' + args.topic) : 'Autonomous research & analysis';
-                    } else if (toolName === 'generate_exam_questions') {
-                        step.label = 'Generating exam questions & answer key';
-                        step.target = args.topic ? (args.topic + (args.question_count ? ` (${args.question_count} Qs)` : '')) : 'Curriculum Question Generator';
-                    } else if (toolName === 'create_exam') {
-                        step.label = 'Preparing exam creation';
-                        step.target = 'create_exam';
-                        step.badge = 'Needs review';
-                        target.activity.title = args.title ? ('Preparing: ' + args.title) : 'Preparing: Create exam';
-                    } else if (toolName === 'update_exam') {
-                        step.label = 'Preparing exam update';
-                        step.target = 'update_exam';
-                        step.badge = 'Needs review';
-                    } else if (toolName === 'create_assignment') {
-                        step.label = 'Preparing assignment';
-                        step.target = 'create_assignment';
-                        step.badge = 'Needs review';
-                        target.activity.title = args.title ? ('Preparing: ' + args.title) : 'Preparing: Create assignment';
-                    } else if (toolName === 'update_assignment') {
-                        step.label = 'Preparing assignment update';
-                        step.target = 'update_assignment';
-                        step.badge = 'Needs review';
-                    } else if (toolName === 'post_announcement') {
-                        step.label = 'Preparing announcement broadcast';
-                        step.target = 'post_announcement';
-                        step.badge = 'Needs review';
-                        target.activity.title = args.title ? ('Preparing: ' + args.title) : 'Preparing: Post announcement';
-                    } else if (toolName === 'award_student_xp') {
-                        step.label = 'Preparing student gamification XP';
-                        step.target = 'award_student_xp';
-                        step.badge = 'Needs review';
-                        target.activity.title = 'Preparing: Student XP award';
-                    } else if (toolName === 'record_grade' || toolName === 'grade_submission' || toolName === 'update_grade' || toolName === 'record_activity_task_score') {
-                        step.label = toolName === 'record_activity_task_score' ? 'Preparing activity task score review' : 'Preparing grade record review';
-                        step.target = toolName;
-                        step.badge = 'Needs review';
-                    } else if (toolName === 'manage_maintenance') {
-                        step.label = 'Preparing platform maintenance review';
-                        step.target = 'manage_maintenance';
-                        step.badge = 'Needs review';
-                        target.activity.title = 'Preparing: Platform maintenance';
-                    } else if (toolName === 'export_report') {
-                        step.label = 'Preparing downloadable report export';
-                        step.target = 'export_report';
-                        step.badge = 'Needs review';
-                        target.activity.title = 'Preparing: Export report';
-                    } else if (toolName === 'create_course' || toolName === 'update_course') {
-                        step.label = 'Preparing course configuration';
-                        step.target = toolName;
-                        step.badge = 'Needs review';
-                    } else if (toolName === 'create_section' || toolName === 'update_section') {
-                        step.label = 'Preparing section configuration';
-                        step.target = toolName;
-                        step.badge = 'Needs review';
-                    } else if (toolName === 'create_user' || toolName === 'update_user' || toolName === 'reset_user_password') {
-                        step.label = 'Preparing user management review';
-                        step.target = toolName;
-                        step.badge = 'Needs review';
-                    } else if (toolName === 'create_activity_task') {
-                        step.label = 'Preparing activity task';
-                        step.target = toolName;
-                        step.badge = 'Needs review';
-                        target.activity.title = args.title ? ('Preparing: ' + args.title) : 'Preparing: Create activity task';
-                    } else if (toolName === 'create_learning_material') {
-                        step.label = 'Preparing learning material';
-                        step.target = toolName;
-                        step.badge = 'Needs review';
-                        target.activity.title = args.title ? ('Preparing: ' + args.title) : 'Preparing: Learning material';
-                    } else if (toolName === 'workspace_overview') {
-                        step.label = 'Querying workspace analytics';
-                        step.target = 'workspace_overview';
-                    } else if (toolName === 'courses_admin' || toolName === 'sections_admin' || toolName === 'exams_admin' || toolName === 'assignments_admin' || toolName === 'announcements_admin' || toolName === 'materials_admin' || toolName === 'activity_tasks_admin') {
-                        step.label = 'Inspecting workspace curriculum & records';
-                        step.target = toolName;
-                    } else if (toolName === 'admin_grades' || toolName === 'submissions_to_grade') {
-                        step.label = 'Reviewing student submissions & grades';
-                        step.target = toolName;
-                    } else if (toolName === 'students') {
-                        step.label = 'Querying enrolled students list';
-                        step.target = 'students';
-                    } else if (toolName.startsWith('delete_')) {
-                        step.label = 'Preparing deletion: ' + toolName.replace('delete_', '');
-                        step.target = toolName;
-                        step.badge = 'Needs review';
-                    } else {
-                        step.label = 'Executing ' + toolName.replace(/_/g, ' ');
-                        step.target = toolName;
+                    if (described.write) {
+                        target.activity.hasStaging = true;
                     }
 
-                    target.activity.steps.push(step);
+                    target.activity.steps.push({
+                        id: event.tool_id || (toolName + '_' + Date.now()),
+                        tool: toolName,
+                        icon: described.icon,
+                        label: described.label,
+                        badge: described.badge,
+                        status: 'running',
+                        startTime: Date.now(),
+                        pills: described.pills || [],
+                    });
+                    target.traceOpen = true;
                     this.scrollToBottom();
                 },
 
@@ -874,9 +914,14 @@
                         const step = [...target.activity.steps].reverse().find(s => s.tool === toolName && s.status === 'running')
                             || target.activity.steps.find(s => s.status === 'running');
                         if (step) {
-                            step.status = 'completed';
-                            const elapsed = Math.max(1, Math.round((Date.now() - (step.startTime || Date.now())) / 1000));
-                            step.time = this.formatDuration(elapsed);
+                            step.status = event.successful === false ? 'failed' : 'completed';
+                            const resultPills = window.EchoChat?.extractResultPills
+                                ? window.EchoChat.extractResultPills(toolName, event.result)
+                                : [];
+                            if (resultPills.length > 0) {
+                                const existing = Array.isArray(step.pills) ? step.pills : [];
+                                step.pills = [...existing, ...resultPills].slice(0, 4);
+                            }
                         }
                     }
 
@@ -1047,12 +1092,139 @@
                     });
                 },
 
+                showAttachmentError(message) {
+                    this.attachmentError = message;
+                    if (this.attachmentErrorTimer) clearTimeout(this.attachmentErrorTimer);
+                    this.attachmentErrorTimer = setTimeout(() => {
+                        this.attachmentError = null;
+                    }, 4000);
+                },
+
+                addFiles(fileList) {
+                    if (!fileList) return;
+                    const files = Array.from(fileList);
+                    if (files.length === 0) return;
+
+                    const remaining = 4 - this.attachments.length;
+                    if (remaining <= 0) {
+                        this.showAttachmentError('You can attach up to 4 files at once.');
+                        return;
+                    }
+
+                    const maxBytes = 5 * 1024 * 1024;
+                    const rejected = [];
+
+                    for (const file of files.slice(0, remaining)) {
+                        if (file.size > maxBytes) {
+                            rejected.push(`${file.name} is larger than 5 MB.`);
+                            continue;
+                        }
+                        const isImage = (file.type || '').startsWith('image/');
+                        this.attachments.push({
+                            file,
+                            name: file.name,
+                            size: file.size,
+                            mime: file.type || 'application/octet-stream',
+                            kind: isImage ? 'image' : 'document',
+                            url: isImage ? URL.createObjectURL(file) : null,
+                        });
+                    }
+
+                    if (files.length > remaining) {
+                        rejected.push('Maximum 4 attachments per message.');
+                    }
+                    if (rejected.length > 0) {
+                        this.showAttachmentError(rejected.join(' '));
+                    }
+                },
+
+                removeAttachment(index) {
+                    const target = this.attachments[index];
+                    if (target && target.url) {
+                        try { URL.revokeObjectURL(target.url); } catch (e) {}
+                    }
+                    this.attachments.splice(index, 1);
+                },
+
+                handleDrop(event) {
+                    this.dragDepth = 0;
+                    this.isDragging = false;
+                    if (event?.dataTransfer?.files?.length) {
+                        this.addFiles(event.dataTransfer.files);
+                    }
+                },
+
+                handlePaste(event) {
+                    const items = event?.clipboardData?.items;
+                    if (!items) return;
+                    const files = [];
+                    for (let i = 0; i < items.length; i++) {
+                        if (items[i].kind === 'file') {
+                            const file = items[i].getAsFile();
+                            if (file) files.push(file);
+                        }
+                    }
+                    if (files.length > 0) {
+                        event.preventDefault();
+                        this.addFiles(files);
+                    }
+                },
+
+                isErrorReply(msg) {
+                    if (!msg || msg.role !== 'assistant' || msg.typing || !msg.content) return false;
+                    return msg.content.includes('Sorry, something went wrong. Please try again in a moment.')
+                        || msg.content.includes('Echo encountered an issue');
+                },
+
+                retryFromError(assistantIndex) {
+                    if (this.isStreaming) return;
+                    for (let i = assistantIndex - 1; i >= 0; i--) {
+                        if (this.messages[i]?.role === 'user' && this.messages[i]?.content) {
+                            this.sendMessage(this.messages[i].content);
+                            return;
+                        }
+                    }
+                },
+
+                regenerateReply(assistantIndex) {
+                    return this.retryFromError(assistantIndex);
+                },
+
+                followUpPrompts(msg, assistantIndex) {
+                    if (!msg || msg.role !== 'assistant' || !msg.content) return [];
+                    const prevUser = (() => {
+                        for (let i = (assistantIndex ?? this.messages.length) - 1; i >= 0; i--) {
+                            if (this.messages[i]?.role === 'user') return (this.messages[i].content || '').toLowerCase();
+                        }
+                        return '';
+                    })();
+
+                    if (/\b(exam|quiz|test)\b/.test(prevUser)) {
+                        return [
+                            { label: 'Review submissions pending grading', prompt: 'List submissions waiting for review across my published exams.' },
+                            { label: 'Draft exam notice for students', prompt: 'Draft an announcement reminding students about our upcoming exam schedule and rules.' },
+                        ];
+                    }
+                    if (/\b(student|grade|score|section|submission)\b/.test(prevUser)) {
+                        return [
+                            { label: 'Check students needing support', prompt: 'Show students who may be at risk or falling behind in this workspace.' },
+                            { label: 'Compare section performance', prompt: 'Compare quiz and assignment performance across active sections.' },
+                        ];
+                    }
+                    return [
+                        { label: 'Give me a workspace pulse check', prompt: 'Give me a quick overview of students, active sections, exams, and pending grading.' },
+                        { label: 'Draft a quick quiz', prompt: 'Create a 20-minute draft quiz with 5 multiple-choice questions for one of my sections.' },
+                    ];
+                },
+
                 async sendMessage(explicitText = null) {
                     this.cancelAutoProceed();
                     if (explicitText !== null) {
                         this.inputMessage = explicitText;
                     }
-                    const text = this.inputMessage.trim();
+                    const attachedFiles = explicitText === null ? [...this.attachments] : [];
+                    const rawText = this.inputMessage.trim();
+                    const text = rawText || (attachedFiles.length > 0 ? 'Please review the attached file(s).' : '');
                     if (!text || this.isStreaming) return;
 
                     if (!this.activeSessionId) {
@@ -1062,6 +1234,9 @@
 
                     const sessionId = this.activeSessionId;
                     this.inputMessage = '';
+                    if (explicitText === null) {
+                        this.attachments = [];
+                    }
                     if (this.$refs.composerInput) {
                         this.$refs.composerInput.style.height = 'auto';
                     }
@@ -1076,6 +1251,13 @@
                     this.messages.push({
                         role: 'user',
                         content: text,
+                        attachments: attachedFiles.map((att) => ({
+                            name: att.name,
+                            size: att.size,
+                            mime: att.mime,
+                            kind: att.kind,
+                            url: att.url,
+                        })),
                         typing: false,
                         createdAt: new Date().toISOString()
                     });
@@ -1086,43 +1268,30 @@
                         activeSession.title = text.length > 50 ? text.substring(0, 50) + '...' : text;
                     }
 
-                    // Check if the prompt is an agent workspace task to show initial activity immediately
                     const hasLikelyTask = this.isLikelyAgentTask(text);
                     const assistantIndex = this.messages.push({
                         role: 'assistant',
                         content: '',
                         thinking: null,
                         thinkingOpen: true,
+                        traceOpen: true,
+                        hasAttachments: attachedFiles.length > 0,
                         thinkingStartedAt: Date.now(),
                         thinkingMs: null,
                         elapsedSeconds: 0,
+                        elapsedLabel: '0.1s',
                         typing: true,
                         createdAt: new Date().toISOString(),
                         actionIds: [],
-                        activity: hasLikelyTask ? {
+                        activity: {
                             title: this.deriveTaskTitle(text),
                             status: 'running',
                             startedAt: Date.now(),
                             collapsed: false,
                             hasToolCalls: false,
-                            steps: [
-                                {
-                                    id: 'auth',
-                                    label: 'Workspace context loaded',
-                                    target: this.workspace?.name || 'Active Workspace',
-                                    status: 'completed',
-                                    time: null
-                                },
-                                {
-                                    id: 'analyze',
-                                    label: 'Analyzing request & workspace context',
-                                    target: 'Echo Agent',
-                                    status: 'running',
-                                    startTime: Date.now(),
-                                    time: null
-                                }
-                            ]
-                        } : null
+                            hasStaging: false,
+                            steps: this.buildInitialTraceSteps(hasLikelyTask, attachedFiles),
+                        }
                     }) - 1;
 
                     if (this.streamingTimer) {
@@ -1130,20 +1299,15 @@
                     }
                     this.streamingTimer = setInterval(() => {
                         const target = this.messages[assistantIndex];
-                        if (target && target.typing) {
-                            const started = target.thinkingStartedAt;
-                            if (started) {
-                                target.elapsedSeconds = Math.max(1, Math.round((Date.now() - started) / 1000));
-                            }
-                            if (target.activity && target.activity.steps) {
-                                const runningStep = target.activity.steps.find(s => s.status === 'running');
-                                if (runningStep && runningStep.startTime) {
-                                    const secs = Math.max(1, Math.round((Date.now() - runningStep.startTime) / 1000));
-                                    runningStep.time = this.formatDuration(secs);
-                                }
-                            }
+                        if (target && target.typing && !target.content) {
+                            const started = target.thinkingStartedAt || Date.now();
+                            const elapsedMs = Math.max(100, Date.now() - started);
+                            target.elapsedSeconds = Math.max(1, Math.round(elapsedMs / 1000));
+                            target.elapsedLabel = window.EchoChat?.formatElapsed
+                                ? window.EchoChat.formatElapsed(elapsedMs, true)
+                                : (elapsedMs < 10000 ? (elapsedMs / 1000).toFixed(1) + 's' : Math.round(elapsedMs / 1000) + 's');
                         }
-                    }, 500);
+                    }, 100);
 
                     this.isStreaming = true;
                     this.scrollToBottom(true);
@@ -1158,15 +1322,31 @@
                     const existingActionIds = new Set((this.aiActions || []).map(a => a.id));
 
                     try {
+                        let fetchBody;
+                        const fetchHeaders = {
+                            'Accept': 'text/event-stream',
+                            'X-CSRF-TOKEN': this.csrfToken,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        };
+
+                        if (attachedFiles.length > 0) {
+                            const formData = new FormData();
+                            formData.append('message', text);
+                            attachedFiles.forEach((att) => {
+                                if (att.file) {
+                                    formData.append('attachments[]', att.file, att.name);
+                                }
+                            });
+                            fetchBody = formData;
+                        } else {
+                            fetchHeaders['Content-Type'] = 'application/json';
+                            fetchBody = JSON.stringify({ message: text });
+                        }
+
                         const response = await fetch(`/api/chats/${sessionId}/stream`, {
                             method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'Accept': 'text/event-stream',
-                                'X-CSRF-TOKEN': this.csrfToken,
-                                'X-Requested-With': 'XMLHttpRequest'
-                            },
-                            body: JSON.stringify({ message: text }),
+                            headers: fetchHeaders,
+                            body: fetchBody,
                             signal: this.abortController.signal
                         });
 
@@ -1212,10 +1392,20 @@
                                             target.thinkingOpen = false;
                                         }
                                         if (target.activity && target.activity.steps) {
-                                            const analyzeStep = target.activity.steps.find(s => s.id === 'analyze' && s.status === 'running');
-                                            if (analyzeStep) {
-                                                analyzeStep.status = 'completed';
-                                                analyzeStep.time = this.formatDuration(Math.max(1, Math.round((Date.now() - (analyzeStep.startTime || Date.now())) / 1000)));
+                                            target.activity.steps.forEach(s => {
+                                                if (s.status === 'running') {
+                                                    s.status = 'completed';
+                                                }
+                                            });
+                                            if (!target.activity.steps.some(s => s.id === 'finish')) {
+                                                target.activity.steps = target.activity.steps.filter(s => s.id !== 'analyze');
+                                                target.activity.steps.push({
+                                                    id: 'finish',
+                                                    icon: 'sparkles',
+                                                    label: 'Adding the finishing touches',
+                                                    status: 'completed',
+                                                    pills: [],
+                                                });
                                             }
                                         }
                                         assistantText += event.delta;
@@ -1239,15 +1429,20 @@
                         const target = this.messages[assistantIndex];
                         if (target) {
                             target.typing = false;
+                            target.thinkingMs = target.thinkingMs || Math.max(1, Math.round((Date.now() - (target.thinkingStartedAt || Date.now())) / 1000));
                             if (target.activity) {
-                                target.activity.steps.forEach(s => {
-                                    if (s.status === 'running') {
-                                        s.status = 'completed';
-                                        if (!s.time && s.startTime) {
-                                            s.time = this.formatDuration(Math.max(1, Math.round((Date.now() - s.startTime) / 1000)));
-                                        }
-                                    }
-                                });
+                                target.activity.steps = target.activity.steps
+                                    .filter(s => s.id !== 'analyze')
+                                    .map(s => (s.status === 'running' ? { ...s, status: 'completed' } : s));
+                                if (!target.activity.steps.some(s => s.id === 'finish')) {
+                                    target.activity.steps.push({
+                                        id: 'finish',
+                                        icon: 'sparkles',
+                                        label: 'Adding the finishing touches',
+                                        status: 'completed',
+                                        pills: [],
+                                    });
+                                }
                             }
                         }
                         this.isStreaming = false;
@@ -1268,10 +1463,11 @@
                             const targetActions = this.getActionsForMessage(target, assistantIndex);
                             if (targetActions.length > 0) {
                                 target.activity.status = 'needs_approval';
+                                target.activity.hasStaging = true;
                             } else {
                                 target.activity.status = 'completed';
-                                if (!target.activity.hasToolCalls && targetActions.length === 0) {
-                                    target.activity = null;
+                                if (!target.activity.hasToolCalls && !target.thinking && targetActions.length === 0 && !target.hasAttachments) {
+                                    target.traceOpen = false;
                                 }
                             }
                         }

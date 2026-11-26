@@ -52,8 +52,16 @@ class AdminPanelProvider extends PanelProvider
                 fn (): View => view('filament.components.ai-app-head'),
             )
             ->renderHook(
+                PanelsRenderHook::USER_MENU_BEFORE,
+                fn (): View => view('filament.components.ai-copilot-trigger'),
+            )
+            ->renderHook(
                 PanelsRenderHook::BODY_END,
                 fn (): View => view('filament.components.ai-chat-head'),
+            )
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): View => view('filament.components.ai-copilot-drawer'),
             )
             ->sidebarCollapsibleOnDesktop()
             ->spa()

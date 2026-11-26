@@ -7,15 +7,16 @@ import {
     BookOpen,
     Bot,
     Calendar,
-    ChevronDown,
+    Check,
     Compass,
+    Copy,
     FileText,
     History,
     Image as ImageIcon,
     Paperclip,
     Plus,
+    RotateCcw,
     Send,
-    Sparkles,
     Square,
     Trash2,
     Trophy,
@@ -35,7 +36,7 @@ import AiActionApprovalCard from '@/components/AiActionApprovalCard.vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import ChatAiOrb from '@/components/ChatAiOrb.vue';
 import ChatNavigation from '@/components/ChatNavigation.vue';
-import ChatThinkingIndicator from '@/components/ChatThinkingIndicator.vue';
+import ChatThoughtTrace from '@/components/ChatThoughtTrace.vue';
 import MascotEmptyState from '@/components/MascotEmptyState.vue';
 import MobileBottomSheet from '@/components/MobileBottomSheet.vue';
 import OnboardingTour from '@/components/OnboardingTour.vue';
@@ -47,14 +48,11 @@ import {
     CardFooter,
     CardHeader,
 } from '@/components/ui/card';
-import {
-    Collapsible,
-    CollapsibleContent,
-    CollapsibleTrigger,
-} from '@/components/ui/collapsible';
 import { Textarea } from '@/components/ui/textarea';
 import { useMobile } from '@/composables/useMobile';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { describeToolStep, extractResultPills } from '@/lib/chatActivity';
+import type { ChatActivityStep } from '@/lib/chatActivity';
 import { resolveChatError, withErrorReference } from '@/lib/chatErrors';
 import { renderMarkdown } from '@/lib/markdown';
 import type { TourStep } from '@/lib/onboarding';
@@ -81,6 +79,12 @@ interface ChatMessage {
     thinking?: string;
     /** Whether the thinking collapsible is currently expanded. */
     thinkingOpen?: boolean;
+    /** Persisted or live tool-step trace for this reply. */
+    activitySteps?: ChatActivityStep[];
+    /** Whether the unified thought & activity trace is expanded. */
+    traceOpen?: boolean;
+    /** Elapsed thinking time in milliseconds while active. */
+    elapsedMs?: number;
     /** How long the model thought for (seconds), once the reply starts. */
     thinkingMs?: number;
     /** Internal: when the first thinking delta arrived (epoch ms). */
@@ -291,6 +295,42 @@ const isCreatingSession = ref(false);
 const isDeletingSession = ref(false);
 const isMobileHistoryOpen = ref(false);
 const aiActions = ref<PendingAiAction[]>([]);
+const copiedMessageIndex = ref<number | null>(null);
+let thinkingTicker: ReturnType<typeof setInterval> | null = null;
+
+const stopThinkingTicker = () => {
+    if (thinkingTicker) {
+        clearInterval(thinkingTicker);
+        thinkingTicker = null;
+    }
+};
+
+const copyAssistantReply = async (content: string, index: number) => {
+    if (!content || !navigator.clipboard) return;
+    try {
+        await navigator.clipboard.writeText(content);
+        copiedMessageIndex.value = index;
+        setTimeout(() => {
+            if (copiedMessageIndex.value === index) {
+                copiedMessageIndex.value = null;
+            }
+        }, 1500);
+    } catch {
+        // Ignore clipboard errors in restricted contexts.
+    }
+};
+
+const regenerateReply = (assistantIndex: number) => {
+    if (isLoading.value) return;
+    for (let i = assistantIndex - 1; i >= 0; i--) {
+        const candidate = messages.value[i];
+        if (candidate?.role === 'user' && candidate.content) {
+            inputMessage.value = candidate.content;
+            void sendMessage();
+            return;
+        }
+    }
+};
 
 // Abort controller for the in-flight reply, so the user can stop generation.
 let streamAbortController: AbortController | null = null;
@@ -447,11 +487,59 @@ watch(
     { immediate: true },
 );
 
-const thinkingLabel = (msg: ChatMessage): string => {
-    if (msg.typing && !msg.content) return 'Thinking…';
-    if (msg.thinkingMs) return `Thought for ${msg.thinkingMs}s`;
-    return 'View thinking';
+const buildInitialTraceSteps = (
+    userAttachments: ChatAttachment[] = [],
+): ChatActivityStep[] => {
+    const steps: ChatActivityStep[] = [
+        {
+            id: 'profile',
+            icon: 'users',
+            label: isAdmin.value
+                ? 'Reading workspace context'
+                : 'Reading your study profile',
+            status: 'completed',
+            pills: firstName.value
+                ? [
+                      {
+                          dot: 'violet',
+                          code: isAdmin.value ? 'AD' : 'STU',
+                          label: firstName.value,
+                          tag: 'you',
+                      },
+                  ]
+                : [],
+        },
+    ];
+
+    userAttachments.forEach((att, idx) => {
+        steps.push({
+            id: `att_${idx}`,
+            icon: att.kind === 'image' ? 'image' : 'file-text',
+            label:
+                att.kind === 'image'
+                    ? `Placing ${att.name}`
+                    : `Reading ${att.name}`,
+            status: 'completed',
+        });
+    });
+
+    steps.push({
+        id: 'analyze',
+        icon: 'sparkles',
+        label: 'Thinking through your request',
+        status: 'running',
+    });
+
+    return steps;
 };
+
+const hasTraceForMessage = (msg: ChatMessage): boolean =>
+    Boolean(
+        msg.typing ||
+        msg.thinking ||
+        msg.thinkingMs ||
+        (msg.activitySteps && msg.activitySteps.length > 0),
+    );
 
 const typeMessage = async (
     fullText: string,
@@ -635,20 +723,62 @@ const getXsrfToken = (): string | null => {
 };
 
 const normalizeMessages = (incoming: ChatMessage[]): ChatMessage[] => {
-    return incoming.map((msg) => ({
-        ...msg,
-        attachments: Array.isArray(msg.attachments)
-            ? msg.attachments.map((att) => ({
-                  name: att.name,
-                  size: att.size,
-                  mime: att.mime,
-                  kind: att.kind === 'image' ? 'image' : 'document',
-              }))
-            : undefined,
-        thinking: msg.thinking || undefined,
-        thinkingMs: msg.thinkingMs,
-        thinkingOpen: false,
-    }));
+    return incoming.map((msg) => {
+        const rawSteps = Array.isArray(msg.activitySteps)
+            ? msg.activitySteps
+            : [];
+        const hasToolSteps = rawSteps.length > 0;
+        const hasSavedTrace =
+            msg.role === 'assistant' &&
+            (hasToolSteps || Boolean(msg.thinking) || Boolean(msg.thinkingMs));
+        const resolvedSteps: ChatActivityStep[] = hasToolSteps
+            ? rawSteps
+            : hasSavedTrace
+              ? [
+                    {
+                        id: 'profile',
+                        icon: 'users',
+                        label: isAdmin.value
+                            ? 'Reading workspace context'
+                            : 'Reading your study profile',
+                        status: 'completed',
+                        pills: firstName.value
+                            ? [
+                                  {
+                                      dot: 'violet',
+                                      code: isAdmin.value ? 'AD' : 'STU',
+                                      label: firstName.value,
+                                      tag: 'you',
+                                  },
+                              ]
+                            : [],
+                    },
+                    {
+                        id: 'finish',
+                        icon: 'sparkles',
+                        label: 'Adding the finishing touches',
+                        status: 'completed',
+                    },
+                ]
+              : [];
+
+        return {
+            ...msg,
+            attachments: Array.isArray(msg.attachments)
+                ? msg.attachments.map((att) => ({
+                      name: att.name,
+                      size: att.size,
+                      mime: att.mime,
+                      kind: att.kind === 'image' ? 'image' : 'document',
+                  }))
+                : undefined,
+            thinking: msg.thinking || undefined,
+            activitySteps: resolvedSteps,
+            thinkingMs: msg.thinkingMs ?? (hasSavedTrace ? 1 : undefined),
+            thinkingOpen: false,
+            traceOpen: hasToolSteps || Boolean(msg.thinking),
+        };
+    });
 };
 
 const loadOlderSessions = async () => {
@@ -800,15 +930,31 @@ const streamMessage = async (
     sessionIdValue: number | string,
     userAttachments: ChatAttachment[],
 ) => {
-    // Show Echo's bubble (with typing dots) up front so the reply streams into
-    // a single bubble instead of a separate loading indicator in between.
+    // Show Echo's quiet Thinking trace up front so the reply streams cleanly
+    // into an open-canvas turn underneath.
+    const startedAt = Date.now();
     const assistantIndex =
         messages.value.push({
             role: 'assistant',
             content: '',
             typing: true,
             thinkingOpen: false,
+            traceOpen: true,
+            elapsedMs: 100,
+            thinkingStartedAt: startedAt,
+            activitySteps: buildInitialTraceSteps(userAttachments),
         }) - 1;
+
+    stopThinkingTicker();
+    thinkingTicker = setInterval(() => {
+        const target = messages.value[assistantIndex];
+        if (target && target.typing && !target.content) {
+            target.elapsedMs = Math.max(
+                100,
+                Date.now() - (target.thinkingStartedAt || startedAt),
+            );
+        }
+    }, 100);
 
     const controller = new AbortController();
     streamAbortController = controller;
@@ -902,19 +1048,82 @@ const streamMessage = async (
                         const event = JSON.parse(payload);
                         const target = messages.value[assistantIndex];
 
-                        if (event.type === 'reasoning_delta' && event.delta) {
-                            // The model is thinking — stream its reasoning
-                            // into the collapsible above the reply bubble.
+                        if (event.type === 'tool_call') {
+                            const steps = target.activitySteps ?? [];
+                            const filtered = steps.filter(
+                                (s) => s.id !== 'analyze',
+                            );
+                            filtered.forEach((s) => {
+                                if (s.status === 'running') {
+                                    s.status = 'completed';
+                                }
+                            });
+                            const toolName = String(
+                                event.tool_name || 'assistant_tool',
+                            );
+                            const described = describeToolStep(
+                                toolName,
+                                event.arguments,
+                            );
+                            filtered.push({
+                                id:
+                                    String(event.tool_id || '') ||
+                                    `${toolName}_${Date.now()}`,
+                                tool: toolName,
+                                icon: described.icon,
+                                label: described.label,
+                                badge: described.badge,
+                                status: 'running',
+                                pills: described.pills,
+                            });
+                            target.activitySteps = filtered;
+                            target.traceOpen = true;
+                            scrollToBottom();
+                        } else if (event.type === 'tool_result') {
+                            const steps = target.activitySteps ?? [];
+                            const toolName = String(event.tool_name || '');
+                            const step =
+                                [...steps]
+                                    .reverse()
+                                    .find(
+                                        (s) =>
+                                            s.tool === toolName &&
+                                            s.status === 'running',
+                                    ) ??
+                                steps.find((s) => s.status === 'running');
+                            if (step) {
+                                step.status =
+                                    event.successful === false
+                                        ? 'failed'
+                                        : 'completed';
+                                const resultPills = extractResultPills(
+                                    toolName,
+                                    typeof event.result === 'string'
+                                        ? event.result
+                                        : '',
+                                );
+                                if (resultPills.length > 0) {
+                                    step.pills = [
+                                        ...(step.pills ?? []),
+                                        ...resultPills,
+                                    ].slice(0, 4);
+                                }
+                            }
+                            scrollToBottom();
+                        } else if (
+                            event.type === 'reasoning_delta' &&
+                            event.delta
+                        ) {
                             if (!target.thinking) {
                                 target.thinking = '';
                                 target.thinkingOpen = true;
-                                target.thinkingStartedAt = Date.now();
+                                target.traceOpen = true;
+                                target.thinkingStartedAt =
+                                    target.thinkingStartedAt ?? Date.now();
                             }
                             target.thinking += event.delta;
                             scrollToBottom();
                         } else if (event.type === 'text_delta' && event.delta) {
-                            // The answer started — freeze the thinking timer
-                            // and collapse the reasoning out of the way.
                             if (
                                 target.thinkingStartedAt &&
                                 !target.thinkingMs
@@ -929,6 +1138,30 @@ const streamMessage = async (
                                 );
                                 target.thinkingOpen = false;
                             }
+                            if (target.activitySteps) {
+                                const hadTools = target.activitySteps.some(
+                                    (s) => Boolean(s.tool),
+                                );
+                                target.activitySteps.forEach((s) => {
+                                    if (s.status === 'running') {
+                                        s.status = 'completed';
+                                    }
+                                });
+                                if (
+                                    hadTools &&
+                                    !target.activitySteps.some(
+                                        (s) => s.id === 'finish',
+                                    )
+                                ) {
+                                    target.activitySteps.push({
+                                        id: 'finish',
+                                        icon: 'sparkles',
+                                        label: 'Adding the finishing touches',
+                                        status: 'completed',
+                                    });
+                                }
+                            }
+                            stopThinkingTicker();
                             assistantText += event.delta;
                             target.content = assistantText;
                             scrollToBottom();
@@ -951,7 +1184,39 @@ const streamMessage = async (
                 assistantIndex,
             );
         } else {
-            messages.value[assistantIndex].typing = false;
+            const target = messages.value[assistantIndex];
+            target.typing = false;
+            target.thinkingMs =
+                target.thinkingMs ??
+                Math.max(
+                    1,
+                    Math.round(
+                        (Date.now() - (target.thinkingStartedAt || startedAt)) /
+                            1000,
+                    ),
+                );
+            const hasRealSteps =
+                (target.activitySteps?.some(
+                    (s) => Boolean(s.tool) || s.id.startsWith('att_'),
+                ) ??
+                    false) ||
+                Boolean(target.thinking);
+            if (!hasRealSteps) {
+                const baseSteps = (target.activitySteps ?? []).filter(
+                    (s) => s.id !== 'analyze',
+                );
+                baseSteps.forEach((s) => {
+                    s.status = 'completed';
+                });
+                baseSteps.push({
+                    id: 'finish',
+                    icon: 'sparkles',
+                    label: 'Adding the finishing touches',
+                    status: 'completed',
+                });
+                target.activitySteps = baseSteps;
+                target.traceOpen = false;
+            }
         }
 
         return assistantText;
@@ -972,6 +1237,7 @@ const streamMessage = async (
         messages.value.splice(assistantIndex, 1);
         throw error;
     } finally {
+        stopThinkingTicker();
         if (streamAbortController === controller) {
             streamAbortController = null;
         }
@@ -1117,6 +1383,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+    stopThinkingTicker();
     if (attachmentErrorTimer) clearTimeout(attachmentErrorTimer);
     attachments.value.forEach((att) => {
         if (att.url) URL.revokeObjectURL(att.url);
@@ -1147,7 +1414,7 @@ onBeforeUnmount(() => {
             <!-- ─── Chat Pane ─── -->
             <Card
                 data-testid="chat-workspace"
-                class="relative min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-hidden rounded-none border-0 py-0 shadow-none md:rounded-xl md:border md:border-border/40"
+                class="relative min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-hidden rounded-none border-0 bg-[#fafafa] py-0 shadow-none md:rounded-xl md:border md:border-border/40 dark:bg-background"
                 :style="{ '--school-accent': brandAccentColor }"
                 @dragenter="onDragEnter"
                 @dragover="onDragOver"
@@ -1517,196 +1784,194 @@ onBeforeUnmount(() => {
                     </template>
 
                     <template v-else>
-                        <!-- Keyed by index (not id): chat messages only ever
-                             append, and the non-streaming fallback replaces
-                             the locally-pushed messages with persisted server
-                             messages after each reply. A stable index key keeps
-                             the same DOM node, so bubbles don't replay their
-                             entrance animation when the server data arrives. -->
-                        <div
-                            v-for="(msg, index) in messages"
-                            :key="index"
-                            class="message-enter flex w-full max-w-[88%] gap-2"
-                            :class="[
-                                msg.role === 'user'
-                                    ? 'message-enter-user ml-auto flex-row-reverse'
-                                    : 'message-enter-assistant',
-                            ]"
-                        >
+                        <div class="mx-auto w-full max-w-3xl space-y-6 py-2">
+                            <!-- Keyed by index (not id): chat messages only ever
+                                 append, and the non-streaming fallback replaces
+                                 the locally-pushed messages with persisted server
+                                 messages after each reply. A stable index key keeps
+                                 the same DOM node, so bubbles don't replay their
+                                 entrance animation when the server data arrives. -->
                             <div
+                                v-for="(msg, index) in messages"
+                                :key="index"
+                                class="message-enter flex w-full gap-3"
                                 :class="[
-                                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-full shadow-xs',
                                     msg.role === 'user'
-                                        ? 'bg-primary text-primary-foreground'
-                                        : 'overflow-hidden border border-border/60 bg-muted/80',
-                                ]"
-                            >
-                                <User
-                                    v-if="msg.role === 'user'"
-                                    class="h-3.5 w-3.5"
-                                />
-                                <ChatAiOrb
-                                    v-else
-                                    size="status"
-                                    :state="
-                                        msg.typing && isLoading
-                                            ? 'thinking'
-                                            : 'idle'
-                                    "
-                                    :color="brandAccentColor"
-                                />
-                            </div>
-                            <div
-                                v-if="msg.role === 'user'"
-                                :class="[
-                                    'rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-xs',
-                                    'rounded-tr-sm bg-primary text-primary-foreground',
+                                        ? 'message-enter-user ml-auto max-w-[85%] flex-row-reverse'
+                                        : 'message-enter-assistant',
                                 ]"
                             >
                                 <div
-                                    v-if="msg.attachments?.length"
-                                    class="mb-1.5 flex flex-wrap gap-1"
+                                    :class="[
+                                        'flex h-7 w-7 shrink-0 items-center justify-center rounded-full shadow-xs',
+                                        msg.role === 'user'
+                                            ? 'bg-zinc-200/90 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
+                                            : 'mt-0.5 overflow-hidden border border-border/60 bg-background',
+                                    ]"
                                 >
-                                    <div
-                                        v-for="(
-                                            att, attIndex
-                                        ) in msg.attachments"
-                                        :key="attIndex"
-                                        class="flex items-center gap-1 rounded-md bg-primary-foreground/10 px-1.5 py-0.5"
-                                    >
-                                        <img
-                                            v-if="
-                                                att.kind === 'image' && att.url
-                                            "
-                                            :src="att.url"
-                                            :alt="att.name"
-                                            class="h-4 w-4 rounded object-cover"
-                                        />
-                                        <FileText
-                                            v-else-if="att.kind === 'document'"
-                                            class="h-3 w-3 shrink-0"
-                                        />
-                                        <ImageIcon
-                                            v-else
-                                            class="h-3 w-3 shrink-0"
-                                        />
-                                        <span
-                                            class="max-w-[100px] truncate text-[10px] font-medium"
-                                        >
-                                            {{ att.name }}
-                                        </span>
-                                    </div>
-                                </div>
-                                {{ msg.content }}
-                            </div>
-                            <!-- Assistant side (chained to the user-bubble
-                                 v-if above — user messages must NEVER fall
-                                 through here): an optional thinking
-                                 collapsible stacked above the reply bubble. -->
-                            <div
-                                v-else
-                                class="flex min-w-0 flex-1 flex-col items-start gap-1.5"
-                            >
-                                <Collapsible
-                                    v-if="msg.thinking"
-                                    v-model:open="msg.thinkingOpen"
-                                    class="w-full"
-                                >
-                                    <CollapsibleTrigger
-                                        class="flex cursor-pointer items-center gap-1.5 rounded-md py-0.5 pr-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-                                    >
-                                        <Sparkles
-                                            class="h-3 w-3 shrink-0 text-[var(--school-accent,#f59e0b)]/80"
-                                            :class="{
-                                                'motion-safe:animate-pulse':
-                                                    msg.typing && !msg.content,
-                                            }"
-                                        />
-                                        <ChatThinkingIndicator
-                                            v-if="msg.typing && !msg.content"
-                                        />
-                                        <span v-else>{{
-                                            thinkingLabel(msg)
-                                        }}</span>
-                                        <ChevronDown
-                                            class="h-3 w-3 shrink-0 transition-transform duration-200"
-                                            :class="{
-                                                'rotate-180': msg.thinkingOpen,
-                                            }"
-                                        />
-                                    </CollapsibleTrigger>
-                                    <CollapsibleContent>
-                                        <!-- flex-col-reverse keeps the scroll
-                                             pinned to the newest reasoning
-                                             lines while they stream in. -->
-                                        <div
-                                            class="flex max-h-44 scrollbar-thin flex-col-reverse overflow-y-auto border-l-2 border-border/60 pl-2.5"
-                                        >
-                                            <div
-                                                class="text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground/90"
-                                            >
-                                                {{ msg.thinking }}
-                                            </div>
-                                        </div>
-                                    </CollapsibleContent>
-                                </Collapsible>
-
-                                <div
-                                    v-if="
-                                        msg.typing &&
-                                        !msg.content &&
-                                        !msg.thinking
-                                    "
-                                    class="rounded-2xl rounded-tl-sm border border-border/40 bg-muted/40 px-3.5 py-2.5 shadow-xs"
-                                >
-                                    <ChatThinkingIndicator
-                                        class="text-[11px] font-medium text-muted-foreground"
+                                    <User
+                                        v-if="msg.role === 'user'"
+                                        class="h-3.5 w-3.5"
+                                    />
+                                    <ChatAiOrb
+                                        v-else
+                                        size="status"
+                                        :state="
+                                            msg.typing && isLoading
+                                                ? 'thinking'
+                                                : 'idle'
+                                        "
+                                        :color="brandAccentColor"
                                     />
                                 </div>
-                                <span
-                                    v-else-if="msg.typing && msg.content"
-                                    class="rounded-2xl rounded-tl-sm border border-border/40 bg-muted/40 px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap text-foreground shadow-xs"
-                                    >{{ msg.content }}</span
-                                >
                                 <div
-                                    v-else-if="msg.content"
-                                    class="chat-markdown max-w-full rounded-2xl rounded-tl-sm border border-border/40 bg-muted/40 px-3.5 py-2.5 text-[13px] leading-relaxed text-foreground shadow-xs"
-                                    v-html="renderMarkdown(msg.content)"
-                                ></div>
+                                    v-if="msg.role === 'user'"
+                                    class="rounded-2xl rounded-tr-sm bg-zinc-200/80 px-4 py-2.5 text-[13.5px] leading-relaxed text-zinc-900 shadow-2xs dark:bg-zinc-800/90 dark:text-zinc-100"
+                                >
+                                    <div
+                                        v-if="msg.attachments?.length"
+                                        class="mb-1.5 flex flex-wrap gap-1"
+                                    >
+                                        <div
+                                            v-for="(
+                                                att, attIndex
+                                            ) in msg.attachments"
+                                            :key="attIndex"
+                                            class="flex items-center gap-1 rounded-md bg-background/70 px-1.5 py-0.5"
+                                        >
+                                            <img
+                                                v-if="
+                                                    att.kind === 'image' &&
+                                                    att.url
+                                                "
+                                                :src="att.url"
+                                                :alt="att.name"
+                                                class="h-4 w-4 rounded object-cover"
+                                            />
+                                            <FileText
+                                                v-else-if="
+                                                    att.kind === 'document'
+                                                "
+                                                class="h-3 w-3 shrink-0"
+                                            />
+                                            <ImageIcon
+                                                v-else
+                                                class="h-3 w-3 shrink-0"
+                                            />
+                                            <span
+                                                class="max-w-[100px] truncate text-[10px] font-medium"
+                                            >
+                                                {{ att.name }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    {{ msg.content }}
+                                </div>
+                                <!-- Assistant side (open-canvas): unified quiet
+                                     Thinking / Thought trace stacked above clean
+                                     open-canvas prose. -->
+                                <div
+                                    v-else
+                                    class="flex min-w-0 flex-1 flex-col items-start gap-2"
+                                >
+                                    <ChatThoughtTrace
+                                        v-if="hasTraceForMessage(msg)"
+                                        :open="msg.traceOpen !== false"
+                                        :active="
+                                            Boolean(msg.typing && !msg.content)
+                                        "
+                                        :elapsed-ms="msg.elapsedMs"
+                                        :thinking-seconds="msg.thinkingMs"
+                                        :steps="msg.activitySteps ?? []"
+                                        :thinking="msg.thinking"
+                                        @update:open="msg.traceOpen = $event"
+                                    />
+
+                                    <span
+                                        v-if="msg.typing && msg.content"
+                                        class="max-w-full text-[14px] leading-relaxed whitespace-pre-wrap text-foreground"
+                                        >{{ msg.content }}</span
+                                    >
+                                    <div
+                                        v-else-if="msg.content"
+                                        class="chat-markdown max-w-full text-[14px] leading-relaxed text-foreground"
+                                        v-html="renderMarkdown(msg.content)"
+                                    ></div>
+
+                                    <div
+                                        v-if="!msg.typing && msg.content"
+                                        class="flex items-center gap-2 pt-0.5"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                            @click="
+                                                copyAssistantReply(
+                                                    msg.content,
+                                                    index,
+                                                )
+                                            "
+                                        >
+                                            <Check
+                                                v-if="
+                                                    copiedMessageIndex === index
+                                                "
+                                                class="h-3 w-3 text-emerald-500"
+                                            />
+                                            <Copy v-else class="h-3 w-3" />
+                                            <span>{{
+                                                copiedMessageIndex === index
+                                                    ? 'Copied'
+                                                    : 'Copy'
+                                            }}</span>
+                                        </button>
+
+                                        <button
+                                            v-if="index === messages.length - 1"
+                                            type="button"
+                                            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                                            :disabled="isLoading"
+                                            @click="regenerateReply(index)"
+                                        >
+                                            <RotateCcw class="h-3 w-3" />
+                                            <span>Regenerate</span>
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
-                        </div>
 
-                        <div
-                            v-if="isAdmin && aiActions.length > 0"
-                            class="message-enter ml-9 flex max-w-3xl flex-col gap-3"
-                        >
-                            <AiActionApprovalCard
-                                v-for="action in aiActions"
-                                :key="action.id"
-                                :action="action"
-                                @updated="updateAiAction"
-                            />
-                        </div>
-
-                        <div
-                            v-if="showSuggestions"
-                            class="message-enter flex flex-wrap gap-1.5"
-                        >
-                            <button
-                                v-for="(chip, i) in suggestions"
-                                :key="i"
-                                @click="useSuggestion(chip.message)"
-                                class="cursor-pointer rounded-full border border-border/50 bg-muted/40 px-3 py-1.5 text-[11px] font-medium text-muted-foreground transition-all duration-200 hover:border-primary/30 hover:bg-primary/5 hover:text-foreground active:scale-95"
+                            <div
+                                v-if="isAdmin && aiActions.length > 0"
+                                class="message-enter ml-10 flex max-w-3xl flex-col gap-3"
                             >
-                                {{ chip.label }}
-                            </button>
+                                <AiActionApprovalCard
+                                    v-for="action in aiActions"
+                                    :key="action.id"
+                                    :action="action"
+                                    @updated="updateAiAction"
+                                />
+                            </div>
+
+                            <div
+                                v-if="showSuggestions"
+                                class="message-enter flex flex-wrap gap-1.5 pl-10"
+                            >
+                                <button
+                                    v-for="(chip, i) in suggestions"
+                                    :key="i"
+                                    @click="useSuggestion(chip.message)"
+                                    class="cursor-pointer rounded-full border border-border/50 bg-card/80 px-3 py-1.5 text-[11px] font-medium text-muted-foreground transition-all duration-200 hover:border-primary/30 hover:bg-primary/5 hover:text-foreground active:scale-95"
+                                >
+                                    {{ chip.label }}
+                                </button>
+                            </div>
                         </div>
                     </template>
                 </CardContent>
 
                 <CardFooter
                     v-if="!isNewChat"
-                    class="border-t border-border/40 bg-muted/20 px-2 py-2 pt-2 sm:p-3 sm:pt-3"
+                    class="border-t border-border/40 bg-background/80 px-2 py-2 pt-2 backdrop-blur-md sm:p-3 sm:pt-3"
                 >
                     <!-- Attachment validation error -->
                     <transition
@@ -1728,7 +1993,7 @@ onBeforeUnmount(() => {
                     <form
                         v-if="aiChatEnabled"
                         data-tour="chats-composer"
-                        class="flex w-full flex-col items-stretch gap-1.5"
+                        class="mx-auto flex w-full max-w-3xl flex-col items-stretch gap-1.5"
                         @submit.prevent="sendMessage"
                     >
                         <!-- Attached files -->

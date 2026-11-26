@@ -8,6 +8,7 @@ use App\Ai\Agents\BotAgent;
 use App\Ai\Agents\CoordinatorAgent;
 use App\Ai\Contracts\RequiresReplyGuard;
 use App\Ai\Support\AdminAssistantIntent;
+use App\Ai\Support\ChatActivityPresenter;
 use App\Models\AiBot;
 use App\Models\AiBudgetReservation;
 use App\Models\ChatSession;
@@ -208,6 +209,21 @@ class ChatService
             ->filter(fn (string $text) => trim($text) !== '')
             ->values()
             ->join("\n\n");
+    }
+
+    /**
+     * Convert tool call and result events from a streamed response into
+     * sanitized timeline steps for persistence and reload hydration.
+     *
+     * @param  Collection<int, mixed>  $events
+     * @return list<array<string, mixed>>
+     */
+    public function extractActivitySteps(Collection $events): array
+    {
+        return ChatActivityPresenter::fromEvents(
+            $events,
+            fn (string $text): string => $this->sanitizeOutput($text),
+        );
     }
 
     /**

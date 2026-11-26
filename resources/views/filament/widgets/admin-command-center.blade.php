@@ -38,6 +38,19 @@
                     <x-filament::icon icon="heroicon-o-plus-circle" />
                     Manage exams
                 </a>
+
+                @if (\App\Filament\Pages\AdminAiChat::canAccess())
+                    <button
+                        type="button"
+                        data-dashboard-echo-trigger
+                        x-data
+                        @click="$dispatch('echo-copilot-open')"
+                        class="admin-command-center__secondary-action cursor-pointer"
+                    >
+                        <x-filament::icon icon="heroicon-o-sparkles" />
+                        Ask Echo AI
+                    </button>
+                @endif
             </div>
         </div>
 

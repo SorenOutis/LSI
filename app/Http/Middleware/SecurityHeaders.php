@@ -17,7 +17,7 @@ class SecurityHeaders
         $response = $next($request);
 
         $isGraphify = $request->routeIs('admin.graphify.*');
-        $canEmbedInFrame = $isGraphify || $request->routeIs('library.file');
+        $canEmbedInFrame = $this->canEmbedInSameOriginFrame($request);
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', $canEmbedInFrame ? 'SAMEORIGIN' : 'DENY');
@@ -57,7 +57,7 @@ class SecurityHeaders
     {
         $nonce = Vite::cspNonce();
         $isGraphify = $request->routeIs('admin.graphify.*');
-        $canEmbedInFrame = $isGraphify || $request->routeIs('library.file');
+        $canEmbedInFrame = $this->canEmbedInSameOriginFrame($request);
 
         $directives = [
             "default-src 'self'",
@@ -82,6 +82,16 @@ class SecurityHeaders
         }
 
         return implode('; ', $directives);
+    }
+
+    private function canEmbedInSameOriginFrame(Request $request): bool
+    {
+        if ($request->routeIs('admin.graphify.*', 'library.file')) {
+            return true;
+        }
+
+        return $request->boolean('embed')
+            && $request->routeIs('filament.admin.pages.ai-chat', 'filament.admin.pages.ai-assistant-app');
     }
 
     private function shouldSendHsts(Request $request): bool

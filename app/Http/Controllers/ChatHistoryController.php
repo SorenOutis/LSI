@@ -625,6 +625,8 @@ class ChatHistoryController extends Controller
             ]);
             $session->touch();
 
+            $streamStartedAt = hrtime(true);
+
             $nativeStream = $this->chatService->stream(
                 $request->message,
                 $historyData,
@@ -710,7 +712,7 @@ class ChatHistoryController extends Controller
                 new Meta,
             );
 
-            $response->then(function ($streamedResponse) use ($session, $loggingContext) {
+            $response->then(function ($streamedResponse) use ($session, $loggingContext, $streamStartedAt) {
                 try {
                     // The SSE frames are sanitized on the way out, but the DB
                     // row must be sanitized too — history endpoints serve it
@@ -721,12 +723,16 @@ class ChatHistoryController extends Controller
                         $thinking = $this->chatService->sanitizeOutput(
                             $this->chatService->combineReasoning($streamedResponse->events)
                         );
+                        $activitySteps = $this->chatService->extractActivitySteps($streamedResponse->events);
+                        $elapsedMs = max(1, (int) round((hrtime(true) - $streamStartedAt) / 1_000_000));
 
                         $session->messages()->create([
                             'role' => 'assistant',
                             'bot_id' => $session->respondingBotId(),
                             'content' => $text,
                             'thinking' => $thinking !== '' ? $thinking : null,
+                            'activity_steps' => $activitySteps !== [] ? $activitySteps : null,
+                            'thinking_ms' => $elapsedMs,
                         ]);
                         $session->touch();
                     }
@@ -899,7 +905,7 @@ class ChatHistoryController extends Controller
     {
         $messages = $session->messages()
             ->with('bot:id,name,slug')
-            ->select(['id', 'session_id', 'bot_id', 'role', 'content', 'thinking', 'attachments', 'created_at'])
+            ->select(['id', 'session_id', 'bot_id', 'role', 'content', 'thinking', 'activity_steps', 'thinking_ms', 'attachments', 'created_at'])
             ->when($beforeId, fn ($query) => $query->where('id', '<', $beforeId))
             ->reorder()
             ->latest('id')
@@ -915,6 +921,8 @@ class ChatHistoryController extends Controller
                 'role' => $message->role,
                 'content' => $message->content,
                 'thinking' => $message->thinking,
+                'activitySteps' => $message->activity_steps ?? [],
+                'thinkingMs' => $message->thinking_ms ? max(1, (int) round($message->thinking_ms / 1000)) : null,
                 'attachments' => $message->attachments,
                 'bot' => $message->bot ? [
                     'id' => $message->bot->id,

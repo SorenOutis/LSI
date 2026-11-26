@@ -16,9 +16,13 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Responses\Data\Meta;
+use Laravel\Ai\Responses\Data\ToolCall as ToolCallData;
+use Laravel\Ai\Responses\Data\ToolResult as ToolResultData;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Streaming\Events\ReasoningDelta;
 use Laravel\Ai\Streaming\Events\TextDelta;
+use Laravel\Ai\Streaming\Events\ToolCall;
+use Laravel\Ai\Streaming\Events\ToolResult;
 
 beforeEach(function () {
     Setting::flushAllCaches();
@@ -344,4 +348,113 @@ it('persists streamed reasoning sanitized as well', function () {
     expect($assistant->content)->toBe('Final answer')
         ->and($assistant->thinking)->toContain('[REDACTED_APP_KEY]')
         ->and($assistant->thinking)->not->toContain('ThinkingSecret1234567890');
+});
+
+it('persists sanitized tool activity steps and thinking duration and exposes them on reload', function () {
+    $user = User::factory()->create(['is_admin' => true]);
+    $session = $user->chatSessions()->create(['title' => 'Activity Trace']);
+
+    $chatService = mock(ChatService::class, [app(AiChatLogger::class)])->makePartial();
+    $chatService->shouldReceive('stream')->andReturn(
+        new StreamableAgentResponse(
+            (string) Str::uuid7(),
+            function () {
+                $ts = (int) (microtime(true) * 1000);
+                yield new ToolCall(
+                    id: (string) Str::uuid7(),
+                    toolCall: new ToolCallData(
+                        id: 'call_1',
+                        name: 'students',
+                        arguments: ['search' => 'Angeline'],
+                    ),
+                    timestamp: $ts,
+                );
+                yield new ToolResult(
+                    id: (string) Str::uuid7(),
+                    toolResult: new ToolResultData(
+                        id: 'call_1',
+                        name: 'students',
+                        arguments: ['search' => 'Angeline'],
+                        result: json_encode([
+                            'students' => [
+                                [
+                                    'name' => 'Angeline APP_KEY=base64:SecretLeak1234567890',
+                                    'sections' => ['BSCS 3A'],
+                                    'system_level' => 4,
+                                ],
+                            ],
+                        ]),
+                    ),
+                    successful: true,
+                    error: null,
+                    timestamp: $ts + 10,
+                );
+                yield new TextDelta(
+                    id: (string) Str::uuid7(),
+                    messageId: (string) Str::uuid7(),
+                    delta: 'Found Angeline in BSCS 3A.',
+                    timestamp: $ts + 20,
+                );
+            },
+            new Meta('openai', 'test-model'),
+        )
+    );
+    app()->instance(ChatService::class, $chatService);
+
+    $response = $this->actingAs($user)
+        ->postJson(route('chats.stream', $session), ['message' => 'Find Angeline'])
+        ->assertSuccessful();
+
+    $streamed = $response->streamedContent();
+    expect($streamed)->toContain('tool_call')
+        ->and($streamed)->toContain('tool_result')
+        ->and($streamed)->toContain('[DONE]');
+
+    $assistant = $session->refresh()->messages()->where('role', 'assistant')->firstOrFail();
+
+    expect($assistant->thinking_ms)->toBeInt()->toBeGreaterThan(0)
+        ->and($assistant->activity_steps)->toBeArray()->toHaveCount(1)
+        ->and($assistant->activity_steps[0]['icon'])->toBe('users')
+        ->and($assistant->activity_steps[0]['label'])->toBe('Looking up enrolled students')
+        ->and($assistant->activity_steps[0]['pills'][0]['code'])->toBe('BSCS 3A')
+        ->and($assistant->activity_steps[0]['pills'][0]['label'])->toContain('[REDACTED_APP_KEY]')
+        ->and($assistant->activity_steps[0]['pills'][0]['label'])->not->toContain('SecretLeak1234567890');
+
+    // Reload via JSON API and Inertia page both return activitySteps + thinkingMs
+    $this->actingAs($user)
+        ->getJson("/api/chats/{$session->uuid}/messages")
+        ->assertOk()
+        ->assertJsonPath('data.1.activitySteps.0.icon', 'users')
+        ->assertJsonPath('data.1.activitySteps.0.pills.0.code', 'BSCS 3A')
+        ->assertJsonPath('data.1.thinkingMs', 1);
+
+    $this->actingAs($user)
+        ->get(route('chats.show', $session))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Chats')
+            ->where('activeSession.messages.1.activitySteps.0.label', 'Looking up enrolled students')
+            ->where('activeSession.messages.1.thinkingMs', 1));
+});
+
+it('persists thinking duration on conversational streamed turns without tool calls', function () {
+    AssistantAgent::fake(['Hello there!']);
+
+    $user = User::factory()->create();
+    $session = $user->chatSessions()->create(['title' => 'Greeting']);
+
+    $response = $this->actingAs($user)
+        ->postJson(route('chats.stream', $session), ['message' => 'hello'])
+        ->assertSuccessful();
+
+    expect($response->streamedContent())->toContain('[DONE]');
+
+    $assistant = $session->refresh()->messages()->where('role', 'assistant')->firstOrFail();
+
+    expect($assistant->thinking_ms)->toBeInt()->toBeGreaterThan(0);
+
+    $this->actingAs($user)
+        ->getJson("/api/chats/{$session->uuid}/messages")
+        ->assertOk()
+        ->assertJsonPath('data.1.thinkingMs', 1);
 });

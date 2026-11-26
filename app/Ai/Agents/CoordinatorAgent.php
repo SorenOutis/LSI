@@ -64,7 +64,7 @@ class CoordinatorAgent implements Agent, Conversational, HasTools, RequiresReply
             ."3. Use the sync ask tools when you need the answer to compose this reply; use delegate_to_bot only when the work can finish later.\n"
             ."4. You have no write tools. A specialist may propose a write, but it still requires human approval.\n"
             ."5. Never invent a specialist's result. If no tool returned it, say so.\n"
-            ."6. Summarize the result yourself: outcome, facts, next step.\n"
+            ."6. Synthesize the specialist's findings in a clear, natural human voice: lead with the takeaway, format lists or tables cleanly, and note the next step.\n"
             .'7. If the request spans workspaces or needs a platform action, escalate to the human administrator.';
 
         if (trim($this->userContext) !== '') {

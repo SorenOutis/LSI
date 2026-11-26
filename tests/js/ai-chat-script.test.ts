@@ -89,4 +89,64 @@ describe('ai-chat-script inline component', () => {
         expect(component.activeSessionId).toBe(42);
         expect(component.activeSessionUuid).toBe('uuid-42');
     });
+
+    it('builds attachment and conversational completion trace steps cleanly', () => {
+        const { component } = loadComponent();
+        const steps = component.buildInitialTraceSteps(false, [
+            { name: 'rubric.pdf', kind: 'document' },
+            { name: 'chart.png', kind: 'image' },
+        ]);
+
+        expect(steps.map((s: { label: string }) => s.label)).toEqual([
+            'Reading workspace context',
+            'Reading rubric.pdf',
+            'Placing chart.png',
+            'Thinking through your request',
+        ]);
+
+        const completed = component.buildCompletedConversationalSteps();
+        expect(completed.map((s: { label: string }) => s.label)).toEqual([
+            'Reading workspace context',
+            'Adding the finishing touches',
+        ]);
+    });
+
+    it('detects provider failure replies for the admin settings hint', () => {
+        const { component } = loadComponent();
+
+        expect(
+            component.isErrorReply({
+                role: 'assistant',
+                typing: false,
+                content: 'Sorry, something went wrong. Please try again in a moment.',
+            }),
+        ).toBe(true);
+
+        expect(
+            component.isErrorReply({
+                role: 'assistant',
+                typing: false,
+                content: 'Here are the quiz questions you requested.',
+            }),
+        ).toBe(false);
+    });
+
+    it('provides contextual follow-up prompt pills matching the previous user turn', () => {
+        const { component } = loadComponent();
+        component.messages = [
+            { role: 'user', content: 'hello' },
+            { role: 'assistant', content: 'Hi Admin! How can I help today?' },
+        ];
+
+        const greetingFollowUps = component.followUpPrompts(component.messages[1], 1);
+        expect(greetingFollowUps).toHaveLength(2);
+        expect(greetingFollowUps[0].label).toContain('workspace pulse check');
+
+        component.messages = [
+            { role: 'user', content: 'How are exam scores looking?' },
+            { role: 'assistant', content: 'Your recent exams look healthy.' },
+        ];
+        const examFollowUps = component.followUpPrompts(component.messages[1], 1);
+        expect(examFollowUps[0].label).toContain('submissions');
+    });
 });
