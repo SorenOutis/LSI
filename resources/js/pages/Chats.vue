@@ -2261,7 +2261,7 @@ onBeforeUnmount(() => {
                                                 composerMenuItems.length > 0
                                             "
                                             data-testid="chats-composer-menu"
-                                            class="absolute inset-x-0 bottom-full z-40 mb-2 rounded-xl border border-border bg-card p-1.5 text-left shadow-xl"
+                                            class="absolute inset-x-0 bottom-full z-50 mb-2 rounded-xl border border-border bg-card p-1.5 text-left shadow-xl"
                                         >
                                             <button
                                                 v-for="(
@@ -2859,7 +2859,7 @@ onBeforeUnmount(() => {
                                 composerMenuOpen && composerMenuItems.length > 0
                             "
                             data-testid="chats-composer-menu"
-                            class="absolute inset-x-0 bottom-full z-40 mb-2 rounded-xl border border-border bg-card p-1.5 text-left shadow-xl"
+                            class="absolute inset-x-0 bottom-full z-50 mb-2 rounded-xl border border-border bg-card p-1.5 text-left shadow-xl"
                         >
                             <button
                                 v-for="(item, mIdx) in composerMenuItems"
