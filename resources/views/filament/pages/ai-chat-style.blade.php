@@ -74,24 +74,44 @@
             animation: echo-step-pulse 1.9s ease-in-out infinite;
         }
 
-        .echo-markdown ul {
-            list-style-type: disc;
-            padding-left: 1.25rem;
-            margin: 0.5rem 0;
+        .echo-markdown > :first-child {
+            margin-top: 0;
         }
 
-        .echo-markdown ol {
+        .echo-markdown > :last-child {
+            margin-bottom: 0;
+        }
+
+        .echo-markdown .echo-md-p {
+            margin: 0.65rem 0;
+            line-height: 1.7;
+        }
+
+        .echo-markdown h2,
+        .echo-markdown h3,
+        .echo-markdown h4,
+        .echo-markdown h5 {
+            margin-top: 1.1rem;
+            margin-bottom: 0.45rem;
+        }
+
+        .echo-markdown ul,
+        .echo-markdown .echo-md-ul {
+            list-style-type: disc;
+            padding-left: 1.35rem;
+            margin: 0.55rem 0;
+        }
+
+        .echo-markdown ol,
+        .echo-markdown .echo-md-ol {
             list-style-type: decimal;
-            padding-left: 1.25rem;
-            margin: 0.5rem 0;
+            padding-left: 1.35rem;
+            margin: 0.55rem 0;
         }
 
         .echo-markdown li {
-            margin: 0.2rem 0;
-        }
-
-        .echo-markdown p + p {
-            margin-top: 0.5rem;
+            margin: 0.25rem 0;
+            line-height: 1.65;
         }
 
         .echo-trace-step {
