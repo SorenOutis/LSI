@@ -226,7 +226,7 @@
 
             @if (! $embedded)
             {{-- Top Navbar / Quiet Editorial Copilot Header --}}
-            <header class="flex h-12 shrink-0 items-center justify-between border-b border-zinc-200/60 bg-[#fafafa]/85 px-3.5 backdrop-blur-md dark:border-zinc-800/60 dark:bg-zinc-950/85">
+            <header class="relative z-30 flex h-12 shrink-0 items-center justify-between border-b border-zinc-200/60 bg-[#fafafa]/85 px-3.5 backdrop-blur-md dark:border-zinc-800/60 dark:bg-zinc-950/85">
                 <div class="flex items-center gap-1.5">
                     <a
                         href="/admin"
@@ -297,7 +297,7 @@
                 <div class="flex items-center gap-1">
                     {{-- Inline Model Switcher (Super Admin) / Read-only pill (Workspace Admin) --}}
                     <div class="relative hidden sm:block" @keydown.escape.window="modelMenuOpen = false">
-                        <template x-if="isSuperAdmin">
+                        @if ($isSuperAdmin ?? false)
                             <div>
                                 <button
                                     type="button"
@@ -359,8 +359,7 @@
                                     </div>
                                 </div>
                             </div>
-                        </template>
-                        <template x-if="!isSuperAdmin">
+                        @else
                             <a
                                 href="{{ $aiBotsSettingsUrl }}"
                                 class="flex items-center gap-1.5 rounded-full bg-zinc-200/50 px-2.5 py-1 text-[11px] text-zinc-600 transition hover:bg-zinc-200/80 hover:text-zinc-900 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
@@ -371,7 +370,7 @@
                                 <span class="text-zinc-300 dark:text-zinc-700">·</span>
                                 <span class="font-mono text-[10px] text-zinc-500 dark:text-zinc-400" x-text="modelName">{{ $modelName }}</span>
                             </a>
-                        </template>
+                        @endif
                     </div>
 
                     {{-- Saved Response-Style Preferences Popover --}}
