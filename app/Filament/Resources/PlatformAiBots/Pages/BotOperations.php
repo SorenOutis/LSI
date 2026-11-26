@@ -9,9 +9,13 @@ use App\Jobs\RunAiBotRoutine;
 use App\Models\AiBot;
 use App\Models\AiBotRoutine;
 use App\Models\PendingAiAction;
+use App\Models\Workspace;
+use App\Services\AiBotChitchatService;
 use App\Services\AiBotOperationsDashboardService;
 use App\Services\PendingAiActionService;
+use App\Support\AiBotChitchat;
 use App\Support\AiBotsGate;
+use App\Support\WorkspaceContext;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
@@ -331,5 +335,102 @@ class BotOperations extends Page
             ->title('Action rejected')
             ->body($action->title)
             ->send();
+    }
+
+    public function triggerChitchat(): void
+    {
+        abort_unless((bool) auth()->user()?->is_super_admin, 403);
+
+        if (! AiBotsGate::enabled()) {
+            Notification::make()
+                ->danger()
+                ->title('AI bots are disabled')
+                ->body(AiBotsGate::disabledMessage())
+                ->send();
+
+            return;
+        }
+
+        if (! AiBotChitchat::enabled()) {
+            Notification::make()
+                ->warning()
+                ->title('Bot office chitchat is disabled')
+                ->body('Enable Bot Office Chitchat in Platform Settings first.')
+                ->send();
+
+            return;
+        }
+
+        $workspace = $this->resolveChitchatWorkspace();
+
+        if (! $workspace) {
+            Notification::make()
+                ->warning()
+                ->title('Need at least 2 active bots')
+                ->body('Create or wake up at least 2 active bots in the selected workspace to start office chitchat.')
+                ->send();
+
+            return;
+        }
+
+        if (AiBotChitchat::effectiveProviders() === []) {
+            Notification::make()
+                ->warning()
+                ->title('No chitchat provider configured')
+                ->body('Add a Groq or other chitchat provider in Platform Settings.')
+                ->send();
+
+            return;
+        }
+
+        $messages = app(AiBotChitchatService::class)->generateExchange($workspace, ignoreInterval: true);
+
+        if ($messages === []) {
+            Notification::make()
+                ->warning()
+                ->title('Could not generate chitchat')
+                ->body('All configured chitchat providers failed or the daily cap was reached.')
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->success()
+            ->title('Office chitchat posted')
+            ->body('Bots just exchanged a quick line in the 3D office.')
+            ->send();
+    }
+
+    private function resolveChitchatWorkspace(): ?Workspace
+    {
+        $requestedId = ctype_digit($this->workspaceFilter) ? (int) $this->workspaceFilter : null;
+
+        if ($this->workspaceFilter === '' && ! $requestedId) {
+            $requestedId = app(WorkspaceContext::class)->id();
+        }
+
+        if ($requestedId) {
+            $workspace = Workspace::query()
+                ->whereKey($requestedId)
+                ->whereNull('archived_at')
+                ->first();
+
+            if ($workspace && AiBot::query()->withoutGlobalScope('workspace')->where('workspace_id', $workspace->id)->active()->count() >= 2) {
+                return $workspace;
+            }
+
+            return null;
+        }
+
+        return Workspace::query()
+            ->whereNull('archived_at')
+            ->orderBy('id')
+            ->get()
+            ->first(fn (Workspace $ws): bool => AiBot::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $ws->id)
+                ->active()
+                ->count() >= 2);
     }
 }
