@@ -22,6 +22,8 @@ const loadComponent = (config: Record<string, unknown> = {}) => {
     const fakeWindow: Record<string, unknown> = {
         Alpine: { data },
         innerWidth: 1200,
+        location: { search: '' },
+        addEventListener: vi.fn(),
         matchMedia: () => ({ matches: false }),
         localStorage: {
             getItem: (key: string) => storage[key] ?? null,
@@ -422,5 +424,81 @@ describe('ai-chat-script inline component', () => {
         expect(component.examPreviewActionId).toBe('upd-1');
         expect(component.examEditor?.questions[0].text).toBe('Revised Q1');
         expect(component.canEditExamDraft).toBe(true);
+    });
+
+    it('hydrates initialMessages synchronously on init and guards selectSession against welcome-screen flash and stale responses', async () => {
+        const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+            if (url.includes('/api/ai-actions')) {
+                return { ok: true, json: async () => ({ data: [] }) };
+            }
+            return { ok: true, json: async () => ({ data: [] }) };
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { component } = loadComponent({
+            initialActiveSession: { id: 42, uuid: 'uuid-42', title: 'Existing Chat', mode: 'solo', bot: null, participantBotIds: [] },
+            initialMessages: [
+                { id: 1, role: 'user', content: 'Hello Echo', activitySteps: [], attachments: [] },
+                { id: 2, role: 'assistant', content: 'Hi Admin!', activitySteps: [], attachments: [] },
+            ],
+        });
+        component.$watch = vi.fn();
+        component.$nextTick = (cb: () => void) => cb();
+        component.$refs = {};
+        component.scrollToBottom = vi.fn();
+        component.init();
+
+        expect(component.isLoadingSession).toBe(false);
+        expect(component.messages).toHaveLength(2);
+        expect(component.messages[0].content).toBe('Hello Echo');
+        expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('/messages'))).toBe(false);
+
+        // Switching sessions sets isLoadingSession synchronously before messages clear,
+        // and drops stale out-of-order responses when a second switch starts immediately.
+        let resolveFirst!: (value: unknown) => void;
+        let resolveSecond!: (value: unknown) => void;
+        const switchFetch = vi.fn((url: string) => {
+            if (url.includes('/api/chats/u-101/messages')) {
+                return new Promise((resolve) => {
+                    resolveFirst = resolve;
+                });
+            }
+            if (url.includes('/api/chats/u-102/messages')) {
+                return new Promise((resolve) => {
+                    resolveSecond = resolve;
+                });
+            }
+            return Promise.resolve({ ok: true, json: async () => ({ data: [] }) });
+        });
+        vi.stubGlobal('fetch', switchFetch);
+
+        const firstPromise = component.selectSession({ id: 101, uuid: 'u-101', title: 'First' }, false);
+        expect(component.isLoadingSession).toBe(true);
+        expect(component.messages).toHaveLength(0);
+
+        const secondPromise = component.selectSession({ id: 102, uuid: 'u-102', title: 'Second' }, false);
+        expect(component.isLoadingSession).toBe(true);
+
+        resolveSecond({
+            ok: true,
+            json: async () => ({
+                session: { id: 102, uuid: 'u-102', title: 'Second' },
+                data: [{ id: 20, role: 'user', content: 'Second session msg' }],
+            }),
+        });
+        await secondPromise;
+        expect(component.isLoadingSession).toBe(false);
+        expect(component.messages.map((m: { content: string }) => m.content)).toEqual(['Second session msg']);
+
+        resolveFirst({
+            ok: true,
+            json: async () => ({
+                session: { id: 101, uuid: 'u-101', title: 'First' },
+                data: [{ id: 10, role: 'user', content: 'Stale first msg' }],
+            }),
+        });
+        await firstPromise;
+        expect(component.messages.map((m: { content: string }) => m.content)).toEqual(['Second session msg']);
+        vi.unstubAllGlobals();
     });
 });
