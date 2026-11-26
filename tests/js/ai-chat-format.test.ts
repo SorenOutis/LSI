@@ -15,6 +15,12 @@ interface EchoChatGlobal {
         toolName: string,
         rawResult?: string,
     ) => Array<{ dot: string; code: string | null; label: string; tag: string | null }>;
+    setWorkspaceEntities: (list: Array<{ type: string; label: string; url: string }>) => void;
+    resolvePillHref: (
+        pill: { dot: string; code: string | null; label: string; tag: string | null },
+        entities?: Array<{ type: string; label: string; url: string }>,
+    ) => string | null;
+    extractMessageArtifact: (raw: string) => { kind: string; title: string; content: string; extension: string } | null;
 }
 
 const source = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
@@ -108,6 +114,46 @@ describe('ai-chat-format helpers', () => {
             { dot: 'slate', code: 'SEC', label: '2 sections', tag: null },
             { dot: 'blue', code: 'EXAM', label: '6 exams', tag: '5 live' },
         ]);
+    });
+
+    it('renders unclosed streaming fenced code blocks and deep-links workspace entities', () => {
+        const echoChat = loadEchoChat();
+
+        const streamingCode = echoChat.formatMarkdown('```sql\nSELECT * FROM users');
+        expect(streamingCode).toContain('<pre');
+        expect(streamingCode).toContain('SELECT * FROM users');
+
+        echoChat.setWorkspaceEntities([
+            { type: 'section', label: 'BSCS 3A', url: '/admin/sections/5/edit' },
+            { type: 'exam', label: 'Quiz: Queues', url: '/admin/exams/13/edit' },
+        ]);
+
+        const linked = echoChat.formatMarkdown('Check BSCS 3A for Quiz: Queues.');
+        expect(linked).toContain('href="/admin/sections/5/edit"');
+        expect(linked).toContain('href="/admin/exams/13/edit"');
+        expect(linked).toContain('target="_top"');
+    });
+
+    it('resolves clickable pill URLs and extracts structured CSV/document artifacts', () => {
+        const echoChat = loadEchoChat();
+
+        expect(
+            echoChat.resolvePillHref({ dot: 'violet', code: 'STU', label: '13 students', tag: null }),
+        ).toBe('/admin/users');
+        expect(
+            echoChat.resolvePillHref(
+                { dot: 'blue', code: 'SEC', label: 'BSCS 3A', tag: null },
+                [{ type: 'section', label: 'BSCS 3A', url: '/admin/sections/5/edit' }],
+            ),
+        ).toBe('/admin/sections');
+
+        const csvArtifact = echoChat.extractMessageArtifact('```csv\nName,Score\nAda,98\nBob,91\n```');
+        expect(csvArtifact).toEqual({
+            kind: 'csv',
+            title: 'Exported CSV Table',
+            content: 'Name,Score\nAda,98\nBob,91',
+            extension: 'csv',
+        });
     });
 });
 

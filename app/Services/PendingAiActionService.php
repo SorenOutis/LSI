@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Ai\Support\ArtifactDraftPresenter;
 use App\Ai\Support\ExamDraftPresenter;
 use App\Exceptions\PendingAiActionException;
+use App\Models\Announcement;
+use App\Models\Assignment;
 use App\Models\ChatSession;
 use App\Models\Exam;
 use App\Models\PendingAiAction;
@@ -843,6 +846,202 @@ class PendingAiActionService
         return PendingAiAction::query()->with('workspace:id,public_id,name')->findOrFail($action->id);
     }
 
+    /**
+     * Save inline edits to a staged or executed announcement/assignment artifact draft.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $auditMetadata
+     */
+    public function updateArtifactDraft(
+        PendingAiAction $action,
+        User $user,
+        ?string $nonce,
+        array $input,
+        array $auditMetadata = [],
+    ): PendingAiAction {
+        $this->assertActor($action, $user);
+        $this->assertWorkspaceAccess($user, (int) $action->workspace_id);
+
+        if (! in_array($action->action_type, ['post_announcement', 'update_announcement', 'create_assignment', 'update_assignment'], true)) {
+            throw new PendingAiActionException('Only announcement and assignment artifacts can be edited inline.', 422);
+        }
+
+        $isExecuted = $action->status === PendingAiAction::STATUS_EXECUTED;
+        if (! $isExecuted) {
+            if (! is_string($nonce) || $nonce === '') {
+                throw new PendingAiActionException('The approval token is missing. Refresh the action and try again.', 403);
+            }
+            $this->assertIntegrity($action, $nonce);
+        }
+
+        $expired = DB::transaction(function () use ($action, $user, $nonce, $input, $auditMetadata, $isExecuted): bool {
+            $locked = PendingAiAction::query()->lockForUpdate()->findOrFail($action->id);
+            $this->assertActor($locked, $user);
+
+            if (! $isExecuted) {
+                $this->assertIntegrity($locked, (string) $nonce);
+                if ($locked->status !== PendingAiAction::STATUS_PENDING) {
+                    throw new PendingAiActionException("This action is already {$locked->status}.", 409);
+                }
+                if ($locked->expires_at->isPast()) {
+                    $locked->forceFill(['status' => PendingAiAction::STATUS_EXPIRED])->save();
+                    $this->audit($locked, 'expired', $auditMetadata);
+
+                    return true;
+                }
+            } elseif ($locked->status !== PendingAiAction::STATUS_EXECUTED) {
+                throw new PendingAiActionException("This action is already {$locked->status}.", 409);
+            }
+
+            $existingPayload = is_array($locked->payload) ? $locked->payload : [];
+            $existingChanges = is_array($existingPayload['changes'] ?? null) ? $existingPayload['changes'] : [];
+            $nextRevision = max(1, (int) ($locked->preview['revision'] ?? 1)) + 1;
+
+            if (in_array($locked->action_type, ['post_announcement', 'update_announcement'], true)) {
+                $title = Str::limit(trim((string) ($input['title'] ?? '')), 255, '');
+                $description = trim((string) ($input['description'] ?? ''));
+                $link = isset($input['link']) && trim((string) $input['link']) !== '' ? trim((string) $input['link']) : null;
+
+                if ($title === '') {
+                    throw new PendingAiActionException('Announcement title cannot be empty.', 422);
+                }
+                if ($description === '') {
+                    $description = $title;
+                }
+
+                if ($isExecuted) {
+                    $recordId = (int) ($existingPayload['announcement_id'] ?? 0);
+                    if ($recordId <= 0 && is_string($locked->result) && preg_match('/\(ID\s+(\d+)\)/i', $locked->result, $match)) {
+                        $recordId = (int) $match[1];
+                    }
+                    $announcement = $recordId > 0
+                        ? Announcement::query()->where('workspace_id', $locked->workspace_id)->find($recordId)
+                        : null;
+                    if (! $announcement) {
+                        throw new PendingAiActionException('The created announcement could not be found in this workspace.', 404);
+                    }
+                    $announcement->forceFill([
+                        'title' => $title,
+                        'description' => $description,
+                        'link' => $link,
+                    ])->save();
+                }
+
+                $newPayload = $locked->action_type === 'update_announcement'
+                    ? array_merge($existingPayload, [
+                        'changes' => array_merge($existingChanges, [
+                            'title' => $title,
+                            'description' => $description,
+                            'link' => $link,
+                        ]),
+                    ])
+                    : [
+                        'title' => $title,
+                        'description' => $description,
+                        'link' => $link,
+                    ];
+
+                $newPreview = [
+                    'changes' => [
+                        ['field' => 'Title', 'before' => null, 'after' => $title],
+                        ['field' => 'Body', 'before' => null, 'after' => $description],
+                        ['field' => 'Link', 'before' => null, 'after' => $link],
+                    ],
+                    'policy' => $locked->preview['policy'] ?? null,
+                    'policy_checks' => $locked->preview['policy_checks'] ?? [],
+                    'revision' => $nextRevision,
+                ];
+
+                $newHash = $this->payloadHash($newPayload, $newPreview);
+                $locked->forceFill([
+                    'summary' => "Post \"{$title}\" immediately to student dashboards.",
+                    'payload' => $newPayload,
+                    'payload_hash' => $newHash,
+                    'preview' => $newPreview,
+                ])->save();
+            } else {
+                $title = Str::limit(trim((string) ($input['title'] ?? '')), 255, '');
+                $description = isset($input['description']) ? trim((string) $input['description']) : null;
+                $maxScore = max(1, min(1000, (int) ($input['max_score'] ?? $existingChanges['max_score'] ?? $existingPayload['max_score'] ?? 100)));
+                $dueDateRaw = isset($input['due_date']) && trim((string) $input['due_date']) !== ''
+                    ? trim((string) $input['due_date'])
+                    : ($existingChanges['due_date'] ?? $existingPayload['due_date'] ?? null);
+
+                if ($title === '') {
+                    throw new PendingAiActionException('Assignment title cannot be empty.', 422);
+                }
+
+                $dueCarbon = $dueDateRaw ? Carbon::parse((string) $dueDateRaw) : null;
+
+                if ($isExecuted) {
+                    $recordId = (int) ($existingPayload['assignment_id'] ?? 0);
+                    if ($recordId <= 0 && is_string($locked->result) && preg_match('/\(ID\s+(\d+)\)/i', $locked->result, $match)) {
+                        $recordId = (int) $match[1];
+                    }
+                    $assignment = $recordId > 0
+                        ? Assignment::query()->where('workspace_id', $locked->workspace_id)->find($recordId)
+                        : null;
+                    if (! $assignment) {
+                        throw new PendingAiActionException('The created assignment could not be found in this workspace.', 404);
+                    }
+                    $assignment->forceFill([
+                        'title' => $title,
+                        'description' => $description,
+                        'max_score' => $maxScore,
+                        'due_date' => $dueCarbon ?? $assignment->due_date,
+                    ])->save();
+                }
+
+                $newPayload = $locked->action_type === 'update_assignment'
+                    ? array_merge($existingPayload, [
+                        'changes' => array_merge($existingChanges, [
+                            'title' => $title,
+                            'description' => $description,
+                            'max_score' => $maxScore,
+                            'due_date' => $dueCarbon?->toIso8601String(),
+                        ]),
+                    ])
+                    : array_merge($existingPayload, [
+                        'title' => $title,
+                        'description' => $description,
+                        'max_score' => $maxScore,
+                        'due_date' => $dueCarbon?->toIso8601String(),
+                    ]);
+
+                $newPreview = [
+                    'changes' => [
+                        ['field' => 'Title', 'before' => null, 'after' => $title],
+                        ['field' => 'Max Score', 'before' => null, 'after' => $maxScore],
+                        ['field' => 'Due Date', 'before' => null, 'after' => $dueCarbon?->format('M d, Y g:i A') ?? 'Not set'],
+                    ],
+                    'policy' => $locked->preview['policy'] ?? null,
+                    'policy_checks' => $locked->preview['policy_checks'] ?? [],
+                    'revision' => $nextRevision,
+                ];
+
+                $newHash = $this->payloadHash($newPayload, $newPreview);
+                $locked->forceFill([
+                    'payload' => $newPayload,
+                    'payload_hash' => $newHash,
+                    'preview' => $newPreview,
+                ])->save();
+            }
+
+            $this->audit($locked, 'artifact_draft_updated', array_merge($auditMetadata, [
+                'revision' => $nextRevision,
+                'executed' => $isExecuted,
+            ]));
+
+            return false;
+        });
+
+        if ($expired) {
+            throw new PendingAiActionException('This approval request expired. Ask Echo to prepare it again.', 410);
+        }
+
+        return PendingAiAction::query()->with('workspace:id,public_id,name')->findOrFail($action->id);
+    }
+
     /** @param array<string, mixed> $auditMetadata */
     public function reject(PendingAiAction $action, User $user, string $nonce, array $auditMetadata = []): PendingAiAction
     {
@@ -920,6 +1119,7 @@ class PendingAiActionService
             ] : null,
             'changes' => $action->preview['changes'] ?? [],
             'examDraft' => ExamDraftPresenter::present($action),
+            'artifactDraft' => ArtifactDraftPresenter::present($action),
             'createdAt' => $action->created_at?->toIso8601String(),
             'expiresAt' => $action->expires_at?->toIso8601String(),
             'approvedAt' => $action->approved_at?->toIso8601String(),

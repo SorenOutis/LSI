@@ -8,6 +8,10 @@
         provider: '{{ $provider }}',
         providerLabel: '{{ $providerLabel }}',
         modelName: '{{ $modelName }}',
+        availableModels: {{ Js::from($availableModels ?? []) }},
+        isSuperAdmin: {{ Js::from($isSuperAdmin ?? false) }},
+        userPreferences: {{ Js::from($userPreferences ?? ['responseStyle' => 'balanced', 'customInstructions' => '']) }},
+        workspaceEntities: {{ Js::from($workspaceEntities ?? []) }},
         aiSettingsUrl: {{ Js::from($aiBotsSettingsUrl) }},
         workspace: {{ Js::from($workspace) }},
         adminUser: {{ Js::from($adminUser) }},
@@ -289,20 +293,161 @@
                     </div>
                 </div>
 
-                {{-- Status pill & ghost actions --}}
+                {{-- Status pill, Model Switcher, Style Preferences & ghost actions --}}
                 <div class="flex items-center gap-1">
-                    <a
-                        href="{{ $aiBotsSettingsUrl }}"
-                        class="hidden items-center gap-1.5 rounded-full bg-zinc-200/50 px-2.5 py-1 text-[11px] text-zinc-600 transition hover:bg-zinc-200/80 hover:text-zinc-900 sm:flex dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                        title="Configure AI provider & model"
-                    >
-                        <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                        <span class="font-medium" x-text="providerLabel">{{ $providerLabel }}</span>
-                        <span class="text-zinc-300 dark:text-zinc-700">·</span>
-                        <span class="font-mono text-[10px] text-zinc-500 dark:text-zinc-400" x-text="modelName">{{ $modelName }}</span>
-                    </a>
+                    {{-- Inline Model Switcher (Super Admin) / Read-only pill (Workspace Admin) --}}
+                    <div class="relative hidden sm:block" @keydown.escape.window="modelMenuOpen = false">
+                        <template x-if="isSuperAdmin">
+                            <div>
+                                <button
+                                    type="button"
+                                    @click="modelMenuOpen = !modelMenuOpen; styleMenuOpen = false"
+                                    data-ai-model-switcher
+                                    class="flex cursor-pointer items-center gap-1.5 rounded-full bg-zinc-200/50 px-2.5 py-1 text-[11px] text-zinc-600 transition hover:bg-zinc-200/80 hover:text-zinc-900 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                                    title="Switch active AI model"
+                                >
+                                    <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                                    <span class="font-medium" x-text="providerLabel">{{ $providerLabel }}</span>
+                                    <span class="text-zinc-300 dark:text-zinc-700">·</span>
+                                    <span class="max-w-[140px] truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400" x-text="modelName">{{ $modelName }}</span>
+                                    <svg class="h-3 w-3 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                                    </svg>
+                                </button>
+
+                                <div
+                                    x-show="modelMenuOpen"
+                                    x-cloak
+                                    @click.outside="modelMenuOpen = false"
+                                    data-ai-model-menu
+                                    class="absolute end-0 top-full z-50 mt-1.5 w-72 rounded-2xl border border-zinc-200/90 bg-white p-2 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
+                                >
+                                    <div class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Switch Model</div>
+                                    <div class="mt-1 max-h-52 space-y-0.5 overflow-y-auto">
+                                        <template x-for="m in availableModels" :key="m.id">
+                                            <button
+                                                type="button"
+                                                @click="selectModel(m.id)"
+                                                :disabled="modelSwitching"
+                                                class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                                                :class="modelName === m.id ? 'bg-amber-500/10 text-zinc-950 dark:bg-amber-400/12 dark:text-white' : 'text-zinc-700 dark:text-zinc-300'"
+                                            >
+                                                <div class="min-w-0">
+                                                    <p class="truncate font-medium" x-text="m.label"></p>
+                                                    <p class="truncate font-mono text-[10px] text-zinc-400" x-text="m.id"></p>
+                                                </div>
+                                                <div class="flex shrink-0 items-center gap-1.5">
+                                                    <span class="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400" x-text="m.tier"></span>
+                                                    <svg x-show="modelName === m.id" class="h-3.5 w-3.5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                                                    </svg>
+                                                </div>
+                                            </button>
+                                        </template>
+                                    </div>
+                                    <div class="mt-2 border-t border-zinc-200/80 pt-2 dark:border-zinc-800">
+                                        <form @submit.prevent="if (customModelInput.trim()) selectModel(customModelInput.trim())" class="flex items-center gap-1.5">
+                                            <input
+                                                type="text"
+                                                x-model="customModelInput"
+                                                placeholder="Custom model ID..."
+                                                class="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1 font-mono text-[11px] text-zinc-800 focus:border-amber-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
+                                            />
+                                            <button type="submit" :disabled="modelSwitching || !customModelInput.trim()" class="cursor-pointer rounded-lg bg-zinc-900 px-2 py-1 text-[11px] font-medium text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900">Use</button>
+                                        </form>
+                                        <a href="{{ $aiBotsSettingsUrl }}" class="mt-1.5 block px-1 text-[11px] font-medium text-amber-600 hover:underline dark:text-amber-400">Open full Platform Settings →</a>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="!isSuperAdmin">
+                            <a
+                                href="{{ $aiBotsSettingsUrl }}"
+                                class="flex items-center gap-1.5 rounded-full bg-zinc-200/50 px-2.5 py-1 text-[11px] text-zinc-600 transition hover:bg-zinc-200/80 hover:text-zinc-900 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                                title="AI provider & model"
+                            >
+                                <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                                <span class="font-medium" x-text="providerLabel">{{ $providerLabel }}</span>
+                                <span class="text-zinc-300 dark:text-zinc-700">·</span>
+                                <span class="font-mono text-[10px] text-zinc-500 dark:text-zinc-400" x-text="modelName">{{ $modelName }}</span>
+                            </a>
+                        </template>
+                    </div>
+
+                    {{-- Saved Response-Style Preferences Popover --}}
+                    <div class="relative" @keydown.escape.window="styleMenuOpen = false">
+                        <button
+                            type="button"
+                            @click="styleMenuOpen = !styleMenuOpen; modelMenuOpen = false"
+                            data-ai-style-trigger
+                            class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-zinc-200/80 bg-white/80 px-2.5 py-1 text-[11px] font-medium text-zinc-600 transition hover:border-zinc-300 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-zinc-700"
+                            title="Response style & custom instructions"
+                        >
+                            <svg class="h-3 w-3 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                            </svg>
+                            <span class="capitalize" x-text="userPreferences.responseStyle || 'balanced'"></span>
+                        </button>
+
+                        <div
+                            x-show="styleMenuOpen"
+                            x-cloak
+                            @click.outside="styleMenuOpen = false"
+                            data-ai-style-popover
+                            class="absolute end-0 top-full z-50 mt-1.5 w-76 rounded-2xl border border-zinc-200/90 bg-white p-3 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
+                        >
+                            <p class="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100">Response Style</p>
+                            <div class="mt-1.5 grid grid-cols-3 gap-1 rounded-xl bg-zinc-100 p-0.5 text-[11px] dark:bg-zinc-800">
+                                <template x-for="styleOpt in ['concise', 'balanced', 'detailed']" :key="styleOpt">
+                                    <button
+                                        type="button"
+                                        @click="userPreferences.responseStyle = styleOpt"
+                                        class="cursor-pointer rounded-lg py-1 font-medium capitalize transition"
+                                        :class="userPreferences.responseStyle === styleOpt
+                                            ? 'bg-white text-zinc-950 shadow-2xs dark:bg-zinc-900 dark:text-white'
+                                            : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'"
+                                        x-text="styleOpt"
+                                    ></button>
+                                </template>
+                            </div>
+                            <label class="mt-3 block text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Custom Instructions</label>
+                            <textarea
+                                rows="3"
+                                maxlength="600"
+                                x-model="userPreferences.customInstructions"
+                                placeholder="e.g. Default to 2nd Sem College, use bulleted summaries..."
+                                class="mt-1 w-full resize-none rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-xs text-zinc-800 focus:border-amber-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
+                            ></textarea>
+                            <p x-show="preferencesError" x-cloak class="mt-1 text-[11px] text-red-600 dark:text-red-400" x-text="preferencesError"></p>
+                            <div class="mt-2.5 flex items-center justify-between gap-2">
+                                <span x-show="preferencesSavedMessage" x-cloak class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400" x-text="preferencesSavedMessage"></span>
+                                <button
+                                    type="button"
+                                    @click="saveUserPreferences()"
+                                    :disabled="preferencesSaving"
+                                    class="ms-auto cursor-pointer rounded-lg bg-zinc-900 px-3 py-1 text-xs font-medium text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-amber-500 dark:text-amber-950 dark:hover:bg-amber-400"
+                                >
+                                    <span x-text="preferencesSaving ? 'Saving...' : 'Save'"></span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
 
                     <span class="hidden rounded-full bg-zinc-200/40 px-2.5 py-1 text-[11px] font-medium text-zinc-500 lg:block dark:bg-zinc-900/70 dark:text-zinc-400" x-text="workspace.name"></span>
+
+                    <template x-if="latestArtifactAction || activeMessageArtifact">
+                        <button
+                            type="button"
+                            @click="toggleArtifactPreview()"
+                            data-ai-artifact-preview-toggle
+                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition"
+                            :class="artifactPreviewOpen
+                                ? 'border-amber-500/45 bg-amber-500/12 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-200'
+                                : 'border-zinc-200/80 bg-white/80 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'"
+                        >
+                            <span>Draft Canvas</span>
+                        </button>
+                    </template>
 
                     <template x-if="latestExamAction">
                         <button
@@ -513,6 +658,7 @@
                                 <div
                                     class="group relative rounded-3xl border border-zinc-200/80 bg-white px-4 py-3 shadow-[0_2px_16px_-4px_rgba(0,0,0,0.06)] transition focus-within:border-zinc-300 dark:border-zinc-800/90 dark:bg-zinc-900/95 dark:focus-within:border-zinc-700"
                                 >
+                                    @include('filament.pages.ai-chat-composer-menu')
                                     {{-- Staged Attachment Chips --}}
                                     <div x-show="attachments.length > 0" x-cloak class="mb-2.5 flex flex-wrap gap-1.5">
                                         <template x-for="(att, aIdx) in attachments" :key="att.name + aIdx">
@@ -544,10 +690,10 @@
                                         x-ref="welcomeComposerInput"
                                         x-model="inputMessage"
                                         @keydown="handleKeyDown($event)"
-                                        @input="autoGrowTextarea($event)"
+                                        @input="autoGrowTextarea($event); handleComposerInput($event)"
                                         @paste="handlePaste($event)"
                                         rows="2"
-                                        placeholder="Ask Echo to manage exams, record grades, evaluate submissions, or post announcements..."
+                                        placeholder="Ask Echo or type / for commands, @ to tag a section or student..."
                                         class="min-h-[58px] w-full resize-none border-0 bg-transparent p-0 text-left text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus-visible:ring-0 focus:ring-0 sm:text-sm dark:text-zinc-100 dark:placeholder:text-zinc-500"
                                     ></textarea>
 
@@ -759,9 +905,21 @@
                 <div class="mx-auto max-w-3xl space-y-6">
                     <template x-for="(msg, index) in messages" :key="index">
                         <div class="flex flex-col gap-2">
-                            {{-- User Message --}}
+                            {{-- User Message (with hover Edit & Re-Run branching) --}}
                             <template x-if="msg.role === 'user'">
-                                <div class="flex items-start justify-end gap-2.5">
+                                <div class="group/user flex items-start justify-end gap-2.5">
+                                    <button
+                                        x-show="editingMessageIndex !== index && !isStreaming"
+                                        type="button"
+                                        @click="startEditMessage(index)"
+                                        data-ai-edit-message
+                                        class="mt-2 cursor-pointer rounded-lg p-1.5 text-zinc-400 opacity-0 transition group-hover/user:opacity-100 focus:opacity-100 hover:bg-zinc-200/60 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                                        title="Edit & re-run from this message" aria-label="Edit message"
+                                    >
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                        </svg>
+                                    </button>
                                     <div class="max-w-[85%] rounded-2xl rounded-tr-xs bg-zinc-200/80 px-4 py-2.5 text-xs leading-relaxed text-zinc-900 shadow-2xs sm:text-sm dark:bg-zinc-800/90 dark:text-zinc-100">
                                         <div x-show="msg.attachments && msg.attachments.length > 0" x-cloak class="mb-1.5 flex flex-wrap gap-1.5">
                                             <template x-for="(att, aIdx) in (msg.attachments || [])" :key="att.name + aIdx">
@@ -778,7 +936,23 @@
                                                 </div>
                                             </template>
                                         </div>
-                                        <div class="whitespace-pre-wrap font-sans" x-text="msg.content"></div>
+                                        <template x-if="editingMessageIndex === index">
+                                            <div class="w-72 space-y-2 sm:w-96">
+                                                <textarea
+                                                    rows="3"
+                                                    x-model="editingMessageText"
+                                                    @keydown.escape.prevent="cancelEditMessage()"
+                                                    class="w-full resize-y rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-amber-500 focus:outline-none sm:text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                                ></textarea>
+                                                <div class="flex items-center justify-end gap-1.5">
+                                                    <button type="button" @click="cancelEditMessage()" class="cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-300/60 dark:text-zinc-300 dark:hover:bg-zinc-700">Cancel</button>
+                                                    <button type="button" @click="submitEditedMessage(index)" :disabled="!editingMessageText.trim() || isStreaming" class="cursor-pointer rounded-lg bg-zinc-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-zinc-800 disabled:opacity-40 dark:bg-amber-500 dark:text-amber-950">Save &amp; Submit</button>
+                                                </div>
+                                            </div>
+                                        </template>
+                                        <template x-if="editingMessageIndex !== index">
+                                            <div class="whitespace-pre-wrap font-sans" x-text="msg.content"></div>
+                                        </template>
                                     </div>
                                     <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-200/90 text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                                         <span x-text="adminUser.name ? adminUser.name.charAt(0).toUpperCase() : 'A'"></span>
@@ -980,7 +1154,36 @@
                                                         </div>
                                                     </template>
 
-                                                    <p class="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300" x-text="action.summary"></p>
+                                                     {{-- Interactive Non-Exam Artifact Banner (Announcements, Assignments, Reports) --}}
+                                                     <template x-if="action.artifactDraft">
+                                                         <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/6 px-3.5 py-2.5 dark:border-amber-400/20 dark:bg-amber-400/8" data-ai-artifact-card>
+                                                             <div class="flex min-w-0 items-center gap-2.5">
+                                                                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300">
+                                                                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                                                         <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                                                                     </svg>
+                                                                 </span>
+                                                                 <div class="min-w-0">
+                                                                     <div class="flex items-center gap-1.5">
+                                                                         <p class="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100" x-text="action.artifactDraft.title"></p>
+                                                                         <span x-show="(action.artifactDraft.revision || 1) > 1" class="rounded-full bg-zinc-200/80 px-1.5 py-px font-mono text-[10px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300" x-text="'v' + action.artifactDraft.revision"></span>
+                                                                     </div>
+                                                                     <p class="text-[11px] capitalize text-zinc-500 dark:text-zinc-400" x-text="action.artifactDraft.kind + ' draft'"></p>
+                                                                 </div>
+                                                             </div>
+                                                             <div class="flex shrink-0 items-center gap-1.5">
+                                                                 <button
+                                                                     type="button"
+                                                                     @click="openArtifactPreview(action)"
+                                                                     class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+                                                                 >
+                                                                     <span x-text="artifactPreviewOpen && artifactPreviewActionId === action.id ? 'Preview Open' : 'Preview & Edit Draft'"></span>
+                                                                 </button>
+                                                             </div>
+                                                         </div>
+                                                     </template>
+
+                                                     <p class="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300" x-text="action.summary"></p>
 
                                                     {{-- Pending Review Panel --}}
                                                     <div x-show="action.status === 'pending'" class="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-950/60">
@@ -1257,49 +1460,111 @@
                                             </div>
                                         </div>
 
-                                        {{-- Message Actions (Copy & Read Aloud) --}}
-                                        <div x-show="!msg.typing && msg.content" class="flex items-center gap-2 pt-0.5">
-                                            <button
-                                                type="button"
-                                                @click="copyText(msg.content); copiedMessageId = msg.content; setTimeout(() => { if (copiedMessageId === msg.content) copiedMessageId = null }, 1500)"
-                                                class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
-                                                title="Copy message" aria-label="Copy message"
-                                            >
-                                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                                                </svg>
-                                                <span x-text="copiedMessageId === msg.content ? 'Copied' : 'Copy'"></span>
-                                            </button>
+                                        {{-- Generated Document / Table / CSV Artifact Card --}}
+                                        <div
+                                            x-show="!msg.typing && getMessageArtifact(msg)"
+                                            x-cloak
+                                            class="mt-1 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200/90 bg-white px-3 py-2 text-xs shadow-2xs dark:border-zinc-800 dark:bg-zinc-900/90"
+                                            data-ai-message-artifact-card
+                                        >
+                                            <div class="min-w-0">
+                                                <p class="truncate font-semibold text-zinc-900 dark:text-zinc-100" x-text="getMessageArtifact(msg)?.title || 'Generated Artifact'"></p>
+                                                <p class="text-[10px] uppercase tracking-wider text-zinc-400 dark:text-zinc-500" x-text="getMessageArtifact(msg)?.kind || 'document'"></p>
+                                            </div>
+                                            <div class="flex shrink-0 items-center gap-1.5">
+                                                <button type="button" @click="openMessageArtifact(msg)" class="cursor-pointer rounded-lg bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900">Open in Canvas</button>
+                                            </div>
+                                        </div>
 
-                                            <button
-                                                type="button"
-                                                @click="speakText(msg.content)"
-                                                class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
-                                                :title="speakingContent === msg.content ? 'Stop speaking' : 'Read aloud with voice'" :aria-label="speakingContent === msg.content ? 'Stop speaking' : 'Read aloud with voice'"
-                                            >
-                                                <svg x-show="speakingContent !== msg.content" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-                                                </svg>
-                                                <svg x-show="speakingContent === msg.content" class="h-3.5 w-3.5 text-amber-500 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
-                                                </svg>
-                                                <span x-text="speakingContent === msg.content ? 'Speaking...' : 'Listen'"></span>
-                                            </button>
+                                        {{-- Message Actions (Copy, Listen, Regenerate, Feedback) --}}
+                                        <div x-show="!msg.typing && msg.content" class="space-y-1.5 pt-0.5">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    @click="copyText(msg.content); copiedMessageId = msg.content; setTimeout(() => { if (copiedMessageId === msg.content) copiedMessageId = null }, 1500)"
+                                                    class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                                                    title="Copy message" aria-label="Copy message"
+                                                >
+                                                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                                    </svg>
+                                                    <span x-text="copiedMessageId === msg.content ? 'Copied' : 'Copy'"></span>
+                                                </button>
 
-                                            <button
-                                                x-show="index === messages.length - 1"
-                                                type="button"
-                                                @click="regenerateReply(index)"
-                                                :disabled="isStreaming"
-                                                class="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
-                                                title="Regenerate response" aria-label="Regenerate response"
-                                            >
-                                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                                </svg>
-                                                <span>Regenerate</span>
-                                            </button>
+                                                <button
+                                                    type="button"
+                                                    @click="speakText(msg.content)"
+                                                    class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                                                    :title="speakingContent === msg.content ? 'Stop speaking' : 'Read aloud with voice'" :aria-label="speakingContent === msg.content ? 'Stop speaking' : 'Read aloud with voice'"
+                                                >
+                                                    <svg x-show="speakingContent !== msg.content" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                                                    </svg>
+                                                    <svg x-show="speakingContent === msg.content" class="h-3.5 w-3.5 text-amber-500 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
+                                                    </svg>
+                                                    <span x-text="speakingContent === msg.content ? 'Speaking...' : 'Listen'"></span>
+                                                </button>
+
+                                                <button
+                                                    x-show="index === messages.length - 1"
+                                                    type="button"
+                                                    @click="regenerateReply(index)"
+                                                    :disabled="isStreaming"
+                                                    class="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                                                    title="Regenerate response" aria-label="Regenerate response"
+                                                >
+                                                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                    </svg>
+                                                    <span>Regenerate</span>
+                                                </button>
+
+                                                <template x-if="msg.id">
+                                                    <div class="inline-flex items-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            @click="submitMessageFeedback(msg, msg.feedback === 'up' ? null : 'up')"
+                                                            data-ai-feedback-up
+                                                            class="inline-flex cursor-pointer items-center rounded p-1 transition"
+                                                            :class="msg.feedback === 'up' ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300'"
+                                                            title="Helpful" aria-label="Helpful"
+                                                        >
+                                                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M14 9V5a3 3 0 00-3-3l-4 9v11h11.28a2 2 0 002-1.7l1.38-9a2 2 0 00-2-2.3H14zM7 22H4a2 2 0 01-2-2v-7a2 2 0 012-2h3" />
+                                                            </svg>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            @click="submitMessageFeedback(msg, msg.feedback === 'down' ? null : 'down')"
+                                                            data-ai-feedback-down
+                                                            class="inline-flex cursor-pointer items-center rounded p-1 transition"
+                                                            :class="msg.feedback === 'down' ? 'bg-red-500/12 text-red-600 dark:text-red-400' : 'text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300'"
+                                                            title="Not helpful" aria-label="Not helpful"
+                                                        >
+                                                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M10 15v4a3 3 0 003 3l4-9V2H5.72a2 2 0 00-2 1.7l-1.38 9a2 2 0 002 2.3H10zM17 2h2.67A2.31 2.31 0 0122 4v7a2.31 2.31 0 01-2.33 2H17" />
+                                                            </svg>
+                                                        </button>
+                                                    </div>
+                                                </template>
+                                            </div>
+
+                                            <div x-show="msg.feedback === 'down'" x-cloak class="flex flex-wrap items-center gap-1.5">
+                                                <span class="text-[10px] text-zinc-400 dark:text-zinc-500">What felt off?</span>
+                                                <template x-for="reason in ['Too verbose', 'Inaccurate', 'Formatting', 'Missed context']" :key="reason">
+                                                    <button
+                                                        type="button"
+                                                        @click="submitMessageFeedback(msg, 'down', reason)"
+                                                        class="cursor-pointer rounded-full border px-2 py-0.5 text-[10px] transition"
+                                                        :class="msg.feedbackNote === reason
+                                                            ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300'
+                                                            : 'border-zinc-200 text-zinc-500 hover:border-zinc-300 dark:border-zinc-700 dark:text-zinc-400'"
+                                                        x-text="reason"
+                                                    ></button>
+                                                </template>
+                                            </div>
                                         </div>
 
                                         {{-- Suggested Next Prompts (prefill only, never auto-send) --}}
@@ -1344,6 +1609,7 @@
             >
                 <div class="mx-auto max-w-3xl">
                     <form @submit.prevent="sendMessage()" class="relative flex flex-col rounded-3xl border border-zinc-200/80 bg-white px-4 py-2.5 shadow-[0_2px_16px_-4px_rgba(0,0,0,0.06)] transition focus-within:border-zinc-300 dark:border-zinc-800/90 dark:bg-zinc-900/95 dark:focus-within:border-zinc-700">
+                        @include('filament.pages.ai-chat-composer-menu')
                         <input
                             type="file"
                             x-ref="fileInput"
@@ -1384,10 +1650,10 @@
                             x-ref="composerInput"
                             x-model="inputMessage"
                             @keydown="handleKeyDown($event)"
-                            @input="autoGrowTextarea($event)"
+                            @input="autoGrowTextarea($event); handleComposerInput($event)"
                             @paste="handlePaste($event)"
                             rows="2"
-                            placeholder="Reply to Echo..."
+                            placeholder="Reply to Echo (or type / for commands, @ to mention)..."
                             class="w-full resize-none border-0 bg-transparent px-0 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus-visible:ring-0 focus:ring-0 sm:text-sm dark:text-zinc-100 dark:placeholder:text-zinc-500"
                         ></textarea>
 
@@ -1515,6 +1781,7 @@
         </main>
 
         @include('filament.pages.ai-chat-exam-preview', ['embedded' => $embedded])
+        @include('filament.pages.ai-chat-artifact-preview', ['embedded' => $embedded])
     </div>
 
     @include('filament.pages.ai-chat-style')

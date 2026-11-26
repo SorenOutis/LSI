@@ -5,6 +5,7 @@ export interface ChatActivityPill {
     code?: string | null;
     label: string;
     tag?: string | null;
+    url?: string | null;
 }
 
 export interface ChatActivityStep {

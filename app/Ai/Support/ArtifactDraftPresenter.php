@@ -1,0 +1,158 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Ai\Support;
+
+use App\Models\Announcement;
+use App\Models\Assignment;
+use App\Models\PendingAiAction;
+use Carbon\Carbon;
+
+/**
+ * Formats non-exam staged/executed artifact actions (announcements, assignments,
+ * export reports) into structured payloads for Echo's right-sidebar Artifact Canvas.
+ */
+final class ArtifactDraftPresenter
+{
+    /**
+     * @return array<string, mixed>|null
+     */
+    public static function present(PendingAiAction $action): ?array
+    {
+        return match ($action->action_type) {
+            'post_announcement', 'update_announcement' => self::presentAnnouncement($action),
+            'create_assignment', 'update_assignment' => self::presentAssignment($action),
+            'export_report' => self::presentReport($action),
+            default => null,
+        };
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function presentAnnouncement(PendingAiAction $action): array
+    {
+        $payload = is_array($action->payload) ? $action->payload : [];
+        $changes = is_array($payload['changes'] ?? null) ? $payload['changes'] : [];
+
+        $title = (string) ($changes['title'] ?? $payload['title'] ?? $action->title ?? 'Untitled Announcement');
+        $description = (string) ($changes['description'] ?? $payload['description'] ?? '');
+        $link = $changes['link'] ?? $payload['link'] ?? null;
+
+        $recordId = self::resolveRecordId($action, 'announcement_id');
+
+        if ($action->status === PendingAiAction::STATUS_EXECUTED && $recordId) {
+            $live = Announcement::query()->find($recordId);
+            if ($live) {
+                $title = (string) $live->title;
+                $description = (string) ($live->description ?? '');
+                $link = $live->link;
+            }
+        }
+
+        return [
+            'kind' => 'announcement',
+            'title' => $title,
+            'description' => $description,
+            'link' => is_string($link) && trim($link) !== '' ? trim($link) : null,
+            'revision' => max(1, (int) ($action->preview['revision'] ?? 1)),
+            'status' => $action->status,
+            'recordId' => $recordId,
+            'editorUrl' => $recordId ? "/admin/announcements/{$recordId}/edit" : null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function presentAssignment(PendingAiAction $action): array
+    {
+        $payload = is_array($action->payload) ? $action->payload : [];
+        $changes = is_array($payload['changes'] ?? null) ? $payload['changes'] : [];
+
+        $title = (string) ($changes['title'] ?? $payload['title'] ?? $action->title ?? 'Untitled Assignment');
+        $description = (string) ($changes['description'] ?? $payload['description'] ?? '');
+        $maxScore = (int) ($changes['max_score'] ?? $payload['max_score'] ?? 100);
+        $rawDueDate = $changes['due_date'] ?? $payload['due_date'] ?? null;
+        $allowLate = (bool) ($changes['allow_late'] ?? $payload['allow_late'] ?? false);
+        $sectionIds = array_values(array_map('intval', (array) ($changes['section_ids'] ?? $payload['section_ids'] ?? [])));
+
+        $recordId = self::resolveRecordId($action, 'assignment_id');
+
+        if ($action->status === PendingAiAction::STATUS_EXECUTED && $recordId) {
+            $live = Assignment::query()->with('sections:id')->find($recordId);
+            if ($live) {
+                $title = (string) $live->title;
+                $description = (string) ($live->description ?? '');
+                $maxScore = (int) ($live->max_score ?? 100);
+                $rawDueDate = $live->due_date?->toIso8601String();
+                $allowLate = (bool) ($live->allow_late ?? false);
+                $sectionIds = $live->sections->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
+            }
+        }
+
+        $dueDateInput = '';
+        if (is_string($rawDueDate) && trim($rawDueDate) !== '') {
+            try {
+                $dueDateInput = Carbon::parse($rawDueDate)->format('Y-m-d\TH:i');
+            } catch (\Throwable) {
+                $dueDateInput = '';
+            }
+        }
+
+        return [
+            'kind' => 'assignment',
+            'title' => $title,
+            'description' => $description,
+            'maxScore' => max(1, $maxScore),
+            'dueDateInput' => $dueDateInput,
+            'allowLate' => $allowLate,
+            'sectionIds' => $sectionIds,
+            'revision' => max(1, (int) ($action->preview['revision'] ?? 1)),
+            'status' => $action->status,
+            'recordId' => $recordId,
+            'editorUrl' => $recordId ? "/admin/assignments/{$recordId}/edit" : null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function presentReport(PendingAiAction $action): array
+    {
+        $payload = is_array($action->payload) ? $action->payload : [];
+        $downloadUrl = null;
+
+        if (is_string($action->result) && preg_match('/https?:\/\/[^\s)]+|\/ai-reports\/[^\s)]+/i', $action->result, $match)) {
+            $downloadUrl = $match[0];
+        }
+
+        return [
+            'kind' => 'report',
+            'title' => (string) ($action->title ?: 'Export Report'),
+            'reportType' => (string) ($payload['report_type'] ?? 'report'),
+            'format' => 'csv',
+            'summary' => (string) ($action->summary ?? ''),
+            'downloadUrl' => $downloadUrl,
+            'revision' => max(1, (int) ($action->preview['revision'] ?? 1)),
+            'status' => $action->status,
+            'recordId' => null,
+            'editorUrl' => null,
+        ];
+    }
+
+    private static function resolveRecordId(PendingAiAction $action, string $payloadKey): ?int
+    {
+        $payload = is_array($action->payload) ? $action->payload : [];
+        if (! empty($payload[$payloadKey])) {
+            return (int) $payload[$payloadKey];
+        }
+
+        if (is_string($action->result) && preg_match('/\(ID\s+(\d+)\)/i', $action->result, $match)) {
+            return (int) $match[1];
+        }
+
+        return null;
+    }
+}

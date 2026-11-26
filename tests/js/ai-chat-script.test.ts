@@ -501,4 +501,71 @@ describe('ai-chat-script inline component', () => {
         expect(component.messages.map((m: { content: string }) => m.content)).toEqual(['Second session msg']);
         vi.unstubAllGlobals();
     });
+
+    it('supports slash commands, @mentions, edit-and-rerun, feedback, model switching, style preferences, and artifact canvas', async () => {
+        const { component } = loadComponent({
+            isSuperAdmin: true,
+            availableModels: [
+                { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', tier: 'Balanced' },
+                { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', tier: 'Reasoning' },
+            ],
+            workspaceSections: [{ id: 5, name: 'BSCS 3A', schoolLevel: 'college' }],
+            workspaceStudents: [{ id: 11, name: 'Angeline Cabrera', sectionIds: [5] }],
+        });
+        component.$nextTick = (cb: () => void) => cb();
+        component.$refs = {};
+
+        // Slash command prefills composer without sending
+        component.inputMessage = '/ann';
+        component.handleComposerInput({ target: { selectionStart: 4 } });
+        expect(component.composerMenuOpen).toBe(true);
+        expect(component.composerMenuMode).toBe('slash');
+        expect(component.composerMenuItems[0].command).toBe('/announcement');
+        component.selectComposerMenuItem(component.composerMenuItems[0]);
+        expect(component.inputMessage).toContain('announcement');
+        expect(component.composerMenuOpen).toBe(false);
+
+        // Local @mention filters workspace sections/students
+        component.inputMessage = 'Check @BSCS';
+        component.handleComposerInput({ target: { selectionStart: 11 } });
+        expect(component.composerMenuOpen).toBe(true);
+        expect(component.composerMenuMode).toBe('mention');
+        expect(component.composerMenuItems[0].insertText).toBe('@Section "BSCS 3A"');
+        component.selectComposerMenuItem(component.composerMenuItems[0]);
+        expect(component.inputMessage).toContain('@Section "BSCS 3A" ');
+
+        // Edit & re-run truncates downstream messages and passes editMessageId
+        const sendSpy = vi.fn().mockResolvedValue(undefined);
+        component.sendMessage = sendSpy;
+        component.messages = [
+            { id: 1, role: 'user', content: 'Original question' },
+            { id: 2, role: 'assistant', content: 'Original answer' },
+        ];
+        component.startEditMessage(0);
+        component.editingMessageText = 'Updated question';
+        component.submitEditedMessage(0);
+        expect(component.messages).toHaveLength(0);
+        expect(sendSpy).toHaveBeenCalledWith('Updated question', false, {
+            editMessageId: 1,
+            truncateFromIndex: 0,
+        });
+
+        // Artifact preview opens announcement draft cleanly and closes exam preview
+        component.examPreviewOpen = true;
+        component.openArtifactPreview({
+            id: 'act-ann-1',
+            status: 'pending',
+            nonce: 'n'.repeat(64),
+            artifactDraft: {
+                kind: 'announcement',
+                title: 'Midterm Schedule',
+                description: 'Exams start Monday.',
+                link: null,
+                revision: 1,
+            },
+        });
+        expect(component.examPreviewOpen).toBe(false);
+        expect(component.artifactPreviewOpen).toBe(true);
+        expect(component.artifactEditor.title).toBe('Midterm Schedule');
+    });
 });

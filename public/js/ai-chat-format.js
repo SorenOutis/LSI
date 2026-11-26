@@ -16,6 +16,63 @@
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 
+    let workspaceEntities = [];
+
+    const setWorkspaceEntities = (list) => {
+        if (!Array.isArray(list)) {
+            workspaceEntities = [];
+            return;
+        }
+        workspaceEntities = list
+            .filter((item) => item && typeof item.label === 'string' && item.label.trim().length >= 4 && typeof item.url === 'string' && item.url.startsWith('/'))
+            .sort((a, b) => b.label.length - a.label.length);
+    };
+
+    const escapeRegExp = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    const linkWorkspaceEntities = (htmlChunk) => {
+        if (!workspaceEntities.length || !htmlChunk) return htmlChunk;
+
+        const segments = htmlChunk.split(/(<[^>]+>)/g);
+        let insideAnchorOrCode = 0;
+
+        for (let i = 0; i < segments.length; i++) {
+            const seg = segments[i];
+            if (!seg) continue;
+
+            if (seg.startsWith('<')) {
+                if (/^<(?:a|code)\b/i.test(seg)) insideAnchorOrCode++;
+                else if (/^<\/(?:a|code)>/i.test(seg)) insideAnchorOrCode = Math.max(0, insideAnchorOrCode - 1);
+                continue;
+            }
+
+            if (insideAnchorOrCode > 0) continue;
+
+            let text = seg;
+            const tokens = [];
+            for (const entity of workspaceEntities) {
+                const escapedLabel = escapeHtml(entity.label.trim());
+                if (escapedLabel.length < 4) continue;
+                const regex = new RegExp(`(^|[^\\w@])(${escapeRegExp(escapedLabel)})(?=$|[^\\w])`, 'g');
+                text = text.replace(regex, (_m, prefix, matchedText) => {
+                    const idx = tokens.length;
+                    const safeUrl = escapeHtml(entity.url);
+                    const safeType = escapeHtml(entity.type || 'item');
+                    tokens.push(
+                        `<a href="${safeUrl}" target="_top" data-entity-type="${safeType}" class="echo-entity-pill inline-flex items-center gap-1 rounded-md border border-zinc-200/90 bg-zinc-100/80 px-1.5 py-0.5 text-[0.88em] font-medium text-zinc-800 no-underline transition hover:border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-800 dark:border-zinc-700/80 dark:bg-zinc-800/80 dark:text-zinc-200 dark:hover:border-amber-400/40 dark:hover:text-amber-300">${matchedText}</a>`
+                    );
+                    return `${prefix}\u0001EN${idx}\u0001`;
+                });
+            }
+            if (tokens.length > 0) {
+                text = text.replace(/\u0001EN(\d+)\u0001/g, (_m, idx) => tokens[Number(idx)] ?? '');
+                segments[i] = text;
+            }
+        }
+
+        return segments.join('');
+    };
+
     const formatInline = (escapedLine) => {
         const inlineCodes = [];
         let out = String(escapedLine ?? '').replace(/`([^`]+)`/g, (_m, code) => {
@@ -32,15 +89,18 @@
         out = out.replace(/\*([^*]+)\*/g, '<em class="italic">$1</em>');
         out = out.replace(/~~([^~]+)~~/g, '<del class="text-zinc-400 line-through dark:text-zinc-500">$1</del>');
 
-        // Safe links
+        // Safe links (internal /... links target _top so embedded drawer navigates parent)
         out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label, url) => {
             const schemeCheck = url.replace(/[\x00-\x20]+/g, '').toLowerCase();
             if (schemeCheck.startsWith('javascript:') || schemeCheck.startsWith('data:') || schemeCheck.startsWith('vbscript:')) {
                 return label;
             }
-            return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="font-medium text-amber-600 underline decoration-amber-500/40 underline-offset-2 transition hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300">${label}</a>`;
+            const isInternal = url.startsWith('/');
+            const targetAttr = isInternal ? 'target="_top"' : 'target="_blank" rel="noopener noreferrer"';
+            return `<a href="${url}" ${targetAttr} class="font-medium text-amber-600 underline decoration-amber-500/40 underline-offset-2 transition hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300">${label}</a>`;
         });
 
+        out = linkWorkspaceEntities(out);
         out = out.replace(/\u0001IC(\d+)\u0001/g, (_m, idx) => inlineCodes[Number(idx)] ?? '');
 
         return out;
@@ -83,9 +143,9 @@
 
         const normalized = String(raw).replace(/\r\n?/g, '\n');
 
-        // 1. Protect fenced code blocks before escaping/parsing remaining blocks.
+        // 1. Protect fenced code blocks (plus trailing unclosed streaming fence) before escaping/parsing remaining blocks.
         const codeBlocks = [];
-        const withPlaceholders = normalized.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_match, lang, code) => {
+        const renderCodeBlock = (lang, code) => {
             const safeLang = escapeHtml(lang || 'code');
             const trimmedCode = String(code ?? '').replace(/\n$/, '');
             const safeCode = escapeHtml(trimmedCode);
@@ -98,7 +158,10 @@
                 + `</div><pre class="overflow-x-auto p-3.5 font-mono text-xs leading-relaxed"><code>${safeCode}</code></pre></div>`
             );
             return `\n\u0001CB${idx}\u0001\n`;
-        });
+        };
+
+        let withPlaceholders = normalized.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_match, lang, code) => renderCodeBlock(lang, code));
+        withPlaceholders = withPlaceholders.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*)$/, (_match, lang, code) => renderCodeBlock(lang, code));
 
         // 2. Escape remaining raw HTML cleanly.
         const escaped = escapeHtml(withPlaceholders);
@@ -442,6 +505,49 @@
         return `${Math.max(1, Math.round(safeMs / 1000))}s`;
     };
 
+    const resolvePillHref = (pill, entities = workspaceEntities) => {
+        if (!pill) return null;
+        if (pill.code === 'STU') return '/admin/users';
+        if (pill.code === 'SEC') return '/admin/sections';
+        if (pill.code === 'EXAM') return '/admin/exams';
+
+        const label = String(pill.label || '').trim().toLowerCase();
+        if (!label || !Array.isArray(entities)) return null;
+
+        const match = entities.find((e) => e && String(e.label || '').trim().toLowerCase() === label);
+        return match ? match.url : null;
+    };
+
+    const extractMessageArtifact = (raw) => {
+        const text = String(raw || '').trim();
+        if (!text) return null;
+
+        const csvMatch = text.match(/```(csv)\n([\s\S]*?)```/i);
+        if (csvMatch && csvMatch[2].split('\n').filter((l) => l.trim() !== '').length >= 3) {
+            return {
+                kind: 'csv',
+                title: 'Exported CSV Table',
+                content: csvMatch[2].trim(),
+                extension: 'csv',
+            };
+        }
+
+        const headingMatch = text.match(/^#{1,3}\s+(.+)$/m);
+        const lines = text.split('\n').filter((l) => l.trim() !== '');
+        const hasTable = /^\|.+\|$/m.test(text);
+
+        if ((headingMatch && (hasTable || lines.length >= 10)) || lines.length >= 16) {
+            return {
+                kind: hasTable ? 'table' : 'document',
+                title: headingMatch ? headingMatch[1].replace(/[*_`]/g, '').trim() : 'Generated Draft',
+                content: text,
+                extension: 'md',
+            };
+        }
+
+        return null;
+    };
+
     window.EchoChat = {
         escapeHtml,
         formatMarkdown,
@@ -449,5 +555,8 @@
         describeToolStep,
         extractResultPills,
         formatElapsed,
+        setWorkspaceEntities,
+        resolvePillHref,
+        extractMessageArtifact,
     };
 })();

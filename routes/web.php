@@ -350,6 +350,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::patch('api/ai-actions/{action:public_id}/draft', [PendingAiActionController::class, 'updateDraft'])
         ->middleware('throttle:ai-actions')
         ->name('ai-actions.update-draft');
+    Route::patch('api/ai-actions/{action:public_id}/artifact-draft', [PendingAiActionController::class, 'updateArtifactDraft'])
+        ->middleware('throttle:ai-actions')
+        ->name('ai-actions.update-artifact-draft');
 
     Route::get('ai-reports/{workspace}/{filename}', AiReportDownloadController::class)
         ->middleware('signed')
@@ -371,15 +374,30 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::get('api/chats/search', [ChatHistoryController::class, 'search'])
         ->middleware(['student.page:chats', 'throttle:chats'])
         ->name('chats.search');
+    Route::get('api/chats/mentions', [ChatHistoryController::class, 'mentions'])
+        ->middleware('throttle:chats')
+        ->name('chats.mentions');
+    Route::patch('api/chats/preferences', [ChatHistoryController::class, 'updatePreferences'])
+        ->middleware('throttle:chats')
+        ->name('chats.preferences.update');
+    Route::patch('api/chats/preferences/model', [ChatHistoryController::class, 'updateModel'])
+        ->middleware('throttle:chats')
+        ->name('chats.model.update');
     Route::get('api/chats/{session}/messages', [ChatHistoryController::class, 'messages'])
         ->middleware(['student.page:chats', 'throttle:chats'])
         ->name('chats.messages');
     Route::post('api/chats/{session}/messages', [ChatHistoryController::class, 'message'])
         ->middleware('throttle:chats')
         ->name('chats.message');
+    Route::post('api/chats/{session}/messages/{message}/feedback', [ChatHistoryController::class, 'feedback'])
+        ->middleware('throttle:chats')
+        ->name('chats.messages.feedback');
     Route::post('api/chats/{session}/stream', [ChatHistoryController::class, 'stream'])
         ->middleware('throttle:chats')
         ->name('chats.stream');
+    Route::patch('api/chats/{session}', [ChatHistoryController::class, 'update'])
+        ->middleware('throttle:chats')
+        ->name('chats.update');
     Route::delete('api/chats/{session}', [ChatHistoryController::class, 'destroy'])
         ->middleware('throttle:chats')
         ->name('chats.destroy');

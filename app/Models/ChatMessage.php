@@ -16,6 +16,8 @@ class ChatMessage extends Model
         'activity_steps',
         'thinking_ms',
         'attachments',
+        'feedback',
+        'feedback_note',
     ];
 
     protected function casts(): array
