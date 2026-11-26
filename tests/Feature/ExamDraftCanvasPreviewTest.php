@@ -9,6 +9,8 @@ use App\Models\Section;
 use App\Models\User;
 use App\Services\PendingAiActionService;
 use App\Support\WorkspaceContext;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
+use Laravel\Ai\ObjectSchema;
 use Laravel\Ai\Tools\Request;
 use Livewire\Livewire;
 
@@ -262,4 +264,39 @@ it('renders the exam preview canvas markup on AdminAiChat', function () {
         ->assertSee('data-ai-exam-preview')
         ->assertSee('data-ai-exam-artifact-card')
         ->assertSee('data-ai-exam-student-view');
+});
+
+it('exposes typed JsonSchema items on CreateExamTool and decodes JSON-stringified questions', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    $tool = new CreateExamTool;
+    $schema = (new ObjectSchema($tool->schema(new JsonSchemaTypeFactory)))->toSchema();
+
+    expect($schema['properties']['questions']['type'] ?? null)->toBe('array')
+        ->and($schema['properties']['questions']['items']['type'] ?? null)->toBe('object')
+        ->and($schema['properties']['questions']['items']['properties']['options']['items']['type'] ?? null)->toBe('object');
+
+    $jsonResult = (string) $tool->handle(new Request([
+        'title' => 'Stringified Questions Quiz',
+        'questions' => json_encode([
+            [
+                'text' => 'What is 2 + 2?',
+                'type' => 'multiple_choice',
+                'points' => 1,
+                'options' => [
+                    ['text' => '3', 'is_correct' => false],
+                    ['text' => '4', 'is_correct' => true],
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR),
+    ]));
+
+    expect($jsonResult)->toContain('questions_attached: 1.');
+
+    $emptyResult = (string) $tool->handle(new Request([
+        'title' => 'Metadata Only Quiz',
+    ]));
+
+    expect($emptyResult)->toContain('questions_attached: 0');
 });
