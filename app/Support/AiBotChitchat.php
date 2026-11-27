@@ -54,7 +54,7 @@ final class AiBotChitchat
 
     /** @var array<string, string> */
     public const DEFAULT_MODELS = [
-        'groq' => 'llama-3.1-8b-instant',
+        'groq' => 'openai/gpt-oss-20b',
         'xai' => 'grok-3-mini',
         'gemini' => 'gemini-2.0-flash',
         'openrouter' => 'openai/gpt-4o-mini',

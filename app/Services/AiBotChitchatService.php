@@ -119,7 +119,20 @@ class AiBotChitchatService
 
         foreach ($slots as $slot) {
             try {
-                $rawText = $this->runSlot($slot, $instructions, $prompt);
+                try {
+                    $rawText = $this->runSlot($slot, $instructions, $prompt);
+                } catch (Throwable $firstException) {
+                    if (
+                        $slot['provider'] === 'groq'
+                        && $slot['model'] !== 'openai/gpt-oss-20b'
+                        && str_contains($firstException->getMessage(), 'does not exist or you do not have access')
+                    ) {
+                        $fallbackSlot = array_merge($slot, ['model' => 'openai/gpt-oss-20b']);
+                        $rawText = $this->runSlot($fallbackSlot, $instructions, $prompt);
+                    } else {
+                        throw $firstException;
+                    }
+                }
                 $lines = $this->parseExchange($rawText);
 
                 if ($lines === null) {
@@ -232,8 +245,9 @@ class AiBotChitchatService
     private function buildInstructions(): string
     {
         return implode("\n", [
-            'You write a brief, collegial 2-line workplace dialogue between two AI team members.',
+            'You write a brief, collegial 2-line workplace dialogue between two team members.',
             'Rules:',
+            '- Address each other naturally by their actual names (NEVER say "Bot A", "Bot B", or "bot").',
             '- Keep it lighthearted and workplace-themed (coffee bar, personal offices, patrol shifts, gaming breaks, keeping operations smooth).',
             '- Never mention real student names, grades, emails, or confidential data.',
             '- Each line must be 1 short sentence, under 130 characters.',
@@ -250,8 +264,8 @@ class AiBotChitchatService
         $roleB = $botB->title ?: ($botB->isCoordinator() ? 'Chief of Staff' : 'Specialist');
 
         $lines = [
-            "Bot A: {$botA->name} ({$roleA})",
-            "Bot B: {$botB->name} ({$roleB})",
+            "First speaker: {$botA->name} ({$roleA})",
+            "Second speaker: {$botB->name} ({$roleB})",
         ];
 
         if ($recentLines !== []) {
@@ -261,7 +275,7 @@ class AiBotChitchatService
             }
         }
 
-        $lines[] = 'Write Bot A\'s opener and Bot B\'s reply as JSON.';
+        $lines[] = "Write {$botA->name}'s opener and {$botB->name}'s reply as JSON.";
 
         return implode("\n", $lines);
     }

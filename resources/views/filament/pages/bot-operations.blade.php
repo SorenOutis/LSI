@@ -124,17 +124,49 @@
             </div>
         </div>
 
-        {{-- KPI strip --}}
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            @foreach ($kpis as $kpi)
-                <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ $kpi['label'] }}</p>
-                    <p class="mt-2 text-2xl font-semibold tracking-tight text-gray-950 dark:text-white">{{ $kpi['value'] }}</p>
-                    <div class="mt-2 flex items-center justify-between gap-2">
-                        <p class="text-xs text-gray-500 dark:text-gray-400">{{ $kpi['hint'] }}</p>
-                        <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset {{ $toneClasses($kpi['tone']) }}">
-                            {{ $kpi['label'] === 'Active bots' ? 'roster' : 'live' }}
-                        </span>
+        {{-- Grouped KPI stat cards --}}
+        @php
+            $kpiByKey = collect($kpis)->keyBy('key');
+            $kpiGroups = [
+                [
+                    'title' => 'Roster & Live',
+                    'keys' => ['active_bots', 'live_sessions'],
+                ],
+                [
+                    'title' => 'Workflow Queue',
+                    'keys' => ['pending_handoffs', 'pending_approvals'],
+                ],
+                [
+                    'title' => 'Reliability',
+                    'keys' => ['failed_handoffs', 'routine_failures'],
+                ],
+                [
+                    'title' => 'Output & Spend',
+                    'keys' => ['messages', 'tokens'],
+                ],
+            ];
+        @endphp
+        <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            @foreach ($kpiGroups as $group)
+                <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
+                    <div class="border-b border-gray-100 bg-gray-50/70 px-4 py-2 dark:border-white/5 dark:bg-white/[0.02]">
+                        <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ $group['title'] }}</p>
+                    </div>
+                    <div class="grid grid-cols-2 divide-x divide-gray-100 dark:divide-white/5">
+                        @foreach ($group['keys'] as $kpiKey)
+                            @if ($kpi = $kpiByKey->get($kpiKey))
+                                <div class="p-3.5">
+                                    <div class="flex items-center justify-between gap-1.5">
+                                        <p class="truncate text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ $kpi['label'] }}</p>
+                                        <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset {{ $toneClasses($kpi['tone']) }}">
+                                            {{ $kpi['key'] === 'active_bots' ? 'roster' : 'live' }}
+                                        </span>
+                                    </div>
+                                    <p class="mt-1.5 text-xl font-semibold tracking-tight text-gray-950 dark:text-white">{{ $kpi['value'] }}</p>
+                                    <p class="mt-1 truncate text-[11px] text-gray-500 dark:text-gray-400" title="{{ $kpi['hint'] }}">{{ $kpi['hint'] }}</p>
+                                </div>
+                            @endif
+                        @endforeach
                     </div>
                 </div>
             @endforeach
@@ -216,6 +248,8 @@
                 draggingFromStation: null,
                 dragOverStation: null,
                 officeController: null,
+                dialogueIntervalId: null,
+                dialogueBootTimeoutId: null,
                 setFloorView(view) {
                     this.floorView = view;
                     localStorage.setItem('bot_operations_floor_view', view);
@@ -267,7 +301,23 @@
                             this.$nextTick(() => this.syncOffice());
                         });
                     }
+                    @if ($team_room['chitchat_enabled'])
+                        const maybePulse = () => {
+                            if (this.floorView === '3d' && document.visibilityState === 'visible') {
+                                $wire.pollLiveDialogue();
+                            }
+                        };
+                        const initial = this.readOfficeState();
+                        const latest = initial.recent_chitchat?.[initial.recent_chitchat.length - 1];
+                        const latestAgeMs = latest?.posted_at_iso ? (Date.now() - Date.parse(latest.posted_at_iso)) : Infinity;
+                        if (!latest || latestAgeMs > 45000) {
+                            this.dialogueBootTimeoutId = setTimeout(maybePulse, 2500);
+                        }
+                        this.dialogueIntervalId = setInterval(maybePulse, 45000);
+                    @endif
                     const cleanup = () => {
+                        if (this.dialogueBootTimeoutId) clearTimeout(this.dialogueBootTimeoutId);
+                        if (this.dialogueIntervalId) clearInterval(this.dialogueIntervalId);
                         this.officeController?.destroy();
                         this.officeController = null;
                     };
@@ -405,7 +455,7 @@
                         class="relative h-[560px] w-full overflow-hidden rounded-xl border border-gray-200 bg-slate-50 dark:border-white/10 dark:bg-zinc-950"
                     >
                         <div data-office-canvas class="h-full w-full"></div>
-                        <div data-office-bubbles class="pointer-events-none absolute inset-0 overflow-hidden"></div>
+                        <div data-office-bubbles class="pointer-events-none absolute inset-0 z-10 overflow-hidden"></div>
                     </div>
                 </div>
 
@@ -564,7 +614,7 @@
                             <h3 class="font-semibold text-gray-950 dark:text-white">Live activity</h3>
                             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Assistant excerpts only; full transcripts and user messages stay private.</p>
                         </div>
-                        <span class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ count($activity['items']) }} recent events</span>
+                        <span class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ $activity_pagination['total'] }} recent events</span>
                     </div>
                     <div class="mt-3 flex flex-wrap gap-1.5">
                         @foreach ($activity_types as $value => $label)
@@ -617,6 +667,35 @@
                         </div>
                     @endforelse
                 </div>
+
+                @if ($activity_pagination['total'] > 0)
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-5 py-3 text-xs dark:border-white/5">
+                        <span class="text-gray-500 dark:text-gray-400">
+                            Showing {{ $activity_pagination['from'] }}–{{ $activity_pagination['to'] }} of {{ $activity_pagination['total'] }}
+                        </span>
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                wire:click="setActivityPage({{ $activity_pagination['current_page'] - 1 }})"
+                                @disabled($activity_pagination['current_page'] <= 1)
+                                class="rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                            >
+                                Previous
+                            </button>
+                            <span class="px-2 font-medium text-gray-600 dark:text-gray-300">
+                                Page {{ $activity_pagination['current_page'] }} of {{ $activity_pagination['last_page'] }}
+                            </span>
+                            <button
+                                type="button"
+                                wire:click="setActivityPage({{ $activity_pagination['current_page'] + 1 }})"
+                                @disabled($activity_pagination['current_page'] >= $activity_pagination['last_page'])
+                                class="rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                            >
+                                Next
+                            </button>
+                        </div>
+                    </div>
+                @endif
             </section>
 
             {{-- Needs attention --}}

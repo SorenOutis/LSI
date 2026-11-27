@@ -19,6 +19,7 @@ use App\Support\WorkspaceContext;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
@@ -55,6 +56,10 @@ class BotOperations extends Page
     /** Pausing only stops the 4-second refresh; data remains readable. */
     public bool $polling = true;
 
+    public int $activityPage = 1;
+
+    public const ACTIVITY_PER_PAGE = 6;
+
     /**
      * @return array<Action>
      */
@@ -80,14 +85,33 @@ class BotOperations extends Page
     {
         $selectedBotId = ctype_digit($this->botFilter) ? (int) $this->botFilter : null;
 
+        $dashboard = app(AiBotOperationsDashboardService::class)->dashboard(
+            $this->workspaceFilter,
+            $this->periodFilter,
+            $this->activityFilter,
+            $selectedBotId,
+        );
+
+        $allItems = $dashboard['activity']['items'] ?? [];
+        $total = count($allItems);
+        $perPage = self::ACTIVITY_PER_PAGE;
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $currentPage = max(1, min($this->activityPage, $lastPage));
+        $this->activityPage = $currentPage;
+        $offset = ($currentPage - 1) * $perPage;
+        $dashboard['activity']['items'] = array_slice($allItems, $offset, $perPage);
+
         return array_merge(
-            app(AiBotOperationsDashboardService::class)->dashboard(
-                $this->workspaceFilter,
-                $this->periodFilter,
-                $this->activityFilter,
-                $selectedBotId,
-            ),
+            $dashboard,
             [
+                'activity_pagination' => [
+                    'current_page' => $currentPage,
+                    'last_page' => $lastPage,
+                    'per_page' => $perPage,
+                    'total' => $total,
+                    'from' => $total === 0 ? 0 : $offset + 1,
+                    'to' => min($total, $offset + $perPage),
+                ],
                 'bots_enabled' => AiBotsGate::enabled(),
                 'bots_disabled_message' => AiBotsGate::disabledMessage(),
                 'ai_bots_settings_url' => AiSettings::getUrl(),
@@ -96,6 +120,11 @@ class BotOperations extends Page
                 ]),
             ],
         );
+    }
+
+    public function updatedWorkspaceFilter(): void
+    {
+        $this->activityPage = 1;
     }
 
     public function togglePolling(): void
@@ -109,6 +138,7 @@ class BotOperations extends Page
 
         if (in_array($period, $allowed, true)) {
             $this->periodFilter = $period;
+            $this->activityPage = 1;
         }
     }
 
@@ -118,7 +148,13 @@ class BotOperations extends Page
 
         if (in_array($activity, $allowed, true)) {
             $this->activityFilter = $activity;
+            $this->activityPage = 1;
         }
+    }
+
+    public function setActivityPage(int $page): void
+    {
+        $this->activityPage = max(1, $page);
     }
 
     public function openBot(int $botId): void
@@ -400,6 +436,30 @@ class BotOperations extends Page
             ->title('Workplace dialogue posted')
             ->body('Bots just exchanged a brief remark in the 3D office.')
             ->send();
+    }
+
+    public function pollLiveDialogue(): void
+    {
+        abort_unless((bool) auth()->user()?->is_super_admin, 403);
+
+        if (! $this->polling || ! AiBotsGate::enabled() || ! AiBotChitchat::enabled()) {
+            return;
+        }
+
+        if (AiBotChitchat::effectiveProviders() === []) {
+            return;
+        }
+
+        $workspace = $this->resolveChitchatWorkspace();
+        if (! $workspace) {
+            return;
+        }
+
+        if (! Cache::add("ai_bot_chitchat:live_pulse:{$workspace->id}", true, 45)) {
+            return;
+        }
+
+        app(AiBotChitchatService::class)->generateExchange($workspace, ignoreInterval: true);
     }
 
     private function resolveChitchatWorkspace(): ?Workspace

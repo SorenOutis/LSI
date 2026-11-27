@@ -398,10 +398,23 @@ it('pauses polling and registers operations in navigation and the control center
 
     $navigation = collect(PlatformAiBotResource::getNavigationItems());
 
-    expect($navigation)->toHaveCount(2)
+    expect($navigation)->toHaveCount(1)
         ->and($navigation->map(fn ($item): string => $item->getLabel())->all())
-        ->toContain('Bot Control Center', 'Bot Operations');
+        ->toContain('Bot Control Center')
+        ->not->toContain('Bot Operations');
 
+    $this->actingAs($this->superAdmin)
+        ->get('/admin')
+        ->assertOk()
+        ->assertSee('data-bot-operations-trigger', false)
+        ->assertSee('Bot Operations');
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->get('/admin')
+        ->assertOk()
+        ->assertDontSee('data-bot-operations-trigger', false);
+
+    $this->actingAs($this->superAdmin);
     Livewire::test(ListPlatformAiBots::class)
         ->assertSee('Live operations');
 });
@@ -522,4 +535,36 @@ it('derives live floor stations and supports wake/pause, routine trigger, and ap
     Bus::assertDispatched(RunAiBotRoutine::class, function ($job) use ($chiefRoutine): bool {
         return $job->routineId === $chiefRoutine->id;
     });
+});
+
+it('groups KPI stat cards and paginates live activity at 6 items per page', function () {
+    $this->actingAs($this->superAdmin);
+    $session = ($this->makeSession)();
+
+    for ($i = 1; $i <= 8; $i++) {
+        $msg = ChatMessage::query()->create([
+            'session_id' => $session->id,
+            'bot_id' => $this->registrar->id,
+            'role' => 'assistant',
+            'content' => "Activity log entry #{$i}",
+        ]);
+        $msg->forceFill(['created_at' => now()->subMinutes(10 - $i)])->save();
+    }
+
+    Livewire::test(BotOperations::class)
+        ->assertSee('Roster & Live')
+        ->assertSee('Workflow Queue')
+        ->assertSee('Reliability')
+        ->assertSee('Output & Spend')
+        ->assertSee('Showing 1–6 of 10')
+        ->assertSee('Page 1 of 2')
+        ->assertSee('Activity log entry #8')
+        ->assertDontSee('Activity log entry #1')
+        ->call('setActivityPage', 2)
+        ->assertSet('activityPage', 2)
+        ->assertSee('Showing 7–10 of 10')
+        ->assertSee('Page 2 of 2')
+        ->assertSee('Activity log entry #1')
+        ->call('setActivity', AiBotOperationsDashboardService::ACTIVITY_MESSAGES)
+        ->assertSet('activityPage', 1);
 });
