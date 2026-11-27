@@ -312,7 +312,7 @@ class AiSettings extends Page implements HasSchemas
 
                                     TextInput::make('model')
                                         ->label('Model')
-                                        ->placeholder('llama-3.1-8b-instant')
+                                        ->placeholder('openai/gpt-oss-20b')
                                         ->helperText('Leave blank to use the provider\'s fast default.')
                                         ->maxLength(120),
 

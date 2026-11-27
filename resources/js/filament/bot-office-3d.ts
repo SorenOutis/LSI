@@ -87,6 +87,7 @@ interface BotActor {
     chatLookAt: THREE.Vector3 | null;
     chatUntil: number;
     isSprinting: boolean;
+    path: THREE.Vector3[];
 }
 
 interface SpeechBubble {
@@ -1160,12 +1161,231 @@ export function mountBotOffice3D(
     disposables.push(potGeo, potMat, leafGeo, leafMat);
 
     // ------------------------------------------------------------------
+    // 2.5 Navigation Grid & A* Obstacle Avoidance
+    // ------------------------------------------------------------------
+    const NAV_CELL = 0.5;
+    const NAV_MIN_X = -13.5;
+    const NAV_MAX_X = 13.5;
+    const NAV_MIN_Z = -10.5;
+    const NAV_MAX_Z = 10.5;
+    const NAV_COLS = Math.round((NAV_MAX_X - NAV_MIN_X) / NAV_CELL) + 1;
+    const NAV_ROWS = Math.round((NAV_MAX_Z - NAV_MIN_Z) / NAV_CELL) + 1;
+    const navBlocked = new Uint8Array(NAV_COLS * NAV_ROWS);
+
+    const markBlockedRect = (minX: number, maxX: number, minZ: number, maxZ: number): void => {
+        const c0 = Math.max(0, Math.floor((minX - NAV_MIN_X) / NAV_CELL));
+        const c1 = Math.min(NAV_COLS - 1, Math.ceil((maxX - NAV_MIN_X) / NAV_CELL));
+        const r0 = Math.max(0, Math.floor((minZ - NAV_MIN_Z) / NAV_CELL));
+        const r1 = Math.min(NAV_ROWS - 1, Math.ceil((maxZ - NAV_MIN_Z) / NAV_CELL));
+        for (let r = r0; r <= r1; r++) {
+            for (let c = c0; c <= c1; c++) {
+                navBlocked[r * NAV_COLS + c] = 1;
+            }
+        }
+    };
+
+    const markBlockedCircle = (cx: number, cz: number, radius: number): void => {
+        const c0 = Math.max(0, Math.floor((cx - radius - NAV_MIN_X) / NAV_CELL));
+        const c1 = Math.min(NAV_COLS - 1, Math.ceil((cx + radius - NAV_MIN_X) / NAV_CELL));
+        const r0 = Math.max(0, Math.floor((cz - radius - NAV_MIN_Z) / NAV_CELL));
+        const r1 = Math.min(NAV_ROWS - 1, Math.ceil((cz + radius - NAV_MIN_Z) / NAV_CELL));
+        const rSq = radius * radius;
+        for (let r = r0; r <= r1; r++) {
+            const wz = NAV_MIN_Z + r * NAV_CELL;
+            for (let c = c0; c <= c1; c++) {
+                const wx = NAV_MIN_X + c * NAV_CELL;
+                if ((wx - cx) * (wx - cx) + (wz - cz) * (wz - cz) <= rSq) {
+                    navBlocked[r * NAV_COLS + c] = 1;
+                }
+            }
+        }
+    };
+
+    // Office partitions & desks (front doorway stays open!)
+    const margin = 0.35;
+    officeCoords.forEach(([ox, oz]) => {
+        // Back glass wall
+        markBlockedRect(ox - 2.0 - margin, ox + 2.0 + margin, oz - 1.8 - margin, oz - 1.7 + margin);
+        // Left & right glass walls
+        markBlockedRect(ox - 2.0 - margin, ox - 2.0 + margin, oz - 1.7, oz + 1.6);
+        markBlockedRect(ox + 2.0 - margin, ox + 2.0 + margin, oz - 1.7, oz + 1.6);
+        // Desk
+        markBlockedRect(ox - 0.95 - margin, ox + 0.95 + margin, oz - 1.22 - margin, oz - 0.34 + margin);
+    });
+
+    // Coffee Bar counter & wall
+    markBlockedRect(5.2 - margin, 9.8 + margin, -3.15 - margin, -2.05 + margin);
+    // Collaboration Hub round table & whiteboard
+    markBlockedCircle(0.5, 5.0, 1.5 + margin);
+    markBlockedRect(-0.9 - margin, 1.9 + margin, 2.6 - margin, 2.9 + margin);
+    // Gaming credenza & arcade
+    markBlockedRect(6.5 - margin, 9.9 + margin, 1.7 - margin, 2.5 + margin);
+    markBlockedRect(10.6 - margin, 11.6 + margin, 1.9 - margin, 2.7 + margin);
+    // Potted plants
+    [
+        [-12.6, -9.8],
+        [12.6, -9.8],
+        [-3.6, 8.6],
+        [12.6, 1.5],
+        [-12.6, 8.6],
+    ].forEach(([px, pz]) => markBlockedCircle(px, pz, 0.55));
+
+    const worldToGrid = (x: number, z: number): [number, number] => [
+        Math.max(0, Math.min(NAV_COLS - 1, Math.round((x - NAV_MIN_X) / NAV_CELL))),
+        Math.max(0, Math.min(NAV_ROWS - 1, Math.round((z - NAV_MIN_Z) / NAV_CELL))),
+    ];
+
+    const gridToWorld = (c: number, r: number): THREE.Vector3 =>
+        new THREE.Vector3(NAV_MIN_X + c * NAV_CELL, 0, NAV_MIN_Z + r * NAV_CELL);
+
+    const nearestWalkable = (c: number, r: number): [number, number] => {
+        if (navBlocked[r * NAV_COLS + c] === 0) return [c, r];
+        for (let rad = 1; rad <= 6; rad++) {
+            for (let dr = -rad; dr <= rad; dr++) {
+                for (let dc = -rad; dc <= rad; dc++) {
+                    const nc = c + dc;
+                    const nr = r + dr;
+                    if (nc >= 0 && nc < NAV_COLS && nr >= 0 && nr < NAV_ROWS && navBlocked[nr * NAV_COLS + nc] === 0) {
+                        return [nc, nr];
+                    }
+                }
+            }
+        }
+        return [c, r];
+    };
+
+    const hasLineOfSight = (a: THREE.Vector3, b: THREE.Vector3): boolean => {
+        const dist = Math.hypot(b.x - a.x, b.z - a.z);
+        const steps = Math.ceil(dist / (NAV_CELL * 0.5));
+        for (let i = 1; i < steps; i++) {
+            const t = i / steps;
+            const [c, r] = worldToGrid(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+            if (navBlocked[r * NAV_COLS + c] === 1) return false;
+        }
+        return true;
+    };
+
+    const findPath = (from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] => {
+        if (hasLineOfSight(from, to)) {
+            return [to.clone()];
+        }
+
+        const [sc0, sr0] = worldToGrid(from.x, from.z);
+        const [gc0, gr0] = worldToGrid(to.x, to.z);
+        const [sc, sr] = nearestWalkable(sc0, sr0);
+        const [gc, gr] = nearestWalkable(gc0, gr0);
+
+        const total = NAV_COLS * NAV_ROWS;
+        const gScore = new Float32Array(total).fill(Infinity);
+        const fScore = new Float32Array(total).fill(Infinity);
+        const cameFrom = new Int32Array(total).fill(-1);
+        const closed = new Uint8Array(total);
+
+        const startIdx = sr * NAV_COLS + sc;
+        const goalIdx = gr * NAV_COLS + gc;
+        gScore[startIdx] = 0;
+        fScore[startIdx] = Math.hypot(gc - sc, gr - sr);
+        const open: number[] = [startIdx];
+
+        const dirs: Array<[number, number, number]> = [
+            [1, 0, 1],
+            [-1, 0, 1],
+            [0, 1, 1],
+            [0, -1, 1],
+            [1, 1, 1.414],
+            [1, -1, 1.414],
+            [-1, 1, 1.414],
+            [-1, -1, 1.414],
+        ];
+
+        let found = false;
+        while (open.length > 0) {
+            let bestPos = 0;
+            for (let i = 1; i < open.length; i++) {
+                if (fScore[open[i]] < fScore[open[bestPos]]) bestPos = i;
+            }
+            const curr = open.splice(bestPos, 1)[0];
+            if (curr === goalIdx) {
+                found = true;
+                break;
+            }
+            if (closed[curr]) continue;
+            closed[curr] = 1;
+
+            const cc = curr % NAV_COLS;
+            const cr = Math.floor(curr / NAV_COLS);
+
+            for (const [dc, dr, cost] of dirs) {
+                const nc = cc + dc;
+                const nr = cr + dr;
+                if (nc < 0 || nc >= NAV_COLS || nr < 0 || nr >= NAV_ROWS) continue;
+                const nIdx = nr * NAV_COLS + nc;
+                if (closed[nIdx] || navBlocked[nIdx]) continue;
+                // Prevent cutting corners diagonally
+                if (dc !== 0 && dr !== 0) {
+                    if (navBlocked[cr * NAV_COLS + nc] || navBlocked[nr * NAV_COLS + cc]) continue;
+                }
+                const tentative = gScore[curr] + cost;
+                if (tentative < gScore[nIdx]) {
+                    cameFrom[nIdx] = curr;
+                    gScore[nIdx] = tentative;
+                    fScore[nIdx] = tentative + Math.hypot(gc - nc, gr - nr);
+                    open.push(nIdx);
+                }
+            }
+        }
+
+        if (!found) {
+            return [to.clone()];
+        }
+
+        const raw: THREE.Vector3[] = [];
+        let cur = goalIdx;
+        while (cur !== -1 && cur !== startIdx) {
+            raw.push(gridToWorld(cur % NAV_COLS, Math.floor(cur / NAV_COLS)));
+            cur = cameFrom[cur];
+        }
+        raw.reverse();
+        if (raw.length > 0) {
+            raw[raw.length - 1] = to.clone();
+        } else {
+            raw.push(to.clone());
+        }
+
+        // Smooth waypoints using line-of-sight
+        const smoothed: THREE.Vector3[] = [];
+        let anchor = from.clone();
+        let idx = 0;
+        while (idx < raw.length) {
+            let furthest = idx;
+            for (let j = raw.length - 1; j > idx; j--) {
+                if (hasLineOfSight(anchor, raw[j])) {
+                    furthest = j;
+                    break;
+                }
+            }
+            smoothed.push(raw[furthest]);
+            anchor = raw[furthest];
+            idx = furthest + 1;
+        }
+        return smoothed;
+    };
+
+    const setActorDestination = (actor: BotActor, dest: THREE.Vector3, lookAt: THREE.Vector3): void => {
+        actor.target.copy(dest);
+        actor.lookAt.copy(lookAt);
+        actor.path = findPath(actor.pos, dest);
+    };
+
+    // ------------------------------------------------------------------
     // 3. Bot Actors with Distinct Outfit Colors & Autonomous Decisions
     // ------------------------------------------------------------------
     const actors = new Map<number, BotActor>();
     const bubbles: SpeechBubble[] = [];
     const seenMessageIds = new Set<number>();
+    const pendingBubbleTimeouts = new Set<number>();
     let firstSync = true;
+    let dialogueCounter = 0;
 
     const releaseSpot = (actor: BotActor): void => {
         if (!actor.spotId) return;
@@ -1219,8 +1439,7 @@ export function mountBotOffice3D(
                 chosen.occupiedBy = actor.id;
                 actor.spotId = chosen.id;
                 actor.activity = choice;
-                actor.target.copy(chosen.pos);
-                actor.lookAt.copy(chosen.lookAt);
+                setActorDestination(actor, chosen.pos, chosen.lookAt);
                 refreshNameplate(actor);
                 return;
             }
@@ -1228,8 +1447,7 @@ export function mountBotOffice3D(
 
         const office = officeSlots[actor.officeIndex % officeSlots.length];
         actor.activity = 'desk';
-        actor.target.copy(office.seatPos);
-        actor.lookAt.copy(office.lookAt);
+        setActorDestination(actor, office.seatPos, office.lookAt);
         refreshNameplate(actor);
     };
 
@@ -1350,11 +1568,13 @@ export function mountBotOffice3D(
             chatLookAt: null,
             chatUntil: 0,
             isSprinting: false,
+            path: [],
         };
 
         if (bot.op_state === 'sleeping') {
             pickIdleDecision(actor);
             actor.pos.copy(actor.target);
+            actor.path = [];
             actor.group.position.copy(actor.pos);
         }
 
@@ -1369,19 +1589,67 @@ export function mountBotOffice3D(
             bubbles.splice(existingIdx, 1);
         }
 
+        const actor = actors.get(msg.bot_id);
+        const dotColor = actor
+            ? `#${actor.outfitColor.toString(16).padStart(6, '0')}`
+            : '#f59e0b';
+
         const el = document.createElement('div');
-        el.className =
-            'pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-xl border border-gray-200 bg-white/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur dark:border-white/15 dark:bg-gray-900/95 max-w-[230px] transition-opacity duration-300';
-        const nameEl = document.createElement('div');
-        nameEl.className = 'font-semibold text-primary-600 dark:text-primary-400 text-[10px] uppercase tracking-wide';
+        el.className = 'pointer-events-none absolute -translate-x-1/2 -translate-y-full transition-opacity duration-300';
+        el.style.maxWidth = '185px';
+        el.style.width = 'max-content';
+        el.style.padding = '5px 9px';
+        el.style.borderRadius = '10px';
+        el.style.border = isDark ? '1px solid rgba(255, 255, 255, 0.16)' : '1px solid rgba(15, 23, 42, 0.12)';
+        el.style.boxShadow = '0 6px 18px rgba(0, 0, 0, 0.3)';
+        el.style.backgroundColor = isDark ? 'rgba(24, 24, 27, 0.95)' : 'rgba(255, 255, 255, 0.96)';
+        el.style.color = isDark ? '#f4f4f5' : '#18181b';
+        el.style.fontSize = '11px';
+        el.style.lineHeight = '1.3';
+
+        const headerEl = document.createElement('div');
+        headerEl.style.display = 'flex';
+        headerEl.style.alignItems = 'center';
+        headerEl.style.gap = '5px';
+        headerEl.style.marginBottom = '2px';
+
+        const dotEl = document.createElement('span');
+        dotEl.style.display = 'inline-block';
+        dotEl.style.width = '6px';
+        dotEl.style.height = '6px';
+        dotEl.style.borderRadius = '9999px';
+        dotEl.style.flexShrink = '0';
+        dotEl.style.backgroundColor = dotColor;
+
+        const nameEl = document.createElement('span');
+        nameEl.style.fontWeight = '600';
+        nameEl.style.fontSize = '9px';
+        nameEl.style.textTransform = 'uppercase';
+        nameEl.style.letterSpacing = '0.04em';
+        nameEl.style.color = isDark ? '#fbbf24' : '#d97706';
         nameEl.textContent = msg.bot_name;
 
+        headerEl.appendChild(dotEl);
+        headerEl.appendChild(nameEl);
+
         const bodyEl = document.createElement('div');
-        bodyEl.className = 'text-gray-800 dark:text-gray-100 leading-snug';
+        bodyEl.style.color = isDark ? '#f4f4f5' : '#27272a';
         bodyEl.textContent = msg.body;
 
-        el.appendChild(nameEl);
+        const tailEl = document.createElement('div');
+        tailEl.style.position = 'absolute';
+        tailEl.style.left = '50%';
+        tailEl.style.top = '100%';
+        tailEl.style.transform = 'translateX(-50%)';
+        tailEl.style.width = '0';
+        tailEl.style.height = '0';
+        tailEl.style.borderLeft = '5px solid transparent';
+        tailEl.style.borderRight = '5px solid transparent';
+        tailEl.style.borderTop = isDark ? '6px solid rgba(24, 24, 27, 0.95)' : '6px solid rgba(255, 255, 255, 0.96)';
+
+        el.appendChild(headerEl);
         el.appendChild(bodyEl);
+        el.appendChild(tailEl);
         bubbleLayer.appendChild(el);
 
         bubbles.push({
@@ -1412,18 +1680,31 @@ export function mountBotOffice3D(
 
         const isQueued = bot.op_state === 'queued';
         const el = document.createElement('div');
-        el.className = isQueued
-            ? 'pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-xl border border-amber-400/70 bg-amber-50/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur dark:border-amber-500/40 dark:bg-zinc-900/95 max-w-[230px] transition-opacity duration-300'
-            : 'pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-xl border border-emerald-400/70 bg-emerald-50/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur dark:border-emerald-500/40 dark:bg-zinc-900/95 max-w-[230px] transition-opacity duration-300';
+        el.className = 'pointer-events-none absolute -translate-x-1/2 -translate-y-full transition-opacity duration-300';
+        el.style.maxWidth = '185px';
+        el.style.width = 'max-content';
+        el.style.padding = '5px 9px';
+        el.style.borderRadius = '10px';
+        el.style.border = isQueued ? '1px solid rgba(251, 191, 36, 0.5)' : '1px solid rgba(52, 211, 153, 0.5)';
+        el.style.boxShadow = '0 6px 18px rgba(0, 0, 0, 0.3)';
+        el.style.backgroundColor = isDark ? 'rgba(24, 24, 27, 0.95)' : (isQueued ? 'rgba(255, 251, 235, 0.96)' : 'rgba(236, 253, 245, 0.96)');
+        el.style.fontSize = '11px';
+        el.style.lineHeight = '1.3';
 
         const headerEl = document.createElement('div');
-        headerEl.className = isQueued
-            ? 'font-semibold text-amber-700 dark:text-amber-400 text-[10px] uppercase tracking-wide'
-            : 'font-semibold text-emerald-700 dark:text-emerald-400 text-[10px] uppercase tracking-wide';
+        headerEl.style.fontWeight = '600';
+        headerEl.style.fontSize = '9px';
+        headerEl.style.textTransform = 'uppercase';
+        headerEl.style.letterSpacing = '0.04em';
+        headerEl.style.marginBottom = '2px';
+        headerEl.style.color = isQueued
+            ? (isDark ? '#fbbf24' : '#b45309')
+            : (isDark ? '#34d399' : '#047857');
         headerEl.textContent = isQueued ? `⏳ ${bot.name} · Waiting` : `⚡ ${bot.name} · Working`;
 
         const bodyEl = document.createElement('div');
-        bodyEl.className = 'text-gray-800 dark:text-gray-100 leading-snug line-clamp-2';
+        bodyEl.className = 'line-clamp-2';
+        bodyEl.style.color = isDark ? '#f4f4f5' : '#27272a';
         bodyEl.textContent = bot.op_detail || 'Handling assigned task…';
 
         el.appendChild(headerEl);
@@ -1490,8 +1771,7 @@ export function mountBotOffice3D(
                 existing.chatTarget = null;
                 existing.chatLookAt = null;
                 existing.activity = 'desk';
-                existing.target.copy(office.seatPos);
-                existing.lookAt.copy(office.lookAt);
+                setActorDestination(existing, office.seatPos, office.lookAt);
 
                 if ((bot.op_state === 'working' || bot.op_state === 'queued') && prevState === 'sleeping') {
                     existing.isSprinting = true;
@@ -1528,7 +1808,12 @@ export function mountBotOffice3D(
             latestTwo.forEach((msg, i) => {
                 const ageMs = msg.posted_at_iso ? nowMs - Date.parse(msg.posted_at_iso) : Infinity;
                 if (ageMs < 10 * 60 * 1000) {
-                    spawnBubble(msg, 9000 + i * 2500);
+                    const delay = i === 0 ? 0 : 1500;
+                    const tId = window.setTimeout(() => {
+                        pendingBubbleTimeouts.delete(tId);
+                        spawnBubble(msg, 11000);
+                    }, delay);
+                    pendingBubbleTimeouts.add(tId);
                 }
             });
         } else if (newMessages.length > 0) {
@@ -1537,19 +1822,27 @@ export function mountBotOffice3D(
             const speakerB = pair[1]?.bot_id ? actors.get(pair[1].bot_id) : undefined;
 
             if (speakerA && speakerB && speakerA.id !== speakerB.id) {
-                const posA = new THREE.Vector3(-0.7, 0, 5.0);
-                const posB = new THREE.Vector3(1.7, 0, 5.0);
+                const useCoffeeSpot = dialogueCounter++ % 2 === 1;
+                const posA = useCoffeeSpot ? new THREE.Vector3(6.2, 0, -0.5) : new THREE.Vector3(-1.65, 0, 5.0);
+                const posB = useCoffeeSpot ? new THREE.Vector3(8.8, 0, -0.5) : new THREE.Vector3(2.65, 0, 5.0);
                 speakerA.chatTarget = posA;
                 speakerA.chatLookAt = posB;
+                speakerA.path = findPath(speakerA.pos, posA);
                 speakerB.chatTarget = posB;
                 speakerB.chatLookAt = posA;
-                const until = performance.now() + 11000;
+                speakerB.path = findPath(speakerB.pos, posB);
+                const until = performance.now() + 13500;
                 speakerA.chatUntil = until;
                 speakerB.chatUntil = until;
             }
 
             pair.forEach((msg, i) => {
-                spawnBubble(msg, 9500 + i * 2500);
+                const delay = i === 0 ? 0 : 2200;
+                const tId = window.setTimeout(() => {
+                    pendingBubbleTimeouts.delete(tId);
+                    spawnBubble(msg, 11000);
+                }, delay);
+                pendingBubbleTimeouts.add(tId);
             });
         }
     };
@@ -1662,7 +1955,11 @@ export function mountBotOffice3D(
                 }
             }
 
-            const dest = actor.chatTarget ?? actor.target;
+            while (actor.path.length > 1 && Math.hypot(actor.path[0].x - actor.pos.x, actor.path[0].z - actor.pos.z) < 0.16) {
+                actor.path.shift();
+            }
+
+            const dest = actor.path[0] ?? (actor.chatTarget ?? actor.target);
             const diff = dest.clone().sub(actor.pos);
             diff.y = 0;
             const dist = diff.length();
@@ -1688,6 +1985,9 @@ export function mountBotOffice3D(
                 actor.armL.rotation.x = swing;
                 actor.armR.rotation.x = -swing;
             } else {
+                if (actor.path.length > 0) {
+                    actor.path.shift();
+                }
                 actor.isSprinting = false;
                 actor.bodyMesh.rotation.x = 0;
 
@@ -1723,6 +2023,15 @@ export function mountBotOffice3D(
 
         const canvasW = renderer.domElement.clientWidth;
         const canvasH = renderer.domElement.clientHeight;
+        interface PlacedBubble {
+            bubble: SpeechBubble;
+            x: number;
+            y: number;
+            w: number;
+            h: number;
+        }
+        const placed: PlacedBubble[] = [];
+
         for (let i = bubbles.length - 1; i >= 0; i--) {
             const b = bubbles[i];
             if (now >= b.expiresAt) {
@@ -1737,7 +2046,7 @@ export function mountBotOffice3D(
                 continue;
             }
 
-            projVec.set(actor.group.position.x, actor.group.position.y + 2.3, actor.group.position.z);
+            projVec.set(actor.group.position.x, actor.group.position.y + 2.35, actor.group.position.z);
             projVec.project(camera);
 
             if (projVec.z > 1) {
@@ -1745,11 +2054,44 @@ export function mountBotOffice3D(
                 continue;
             }
 
-            const x = (projVec.x * 0.5 + 0.5) * canvasW;
-            const y = (-projVec.y * 0.5 + 0.5) * canvasH;
-            b.element.style.left = `${x}px`;
-            b.element.style.top = `${y}px`;
-            b.element.style.opacity = '1';
+            const w = Math.max(b.element.offsetWidth || 200, 120);
+            const h = Math.max(b.element.offsetHeight || 56, 40);
+            const x = Math.max(w / 2 + 8, Math.min(canvasW - w / 2 - 8, (projVec.x * 0.5 + 0.5) * canvasW));
+            const y = Math.max(h + 8, Math.min(canvasH - 8, (-projVec.y * 0.5 + 0.5) * canvasH));
+
+            placed.push({ bubble: b, x, y, w, h });
+        }
+
+        // Resolve 2D overlap between visible speech bubbles
+        placed.sort((a, b) => a.x - b.x);
+        const pad = 10;
+        for (let iter = 0; iter < 4; iter++) {
+            for (let i = 0; i < placed.length; i++) {
+                for (let j = i + 1; j < placed.length; j++) {
+                    const a = placed[i];
+                    const b = placed[j];
+                    const overlapX = (a.w + b.w) / 2 + pad - Math.abs(a.x - b.x);
+                    if (overlapX <= 0) continue;
+
+                    const aTop = a.y - a.h;
+                    const bTop = b.y - b.h;
+                    const overlapY = Math.min(a.y, b.y) - Math.max(aTop, bTop) + pad;
+                    if (overlapY <= 0) continue;
+
+                    // Stack higher bubble upward so neither obscures the other
+                    if (a.y <= b.y) {
+                        a.y = Math.max(a.h + 8, a.y - overlapY);
+                    } else {
+                        b.y = Math.max(b.h + 8, b.y - overlapY);
+                    }
+                }
+            }
+        }
+
+        for (const p of placed) {
+            p.bubble.element.style.left = `${p.x}px`;
+            p.bubble.element.style.top = `${p.y}px`;
+            p.bubble.element.style.opacity = '1';
         }
 
         controls.update();
@@ -1761,6 +2103,10 @@ export function mountBotOffice3D(
 
     const destroy = (): void => {
         cancelAnimationFrame(rafId);
+        for (const tId of pendingBubbleTimeouts) {
+            clearTimeout(tId);
+        }
+        pendingBubbleTimeouts.clear();
         resizeObserver.disconnect();
         renderer.domElement.removeEventListener('pointerdown', onPointerDown);
         renderer.domElement.removeEventListener('pointerup', onPointerUp);
