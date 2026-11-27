@@ -14,7 +14,7 @@ class EnsureStudentPageIsAvailable
     {
         $control = StudentPageRegistry::controlFor($pageKey);
 
-        if ($request->user()?->is_admin || $control['mode'] !== StudentPageRegistry::MODE_DISABLED) {
+        if ($request->user()?->is_admin || $request->user()?->isSuperAdmin() || $control['mode'] !== StudentPageRegistry::MODE_DISABLED) {
             return $next($request);
         }
 

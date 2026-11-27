@@ -7,6 +7,36 @@ use App\Support\WorkspaceContext;
 
 class UserPolicy
 {
+    public function viewAny(User $viewer): bool
+    {
+        return $viewer->isSuperAdmin() || (bool) $viewer->is_admin;
+    }
+
+    public function view(User $viewer, User $target): bool
+    {
+        return $viewer->isSuperAdmin() || ($viewer->is_admin && ! $target->is_admin);
+    }
+
+    public function create(User $viewer): bool
+    {
+        return $viewer->isSuperAdmin() || (bool) $viewer->is_admin;
+    }
+
+    public function update(User $viewer, User $target): bool
+    {
+        return $viewer->isSuperAdmin() || ($viewer->is_admin && ! $target->is_admin);
+    }
+
+    public function delete(User $viewer, User $target): bool
+    {
+        return $viewer->isSuperAdmin() || ($viewer->is_admin && ! $target->is_admin);
+    }
+
+    public function deleteAny(User $viewer): bool
+    {
+        return $viewer->isSuperAdmin() || (bool) $viewer->is_admin;
+    }
+
     public function viewPublicProfile(User $viewer, User $profile): bool
     {
         if ($viewer->is($profile) || $viewer->isSuperAdmin()) {
