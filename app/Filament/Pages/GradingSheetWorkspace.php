@@ -1675,6 +1675,28 @@ class GradingSheetWorkspace extends Page
             $currentUserIds,
         ));
 
+        $existingTaskIds = collect(is_array($sheet->columns) ? $sheet->columns : [])
+            ->pluck('activity_task_id')
+            ->filter(fn (mixed $id): bool => is_numeric($id) && (int) $id > 0)
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+        $existingTrackedTaskIds = array_merge(
+            $existingTaskIds,
+            array_map('intval', (array) ($sheet->publish_options['pending_removed_task_ids'] ?? [])),
+            array_map('intval', (array) ($sheet->publish_options['synced_task_ids'] ?? [])),
+        );
+        $currentTaskIds = collect($this->columns)
+            ->pluck('activity_task_id')
+            ->filter(fn (mixed $id): bool => is_numeric($id) && (int) $id > 0)
+            ->map(fn (mixed $id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+        $pendingRemovedTaskIds = array_values(array_diff(
+            array_values(array_unique(array_filter($existingTrackedTaskIds, fn (int $id): bool => $id > 0))),
+            $currentTaskIds,
+        ));
+
         $sheet->update([
             'title' => trim($this->activeTitle) !== '' ? trim($this->activeTitle) : $sheet->title,
             'formula_spec' => $this->formulaSpec,
@@ -1686,6 +1708,8 @@ class GradingSheetWorkspace extends Page
                 'sync_activities' => $this->publishSyncActivities,
                 'synced_user_ids' => array_values(array_map('intval', (array) ($sheet->publish_options['synced_user_ids'] ?? []))),
                 'pending_removed_user_ids' => $pendingRemovedUserIds,
+                'synced_task_ids' => array_values(array_map('intval', (array) ($sheet->publish_options['synced_task_ids'] ?? []))),
+                'pending_removed_task_ids' => $pendingRemovedTaskIds,
             ],
         ]);
 

@@ -43,6 +43,15 @@ export interface ActivityScoreItem {
     is_late?: boolean;
     ends_at_iso?: string | null;
     state: 'completed' | 'in_progress' | 'open' | 'closed' | 'draft';
+    from_grading_sheet?: boolean;
+    sheet_id?: number | null;
+    sheet_component_key?: string | null;
+    sheet_component_label?: string | null;
+    sheet_component_order?: number | null;
+    sheet_weight_percent?: number | null;
+    sheet_initial_grade?: number | null;
+    sheet_computed_grade?: number | null;
+    sheet_transmutation?: string | null;
 }
 
 export interface ScoreGroup {
@@ -54,6 +63,10 @@ export interface ComponentGroup {
     key: string;
     category: 'written' | 'performance';
     label: string;
+    fromGradingSheet: boolean;
+    componentOrder: number | null;
+    weightPercent: number | null;
+    weightedScore: number | null;
     activities: ActivityScoreItem[];
     subtotalScore: number;
     subtotalMax: number;
@@ -65,6 +78,10 @@ interface SectionGroup {
     id: number | null;
     name: string;
     seasonName: string;
+    fromGradingSheet: boolean;
+    sheetInitialGrade: number | null;
+    sheetComputedGrade: number | null;
+    sheetTransmutation: string | null;
     components: ComponentGroup[];
 }
 
@@ -138,6 +155,11 @@ const completedCount = computed(
         ).length,
 );
 
+const formatPoints = (val: number): string => {
+    const rounded = Math.round(val * 100) / 100;
+    return Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toString();
+};
+
 const calcEarned = (items: ActivityScoreItem[]) =>
     items.reduce((acc, a) => {
         if (
@@ -154,6 +176,7 @@ const calcEarned = (items: ActivityScoreItem[]) =>
 const calcMax = (items: ActivityScoreItem[]) =>
     items.reduce((acc, a) => {
         if (
+            a.from_grading_sheet ||
             a.submitted ||
             a.is_missed ||
             a.state === 'closed' ||
@@ -173,7 +196,37 @@ const resolveComponentCategory = (
     key: string;
     category: 'written' | 'performance';
     label: string;
+    fromGradingSheet: boolean;
+    componentOrder: number | null;
+    weightPercent: number | null;
 } => {
+    const sheetKey = activity.sheet_component_key?.trim() || '';
+    if (sheetKey !== '') {
+        const category: 'written' | 'performance' =
+            activity.category === 'written' ||
+            ['written_work', 'exam', 'quarterly_assessment'].includes(sheetKey)
+                ? 'written'
+                : 'performance';
+
+        return {
+            key: `sheet:${sheetKey}`,
+            category,
+            label:
+                activity.sheet_component_label?.trim() ||
+                activity.activity_type?.trim() ||
+                'Activities',
+            fromGradingSheet: true,
+            componentOrder:
+                typeof activity.sheet_component_order === 'number'
+                    ? activity.sheet_component_order
+                    : 999,
+            weightPercent:
+                typeof activity.sheet_weight_percent === 'number'
+                    ? activity.sheet_weight_percent
+                    : null,
+        };
+    }
+
     const rawType = activity.activity_type?.trim() || '';
 
     if (/^(major\s*exams?|quarterly\s*assessments?)$/i.test(rawType)) {
@@ -181,6 +234,9 @@ const resolveComponentCategory = (
             key: 'written:exam',
             category: 'written',
             label: 'Exams',
+            fromGradingSheet: false,
+            componentOrder: null,
+            weightPercent: null,
         };
     }
 
@@ -195,6 +251,9 @@ const resolveComponentCategory = (
             key: 'written',
             category: 'written',
             label: 'Written Activities',
+            fromGradingSheet: false,
+            componentOrder: null,
+            weightPercent: null,
         };
     }
 
@@ -202,6 +261,9 @@ const resolveComponentCategory = (
         key: 'performance:Performance Task',
         category: 'performance',
         label: 'Performance Tasks',
+        fromGradingSheet: false,
+        componentOrder: null,
+        weightPercent: null,
     };
 };
 
@@ -229,13 +291,24 @@ const groupComponents = (items: ActivityScoreItem[]): ComponentGroup[] => {
     const groups = new Map<string, ComponentGroup>();
 
     for (const activity of items) {
-        const { key, category, label } = resolveComponentCategory(activity);
+        const {
+            key,
+            category,
+            label,
+            fromGradingSheet,
+            componentOrder,
+            weightPercent,
+        } = resolveComponentCategory(activity);
 
         if (!groups.has(key)) {
             groups.set(key, {
                 key,
                 category,
                 label,
+                fromGradingSheet,
+                componentOrder,
+                weightPercent,
+                weightedScore: null,
                 activities: [],
                 subtotalScore: 0,
                 subtotalMax: 0,
@@ -248,6 +321,17 @@ const groupComponents = (items: ActivityScoreItem[]): ComponentGroup[] => {
 
     return Array.from(groups.values())
         .sort((a, b) => {
+            if (a.fromGradingSheet || b.fromGradingSheet) {
+                if (a.fromGradingSheet !== b.fromGradingSheet) {
+                    return a.fromGradingSheet ? -1 : 1;
+                }
+                const orderA = a.componentOrder ?? 999;
+                const orderB = b.componentOrder ?? 999;
+                if (orderA !== orderB) {
+                    return orderA - orderB;
+                }
+                return a.label.localeCompare(b.label);
+            }
             if (a.category !== b.category) {
                 return a.category === 'written' ? -1 : 1;
             }
@@ -292,9 +376,18 @@ const groupComponents = (items: ActivityScoreItem[]): ComponentGroup[] => {
         .map((group) => {
             const earned = calcEarned(group.activities);
             const max = calcMax(group.activities);
+            const weightedScore =
+                group.weightPercent !== null
+                    ? max > 0
+                        ? Math.round(
+                              (earned / max) * group.weightPercent * 100,
+                          ) / 100
+                        : 0
+                    : null;
 
             return {
                 ...group,
+                weightedScore,
                 subtotalScore: Math.round(earned * 100) / 100,
                 subtotalMax: Math.round(max * 100) / 100,
                 subtotalPercentage: calcPct(earned, max),
@@ -350,6 +443,10 @@ const groupSections = (items: ActivityScoreItem[]): SectionGroup[] => {
                 id: activity.section_id ?? null,
                 name,
                 seasonName,
+                fromGradingSheet: false,
+                sheetInitialGrade: null,
+                sheetComputedGrade: null,
+                sheetTransmutation: null,
                 activities: [],
             });
         }
@@ -357,10 +454,33 @@ const groupSections = (items: ActivityScoreItem[]): SectionGroup[] => {
         sections.get(key)!.activities.push(activity);
     }
 
-    return Array.from(sections.values()).map(({ activities, ...section }) => ({
-        ...section,
-        components: groupComponents(activities),
-    }));
+    return Array.from(sections.values()).map(({ activities, ...section }) => {
+        const sheetItems = activities.filter(
+            (a) => a.from_grading_sheet && typeof a.sheet_id === 'number',
+        );
+        const distinctSheetIds = new Set(sheetItems.map((a) => a.sheet_id!));
+        const hasSingleSheet =
+            sheetItems.length === activities.length &&
+            distinctSheetIds.size === 1;
+        const firstSheetItem = hasSingleSheet ? sheetItems[0] : null;
+
+        return {
+            ...section,
+            fromGradingSheet: hasSingleSheet,
+            sheetInitialGrade:
+                firstSheetItem &&
+                typeof firstSheetItem.sheet_initial_grade === 'number'
+                    ? firstSheetItem.sheet_initial_grade
+                    : null,
+            sheetComputedGrade:
+                firstSheetItem &&
+                typeof firstSheetItem.sheet_computed_grade === 'number'
+                    ? firstSheetItem.sheet_computed_grade
+                    : null,
+            sheetTransmutation: firstSheetItem?.sheet_transmutation ?? null,
+            components: groupComponents(activities),
+        };
+    });
 };
 
 const allSections = computed(() => groupSections(allActivities.value));
@@ -378,24 +498,39 @@ const availableSections = computed<SectionOption[]>(() => {
 const availableTypes = computed<TypeOption[]>(() => {
     const types: TypeOption[] = [{ key: 'all', label: 'All Categories' }];
 
-    let hasWritten = false;
-    let hasPerformance = false;
+    let hasLegacyWritten = false;
+    let hasLegacyPerformance = false;
+    const sheetTypes = new Map<string, { label: string; order: number }>();
 
     for (const activity of allActivities.value) {
         const resolved = resolveComponentCategory(activity);
-        if (resolved.category === 'written') {
-            hasWritten = true;
+        if (resolved.fromGradingSheet) {
+            if (!sheetTypes.has(resolved.key)) {
+                sheetTypes.set(resolved.key, {
+                    label: resolved.label,
+                    order: resolved.componentOrder ?? 999,
+                });
+            }
+        } else if (resolved.category === 'written') {
+            hasLegacyWritten = true;
         } else {
-            hasPerformance = true;
+            hasLegacyPerformance = true;
         }
     }
 
-    if (hasWritten) {
+    if (hasLegacyWritten) {
         types.push({ key: 'written', label: 'Written Activities' });
     }
 
-    if (hasPerformance) {
+    if (hasLegacyPerformance) {
         types.push({ key: 'performance', label: 'Performance Tasks' });
+    }
+
+    for (const [key, meta] of Array.from(sheetTypes.entries()).sort(
+        (a, b) =>
+            a[1].order - b[1].order || a[1].label.localeCompare(b[1].label),
+    )) {
+        types.push({ key, label: meta.label });
     }
 
     return types;
@@ -449,7 +584,11 @@ const filteredActivities = computed(() => {
     }
 
     if (selectedType.value && selectedType.value !== 'all') {
-        if (selectedType.value === 'written') {
+        if (selectedType.value.startsWith('sheet:')) {
+            list = list.filter(
+                (a) => resolveComponentCategory(a).key === selectedType.value,
+            );
+        } else if (selectedType.value === 'written') {
             list = list.filter((a) => {
                 const resolved = resolveComponentCategory(a);
                 return resolved.category === 'written';
@@ -502,7 +641,9 @@ const groupedByTerm = computed<TermGroup[]>(() => {
 });
 
 const activityScoreFraction = (activity: ActivityScoreItem): string => {
-    const total = activity.total_points.toFixed(0);
+    const total = activity.from_grading_sheet
+        ? formatPoints(activity.total_points)
+        : activity.total_points.toFixed(0);
 
     if (
         activity.is_missed ||
@@ -521,7 +662,10 @@ const activityScoreFraction = (activity: ActivityScoreItem): string => {
             activity.submitted ||
             activity.is_incomplete)
     ) {
-        return `${activity.score.toFixed(0)} / ${total}`;
+        const scoreStr = activity.from_grading_sheet
+            ? formatPoints(activity.score)
+            : activity.score.toFixed(0);
+        return `${scoreStr} / ${total}`;
     }
 
     return `— / ${total}`;
@@ -693,6 +837,11 @@ const exportExcel = () => {
                     component.subtotalPercentage !== null
                         ? `${component.subtotalPercentage.toFixed(0)}%`
                         : '—';
+                const weightNote =
+                    component.fromGradingSheet &&
+                    component.weightPercent !== null
+                        ? `Weight ${formatPoints(component.weightPercent)}% | WS ${(component.weightedScore ?? 0).toFixed(2)}`
+                        : '';
                 lines.push(
                     [
                         '',
@@ -701,8 +850,35 @@ const exportExcel = () => {
                         component.subtotalScore,
                         component.subtotalMax,
                         subtotalRating,
-                        '',
+                        weightNote,
                     ]
+                        .map(escapeCsvCell)
+                        .join(','),
+                );
+                lines.push('');
+            }
+
+            if (
+                section.fromGradingSheet &&
+                section.sheetComputedGrade !== null
+            ) {
+                const gradeLabel =
+                    section.sheetTransmutation === 'deped_shs'
+                        ? 'Quarter Grade'
+                        : 'Term Grade';
+                const initialNote =
+                    section.sheetInitialGrade !== null &&
+                    section.sheetTransmutation &&
+                    section.sheetTransmutation !== 'none'
+                        ? `Initial Grade: ${section.sheetInitialGrade.toFixed(2)}`
+                        : '';
+                lines.push(
+                    [
+                        gradeLabel,
+                        formatPoints(section.sheetComputedGrade),
+                        initialNote,
+                    ]
+                        .filter((cell) => cell !== '')
                         .map(escapeCsvCell)
                         .join(','),
                 );
@@ -1002,12 +1178,51 @@ const exportExcel = () => {
                             :data-season="section.seasonName"
                             class="space-y-3"
                         >
-                            <h4 class="text-xs font-bold text-black">
-                                Section: {{ section.name
-                                }}<span v-if="section.seasonName">
-                                    · {{ section.seasonName }}</span
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-2"
+                            >
+                                <h4 class="text-xs font-bold text-black">
+                                    Section: {{ section.name
+                                    }}<span v-if="section.seasonName">
+                                        · {{ section.seasonName }}</span
+                                    >
+                                </h4>
+                                <div
+                                    v-if="
+                                        section.fromGradingSheet &&
+                                        section.sheetComputedGrade !== null
+                                    "
+                                    class="flex items-center gap-2 text-xs font-bold text-black"
                                 >
-                            </h4>
+                                    <span
+                                        v-if="
+                                            section.sheetInitialGrade !==
+                                                null &&
+                                            section.sheetTransmutation &&
+                                            section.sheetTransmutation !==
+                                                'none'
+                                        "
+                                    >
+                                        Initial:
+                                        {{
+                                            section.sheetInitialGrade.toFixed(2)
+                                        }}
+                                    </span>
+                                    <span>
+                                        {{
+                                            section.sheetTransmutation ===
+                                            'deped_shs'
+                                                ? 'Quarter Grade'
+                                                : 'Term Grade'
+                                        }}:
+                                        {{
+                                            formatPoints(
+                                                section.sheetComputedGrade,
+                                            )
+                                        }}
+                                    </span>
+                                </div>
+                            </div>
                             <div
                                 v-for="component in section.components"
                                 :key="component.key"
@@ -1019,6 +1234,25 @@ const exportExcel = () => {
                                     <h5 class="tracking-wider uppercase">
                                         {{ component.label }}
                                     </h5>
+                                    <span
+                                        v-if="
+                                            component.fromGradingSheet &&
+                                            component.weightPercent !== null
+                                        "
+                                        class="font-mono text-[11px] font-semibold text-neutral-700"
+                                    >
+                                        Weight:
+                                        {{
+                                            formatPoints(
+                                                component.weightPercent,
+                                            )
+                                        }}% · WS:
+                                        {{
+                                            (
+                                                component.weightedScore ?? 0
+                                            ).toFixed(2)
+                                        }}
+                                    </span>
                                 </div>
 
                                 <table
@@ -1318,24 +1552,99 @@ const exportExcel = () => {
                             :data-season="section.seasonName"
                             class="space-y-4 py-2"
                         >
-                            <h4
-                                class="px-1 text-sm font-semibold text-foreground"
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-2 px-1"
                             >
-                                Section: {{ section.name
-                                }}<span v-if="section.seasonName">
-                                    · {{ section.seasonName }}</span
+                                <h4
+                                    class="text-sm font-semibold text-foreground"
                                 >
-                            </h4>
+                                    Section: {{ section.name
+                                    }}<span v-if="section.seasonName">
+                                        · {{ section.seasonName }}</span
+                                    >
+                                </h4>
+                                <div
+                                    v-if="
+                                        section.fromGradingSheet &&
+                                        section.sheetComputedGrade !== null
+                                    "
+                                    data-test="activity-record-sheet-grade"
+                                    class="flex flex-wrap items-center gap-1.5 text-xs"
+                                >
+                                    <span
+                                        v-if="
+                                            section.sheetInitialGrade !==
+                                                null &&
+                                            section.sheetTransmutation &&
+                                            section.sheetTransmutation !==
+                                                'none'
+                                        "
+                                        class="rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 font-medium text-muted-foreground tabular-nums"
+                                    >
+                                        Initial:
+                                        {{
+                                            section.sheetInitialGrade.toFixed(2)
+                                        }}
+                                    </span>
+                                    <span
+                                        class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-700 tabular-nums dark:text-emerald-300"
+                                    >
+                                        {{
+                                            section.sheetTransmutation ===
+                                            'deped_shs'
+                                                ? 'Quarter Grade'
+                                                : 'Term Grade'
+                                        }}:
+                                        {{
+                                            formatPoints(
+                                                section.sheetComputedGrade,
+                                            )
+                                        }}
+                                    </span>
+                                </div>
+                            </div>
                             <div
                                 v-for="component in section.components"
                                 :key="component.key"
                                 class="space-y-2"
                             >
-                                <h5
-                                    class="px-1 text-sm font-medium text-muted-foreground"
+                                <div
+                                    class="flex flex-wrap items-center justify-between gap-2 px-1"
                                 >
-                                    {{ component.label }}
-                                </h5>
+                                    <h5
+                                        class="text-sm font-medium text-muted-foreground"
+                                    >
+                                        {{ component.label }}
+                                    </h5>
+                                    <span
+                                        v-if="
+                                            component.fromGradingSheet &&
+                                            component.weightPercent !== null
+                                        "
+                                        data-test="activity-record-component-weight"
+                                        class="text-xs font-medium text-muted-foreground tabular-nums"
+                                    >
+                                        {{
+                                            formatPoints(
+                                                component.weightPercent,
+                                            )
+                                        }}% ·
+                                        {{
+                                            component.subtotalPercentage !==
+                                            null
+                                                ? component.subtotalPercentage.toFixed(
+                                                      1,
+                                                  ) + '%'
+                                                : '0.0%'
+                                        }}
+                                        · WS:
+                                        {{
+                                            (
+                                                component.weightedScore ?? 0
+                                            ).toFixed(2)
+                                        }}
+                                    </span>
+                                </div>
                                 <!-- Activity Record Table -->
                                 <div
                                     class="custom-scrollbar max-w-full overflow-x-auto rounded-lg border border-border/50 focus-visible:outline-2 focus-visible:outline-ring"
@@ -1538,15 +1847,23 @@ const exportExcel = () => {
                                                     class="px-3 py-3 text-right font-semibold whitespace-nowrap text-foreground tabular-nums"
                                                 >
                                                     {{
-                                                        component.subtotalScore.toFixed(
-                                                            0,
-                                                        )
+                                                        component.fromGradingSheet
+                                                            ? formatPoints(
+                                                                  component.subtotalScore,
+                                                              )
+                                                            : component.subtotalScore.toFixed(
+                                                                  0,
+                                                              )
                                                     }}
                                                     /
                                                     {{
-                                                        component.subtotalMax.toFixed(
-                                                            0,
-                                                        )
+                                                        component.fromGradingSheet
+                                                            ? formatPoints(
+                                                                  component.subtotalMax,
+                                                              )
+                                                            : component.subtotalMax.toFixed(
+                                                                  0,
+                                                              )
                                                     }}
                                                 </td>
                                             </tr>
