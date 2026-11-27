@@ -719,11 +719,17 @@ class GradingSheetWorkspace extends Page
         $this->activeAiSummary = (string) ($sheet->ai_summary ?? '');
         $this->formulaSpec = is_array($sheet->formula_spec) ? $sheet->formula_spec : [];
         $this->activeShsTrack = $this->resolveActiveShsTrack($this->formulaSpec);
-        $this->columns = is_array($sheet->columns) ? $sheet->columns : [];
+        $this->columns = array_values(is_array($sheet->columns) ? $sheet->columns : []);
+        $rawRows = array_values(is_array($sheet->rows) ? $sheet->rows : []);
+        foreach ($rawRows as $idx => $row) {
+            if (empty($row['row_id'])) {
+                $rawRows[$idx]['row_id'] = (string) Str::uuid();
+            }
+        }
         $this->rows = app(GradingFormulaEngine::class)->recalculateRows(
             $this->formulaSpec,
             $this->columns,
-            is_array($sheet->rows) ? $sheet->rows : [],
+            $rawRows,
         );
         $this->publishSyncGrades = (bool) ($sheet->publish_options['sync_grades'] ?? true);
         $this->publishSyncActivities = (bool) ($sheet->publish_options['sync_activities'] ?? true);
@@ -1596,6 +1602,7 @@ class GradingSheetWorkspace extends Page
 
         $colKey = (string) ($this->columns[$colIndex]['key'] ?? '');
         array_splice($this->columns, $colIndex, 1);
+        $this->columns = array_values($this->columns);
 
         foreach ($this->rows as $idx => $row) {
             unset($this->rows[$idx]['scores'][$colKey]);
@@ -1626,13 +1633,15 @@ class GradingSheetWorkspace extends Page
         ];
     }
 
-    public function deleteRow(int $rowIndex): void
+    public function deleteRow(int $rowIndex, GradingFormulaEngine $engine): void
     {
         if (! isset($this->rows[$rowIndex])) {
             return;
         }
 
         array_splice($this->rows, $rowIndex, 1);
+        $this->rows = array_values($this->rows);
+        $this->recalculate($engine);
     }
 
     public function saveDraft(GradingFormulaEngine $engine): void
@@ -1644,6 +1653,28 @@ class GradingSheetWorkspace extends Page
 
         $this->recalculate($engine);
 
+        $existingUserIds = collect(is_array($sheet->rows) ? $sheet->rows : [])
+            ->pluck('user_id')
+            ->filter(fn (mixed $id): bool => is_numeric($id) && (int) $id > 0)
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+        $existingTrackedIds = array_merge(
+            $existingUserIds,
+            array_map('intval', (array) ($sheet->publish_options['pending_removed_user_ids'] ?? [])),
+            array_map('intval', (array) ($sheet->publish_options['synced_user_ids'] ?? [])),
+        );
+        $currentUserIds = collect($this->rows)
+            ->pluck('user_id')
+            ->filter(fn (mixed $id): bool => is_numeric($id) && (int) $id > 0)
+            ->map(fn (mixed $id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+        $pendingRemovedUserIds = array_values(array_diff(
+            array_values(array_unique(array_filter($existingTrackedIds, fn (int $id): bool => $id > 0))),
+            $currentUserIds,
+        ));
+
         $sheet->update([
             'title' => trim($this->activeTitle) !== '' ? trim($this->activeTitle) : $sheet->title,
             'formula_spec' => $this->formulaSpec,
@@ -1653,6 +1684,8 @@ class GradingSheetWorkspace extends Page
             'publish_options' => [
                 'sync_grades' => $this->publishSyncGrades,
                 'sync_activities' => $this->publishSyncActivities,
+                'synced_user_ids' => array_values(array_map('intval', (array) ($sheet->publish_options['synced_user_ids'] ?? []))),
+                'pending_removed_user_ids' => $pendingRemovedUserIds,
             ],
         ]);
 
