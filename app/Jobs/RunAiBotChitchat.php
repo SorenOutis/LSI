@@ -26,8 +26,10 @@ class RunAiBotChitchat implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 300;
 
-    public function __construct(public int $workspaceId)
-    {
+    public function __construct(
+        public int $workspaceId,
+        public bool $ignoreInterval = false,
+    ) {
         $this->onQueue('ai');
     }
 
@@ -49,7 +51,7 @@ class RunAiBotChitchat implements ShouldBeUnique, ShouldQueue
         }
 
         app(WorkspaceContext::class)->run($this->workspaceId, function () use ($chitchat, $workspace): void {
-            $chitchat->generateExchange($workspace);
+            $chitchat->generateExchange($workspace, ignoreInterval: $this->ignoreInterval);
         });
     }
 }

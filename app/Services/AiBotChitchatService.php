@@ -233,7 +233,7 @@ class AiBotChitchatService
                 modelName: $slot['model'],
             );
 
-            $response = $agent->prompt($prompt);
+            $response = $agent->prompt($prompt, timeout: 8);
 
             return trim((string) $response);
         } finally {

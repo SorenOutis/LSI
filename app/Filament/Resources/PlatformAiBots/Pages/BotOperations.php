@@ -5,6 +5,7 @@ namespace App\Filament\Resources\PlatformAiBots\Pages;
 use App\Exceptions\PendingAiActionException;
 use App\Filament\Pages\AiSettings;
 use App\Filament\Resources\PlatformAiBots\PlatformAiBotResource;
+use App\Jobs\RunAiBotChitchat;
 use App\Jobs\RunAiBotRoutine;
 use App\Models\AiBot;
 use App\Models\AiBotRoutine;
@@ -459,7 +460,7 @@ class BotOperations extends Page
             return;
         }
 
-        app(AiBotChitchatService::class)->generateExchange($workspace, ignoreInterval: true);
+        RunAiBotChitchat::dispatch($workspace->id, ignoreInterval: true);
     }
 
     private function resolveChitchatWorkspace(): ?Workspace
