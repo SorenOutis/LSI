@@ -2503,3 +2503,283 @@ it('compacts deleted student rows upward and clears vacated slots when exporting
         @unlink($exportedShs);
     }
 });
+
+it('drives student Activity Record directly from published College grading sheet scores, HPS, components, and computed grade', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $section = Section::factory()->create([
+        'name' => 'BSIT 2-A',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'activity_record_enabled' => true,
+    ]);
+    $student = User::factory()->create([
+        'name' => 'Dela Cruz, Juan',
+    ]);
+    if ($section->workspace_id) {
+        $student->workspaces()->syncWithoutDetaching([$section->workspace_id => ['role' => 'student']]);
+    }
+    $section->users()->attach($student->id);
+
+    $linkedExam = Exam::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'section_id' => $section->id,
+        'term' => 'Prelim',
+        'title' => 'Old Online Quiz Title',
+        'status' => 'published',
+    ]);
+    $part = ExamPart::create([
+        'exam_id' => $linkedExam->id,
+        'title' => 'Part 1',
+        'type' => 'section',
+        'points' => 20,
+        'order' => 1,
+    ]);
+    ExamSubmission::create([
+        'user_id' => $student->id,
+        'exam_id' => $linkedExam->id,
+        'exam_part_id' => $part->id,
+        'answers' => [],
+        'status' => 'graded',
+        'score' => 12,
+    ]);
+
+    $linkedAssignment = Assignment::create([
+        'title' => 'Lab 1',
+        'term' => 'Prelim',
+        'points_possible' => 50,
+        'admin_id' => $admin->id,
+        'workspace_id' => $section->workspace_id,
+    ]);
+    $linkedAssignment->sections()->attach($section->id);
+    Submission::create([
+        'user_id' => $student->id,
+        'assignment_id' => $linkedAssignment->id,
+        'submitted' => true,
+        'status' => 'Graded',
+        'points' => 40,
+    ]);
+
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'term' => 'Prelim',
+        'formula_spec' => [
+            'components' => [
+                ['key' => 'class_standing', 'label' => 'Class Standing (Activities/Quizzes)', 'task_type' => 'Activity', 'weight_percent' => 60],
+                ['key' => 'exam', 'label' => 'Major Exam', 'task_type' => 'Major Exam', 'weight_percent' => 40],
+            ],
+            'transmutation' => 'dccp_college',
+            'rounding_mode' => 'half_up',
+        ],
+        'columns' => [
+            [
+                'key' => 'quiz_1',
+                'title' => 'Curved Quiz 1',
+                'task_type' => 'Quiz',
+                'weight_group' => 'class_standing',
+                'max_points' => 25,
+                'source_type' => 'exam',
+                'source_id' => $linkedExam->id,
+                'activity_task_id' => null,
+            ],
+            [
+                'key' => 'lab_1',
+                'title' => 'Lab Activity 1',
+                'task_type' => 'Assignment',
+                'weight_group' => 'class_standing',
+                'max_points' => 50,
+                'source_type' => 'assignment',
+                'source_id' => $linkedAssignment->id,
+                'activity_task_id' => null,
+            ],
+            [
+                'key' => 'prelim_exam',
+                'title' => 'Prelim Exam',
+                'task_type' => 'Major Exam',
+                'weight_group' => 'exam',
+                'max_points' => 100,
+                'activity_task_id' => null,
+            ],
+        ],
+        'rows' => [
+            [
+                'row_id' => 'row-1',
+                'raw_name' => 'Dela Cruz, Juan',
+                'user_id' => $student->id,
+                'scores' => [
+                    'quiz_1' => 20, // Curved on Grading Sheet from 12 -> 20 / 25
+                    'lab_1' => 45,  // Edited on Grading Sheet from 40 -> 45 / 50
+                    'prelim_exam' => 90,
+                ],
+                'computed_grade' => null,
+            ],
+        ],
+    ]);
+
+    app(GradingSheetPublisher::class)->publish($sheet, syncGrades: true, syncActivities: true);
+
+    $response = $this->actingAs($student)->get('/activities');
+    $response->assertSuccessful();
+
+    $items = collect($response->original->getData()['page']['props']['activityScores'] ?? [])
+        ->flatMap(fn (array $season) => $season['exams'] ?? [])
+        ->values();
+
+    expect($items->pluck('title')->all())->toBe([
+        'Curved Quiz 1',
+        'Lab Activity 1',
+        'Prelim Exam',
+    ]);
+
+    $quizItem = $items->firstWhere('title', 'Curved Quiz 1');
+    $labItem = $items->firstWhere('title', 'Lab Activity 1');
+    $examItem = $items->firstWhere('title', 'Prelim Exam');
+
+    // DCCP College formula computes transmuted component ratings -> Initial 92.48, Rounded Grade 92
+    expect($quizItem['id'])->toBe($linkedExam->id)
+        ->and((float) $quizItem['score'])->toEqual(20.0)
+        ->and((float) $quizItem['total_points'])->toEqual(25.0)
+        ->and($quizItem['sheet_component_key'])->toBe('class_standing')
+        ->and($quizItem['sheet_component_label'])->toBe('Class Standing (Activities/Quizzes)')
+        ->and((float) $quizItem['sheet_weight_percent'])->toEqual(60.0)
+        ->and((float) $labItem['score'])->toEqual(45.0)
+        ->and($labItem['sheet_component_key'])->toBe('class_standing')
+        ->and((float) $examItem['score'])->toEqual(90.0)
+        ->and($examItem['sheet_component_key'])->toBe('exam')
+        ->and((float) $examItem['sheet_weight_percent'])->toEqual(40.0)
+        ->and((float) $examItem['sheet_initial_grade'])->toEqual(92.48)
+        ->and((float) $examItem['sheet_computed_grade'])->toEqual(92.0);
+});
+
+it('excludes unmatched or deleted students, removes deleted column tasks on republish, and hides reverted draft sheets from Activity Record', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $section = Section::factory()->create([
+        'name' => 'Grade 11 - STEM',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'activity_record_enabled' => true,
+    ]);
+    $matchedStudent = User::factory()->create(['name' => 'Matched Student']);
+    $unmatchedStudent = User::factory()->create(['name' => 'Unmatched Student']);
+    if ($section->workspace_id) {
+        $matchedStudent->workspaces()->syncWithoutDetaching([$section->workspace_id => ['role' => 'student']]);
+        $unmatchedStudent->workspaces()->syncWithoutDetaching([$section->workspace_id => ['role' => 'student']]);
+    }
+    $section->users()->attach([$matchedStudent->id, $unmatchedStudent->id]);
+
+    $linkedExam = Exam::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'section_id' => $section->id,
+        'term' => 'First Semester - 1st Quarter',
+        'title' => 'Sheet Linked Exam',
+        'status' => 'published',
+    ]);
+
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'term' => 'First Semester - 1st Quarter Grade',
+        'formula_spec' => [
+            'components' => [
+                ['key' => 'written_work', 'label' => 'Written Work', 'task_type' => 'Written Work', 'weight_percent' => 25],
+                ['key' => 'performance_task', 'label' => 'Performance Task', 'task_type' => 'Performance Task', 'weight_percent' => 50],
+                ['key' => 'quarterly_assessment', 'label' => 'Quarterly Assessment', 'task_type' => 'Quarterly Assessment', 'weight_percent' => 25],
+            ],
+            'transmutation' => 'deped_shs',
+            'rounding_mode' => 'half_up',
+        ],
+        'columns' => [
+            [
+                'key' => 'ww_1',
+                'title' => 'Written Work 1',
+                'task_type' => 'Written Work',
+                'weight_group' => 'written_work',
+                'max_points' => 20,
+                'activity_task_id' => null,
+            ],
+            [
+                'key' => 'ww_deleted',
+                'title' => 'Deleted Column',
+                'task_type' => 'Written Work',
+                'weight_group' => 'written_work',
+                'max_points' => 15,
+                'activity_task_id' => null,
+            ],
+            [
+                'key' => 'qa_1',
+                'title' => 'Sheet Linked Exam',
+                'task_type' => 'Quarterly Assessment',
+                'weight_group' => 'quarterly_assessment',
+                'max_points' => 50,
+                'source_type' => 'exam',
+                'source_id' => $linkedExam->id,
+                'activity_task_id' => null,
+            ],
+        ],
+        'rows' => [
+            [
+                'row_id' => 'row-matched',
+                'raw_name' => 'Matched Student',
+                'user_id' => $matchedStudent->id,
+                'scores' => ['ww_1' => 18, 'ww_deleted' => 12, 'qa_1' => 45],
+                'computed_grade' => null,
+            ],
+        ],
+    ]);
+
+    app(GradingSheetPublisher::class)->publish($sheet, syncGrades: true, syncActivities: true);
+
+    // 1. Unmatched student enrolled in section must NOT see sheet tasks or linked exams.
+    $unmatchedResponse = $this->actingAs($unmatchedStudent)->get('/activities');
+    $unmatchedResponse->assertSuccessful();
+    $unmatchedItems = collect($unmatchedResponse->original->getData()['page']['props']['activityScores'] ?? [])
+        ->flatMap(fn (array $season) => $season['exams'] ?? []);
+    expect($unmatchedItems)->toHaveCount(0);
+
+    // 2. Delete column ww_deleted and republish -> ActivityTask is deleted and removed from Activity Record.
+    $this->actingAs($admin);
+    $sheet->refresh();
+    $deletedTaskId = (int) ($sheet->columns[1]['activity_task_id'] ?? 0);
+    expect($deletedTaskId)->toBeGreaterThan(0);
+
+    Livewire::test(GradingSheetWorkspace::class)
+        ->call('openSheet', $sheet->id)
+        ->call('deleteColumn', 1)
+        ->call('publishSheet');
+
+    expect(ActivityTask::query()->whereKey($deletedTaskId)->exists())->toBeFalse();
+
+    $afterColDelete = $this->actingAs($matchedStudent)->get('/activities');
+    $afterColDelete->assertSuccessful();
+    $afterColTitles = collect($afterColDelete->original->getData()['page']['props']['activityScores'] ?? [])
+        ->flatMap(fn (array $season) => $season['exams'] ?? [])
+        ->pluck('title')
+        ->all();
+    expect($afterColTitles)->toBe(['Written Work 1', 'Sheet Linked Exam']);
+
+    // 3. Revert sheet to Draft (even without removing synced records) -> sheet tasks are hidden from Activity Record.
+    $this->actingAs($admin);
+    app(GradingSheetPublisher::class)->unpublish($sheet->fresh(), removeSyncedRecords: false);
+
+    $afterUnpublish = $this->actingAs($matchedStudent)->get('/activities');
+    $afterUnpublish->assertSuccessful();
+    $afterUnpublishTitles = collect($afterUnpublish->original->getData()['page']['props']['activityScores'] ?? [])
+        ->flatMap(fn (array $season) => $season['exams'] ?? [])
+        ->pluck('title')
+        ->all();
+    expect($afterUnpublishTitles)->not->toContain('Written Work 1');
+
+    // 4. Re-publish with matchedStudent deleted from rows -> matchedStudent sees 0 items.
+    $this->actingAs($admin);
+    $sheet->refresh();
+    $sheet->update(['rows' => []]);
+    app(GradingSheetPublisher::class)->publish($sheet->fresh(), syncGrades: true, syncActivities: true);
+
+    $afterRowDelete = $this->actingAs($matchedStudent)->get('/activities');
+    $afterRowDelete->assertSuccessful();
+    $afterRowItems = collect($afterRowDelete->original->getData()['page']['props']['activityScores'] ?? [])
+        ->flatMap(fn (array $season) => $season['exams'] ?? []);
+    expect($afterRowItems)->toHaveCount(0);
+});

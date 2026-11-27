@@ -31,8 +31,10 @@ class GradingSheetPublisher
         bool $syncGrades = true,
         bool $syncActivities = true,
     ): array {
-        $sheet->loadMissing('section');
-        $subjectName = $sheet->section?->name ?? $sheet->title;
+        $section = $sheet->section_id
+            ? Section::withoutGlobalScope('workspace')->find($sheet->section_id)
+            : null;
+        $subjectName = $section?->name ?? $sheet->title;
         $activityTerm = Section::activityTermForPeriod($sheet->term) ?: (string) $sheet->term;
         $formulaSpec = is_array($sheet->formula_spec) ? $sheet->formula_spec : [];
         $columns = is_array($sheet->columns) ? $sheet->columns : [];
@@ -61,9 +63,19 @@ class GradingSheetPublisher
             array_values(array_unique(array_filter(array_map('intval', $previouslyTrackedUserIds), fn (int $id): bool => $id > 0))),
             $activeUserIds,
         ));
+        $originalColumns = is_array($sheet->getOriginal('columns')) ? $sheet->getOriginal('columns') : [];
+        $previousTaskIds = array_values(array_unique(array_filter(array_map(
+            'intval',
+            array_merge(
+                (array) ($sheet->publish_options['pending_removed_task_ids'] ?? []),
+                (array) ($sheet->publish_options['synced_task_ids'] ?? []),
+                collect($originalColumns)->pluck('activity_task_id')->all(),
+            ),
+        ), fn (int $id): bool => $id > 0)));
 
         DB::transaction(function () use (
             $sheet,
+            $section,
             $subjectName,
             $activityTerm,
             $syncGrades,
@@ -72,6 +84,7 @@ class GradingSheetPublisher
             $rows,
             $activeUserIds,
             $removedUserIds,
+            $previousTaskIds,
             &$gradesSynced,
             &$tasksSynced,
             &$scoresSynced,
@@ -137,7 +150,11 @@ class GradingSheetPublisher
                 }
 
                 // Ensure manually linked student accounts are enrolled in this section so their grades/activities appear.
-                $sheet->section?->users()->syncWithoutDetaching([(int) $userId]);
+                if ($section) {
+                    $section->users()->syncWithoutDetaching(
+                        $section->season_id ? [(int) $userId => ['season_id' => $section->season_id]] : [(int) $userId]
+                    );
+                }
 
                 if ($syncGrades && isset($row['computed_grade']) && is_numeric($row['computed_grade'])) {
                     Grade::query()->updateOrCreate(
@@ -195,6 +212,14 @@ class GradingSheetPublisher
                 $staleScoresQuery->delete();
             }
 
+            if ($syncActivities) {
+                $removedTaskIds = array_values(array_diff($previousTaskIds, array_values($taskIdsByColKey)));
+                if ($removedTaskIds !== []) {
+                    ActivityTaskScore::query()->whereIn('activity_task_id', $removedTaskIds)->delete();
+                    ActivityTask::query()->whereIn('id', $removedTaskIds)->delete();
+                }
+            }
+
             if ($syncGrades && $removedUserIds !== [] && $sheet->section_id) {
                 Grade::query()
                     ->where('section_id', $sheet->section_id)
@@ -227,6 +252,8 @@ class GradingSheetPublisher
                 'sync_activities' => $syncActivities,
                 'synced_user_ids' => $activeUserIds,
                 'pending_removed_user_ids' => [],
+                'synced_task_ids' => array_values($taskIdsByColKey),
+                'pending_removed_task_ids' => [],
             ];
             $sheet->published_at = now();
             $sheet->save();

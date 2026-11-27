@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\AssignmentStatus;
 use App\Models\ActivityTask;
+use App\Models\ActivityTaskScore;
 use App\Models\Assignment;
 use App\Models\Exam;
 use App\Models\ExamPart;
@@ -14,6 +15,7 @@ use App\Models\Section;
 use App\Models\Submission;
 use App\Models\User;
 use App\Services\ExamSetAssignmentService;
+use App\Services\GradingSheets\GradingFormulaEngine;
 use App\Services\StudentAssignmentService;
 use App\Support\ExamPartSerializer;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,13 +23,17 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class ActivityHubController extends Controller
 {
-    public function __construct(protected ExamSetAssignmentService $examSets) {}
+    public function __construct(
+        protected ExamSetAssignmentService $examSets,
+        protected GradingFormulaEngine $formulaEngine,
+    ) {}
 
     public function index(Request $request, StudentAssignmentService $studentAssignments): Response
     {
@@ -42,6 +48,13 @@ class ActivityHubController extends Controller
         $summary = $this->hubSummary($user);
         $activityScores = $this->activityScores($user);
         $userSections = $user->sections()->withoutGlobalScope('workspace')->get(['sections.id', 'sections.activity_record_enabled']);
+        $matchedSheetSectionIds = $this->matchedPublishedSheetSectionIds($user, $userSections->pluck('id')->all());
+        if ($matchedSheetSectionIds !== []) {
+            $extraSections = Section::withoutGlobalScope('workspace')
+                ->whereIn('id', $matchedSheetSectionIds)
+                ->get(['id', 'activity_record_enabled']);
+            $userSections = $userSections->concat($extraSections);
+        }
         $activityRecordEnabled = $user->is_admin
             || ($userSections->isEmpty() ? true : $userSections->contains(fn ($s) => (bool) $s->activity_record_enabled));
 
@@ -141,17 +154,49 @@ class ActivityHubController extends Controller
     }
 
     /**
+     * Find section IDs where the student has a matched row on a published GradingSheet
+     * even if they are not yet attached in `section_user`.
+     *
+     * @param  array<int, int|string>  $excludeSectionIds
+     * @return list<int>
+     */
+    private function matchedPublishedSheetSectionIds(User $user, array $excludeSectionIds = []): array
+    {
+        $excluded = array_values(array_unique(array_filter(array_map('intval', $excludeSectionIds), fn (int $id): bool => $id > 0)));
+        $userId = (int) $user->id;
+
+        return GradingSheet::withoutGlobalScope('workspace')
+            ->where('status', GradingSheet::STATUS_PUBLISHED)
+            ->whereNotNull('section_id')
+            ->when($excluded !== [], fn (Builder $query) => $query->whereNotIn('section_id', $excluded))
+            ->get(['section_id', 'rows'])
+            ->filter(function (GradingSheet $sheet) use ($userId): bool {
+                foreach (is_array($sheet->rows) ? $sheet->rows : [] as $row) {
+                    if (is_array($row) && (int) ($row['user_id'] ?? 0) === $userId) {
+                        return true;
+                    }
+                }
+
+                return false;
+            })
+            ->pluck('section_id')
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
      * Per-activity scores for the "My Scores" drawer.
      *
      * Spans the student's whole visible catalogue (not just the current
      * cursor page) and is grouped by season in the same order `examPage()`
      * renders the grid, so the drawer reads top-to-bottom like the cards.
      *
-     * Each row's `state` mirrors the exam card's status badge
-     * (`getStatusBadgeInfo()` in `resources/js/pages/Activities/Index.vue`),
-     * and `score` is the sum of the student's part scores — the same figure
-     * the card's score pill shows. Exams the student has not submitted yet
-     * carry `score: null` and render a placeholder.
+     * When a `(section, term)` has a published `GradingSheet` with activity sync
+     * enabled, rows for that `(section, term)` are built directly from the
+     * published GradingSheet (`columns`, `rows`, `formula_spec`) so student scores,
+     * HPS, component groupings, and computed grades match the Grading Sheet 1:1.
      *
      * @return array<int, array{seasonName: string, exams: array<int, array<string, mixed>>}>
      */
@@ -168,7 +213,11 @@ class ActivityHubController extends Controller
         $userSectionIds = DB::table('section_user')
             ->where('user_id', $user->id)
             ->pluck('section_id')
+            ->map(fn ($id): int => (int) $id)
             ->all();
+
+        $matchedSheetSectionIds = $this->matchedPublishedSheetSectionIds($user, $userSectionIds);
+        $relevantSheetSectionIds = array_values(array_unique(array_merge($userSectionIds, $matchedSheetSectionIds)));
 
         $tasks = ! empty($userSectionIds)
             ? ActivityTask::withoutGlobalScope('workspace')
@@ -193,110 +242,66 @@ class ActivityHubController extends Controller
                 ->get()
             : collect();
 
-        if ($exams->isEmpty() && $tasks->isEmpty() && $assignments->isEmpty()) {
+        $allSheets = ! empty($relevantSheetSectionIds)
+            ? GradingSheet::withoutGlobalScope('workspace')
+                ->whereIn('section_id', $relevantSheetSectionIds)
+                ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [GradingSheet::STATUS_PUBLISHED])
+                ->latest('published_at')
+                ->latest('updated_at')
+                ->latest('id')
+                ->get(['id', 'section_id', 'school_level', 'term', 'status', 'formula_spec', 'columns', 'rows', 'publish_options', 'published_at'])
+            : collect();
+
+        if ($exams->isEmpty() && $tasks->isEmpty() && $assignments->isEmpty() && $allSheets->isEmpty()) {
             return [];
         }
 
-        // When a (section, term) has a published GradingSheet with activity sync enabled,
-        // scope Activity Record rows for that (section, term) strictly to items in that sheet.
-        $publishedSheets = ! empty($userSectionIds)
-            ? GradingSheet::withoutGlobalScope('workspace')
-                ->whereIn('section_id', $userSectionIds)
-                ->where('status', GradingSheet::STATUS_PUBLISHED)
-                ->latest('published_at')
-                ->get(['id', 'section_id', 'term', 'columns', 'publish_options'])
-            : collect();
+        /** @var array<string, GradingSheet> $activePublishedSheetByScope */
+        $activePublishedSheetByScope = [];
+        /** @var array<string, list<int>> $draftTaskIdsByScope */
+        $draftTaskIdsByScope = [];
 
-        $sheetScopeByKey = [];
-        foreach ($publishedSheets as $sheet) {
-            if (! ($sheet->publish_options['sync_activities'] ?? true)) {
-                continue;
-            }
-
+        foreach ($allSheets as $sheet) {
             $normalizedTerm = Section::normalizeTermKey((string) $sheet->term);
-            if ($normalizedTerm === '') {
+            if (! $sheet->section_id || $normalizedTerm === '') {
                 continue;
             }
 
             $scopeKey = $sheet->section_id.'|'.$normalizedTerm;
-            if (isset($sheetScopeByKey[$scopeKey])) {
-                continue;
-            }
-
-            $displayTerm = Section::activityTermForPeriod((string) $sheet->term) ?: trim((string) $sheet->term);
-            $cols = is_array($sheet->columns) ? $sheet->columns : [];
-            $examIds = [];
-            $examTaskTypes = [];
-            $examOrder = [];
-            $assignmentIds = [];
-            $assignmentTaskTypes = [];
-            $assignmentOrder = [];
-            $taskIds = [];
-            $taskTitles = [];
-            $taskOrder = [];
-            $taskTitleOrder = [];
-
-            foreach (array_values($cols) as $colIndex => $col) {
-                $sourceType = $col['source_type'] ?? null;
-                $sourceId = isset($col['source_id']) && is_numeric($col['source_id']) ? (int) $col['source_id'] : null;
-                $colTaskType = trim((string) ($col['task_type'] ?? ''));
-
-                if ($sourceType === 'exam' && $sourceId) {
-                    $examIds[] = $sourceId;
-                    if ($colTaskType !== '' && ! isset($examTaskTypes[$sourceId])) {
-                        $examTaskTypes[$sourceId] = $colTaskType;
-                    }
-                    if (! isset($examOrder[$sourceId])) {
-                        $examOrder[$sourceId] = $colIndex;
-                    }
-                } elseif ($sourceType === 'assignment' && $sourceId) {
-                    $assignmentIds[] = $sourceId;
-                    if ($colTaskType !== '' && ! isset($assignmentTaskTypes[$sourceId])) {
-                        $assignmentTaskTypes[$sourceId] = $colTaskType;
-                    }
-                    if (! isset($assignmentOrder[$sourceId])) {
-                        $assignmentOrder[$sourceId] = $colIndex;
-                    }
-                } else {
-                    if (! empty($col['activity_task_id'])) {
-                        $taskId = (int) $col['activity_task_id'];
-                        $taskIds[] = $taskId;
-                        if (! isset($taskOrder[$taskId])) {
-                            $taskOrder[$taskId] = $colIndex;
-                        }
-                    }
-                    $colTitle = mb_strtolower(trim((string) ($col['title'] ?? '')));
-                    if ($colTitle !== '') {
-                        $taskTitles[] = $colTitle;
-                        if (! isset($taskTitleOrder[$colTitle])) {
-                            $taskTitleOrder[$colTitle] = $colIndex;
-                        }
+            if ($sheet->isPublished() && ($sheet->publish_options['sync_activities'] ?? true)) {
+                if (! isset($activePublishedSheetByScope[$scopeKey])) {
+                    $activePublishedSheetByScope[$scopeKey] = $sheet;
+                }
+            } elseif (! isset($activePublishedSheetByScope[$scopeKey])) {
+                foreach (is_array($sheet->columns) ? $sheet->columns : [] as $col) {
+                    if (! empty($col['activity_task_id']) && is_numeric($col['activity_task_id'])) {
+                        $draftTaskIdsByScope[$scopeKey][] = (int) $col['activity_task_id'];
                     }
                 }
             }
-
-            $sheetScopeByKey[$scopeKey] = [
-                'display_term' => $displayTerm,
-                'exam_ids' => array_values(array_unique($examIds)),
-                'exam_task_types' => $examTaskTypes,
-                'exam_order' => $examOrder,
-                'assignment_ids' => array_values(array_unique($assignmentIds)),
-                'assignment_task_types' => $assignmentTaskTypes,
-                'assignment_order' => $assignmentOrder,
-                'task_ids' => array_values(array_unique($taskIds)),
-                'task_titles' => array_values(array_unique($taskTitles)),
-                'task_order' => $taskOrder,
-                'task_title_order' => $taskTitleOrder,
-            ];
         }
 
-        $scopeFor = static function (?int $sectionId, ?string $term) use ($sheetScopeByKey): ?array {
+        $managedScopes = array_fill_keys(array_keys($activePublishedSheetByScope), true);
+        $sheetRows = $this->buildSheetActivityRows($user, $activePublishedSheetByScope);
+
+        $isManagedScope = static function (?int $sectionId, ?string $term) use ($managedScopes): bool {
             $termKey = Section::normalizeTermKey($term);
             if (! $sectionId || $termKey === '') {
-                return null;
+                return false;
             }
 
-            return $sheetScopeByKey[$sectionId.'|'.$termKey] ?? null;
+            return isset($managedScopes[$sectionId.'|'.$termKey]);
+        };
+
+        $isHiddenDraftTask = static function (ActivityTask $task) use ($draftTaskIdsByScope): bool {
+            $termKey = Section::normalizeTermKey($task->term);
+            if (! $task->section_id || $termKey === '') {
+                return false;
+            }
+
+            $draftIds = $draftTaskIdsByScope[$task->section_id.'|'.$termKey] ?? [];
+
+            return in_array((int) $task->id, $draftIds, true);
         };
 
         $allSubmissions = $exams->isNotEmpty()
@@ -319,7 +324,7 @@ class ActivityHubController extends Controller
             : [];
 
         $examRows = $exams
-            ->filter(function (Exam $exam) use ($scopeFor) {
+            ->filter(function (Exam $exam) use ($isManagedScope) {
                 if (! $exam->section) {
                     return true;
                 }
@@ -328,14 +333,9 @@ class ActivityHubController extends Controller
                     return false;
                 }
 
-                $scope = $scopeFor($exam->section_id, $exam->term);
-                if ($scope !== null) {
-                    return in_array((int) $exam->id, $scope['exam_ids'], true);
-                }
-
-                return true;
+                return ! $isManagedScope($exam->section_id, $exam->term);
             })
-            ->map(function (Exam $exam) use ($allSubmissions, $allParts, $summaries, $scopeFor) {
+            ->map(function (Exam $exam) use ($allSubmissions, $allParts, $summaries) {
                 $submissions = $allSubmissions->get($exam->id, collect());
                 $submittedPartsCount = $submissions->unique('exam_part_id')->count();
                 $totalParts = (int) ($summaries[$exam->id]['total_parts'] ?? 0);
@@ -368,24 +368,19 @@ class ActivityHubController extends Controller
                     $percentage = round(($score / $totalPoints) * 100, 1);
                 }
 
-                $scope = $scopeFor($exam->section_id, $exam->term);
-                $activityType = ($scope['exam_task_types'][(int) $exam->id] ?? null) ?: 'Written Work';
-                $term = $scope !== null ? $scope['display_term'] : ($exam->term ?: 'General');
-                $sheetOrder = $scope !== null ? ($scope['exam_order'][(int) $exam->id] ?? null) : null;
-
                 return [
                     'id' => $exam->id,
                     'title' => $exam->title,
-                    'activity_type' => $activityType,
+                    'activity_type' => 'Written Work',
                     'category' => 'written',
-                    'term' => $term,
+                    'term' => $exam->term ?: 'General',
                     'section_id' => $exam->section_id,
                     'section_name' => $exam->section?->name,
                     'school_level' => $exam->section?->school_level ?? Section::SCHOOL_LEVEL_COLLEGE,
                     'season_name' => $exam->section?->season?->name ?? 'Other',
                     'season_start' => $exam->section?->season?->start_date?->getTimestamp() ?? 0,
                     'created_at' => $exam->created_at?->getTimestamp() ?? 0,
-                    'sheet_order' => $sheetOrder,
+                    'sheet_order' => null,
                     'ends_at_iso' => $exam->ends_at?->toIso8601String(),
                     'score' => $score,
                     'total_points' => $totalPoints,
@@ -402,7 +397,7 @@ class ActivityHubController extends Controller
             });
 
         $taskRows = $tasks
-            ->filter(function (ActivityTask $task) use ($scopeFor) {
+            ->filter(function (ActivityTask $task) use ($isManagedScope, $isHiddenDraftTask) {
                 if (! $task->section) {
                     return true;
                 }
@@ -411,15 +406,13 @@ class ActivityHubController extends Controller
                     return false;
                 }
 
-                $scope = $scopeFor($task->section_id, $task->term);
-                if ($scope !== null) {
-                    return in_array((int) $task->id, $scope['task_ids'], true)
-                        || in_array(mb_strtolower(trim((string) $task->title)), $scope['task_titles'], true);
+                if ($isManagedScope($task->section_id, $task->term)) {
+                    return false;
                 }
 
-                return true;
+                return ! $isHiddenDraftTask($task);
             })
-            ->map(function (ActivityTask $task) use ($scopeFor) {
+            ->map(function (ActivityTask $task) {
                 $userScore = $task->scores->first();
                 $hasScore = $userScore !== null && $userScore->score !== null;
                 $score = $hasScore ? (float) $userScore->score : null;
@@ -428,26 +421,20 @@ class ActivityHubController extends Controller
                 $pct = ($score !== null && $totalPoints > 0) ? round(($score / $totalPoints) * 100, 1) : null;
 
                 $state = $hasScore ? 'completed' : ($isMissed ? 'closed' : 'open');
-                $scope = $scopeFor($task->section_id, $task->term);
-                $term = $scope !== null ? $scope['display_term'] : ($task->term ?: 'General');
-                $lowerTitle = mb_strtolower(trim((string) $task->title));
-                $sheetOrder = $scope !== null
-                    ? ($scope['task_order'][(int) $task->id] ?? $scope['task_title_order'][$lowerTitle] ?? null)
-                    : null;
 
                 return [
                     'id' => 'task_'.$task->id,
                     'title' => $task->title,
                     'activity_type' => $task->task_type ?: 'Performance Task',
                     'category' => 'performance',
-                    'term' => $term,
+                    'term' => $task->term ?: 'General',
                     'section_id' => $task->section_id,
                     'section_name' => $task->section?->name,
                     'school_level' => $task->section?->school_level ?? Section::SCHOOL_LEVEL_COLLEGE,
                     'season_name' => $task->section?->season?->name ?? 'Other',
                     'season_start' => $task->section?->season?->start_date?->getTimestamp() ?? 0,
                     'created_at' => $task->created_at?->getTimestamp() ?? 0,
-                    'sheet_order' => $sheetOrder,
+                    'sheet_order' => null,
                     'ends_at_iso' => $task->due_date?->toIso8601String(),
                     'score' => $score,
                     'total_points' => $totalPoints,
@@ -471,7 +458,7 @@ class ActivityHubController extends Controller
                 ->keyBy('assignment_id')
             : collect();
 
-        $assignmentRows = $assignments->flatMap(function (Assignment $assignment) use ($assignmentSubmissions, $scopeFor) {
+        $assignmentRows = $assignments->flatMap(function (Assignment $assignment) use ($assignmentSubmissions, $isManagedScope) {
             $submission = $assignmentSubmissions->get($assignment->id);
             $isSubmitted = (bool) ($submission?->submitted ?? false);
             $isGraded = $submission !== null && $submission->status === 'Graded';
@@ -485,21 +472,15 @@ class ActivityHubController extends Controller
             $state = $isGraded ? 'completed' : ($isSubmitted ? 'in_progress' : (($isClosed || $isOverdue) ? 'closed' : 'open'));
 
             return $assignment->sections
-                ->filter(function (Section $section) use ($assignment, $scopeFor): bool {
+                ->filter(function (Section $section) use ($assignment, $isManagedScope): bool {
                     if (! $section->isTermAllowedForActivityRecord($assignment->term)) {
                         return false;
                     }
 
-                    $scope = $scopeFor($section->id, $assignment->term);
-                    if ($scope !== null) {
-                        return in_array((int) $assignment->id, $scope['assignment_ids'], true);
-                    }
-
-                    return true;
+                    return ! $isManagedScope($section->id, $assignment->term);
                 })
                 ->map(function (Section $section) use (
                     $assignment,
-                    $scopeFor,
                     $isSubmitted,
                     $isMissed,
                     $isPendingReview,
@@ -508,24 +489,19 @@ class ActivityHubController extends Controller
                     $pct,
                     $state
                 ) {
-                    $scope = $scopeFor($section->id, $assignment->term);
-                    $activityType = ($scope['assignment_task_types'][(int) $assignment->id] ?? null) ?: 'Assignment';
-                    $term = $scope !== null ? $scope['display_term'] : ($assignment->term ?: 'General');
-                    $sheetOrder = $scope !== null ? ($scope['assignment_order'][(int) $assignment->id] ?? null) : null;
-
                     return [
                         'id' => 'assignment_'.$assignment->id.'_'.$section->id,
                         'title' => $assignment->title,
-                        'activity_type' => $activityType,
+                        'activity_type' => 'Assignment',
                         'category' => 'performance',
-                        'term' => $term,
+                        'term' => $assignment->term ?: 'General',
                         'section_id' => $section->id,
                         'section_name' => $section->name,
                         'school_level' => $section->school_level ?? Section::SCHOOL_LEVEL_COLLEGE,
                         'season_name' => $section->season?->name ?? 'Other',
                         'season_start' => $section->season?->start_date?->getTimestamp() ?? 0,
                         'created_at' => $assignment->created_at?->getTimestamp() ?? 0,
-                        'sheet_order' => $sheetOrder,
+                        'sheet_order' => null,
                         'ends_at_iso' => $assignment->due_date?->toIso8601String(),
                         'score' => $score,
                         'total_points' => $totalPoints,
@@ -542,7 +518,7 @@ class ActivityHubController extends Controller
                 });
         });
 
-        $rows = $examRows->concat($taskRows)->concat($assignmentRows);
+        $rows = $sheetRows->concat($examRows)->concat($taskRows)->concat($assignmentRows);
 
         $seasonStarts = $rows
             ->groupBy('season_name')
@@ -576,6 +552,309 @@ class ActivityHubController extends Controller
             ->sortByDesc(fn (array $group) => $seasonStarts[$group['seasonName']] ?? PHP_INT_MIN)
             ->values()
             ->all();
+    }
+
+    /**
+     * Build Activity Record rows directly from published GradingSheets so titles, HPS,
+     * student scores, component groupings, weights, and computed grades match the sheet 1:1.
+     *
+     * @param  array<string, GradingSheet>  $activePublishedSheetByScope
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function buildSheetActivityRows(User $user, array $activePublishedSheetByScope): Collection
+    {
+        if ($activePublishedSheetByScope === []) {
+            return collect();
+        }
+
+        $sectionIds = collect($activePublishedSheetByScope)
+            ->pluck('section_id')
+            ->filter()
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $sectionsById = Section::withoutGlobalScope('workspace')
+            ->whereIn('id', $sectionIds)
+            ->with([
+                'season' => fn ($q) => $q->withoutGlobalScope('workspace')->select(['id', 'name', 'start_date']),
+            ])
+            ->get(['id', 'name', 'season_id', 'school_level', 'activity_record_enabled', 'activity_record_terms'])
+            ->keyBy('id');
+
+        $linkedExamIds = [];
+        $linkedAssignmentIds = [];
+        $linkedTaskIds = [];
+
+        foreach ($activePublishedSheetByScope as $sheet) {
+            foreach (is_array($sheet->columns) ? $sheet->columns : [] as $col) {
+                $sourceType = $col['source_type'] ?? null;
+                $sourceId = isset($col['source_id']) && is_numeric($col['source_id']) ? (int) $col['source_id'] : null;
+
+                if ($sourceType === 'exam' && $sourceId) {
+                    $linkedExamIds[] = $sourceId;
+                } elseif ($sourceType === 'assignment' && $sourceId) {
+                    $linkedAssignmentIds[] = $sourceId;
+                } elseif (! empty($col['activity_task_id']) && is_numeric($col['activity_task_id'])) {
+                    $linkedTaskIds[] = (int) $col['activity_task_id'];
+                }
+            }
+        }
+
+        $linkedExamIds = array_values(array_unique($linkedExamIds));
+        $linkedAssignmentIds = array_values(array_unique($linkedAssignmentIds));
+        $linkedTaskIds = array_values(array_unique($linkedTaskIds));
+
+        $linkedExamsById = $linkedExamIds !== []
+            ? Exam::withoutGlobalScope('workspace')
+                ->whereIn('id', $linkedExamIds)
+                ->get(['id', 'title', 'status', 'section_id', 'term', 'created_at', 'ends_at', 'starts_at'])
+                ->keyBy('id')
+            : collect();
+
+        $examSubmissionsByExamId = $linkedExamIds !== []
+            ? ExamSubmission::query()
+                ->where('user_id', $user->id)
+                ->whereIn('exam_id', $linkedExamIds)
+                ->get(['id', 'exam_id', 'exam_part_id', 'status', 'score', 'is_late'])
+                ->groupBy('exam_id')
+            : collect();
+
+        $examSummaries = $linkedExamIds !== []
+            ? $this->examSets->summariesFor($user, $linkedExamIds)
+            : [];
+
+        $linkedAssignmentsById = $linkedAssignmentIds !== []
+            ? Assignment::withoutGlobalScope('workspace')
+                ->whereIn('id', $linkedAssignmentIds)
+                ->get(['id', 'title', 'status', 'due_date', 'points_possible', 'created_at'])
+                ->keyBy('id')
+            : collect();
+
+        $assignmentSubmissionsById = $linkedAssignmentIds !== []
+            ? Submission::query()
+                ->where('user_id', $user->id)
+                ->whereIn('assignment_id', $linkedAssignmentIds)
+                ->get(['id', 'assignment_id', 'status', 'submitted', 'points'])
+                ->keyBy('assignment_id')
+            : collect();
+
+        $taskScoresByTaskId = $linkedTaskIds !== []
+            ? ActivityTaskScore::query()
+                ->where('user_id', $user->id)
+                ->whereIn('activity_task_id', $linkedTaskIds)
+                ->get(['id', 'activity_task_id', 'is_missed'])
+                ->keyBy('activity_task_id')
+            : collect();
+
+        $rows = collect();
+
+        foreach ($activePublishedSheetByScope as $sheet) {
+            /** @var Section|null $section */
+            $section = $sectionsById->get((int) $sheet->section_id);
+            if (! $section || ! $section->isTermAllowedForActivityRecord($sheet->term)) {
+                continue;
+            }
+
+            $studentRow = null;
+            foreach (is_array($sheet->rows) ? $sheet->rows : [] as $candidateRow) {
+                if (is_array($candidateRow) && (int) ($candidateRow['user_id'] ?? 0) === (int) $user->id) {
+                    $studentRow = $candidateRow;
+                    break;
+                }
+            }
+
+            if ($studentRow === null) {
+                continue;
+            }
+
+            $formulaSpec = is_array($sheet->formula_spec) ? $sheet->formula_spec : [];
+            $columns = is_array($sheet->columns) ? array_values($sheet->columns) : [];
+            $recalculatedRow = $this->formulaEngine->recalculateRow($formulaSpec, $columns, $studentRow);
+
+            $componentsByKey = [];
+            foreach (array_values(is_array($formulaSpec['components'] ?? null) ? $formulaSpec['components'] : []) as $compOrder => $comp) {
+                $compKey = trim((string) ($comp['key'] ?? ''));
+                if ($compKey === '') {
+                    continue;
+                }
+
+                $componentsByKey[$compKey] = [
+                    'key' => $compKey,
+                    'label' => trim((string) ($comp['label'] ?? '')) ?: ucfirst(str_replace('_', ' ', $compKey)),
+                    'task_type' => trim((string) ($comp['task_type'] ?? '')),
+                    'weight_percent' => isset($comp['weight_percent']) && is_numeric($comp['weight_percent'])
+                        ? round((float) $comp['weight_percent'], 2)
+                        : null,
+                    'order' => $compOrder,
+                ];
+            }
+
+            $displayTerm = Section::activityTermForPeriod((string) $sheet->term) ?: trim((string) $sheet->term);
+            $initialGrade = isset($recalculatedRow['initial_grade']) && is_numeric($recalculatedRow['initial_grade'])
+                ? round((float) $recalculatedRow['initial_grade'], 2)
+                : null;
+            $computedGrade = isset($recalculatedRow['computed_grade']) && is_numeric($recalculatedRow['computed_grade'])
+                ? round((float) $recalculatedRow['computed_grade'], 2)
+                : null;
+            $transmutation = (string) ($formulaSpec['transmutation'] ?? 'none');
+            $seasonName = $section->season?->name ?? 'Other';
+            $seasonStart = $section->season?->start_date?->getTimestamp() ?? 0;
+
+            foreach ($columns as $colIndex => $col) {
+                $colKey = (string) ($col['key'] ?? '');
+                $rawCell = $recalculatedRow['scores'][$colKey] ?? null;
+                $hasSheetScore = $rawCell !== null && $rawCell !== '' && is_numeric($rawCell);
+                $sheetScore = $hasSheetScore ? round((float) $rawCell, 2) : null;
+                $totalPoints = round(max(0.0, (float) ($col['max_points'] ?? 0)), 2);
+                $pct = ($sheetScore !== null && $totalPoints > 0) ? round(($sheetScore / $totalPoints) * 100, 1) : null;
+
+                $weightGroup = trim((string) ($col['weight_group'] ?? ''));
+                $compMeta = $componentsByKey[$weightGroup] ?? reset($componentsByKey) ?: [
+                    'key' => $weightGroup !== '' ? $weightGroup : 'activities',
+                    'label' => $weightGroup !== '' ? ucwords(str_replace('_', ' ', $weightGroup)) : 'Activities',
+                    'task_type' => 'Activity',
+                    'weight_percent' => null,
+                    'order' => 999,
+                ];
+
+                $activityType = trim((string) ($col['task_type'] ?? '')) ?: ($compMeta['task_type'] ?: $compMeta['label']);
+                $category = in_array($compMeta['key'], ['written_work', 'exam', 'quarterly_assessment'], true)
+                    ? 'written'
+                    : 'performance';
+
+                $sourceType = $col['source_type'] ?? null;
+                $sourceId = isset($col['source_id']) && is_numeric($col['source_id']) ? (int) $col['source_id'] : null;
+
+                $rowId = ! empty($col['activity_task_id']) && is_numeric($col['activity_task_id'])
+                    ? 'task_'.(int) $col['activity_task_id']
+                    : 'sheet_'.$sheet->id.'_'.($colKey !== '' ? $colKey : $colIndex);
+                $endsAtIso = null;
+                $submitted = $hasSheetScore;
+                $isMissed = false;
+                $isIncomplete = false;
+                $isPendingReview = false;
+                $submittedParts = $hasSheetScore ? 1 : 0;
+                $totalParts = 1;
+                $isLate = false;
+                $state = $hasSheetScore ? 'completed' : 'open';
+
+                if ($sourceType === 'exam' && $sourceId) {
+                    /** @var Exam|null $linkedExam */
+                    $linkedExam = $linkedExamsById->get($sourceId);
+                    if ($linkedExam) {
+                        $rowId = (int) $linkedExam->id;
+                        $endsAtIso = $linkedExam->ends_at?->toIso8601String();
+                        $submissions = $examSubmissionsByExamId->get($linkedExam->id, collect());
+                        $submittedPartsCount = $submissions->unique('exam_part_id')->count();
+                        $examTotalParts = (int) ($examSummaries[$linkedExam->id]['total_parts'] ?? 0);
+                        $hasSubmissions = $submissions->isNotEmpty();
+                        $allDone = $examTotalParts > 0 && $submittedPartsCount >= $examTotalParts;
+                        $closedNow = $linkedExam->isEffectivelyClosed();
+                        $hasPending = $submissions->contains(fn ($s) => in_array($s->status, ['pending_review', 'pending_ai'], true));
+
+                        $totalParts = $examTotalParts > 0 ? $examTotalParts : 1;
+                        $submittedParts = $hasSheetScore ? max($submittedPartsCount, $totalParts) : $submittedPartsCount;
+                        $isLate = $submissions->contains(fn ($s) => (bool) $s->is_late);
+
+                        if ($hasSheetScore) {
+                            $submitted = true;
+                            $state = 'completed';
+                        } elseif ($allDone && $hasPending) {
+                            $submitted = true;
+                            $isPendingReview = true;
+                            $state = 'completed';
+                        } elseif ($closedNow) {
+                            $submitted = $hasSubmissions;
+                            $isMissed = ! $hasSubmissions;
+                            $isIncomplete = $hasSubmissions && ! $allDone;
+                            $isPendingReview = $hasSubmissions && $hasPending;
+                            $state = 'closed';
+                        } elseif ($hasSubmissions) {
+                            $submitted = true;
+                            $isPendingReview = $hasPending;
+                            $state = 'in_progress';
+                        } else {
+                            $submitted = false;
+                            $state = $linkedExam->status === 'published' ? 'open' : 'closed';
+                        }
+                    }
+                } elseif ($sourceType === 'assignment' && $sourceId) {
+                    $rowId = 'assignment_'.$sourceId.'_'.$section->id;
+                    /** @var Assignment|null $linkedAssignment */
+                    $linkedAssignment = $linkedAssignmentsById->get($sourceId);
+                    if ($linkedAssignment) {
+                        $endsAtIso = $linkedAssignment->due_date?->toIso8601String();
+                        $submission = $assignmentSubmissionsById->get($linkedAssignment->id);
+                        $isSubmitted = (bool) ($submission?->submitted ?? false);
+                        $isClosed = $linkedAssignment->status()?->value === AssignmentStatus::Closed->value;
+                        $isOverdue = $linkedAssignment->due_date && $linkedAssignment->due_date->isPast();
+
+                        if ($hasSheetScore) {
+                            $submitted = true;
+                            $state = 'completed';
+                        } elseif ($isSubmitted) {
+                            $submitted = true;
+                            $isPendingReview = true;
+                            $state = 'in_progress';
+                        } elseif ($isClosed || $isOverdue) {
+                            $submitted = false;
+                            $isMissed = true;
+                            $state = 'closed';
+                        } else {
+                            $submitted = false;
+                            $state = 'open';
+                        }
+                    }
+                } elseif (! empty($col['activity_task_id']) && is_numeric($col['activity_task_id'])) {
+                    $taskScore = $taskScoresByTaskId->get((int) $col['activity_task_id']);
+                    $isTaskMissed = (bool) ($taskScore?->is_missed ?? false);
+                    if (! $hasSheetScore && $isTaskMissed) {
+                        $isMissed = true;
+                        $state = 'closed';
+                    }
+                }
+
+                $rows->push([
+                    'id' => $rowId,
+                    'title' => trim((string) ($col['title'] ?? '')) ?: 'Activity '.($colIndex + 1),
+                    'activity_type' => $activityType,
+                    'category' => $category,
+                    'term' => $displayTerm ?: 'General',
+                    'section_id' => (int) $section->id,
+                    'section_name' => $section->name,
+                    'school_level' => $section->school_level ?? Section::SCHOOL_LEVEL_COLLEGE,
+                    'season_name' => $seasonName,
+                    'season_start' => $seasonStart,
+                    'created_at' => $sheet->published_at?->getTimestamp() ?? 0,
+                    'sheet_order' => $colIndex,
+                    'ends_at_iso' => $endsAtIso,
+                    'score' => $sheetScore,
+                    'total_points' => $totalPoints,
+                    'percentage' => $pct,
+                    'submitted' => $submitted,
+                    'is_missed' => $isMissed,
+                    'is_incomplete' => $isIncomplete,
+                    'is_pending_review' => $isPendingReview,
+                    'submitted_parts' => $submittedParts,
+                    'total_parts' => $totalParts,
+                    'is_late' => $isLate,
+                    'state' => $state,
+                    'from_grading_sheet' => true,
+                    'sheet_id' => (int) $sheet->id,
+                    'sheet_component_key' => $compMeta['key'],
+                    'sheet_component_label' => $compMeta['label'],
+                    'sheet_component_order' => $compMeta['order'],
+                    'sheet_weight_percent' => $compMeta['weight_percent'],
+                    'sheet_initial_grade' => $initialGrade,
+                    'sheet_computed_grade' => $computedGrade,
+                    'sheet_transmutation' => $transmutation,
+                ]);
+            }
+        }
+
+        return $rows;
     }
 
     /**

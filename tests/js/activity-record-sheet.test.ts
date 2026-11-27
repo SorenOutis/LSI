@@ -1532,4 +1532,146 @@ describe('ActivityRecordSheet component totals', () => {
             );
         });
     });
+
+    describe('Grading Sheet Integration', () => {
+        it('groups published College grading sheet components with weights, blank-cell HPS, and Term Grade', async () => {
+            wrapper = mountRecord([
+                task({
+                    id: 'sheet_1_q1',
+                    title: 'Quiz 1',
+                    activity_type: 'Activity',
+                    category: 'performance',
+                    term: 'Prelim',
+                    section_id: 5,
+                    section_name: 'Drinks',
+                    school_level: 'college',
+                    score: 28,
+                    total_points: 30,
+                    percentage: 93.3,
+                    submitted: true,
+                    state: 'completed',
+                    from_grading_sheet: true,
+                    sheet_id: 1,
+                    sheet_component_key: 'class_standing',
+                    sheet_component_label: 'Class Standing (Activities/Quizzes)',
+                    sheet_component_order: 0,
+                    sheet_weight_percent: 60,
+                    sheet_initial_grade: 91.2,
+                    sheet_computed_grade: 91,
+                    sheet_transmutation: 'dccp_college',
+                }),
+                task({
+                    id: 'sheet_1_q2',
+                    title: 'Quiz 2',
+                    activity_type: 'Activity',
+                    category: 'performance',
+                    term: 'Prelim',
+                    section_id: 5,
+                    section_name: 'Drinks',
+                    school_level: 'college',
+                    score: null,
+                    total_points: 20,
+                    percentage: null,
+                    submitted: false,
+                    state: 'open',
+                    from_grading_sheet: true,
+                    sheet_id: 1,
+                    sheet_component_key: 'class_standing',
+                    sheet_component_label: 'Class Standing (Activities/Quizzes)',
+                    sheet_component_order: 0,
+                    sheet_weight_percent: 60,
+                    sheet_initial_grade: 91.2,
+                    sheet_computed_grade: 91,
+                    sheet_transmutation: 'dccp_college',
+                }),
+                activity({
+                    id: 99,
+                    title: 'Prelim Exam',
+                    activity_type: 'Major Exam',
+                    category: 'written',
+                    term: 'Prelim',
+                    section_id: 5,
+                    section_name: 'Drinks',
+                    school_level: 'college',
+                    score: 45,
+                    total_points: 50,
+                    percentage: 90,
+                    submitted: true,
+                    state: 'completed',
+                    from_grading_sheet: true,
+                    sheet_id: 1,
+                    sheet_component_key: 'exam',
+                    sheet_component_label: 'Major Exam',
+                    sheet_component_order: 1,
+                    sheet_weight_percent: 40,
+                    sheet_initial_grade: 91.2,
+                    sheet_computed_grade: 91,
+                    sheet_transmutation: 'dccp_college',
+                }),
+            ]);
+
+            expectComponentCount(2);
+            expectComponent(
+                'sheet:class_standing',
+                'Class Standing (Activities/Quizzes)',
+                '28 / 50',
+                '56%',
+            );
+            expectComponent('sheet:exam', 'Major Exam', '45 / 50', '90%');
+
+            const gradeBadge = wrapper.get(
+                '[data-test="activity-record-sheet-grade"]',
+            );
+            expect(text(gradeBadge.text())).toContain('Initial: 91.20');
+            expect(text(gradeBadge.text())).toContain('Term Grade: 91');
+
+            const weightBadges = wrapper.findAll(
+                '[data-test="activity-record-component-weight"]',
+            );
+            expect(weightBadges).toHaveLength(2);
+            expect(text(weightBadges[0].text())).toContain('60%');
+            expect(text(weightBadges[1].text())).toContain('40%');
+
+            const typeSelect = wrapper.get<HTMLSelectElement>(
+                '[data-test="activity-record-type-filter"]',
+            );
+            await typeSelect.setValue('sheet:class_standing');
+            expectTitles(['Quiz 1', 'Quiz 2']);
+        });
+
+        it('renders Quarter Grade label for DepEd SHS grading sheets', () => {
+            wrapper = mountRecord([
+                task({
+                    id: 'task_7',
+                    title: 'Written Work 1',
+                    activity_type: 'Written Work',
+                    category: 'written',
+                    term: 'First Semester - 1st Quarter',
+                    section_id: 1,
+                    section_name: 'Section A',
+                    school_level: 'senior_high',
+                    score: 14,
+                    total_points: 15,
+                    percentage: 93.3,
+                    submitted: true,
+                    state: 'completed',
+                    from_grading_sheet: true,
+                    sheet_id: 3,
+                    sheet_component_key: 'written_work',
+                    sheet_component_label: 'Written Work',
+                    sheet_component_order: 0,
+                    sheet_weight_percent: 20,
+                    sheet_initial_grade: 85.89,
+                    sheet_computed_grade: 91,
+                    sheet_transmutation: 'deped_shs',
+                }),
+            ]);
+
+            const gradeBadge = wrapper.get(
+                '[data-test="activity-record-sheet-grade"]',
+            );
+            expect(text(gradeBadge.text())).toContain('Initial: 85.89');
+            expect(text(gradeBadge.text())).toContain('Quarter Grade: 91');
+        });
+    });
 });
