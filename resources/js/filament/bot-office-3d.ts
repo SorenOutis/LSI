@@ -86,6 +86,7 @@ interface BotActor {
     chatTarget: THREE.Vector3 | null;
     chatLookAt: THREE.Vector3 | null;
     chatUntil: number;
+    isSprinting: boolean;
 }
 
 interface SpeechBubble {
@@ -93,6 +94,7 @@ interface SpeechBubble {
     botId: number;
     botName: string;
     body: string;
+    kind: 'dialogue' | 'working' | 'queued';
     expiresAt: number;
     element: HTMLDivElement;
 }
@@ -1347,6 +1349,7 @@ export function mountBotOffice3D(
             chatTarget: null,
             chatLookAt: null,
             chatUntil: 0,
+            isSprinting: false,
         };
 
         if (bot.op_state === 'sleeping') {
@@ -1386,6 +1389,53 @@ export function mountBotOffice3D(
             botId: msg.bot_id,
             botName: msg.bot_name,
             body: msg.body,
+            kind: 'dialogue',
+            expiresAt: performance.now() + durationMs,
+            element: el,
+        });
+    };
+
+    const clearWorkBubble = (botId: number): void => {
+        const idx = bubbles.findIndex((b) => b.botId === botId && b.kind !== 'dialogue');
+        if (idx !== -1) {
+            bubbles[idx].element.remove();
+            bubbles.splice(idx, 1);
+        }
+    };
+
+    const spawnWorkBubble = (bot: OfficeBotState, durationMs = 15000): void => {
+        if (!bubbleLayer) return;
+        const existingDialogue = bubbles.find((b) => b.botId === bot.id && b.kind === 'dialogue');
+        if (existingDialogue) return;
+
+        clearWorkBubble(bot.id);
+
+        const isQueued = bot.op_state === 'queued';
+        const el = document.createElement('div');
+        el.className = isQueued
+            ? 'pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-xl border border-amber-400/70 bg-amber-50/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur dark:border-amber-500/40 dark:bg-zinc-900/95 max-w-[230px] transition-opacity duration-300'
+            : 'pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-xl border border-emerald-400/70 bg-emerald-50/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur dark:border-emerald-500/40 dark:bg-zinc-900/95 max-w-[230px] transition-opacity duration-300';
+
+        const headerEl = document.createElement('div');
+        headerEl.className = isQueued
+            ? 'font-semibold text-amber-700 dark:text-amber-400 text-[10px] uppercase tracking-wide'
+            : 'font-semibold text-emerald-700 dark:text-emerald-400 text-[10px] uppercase tracking-wide';
+        headerEl.textContent = isQueued ? `⏳ ${bot.name} · Waiting` : `⚡ ${bot.name} · Working`;
+
+        const bodyEl = document.createElement('div');
+        bodyEl.className = 'text-gray-800 dark:text-gray-100 leading-snug line-clamp-2';
+        bodyEl.textContent = bot.op_detail || 'Handling assigned task…';
+
+        el.appendChild(headerEl);
+        el.appendChild(bodyEl);
+        bubbleLayer.appendChild(el);
+
+        bubbles.push({
+            messageId: -bot.id,
+            botId: bot.id,
+            botName: bot.name,
+            body: bot.op_detail,
+            kind: isQueued ? 'queued' : 'working',
             expiresAt: performance.now() + durationMs,
             element: el,
         });
@@ -1416,11 +1466,16 @@ export function mountBotOffice3D(
             const statusColor = STATE_COLORS[bot.op_state] ?? 0x3b82f6;
 
             if (!existing) {
-                actors.set(bot.id, createActor(bot, slotSeed, colorIdx));
+                const created = createActor(bot, slotSeed, colorIdx);
+                actors.set(bot.id, created);
+                if (bot.op_state === 'working' || bot.op_state === 'queued') {
+                    spawnWorkBubble(bot, 14000);
+                }
                 return;
             }
 
             const prevState = existing.data.op_state;
+            const prevDetail = existing.data.op_detail;
             existing.data = bot;
             (existing.ringMesh.material as THREE.MeshBasicMaterial).color.setHex(statusColor);
 
@@ -1432,11 +1487,28 @@ export function mountBotOffice3D(
 
             if (bot.op_state !== 'sleeping') {
                 releaseSpot(existing);
+                existing.chatTarget = null;
+                existing.chatLookAt = null;
                 existing.activity = 'desk';
                 existing.target.copy(office.seatPos);
                 existing.lookAt.copy(office.lookAt);
+
+                if ((bot.op_state === 'working' || bot.op_state === 'queued') && prevState === 'sleeping') {
+                    existing.isSprinting = true;
+                }
+
+                if (bot.op_state === 'working' || bot.op_state === 'queued') {
+                    if (prevState !== bot.op_state || prevDetail !== bot.op_detail) {
+                        spawnWorkBubble(bot, 15000);
+                    }
+                } else {
+                    clearWorkBubble(bot.id);
+                }
+
                 refreshNameplate(existing);
             } else if (prevState !== 'sleeping') {
+                existing.isSprinting = false;
+                clearWorkBubble(bot.id);
                 pickIdleDecision(existing);
             }
         });
@@ -1596,19 +1668,29 @@ export function mountBotOffice3D(
             const dist = diff.length();
 
             if (dist > 0.06) {
-                const step = Math.min(dist, dt * 2.7);
+                const speed = actor.isSprinting ? 6.2 : 2.7;
+                const step = Math.min(dist, dt * speed);
                 diff.normalize();
                 actor.pos.addScaledVector(diff, step);
                 actor.group.position.x = actor.pos.x;
                 actor.group.position.z = actor.pos.z;
                 actor.group.rotation.y = Math.atan2(diff.x, diff.z);
-                actor.group.position.y = Math.abs(Math.sin(elapsed * 8.5 + actor.phaseOffset)) * 0.07;
 
-                // Walking arm swing
-                const swing = Math.sin(elapsed * 9 + actor.phaseOffset) * 0.55;
+                const bounceFreq = actor.isSprinting ? 15.0 : 8.5;
+                const bounceAmp = actor.isSprinting ? 0.11 : 0.07;
+                actor.group.position.y = Math.abs(Math.sin(elapsed * bounceFreq + actor.phaseOffset)) * bounceAmp;
+                actor.bodyMesh.rotation.x = actor.isSprinting ? 0.16 : 0;
+
+                // Walking / sprinting arm swing
+                const swingFreq = actor.isSprinting ? 15.5 : 9.0;
+                const swingAmp = actor.isSprinting ? 0.95 : 0.55;
+                const swing = Math.sin(elapsed * swingFreq + actor.phaseOffset) * swingAmp;
                 actor.armL.rotation.x = swing;
                 actor.armR.rotation.x = -swing;
             } else {
+                actor.isSprinting = false;
+                actor.bodyMesh.rotation.x = 0;
+
                 const faceTarget = actor.chatLookAt ?? actor.lookAt;
                 const lookDiff = faceTarget.clone().sub(actor.pos);
                 if (lookDiff.lengthSq() > 0.001) {
