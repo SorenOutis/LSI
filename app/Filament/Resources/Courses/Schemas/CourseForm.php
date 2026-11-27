@@ -71,9 +71,9 @@ class CourseForm
                                                     ->toolbarButtons([
                                                         'bold', 'italic', 'underline', 'strike',
                                                         'blockquote', 'bulletList', 'orderedList',
-                                                        'codeBlock', 'link', 'image',
-                                                        'heading', 'h2', 'h3', 'h4',
-                                                        'alignLeft', 'alignCenter', 'alignRight',
+                                                        'codeBlock', 'link', 'attachFiles',
+                                                        'h2', 'h3', 'h4',
+                                                        'alignStart', 'alignCenter', 'alignEnd',
                                                     ])
                                                     ->columnSpanFull()
                                                     ->fileAttachmentsDirectory('lesson-content'),

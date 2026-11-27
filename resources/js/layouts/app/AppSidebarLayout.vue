@@ -33,7 +33,14 @@ const page = usePage();
 const currentStudentPage = computed(
     () => page.props.studentPageControls?.current,
 );
-const isBlurred = computed(() => currentStudentPage.value?.mode === 'blurred');
+const isStaff = computed(
+    () =>
+        Boolean(page.props.auth?.user?.is_admin) ||
+        Boolean(page.props.auth?.user?.is_super_admin),
+);
+const isBlurred = computed(
+    () => !isStaff.value && currentStudentPage.value?.mode === 'blurred',
+);
 const blurMessage = computed(
     () =>
         currentStudentPage.value?.message ||
