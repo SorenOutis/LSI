@@ -32,6 +32,8 @@ const hasChatNavigation = computed(() => Boolean(slots['chat-navigation']));
 
 const isPageVisibleInNav = (key?: string) => {
     if (!key) return true;
+    const user = page.props.auth?.user;
+    if (user?.is_admin || user?.is_super_admin) return true;
 
     return page.props.studentPageControls?.pages?.[key]?.mode !== 'disabled';
 };

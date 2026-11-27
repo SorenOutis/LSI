@@ -57,7 +57,14 @@ class SecurityHeaders
     {
         $nonce = Vite::cspNonce();
         $isGraphify = $request->routeIs('admin.graphify.*');
+        $isFilamentAdmin = ! $isGraphify && $request->is('admin', 'admin/*', 'livewire*', 'filament/*');
         $canEmbedInFrame = $this->canEmbedInSameOriginFrame($request);
+
+        $scriptSrc = match (true) {
+            $isGraphify => "'self' 'unsafe-inline' https://unpkg.com",
+            $isFilamentAdmin => "'self' 'unsafe-inline' 'unsafe-eval' https://js.pusher.com",
+            default => "'self' 'nonce-{$nonce}' https://js.pusher.com",
+        };
 
         $directives = [
             "default-src 'self'",
@@ -65,7 +72,7 @@ class SecurityHeaders
             'object-src '.($canEmbedInFrame ? "'self'" : "'none'"),
             'frame-ancestors '.($canEmbedInFrame ? "'self'" : "'none'"),
             "form-action 'self'",
-            "script-src 'self' ".($isGraphify ? "'unsafe-inline' https://unpkg.com" : "'nonce-{$nonce}' https://js.pusher.com"),
+            "script-src {$scriptSrc}",
             "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
             "font-src 'self' data: https://fonts.bunny.net",
             "img-src 'self' data: blob: https:",

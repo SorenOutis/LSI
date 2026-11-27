@@ -1249,7 +1249,7 @@
                                                 <div
                                                     x-show="open"
                                                     x-cloak
-                                                    x-on:click.outside="if (! $refs.trigger.contains($event.target)) open = false"
+                                                    x-on:click.outside="if (! $refs.trigger?.contains($event.target)) open = false"
                                                     :style="`position: fixed; top: ${top}px; left: ${left}px; width: ${menuWidth}px;`"
                                                     class="z-50 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900"
                                                 >
