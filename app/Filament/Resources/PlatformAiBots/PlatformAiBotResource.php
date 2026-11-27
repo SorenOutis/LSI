@@ -88,8 +88,8 @@ class PlatformAiBotResource extends Resource
     }
 
     /**
-     * The control center keeps its management table while Operations gets its
-     * own sidebar destination, so both are one click from AI Studio.
+     * Keep only Bot Control Center in the sidebar; Bot Operations is surfaced
+     * in the admin topbar beside the Echo AI button.
      *
      * @return array<NavigationItem>
      */
@@ -108,14 +108,6 @@ class PlatformAiBotResource extends Resource
             $routeBase.'.create',
             $routeBase.'.edit',
         ]));
-
-        $items[] = NavigationItem::make('Bot Operations')
-            ->key(static::class.'::operations')
-            ->group(static::getNavigationGroup())
-            ->icon('heroicon-o-signal')
-            ->isActiveWhen(fn (): bool => original_request()->routeIs($routeBase.'.operations'))
-            ->sort((static::getNavigationSort() ?? 0) + 1)
-            ->url(static::getUrl('operations'));
 
         return $items;
     }

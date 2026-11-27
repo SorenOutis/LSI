@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Setting;
 use App\Services\AiSdkProviderService;
+use App\Support\AiBotChitchat;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Checkbox;
@@ -75,6 +76,10 @@ class AiSettings extends Page implements HasSchemas
             'ai_bots_maintenance_message' => Setting::get('ai_bots_maintenance_message', 'AI bots are currently disabled by a platform administrator.'),
             'ai_bot_watchers_enabled' => (bool) Setting::get('ai_bot_watchers_enabled', true),
             'ai_bot_watchers_alert_email' => (string) Setting::get('ai_bot_watchers_alert_email', ''),
+            'ai_bot_chitchat_enabled' => AiBotChitchat::enabled(),
+            'ai_bot_chitchat_interval_minutes' => AiBotChitchat::intervalMinutes(),
+            'ai_bot_chitchat_daily_cap' => AiBotChitchat::dailyCap(),
+            'ai_bot_chitchat_providers' => AiBotChitchat::providers(),
             'ai_budget_enabled' => (string) Setting::get('ai_budget_enabled', '0') === '1',
             'ai_budget_daily_tokens' => (int) Setting::get('ai_budget_daily_tokens', 0),
             'ai_budget_monthly_tokens' => (int) Setting::get('ai_budget_monthly_tokens', 0),
@@ -244,6 +249,92 @@ class AiSettings extends Page implements HasSchemas
                             ->maxLength(190)
                             ->helperText('Overrides the default recipient (the first platform super administrator\'s email) for watcher findings. Instant, actionable findings only — quiet checks never email.')
                             ->visible(fn ($get) => (bool) $get('ai_bot_watchers_enabled')),
+                    ]),
+
+                Section::make('Workplace Lounge & Dialogue (3D Office)')
+                    ->description('Let bots hold brief, collegial workplace exchanges in the 3D office using a dedicated multi-provider failover pool — separate from your main task AI tokens.')
+                    ->schema([
+                        Toggle::make('ai_bot_chitchat_enabled')
+                            ->label('Enable Workplace Dialogue')
+                            ->helperText('When enabled, bots periodically exchange brief workplace remarks in the background and display speech bubbles in the 3D Office. Real tasks and routines continue using your main Platform Settings provider.')
+                            ->reactive(),
+
+                        Grid::make(2)
+                            ->schema([
+                                TextInput::make('ai_bot_chitchat_interval_minutes')
+                                    ->label('Dialogue Interval (Minutes)')
+                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(5)
+                                    ->maxValue(120)
+                                    ->default(AiBotChitchat::INTERVAL_MINUTES_DEFAULT)
+                                    ->required()
+                                    ->helperText('Minimum minutes between background workplace exchanges per workspace (5–120).'),
+
+                                TextInput::make('ai_bot_chitchat_daily_cap')
+                                    ->label('Daily Exchange Cap per Workspace')
+                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(1)
+                                    ->maxValue(500)
+                                    ->default(AiBotChitchat::DAILY_CAP_DEFAULT)
+                                    ->required()
+                                    ->helperText('Maximum workplace exchanges per workspace per day.'),
+                            ])
+                            ->visible(fn ($get) => (bool) $get('ai_bot_chitchat_enabled')),
+
+                        Repeater::make('ai_bot_chitchat_providers')
+                            ->label('Dialogue Provider Failover Pool')
+                            ->helperText('Add one or more providers/API keys in priority order (e.g. multiple Groq free keys, xAI Grok, OpenRouter, Ollama). If one hits a rate limit or fails, it cools down and automatically fails over to the next slot. Leave empty to reuse your Platform Settings Groq key.')
+                            ->visible(fn ($get) => (bool) $get('ai_bot_chitchat_enabled'))
+                            ->reorderable()
+                            ->collapsible()
+                            ->defaultItems(0)
+                            ->addActionLabel('Add dialogue provider')
+                            ->itemLabel(fn (array $state): ?string => ($state['label'] ?? null) ?: (AiBotChitchat::providerOptions()[$state['provider'] ?? ''] ?? 'Provider slot'))
+                            ->schema([
+                                Hidden::make('id')
+                                    ->default(fn (): string => (string) Str::uuid()),
+
+                                Grid::make(2)->schema([
+                                    TextInput::make('label')
+                                        ->label('Slot Label')
+                                        ->placeholder('Groq Free Key #1')
+                                        ->maxLength(80)
+                                        ->required(),
+
+                                    Select::make('provider')
+                                        ->label('Provider')
+                                        ->options(AiBotChitchat::providerOptions())
+                                        ->default('groq')
+                                        ->required()
+                                        ->live(),
+
+                                    TextInput::make('model')
+                                        ->label('Model')
+                                        ->placeholder('openai/gpt-oss-20b')
+                                        ->helperText('Leave blank to use the provider\'s fast default.')
+                                        ->maxLength(120),
+
+                                    TextInput::make('api_key')
+                                        ->label('API Key')
+                                        ->password()
+                                        ->revealable()
+                                        ->helperText('Optional: leave blank to reuse this provider\'s key from Platform Settings / .env.'),
+
+                                    TextInput::make('url')
+                                        ->label('Base URL')
+                                        ->url()
+                                        ->placeholder('https://api.example.com/v1')
+                                        ->visible(fn (Get $get): bool => in_array($get('provider'), ['openai-compatible', 'ollama', 'xai', 'openai', 'mistral'], true))
+                                        ->required(fn (Get $get): bool => $get('provider') === 'openai-compatible')
+                                        ->columnSpanFull(),
+
+                                    Toggle::make('enabled')
+                                        ->label('Enabled')
+                                        ->default(true),
+                                ]),
+                            ]),
                     ]),
 
                 Section::make('Echo AI Guardrails & Operational Policies')
@@ -978,6 +1069,26 @@ class AiSettings extends Page implements HasSchemas
             // in that state so a toggle-off never wipes the stored recipient.
             if ($data['ai_bot_watchers_enabled'] ?? true) {
                 Setting::setGlobal('ai_bot_watchers_alert_email', mb_substr(trim((string) ($data['ai_bot_watchers_alert_email'] ?? '')), 0, 190));
+            }
+
+            $chitchatEnabled = (bool) ($data['ai_bot_chitchat_enabled'] ?? false);
+            Setting::setGlobal(AiBotChitchat::ENABLED_KEY, $chitchatEnabled ? '1' : '0');
+            if ($chitchatEnabled) {
+                Setting::setGlobal(
+                    AiBotChitchat::INTERVAL_MINUTES_KEY,
+                    (string) max(5, min(120, (int) ($data['ai_bot_chitchat_interval_minutes'] ?? AiBotChitchat::INTERVAL_MINUTES_DEFAULT))),
+                );
+                Setting::setGlobal(
+                    AiBotChitchat::DAILY_CAP_KEY,
+                    (string) max(1, min(500, (int) ($data['ai_bot_chitchat_daily_cap'] ?? AiBotChitchat::DAILY_CAP_DEFAULT))),
+                );
+                Setting::setGlobal(
+                    AiBotChitchat::PROVIDERS_KEY,
+                    json_encode(
+                        AiBotChitchat::normalizeProviders((array) ($data['ai_bot_chitchat_providers'] ?? [])),
+                        JSON_THROW_ON_ERROR,
+                    ),
+                );
             }
 
             // Workspace AI Budget & Fallback — genuinely tenant-scoped, so it

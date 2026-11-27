@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\DispatchAiBotChitchat;
 use App\Console\Commands\DispatchAiBotRoutines;
 use App\Console\Commands\DispatchAiBotWatchers;
 use App\Console\Commands\DispatchAiDailyReport;
@@ -31,4 +32,11 @@ Schedule::command(DispatchAiBotWatchers::class, ['--no-interaction'])
     ->everyThirtyMinutes()
     ->timezone(config('app.timezone'))
     ->withoutOverlapping(10)
+    ->onOneServer();
+
+// Office chitchat runs periodically on its own cheap/free failover pool.
+Schedule::command(DispatchAiBotChitchat::class, ['--no-interaction'])
+    ->everyFiveMinutes()
+    ->timezone(config('app.timezone'))
+    ->withoutOverlapping(5)
     ->onOneServer();

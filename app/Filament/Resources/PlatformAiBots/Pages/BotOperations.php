@@ -5,16 +5,22 @@ namespace App\Filament\Resources\PlatformAiBots\Pages;
 use App\Exceptions\PendingAiActionException;
 use App\Filament\Pages\AiSettings;
 use App\Filament\Resources\PlatformAiBots\PlatformAiBotResource;
+use App\Jobs\RunAiBotChitchat;
 use App\Jobs\RunAiBotRoutine;
 use App\Models\AiBot;
 use App\Models\AiBotRoutine;
 use App\Models\PendingAiAction;
+use App\Models\Workspace;
+use App\Services\AiBotChitchatService;
 use App\Services\AiBotOperationsDashboardService;
 use App\Services\PendingAiActionService;
+use App\Support\AiBotChitchat;
 use App\Support\AiBotsGate;
+use App\Support\WorkspaceContext;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
@@ -51,6 +57,10 @@ class BotOperations extends Page
     /** Pausing only stops the 4-second refresh; data remains readable. */
     public bool $polling = true;
 
+    public int $activityPage = 1;
+
+    public const ACTIVITY_PER_PAGE = 6;
+
     /**
      * @return array<Action>
      */
@@ -76,14 +86,33 @@ class BotOperations extends Page
     {
         $selectedBotId = ctype_digit($this->botFilter) ? (int) $this->botFilter : null;
 
+        $dashboard = app(AiBotOperationsDashboardService::class)->dashboard(
+            $this->workspaceFilter,
+            $this->periodFilter,
+            $this->activityFilter,
+            $selectedBotId,
+        );
+
+        $allItems = $dashboard['activity']['items'] ?? [];
+        $total = count($allItems);
+        $perPage = self::ACTIVITY_PER_PAGE;
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $currentPage = max(1, min($this->activityPage, $lastPage));
+        $this->activityPage = $currentPage;
+        $offset = ($currentPage - 1) * $perPage;
+        $dashboard['activity']['items'] = array_slice($allItems, $offset, $perPage);
+
         return array_merge(
-            app(AiBotOperationsDashboardService::class)->dashboard(
-                $this->workspaceFilter,
-                $this->periodFilter,
-                $this->activityFilter,
-                $selectedBotId,
-            ),
+            $dashboard,
             [
+                'activity_pagination' => [
+                    'current_page' => $currentPage,
+                    'last_page' => $lastPage,
+                    'per_page' => $perPage,
+                    'total' => $total,
+                    'from' => $total === 0 ? 0 : $offset + 1,
+                    'to' => min($total, $offset + $perPage),
+                ],
                 'bots_enabled' => AiBotsGate::enabled(),
                 'bots_disabled_message' => AiBotsGate::disabledMessage(),
                 'ai_bots_settings_url' => AiSettings::getUrl(),
@@ -92,6 +121,11 @@ class BotOperations extends Page
                 ]),
             ],
         );
+    }
+
+    public function updatedWorkspaceFilter(): void
+    {
+        $this->activityPage = 1;
     }
 
     public function togglePolling(): void
@@ -105,6 +139,7 @@ class BotOperations extends Page
 
         if (in_array($period, $allowed, true)) {
             $this->periodFilter = $period;
+            $this->activityPage = 1;
         }
     }
 
@@ -114,7 +149,13 @@ class BotOperations extends Page
 
         if (in_array($activity, $allowed, true)) {
             $this->activityFilter = $activity;
+            $this->activityPage = 1;
         }
+    }
+
+    public function setActivityPage(int $page): void
+    {
+        $this->activityPage = max(1, $page);
     }
 
     public function openBot(int $botId): void
@@ -331,5 +372,126 @@ class BotOperations extends Page
             ->title('Action rejected')
             ->body($action->title)
             ->send();
+    }
+
+    public function triggerChitchat(): void
+    {
+        abort_unless((bool) auth()->user()?->is_super_admin, 403);
+
+        if (! AiBotsGate::enabled()) {
+            Notification::make()
+                ->danger()
+                ->title('AI bots are disabled')
+                ->body(AiBotsGate::disabledMessage())
+                ->send();
+
+            return;
+        }
+
+        if (! AiBotChitchat::enabled()) {
+            Notification::make()
+                ->warning()
+                ->title('Workplace dialogue is disabled')
+                ->body('Enable Workplace Dialogue in Platform Settings first.')
+                ->send();
+
+            return;
+        }
+
+        $workspace = $this->resolveChitchatWorkspace();
+
+        if (! $workspace) {
+            Notification::make()
+                ->warning()
+                ->title('Need at least 2 active bots')
+                ->body('Create or wake up at least 2 active bots in the selected workspace to start a workplace dialogue.')
+                ->send();
+
+            return;
+        }
+
+        if (AiBotChitchat::effectiveProviders() === []) {
+            Notification::make()
+                ->warning()
+                ->title('No dialogue provider configured')
+                ->body('Add a Groq or backup dialogue provider in Platform Settings.')
+                ->send();
+
+            return;
+        }
+
+        $messages = app(AiBotChitchatService::class)->generateExchange($workspace, ignoreInterval: true);
+
+        if ($messages === []) {
+            Notification::make()
+                ->warning()
+                ->title('Could not start dialogue')
+                ->body('All configured dialogue providers failed or the daily cap was reached.')
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->success()
+            ->title('Workplace dialogue posted')
+            ->body('Bots just exchanged a brief remark in the 3D office.')
+            ->send();
+    }
+
+    public function pollLiveDialogue(): void
+    {
+        abort_unless((bool) auth()->user()?->is_super_admin, 403);
+
+        if (! $this->polling || ! AiBotsGate::enabled() || ! AiBotChitchat::enabled()) {
+            return;
+        }
+
+        if (AiBotChitchat::effectiveProviders() === []) {
+            return;
+        }
+
+        $workspace = $this->resolveChitchatWorkspace();
+        if (! $workspace) {
+            return;
+        }
+
+        if (! Cache::add("ai_bot_chitchat:live_pulse:{$workspace->id}", true, 45)) {
+            return;
+        }
+
+        RunAiBotChitchat::dispatch($workspace->id, ignoreInterval: true);
+    }
+
+    private function resolveChitchatWorkspace(): ?Workspace
+    {
+        $requestedId = ctype_digit($this->workspaceFilter) ? (int) $this->workspaceFilter : null;
+
+        if ($this->workspaceFilter === '' && ! $requestedId) {
+            $requestedId = app(WorkspaceContext::class)->id();
+        }
+
+        if ($requestedId) {
+            $workspace = Workspace::query()
+                ->whereKey($requestedId)
+                ->whereNull('archived_at')
+                ->first();
+
+            if ($workspace && AiBot::query()->withoutGlobalScope('workspace')->where('workspace_id', $workspace->id)->active()->count() >= 2) {
+                return $workspace;
+            }
+
+            return null;
+        }
+
+        return Workspace::query()
+            ->whereNull('archived_at')
+            ->orderBy('id')
+            ->get()
+            ->first(fn (Workspace $ws): bool => AiBot::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $ws->id)
+                ->active()
+                ->count() >= 2);
     }
 }

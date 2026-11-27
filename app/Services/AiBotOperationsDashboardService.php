@@ -15,6 +15,7 @@ use App\Models\ChatMessage;
 use App\Models\ChatSession;
 use App\Models\PendingAiAction;
 use App\Models\Workspace;
+use App\Support\AiBotChitchat;
 use App\Support\AiBotsGate;
 use App\Support\AiBotWatchers;
 use App\Support\WorkspaceContext;
@@ -773,11 +774,35 @@ class AiBotOperationsDashboardService
             ->where('created_at', '>=', now()->startOfDay())
             ->count();
 
+        $recentChitchat = AiBotTeamMessage::query()
+            ->withoutGlobalScope('workspace')
+            ->when($workspaceId, fn (Builder $query): Builder => $query->where('workspace_id', $workspaceId))
+            ->where('kind', AiBotTeamMessage::KIND_CHITCHAT)
+            ->with('bot:id,name')
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get()
+            ->reverse()
+            ->map(fn (AiBotTeamMessage $message): array => [
+                'id' => (int) $message->id,
+                'bot_id' => $message->bot_id ? (int) $message->bot_id : null,
+                'bot_name' => $message->bot?->name ?? 'Bot',
+                'body' => $message->body,
+                'posted_at_iso' => $message->created_at?->toIso8601String(),
+                'posted_at_label' => $message->created_at?->diffForHumans(),
+            ])
+            ->values()
+            ->all();
+
         return [
             'items' => $items,
             'total_today' => $todayCount,
             'watchers_enabled' => AiBotsGate::enabled() && AiBotWatchers::enabled(),
             'watchers_alert_email' => AiBotWatchers::alertEmail(),
+            'chitchat_enabled' => AiBotsGate::enabled() && AiBotChitchat::enabled(),
+            'chitchat_providers_count' => count(AiBotChitchat::effectiveProviders()),
+            'chitchat_last_provider' => AiBotChitchat::lastUsedProvider(),
+            'recent_chitchat' => $recentChitchat,
         ];
     }
 

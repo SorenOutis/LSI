@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    @vite('resources/js/filament/bot-office-3d.ts')
     @php
         $money = fn (int $micros): string => '$'.number_format($micros / 1_000_000, 4);
         $toneClasses = fn (string $tone): string => match ($tone) {
@@ -123,17 +124,49 @@
             </div>
         </div>
 
-        {{-- KPI strip --}}
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            @foreach ($kpis as $kpi)
-                <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ $kpi['label'] }}</p>
-                    <p class="mt-2 text-2xl font-semibold tracking-tight text-gray-950 dark:text-white">{{ $kpi['value'] }}</p>
-                    <div class="mt-2 flex items-center justify-between gap-2">
-                        <p class="text-xs text-gray-500 dark:text-gray-400">{{ $kpi['hint'] }}</p>
-                        <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset {{ $toneClasses($kpi['tone']) }}">
-                            {{ $kpi['label'] === 'Active bots' ? 'roster' : 'live' }}
-                        </span>
+        {{-- Grouped KPI stat cards --}}
+        @php
+            $kpiByKey = collect($kpis)->keyBy('key');
+            $kpiGroups = [
+                [
+                    'title' => 'Roster & Live',
+                    'keys' => ['active_bots', 'live_sessions'],
+                ],
+                [
+                    'title' => 'Workflow Queue',
+                    'keys' => ['pending_handoffs', 'pending_approvals'],
+                ],
+                [
+                    'title' => 'Reliability',
+                    'keys' => ['failed_handoffs', 'routine_failures'],
+                ],
+                [
+                    'title' => 'Output & Spend',
+                    'keys' => ['messages', 'tokens'],
+                ],
+            ];
+        @endphp
+        <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            @foreach ($kpiGroups as $group)
+                <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
+                    <div class="border-b border-gray-100 bg-gray-50/70 px-4 py-2 dark:border-white/5 dark:bg-white/[0.02]">
+                        <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ $group['title'] }}</p>
+                    </div>
+                    <div class="grid grid-cols-2 divide-x divide-gray-100 dark:divide-white/5">
+                        @foreach ($group['keys'] as $kpiKey)
+                            @if ($kpi = $kpiByKey->get($kpiKey))
+                                <div class="p-3.5">
+                                    <div class="flex items-center justify-between gap-1.5">
+                                        <p class="truncate text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ $kpi['label'] }}</p>
+                                        <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset {{ $toneClasses($kpi['tone']) }}">
+                                            {{ $kpi['key'] === 'active_bots' ? 'roster' : 'live' }}
+                                        </span>
+                                    </div>
+                                    <p class="mt-1.5 text-xl font-semibold tracking-tight text-gray-950 dark:text-white">{{ $kpi['value'] }}</p>
+                                    <p class="mt-1 truncate text-[11px] text-gray-500 dark:text-gray-400" title="{{ $kpi['hint'] }}">{{ $kpi['hint'] }}</p>
+                                </div>
+                            @endif
+                        @endforeach
                     </div>
                 </div>
             @endforeach
@@ -189,13 +222,107 @@
             </section>
         @endif
 
-        {{-- Interactive 2D Workspace Floor --}}
+        {{-- Interactive 3D & 2D Workspace Floor --}}
+        @php
+            $office3dPayload = [
+                'bots' => $allFloorBots->map(fn (array $b): array => [
+                    'id' => $b['id'],
+                    'name' => $b['name'],
+                    'title' => $b['title'],
+                    'initials' => $b['initials'],
+                    'avatar_url' => $b['avatar_url'],
+                    'is_coordinator' => $b['is_coordinator'],
+                    'is_active' => $b['is_active'],
+                    'op_state' => $b['op_state'],
+                    'op_label' => $b['op_label'],
+                    'op_detail' => $b['op_detail'],
+                ])->values()->all(),
+                'recent_chitchat' => $team_room['recent_chitchat'] ?? [],
+            ];
+        @endphp
         <section
             x-data="{
+                floorView: localStorage.getItem('bot_operations_floor_view') || '3d',
                 stationFilter: 'all',
                 draggingBotId: null,
                 draggingFromStation: null,
                 dragOverStation: null,
+                officeController: null,
+                dialogueIntervalId: null,
+                dialogueBootTimeoutId: null,
+                setFloorView(view) {
+                    this.floorView = view;
+                    localStorage.setItem('bot_operations_floor_view', view);
+                    if (view === '3d') {
+                        this.$nextTick(() => {
+                            this.mountOffice();
+                            this.officeController?.resize();
+                        });
+                    }
+                },
+                readOfficeState() {
+                    const el = document.getElementById('bot-office-3d-state');
+                    if (!el) return { bots: [], recent_chitchat: [] };
+                    try {
+                        return JSON.parse(el.textContent || '{}');
+                    } catch {
+                        return { bots: [], recent_chitchat: [] };
+                    }
+                },
+                mountOffice() {
+                    if (this.officeController || !this.$refs.officeStage) return;
+                    if (!window.BotOffice3D) {
+                        setTimeout(() => this.mountOffice(), 120);
+                        return;
+                    }
+                    this.officeController = window.BotOffice3D.mount(
+                        this.$refs.officeStage,
+                        this.readOfficeState(),
+                        {
+                            onSelectBot: (botId) => $wire.openBot(botId),
+                        },
+                    );
+                },
+                syncOffice() {
+                    if (this.floorView === '3d') {
+                        if (!this.officeController) {
+                            this.mountOffice();
+                        } else {
+                            this.officeController.update(this.readOfficeState());
+                        }
+                    }
+                },
+                init() {
+                    if (this.floorView === '3d') {
+                        this.$nextTick(() => this.mountOffice());
+                    }
+                    if (window.Livewire) {
+                        window.Livewire.hook('morph.updated', () => {
+                            this.$nextTick(() => this.syncOffice());
+                        });
+                    }
+                    @if ($team_room['chitchat_enabled'])
+                        const maybePulse = () => {
+                            if (this.floorView === '3d' && document.visibilityState === 'visible') {
+                                $wire.pollLiveDialogue();
+                            }
+                        };
+                        const initial = this.readOfficeState();
+                        const latest = initial.recent_chitchat?.[initial.recent_chitchat.length - 1];
+                        const latestAgeMs = latest?.posted_at_iso ? (Date.now() - Date.parse(latest.posted_at_iso)) : Infinity;
+                        if (!latest || latestAgeMs > 45000) {
+                            this.dialogueBootTimeoutId = setTimeout(maybePulse, 2500);
+                        }
+                        this.dialogueIntervalId = setInterval(maybePulse, 45000);
+                    @endif
+                    const cleanup = () => {
+                        if (this.dialogueBootTimeoutId) clearTimeout(this.dialogueBootTimeoutId);
+                        if (this.dialogueIntervalId) clearInterval(this.dialogueIntervalId);
+                        this.officeController?.destroy();
+                        this.officeController = null;
+                    };
+                    document.addEventListener('livewire:navigating', cleanup, { once: true });
+                },
                 startDrag(e, botId, opState) {
                     this.draggingBotId = botId;
                     this.draggingFromStation = (opState === 'error' || opState === 'paused') ? 'attention' : opState;
@@ -220,19 +347,63 @@
             }"
             class="overflow-hidden rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-gray-900"
         >
+            <script type="application/json" id="bot-office-3d-state">@json($office3dPayload)</script>
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                         <h3 class="font-semibold text-gray-950 dark:text-white">Live workspace floor</h3>
                         <span class="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-white/10 dark:text-gray-300">
                             {{ $allFloorBots->count() }} {{ $allFloorBots->count() === 1 ? 'bot' : 'bots' }}
                         </span>
+                        @if ($team_room['chitchat_enabled'])
+                            <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset {{ $toneClasses('primary') }}">
+                                Lounge dialogue on · {{ $team_room['chitchat_providers_count'] }} {{ $team_room['chitchat_providers_count'] === 1 ? 'provider' : 'providers' }}
+                            </span>
+                        @else
+                            <a href="{{ $ai_bots_settings_url }}" class="rounded-full px-2 py-0.5 text-[11px] font-medium text-gray-500 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-400 dark:ring-white/10 dark:hover:bg-white/5">
+                                Configure 3D lounge in Settings
+                            </a>
+                        @endif
                     </div>
                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                        Drag any bot between stations to wake, pause, or dispatch a routine — or click an avatar to inspect.
+                        Watch each bot work in their own 3D office or take breaks at the coffee bar, gaming station, and nap lounge — or switch to the 2D floor to drag bots between stations.
                     </p>
                 </div>
 
+                <div class="flex flex-wrap items-center gap-2">
+                    @if ($team_room['chitchat_enabled'])
+                        <button
+                            type="button"
+                            wire:click="triggerChitchat"
+                            wire:loading.attr="disabled"
+                            class="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-primary-500 disabled:opacity-50"
+                        >
+                            <span>Start dialogue</span>
+                        </button>
+                    @endif
+
+                    <div class="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-white/5">
+                        <button
+                            type="button"
+                            @click="setFloorView('3d')"
+                            :class="floorView === '3d' ? 'bg-white text-gray-950 shadow-sm dark:bg-gray-800 dark:text-white' : 'text-gray-600 dark:text-gray-400'"
+                            class="rounded-md px-2.5 py-1 text-xs font-semibold transition"
+                        >
+                            3D Office
+                        </button>
+                        <button
+                            type="button"
+                            @click="setFloorView('2d')"
+                            :class="floorView === '2d' ? 'bg-white text-gray-950 shadow-sm dark:bg-gray-800 dark:text-white' : 'text-gray-600 dark:text-gray-400'"
+                            class="rounded-md px-2.5 py-1 text-xs font-semibold transition"
+                        >
+                            2D Floor
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2" x-show="floorView === '2d'" x-cloak>
                 <div class="flex flex-wrap items-center gap-1.5">
                     <button
                         type="button"
@@ -265,7 +436,32 @@
                     No bots configured for this scope yet.
                 </div>
             @else
+                <div x-show="floorView === '3d'" class="mt-4">
+                    <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" @click="officeController?.setCameraPreset('overview')" class="{{ $filterButton }} bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10">Overview</button>
+                            <button type="button" @click="officeController?.setCameraPreset('offices')" class="{{ $filterButton }} bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10">Offices</button>
+                            <button type="button" @click="officeController?.setCameraPreset('commons')" class="{{ $filterButton }} bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10">Coffee & Hub</button>
+                            <button type="button" @click="officeController?.setCameraPreset('recreation')" class="{{ $filterButton }} bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10">Gaming & Nap</button>
+                        </div>
+                        <span class="text-[11px] text-gray-500 dark:text-gray-400">
+                            Drag to orbit · Scroll to zoom · Click a bot to inspect
+                        </span>
+                    </div>
+
+                    <div
+                        wire:ignore
+                        x-ref="officeStage"
+                        class="relative h-[560px] w-full overflow-hidden rounded-xl border border-gray-200 bg-slate-50 dark:border-white/10 dark:bg-zinc-950"
+                    >
+                        <div data-office-canvas class="h-full w-full"></div>
+                        <div data-office-bubbles class="pointer-events-none absolute inset-0 z-10 overflow-hidden"></div>
+                    </div>
+                </div>
+
                 <div
+                    x-show="floorView === '2d'"
+                    x-cloak
                     class="mt-4 grid gap-4 rounded-xl border border-gray-200/80 bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] p-4 [background-size:18px_18px] md:grid-cols-2 dark:border-white/10 dark:bg-[radial-gradient(rgba(255,255,255,0.06)_1px,transparent_1px)]"
                 >
                     @foreach ($stationDefs as $station)
@@ -418,7 +614,7 @@
                             <h3 class="font-semibold text-gray-950 dark:text-white">Live activity</h3>
                             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Assistant excerpts only; full transcripts and user messages stay private.</p>
                         </div>
-                        <span class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ count($activity['items']) }} recent events</span>
+                        <span class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ $activity_pagination['total'] }} recent events</span>
                     </div>
                     <div class="mt-3 flex flex-wrap gap-1.5">
                         @foreach ($activity_types as $value => $label)
@@ -471,6 +667,35 @@
                         </div>
                     @endforelse
                 </div>
+
+                @if ($activity_pagination['total'] > 0)
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-5 py-3 text-xs dark:border-white/5">
+                        <span class="text-gray-500 dark:text-gray-400">
+                            Showing {{ $activity_pagination['from'] }}–{{ $activity_pagination['to'] }} of {{ $activity_pagination['total'] }}
+                        </span>
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                wire:click="setActivityPage({{ $activity_pagination['current_page'] - 1 }})"
+                                @disabled($activity_pagination['current_page'] <= 1)
+                                class="rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                            >
+                                Previous
+                            </button>
+                            <span class="px-2 font-medium text-gray-600 dark:text-gray-300">
+                                Page {{ $activity_pagination['current_page'] }} of {{ $activity_pagination['last_page'] }}
+                            </span>
+                            <button
+                                type="button"
+                                wire:click="setActivityPage({{ $activity_pagination['current_page'] + 1 }})"
+                                @disabled($activity_pagination['current_page'] >= $activity_pagination['last_page'])
+                                class="rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                            >
+                                Next
+                            </button>
+                        </div>
+                    </div>
+                @endif
             </section>
 
             {{-- Needs attention --}}
@@ -506,18 +731,23 @@
         </div>
 
         {{-- Bot team room --}}
-        <section class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
+        <section x-data="{ roomFilter: 'all' }" class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
             <div class="border-b border-gray-200 px-5 py-4 dark:border-white/10">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h3 class="font-semibold text-gray-950 dark:text-white">Bot team room</h3>
-                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">How the specialists explain what they saw and suggest what happens next. Internal, super-admin only, and read-only — approval always stays with you.</p>
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">How the specialists explain what they saw, suggest what happens next, and share brief lounge remarks. Internal, super-admin only, and read-only — approval always stays with you.</p>
                     </div>
-                    @if ($team_room['watchers_enabled'])
-                        <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $toneClasses('success') }}">Watchers on</span>
-                    @else
-                        <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $toneClasses('warning') }}">Watchers off</span>
-                    @endif
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" @click="roomFilter = 'all'" :class="roomFilter === 'all' ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900' : 'bg-gray-100 text-gray-600 dark:bg-white/5 dark:text-gray-300'" class="rounded-lg px-2.5 py-1 text-xs font-semibold transition">All</button>
+                        <button type="button" @click="roomFilter = 'watchers'" :class="roomFilter === 'watchers' ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900' : 'bg-gray-100 text-gray-600 dark:bg-white/5 dark:text-gray-300'" class="rounded-lg px-2.5 py-1 text-xs font-semibold transition">Watchers</button>
+                        <button type="button" @click="roomFilter = 'chitchat'" :class="roomFilter === 'chitchat' ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900' : 'bg-gray-100 text-gray-600 dark:bg-white/5 dark:text-gray-300'" class="rounded-lg px-2.5 py-1 text-xs font-semibold transition">Lounge</button>
+                        @if ($team_room['watchers_enabled'])
+                            <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $toneClasses('success') }}">Watchers on</span>
+                        @else
+                            <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $toneClasses('warning') }}">Watchers off</span>
+                        @endif
+                    </div>
                 </div>
             </div>
             @if ($team_room['items'] === [])
@@ -531,7 +761,10 @@
             @else
                 <div class="max-h-[36rem] divide-y divide-gray-100 overflow-y-auto dark:divide-white/5">
                     @foreach ($team_room['items'] as $entry)
-                        <div class="flex gap-3 px-5 py-3">
+                        <div
+                            x-show="roomFilter === 'all' || (roomFilter === 'chitchat' ? '{{ $entry['kind'] }}' === 'chitchat' : '{{ $entry['kind'] }}' !== 'chitchat')"
+                            class="flex gap-3 px-5 py-3"
+                        >
                             <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100 text-sm font-semibold text-gray-700 dark:bg-white/5 dark:text-gray-300">
                                 @if (! empty($entry['bot']['avatar_url']))
                                     <img src="{{ $entry['bot']['avatar_url'] }}" alt="{{ $entry['bot']['name'] ?? 'Bot' }}" class="h-full w-full object-cover" />
@@ -545,8 +778,9 @@
                                     <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ring-inset {{ match ($entry['kind']) {
                                         'suggestion' => $toneClasses('primary'),
                                         'all_clear' => $toneClasses('success'),
+                                        'chitchat' => 'bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-400/20',
                                         default => $toneClasses('gray'),
-                                    } }}">{{ str_replace('_', ' ', $entry['kind']) }}</span>
+                                    } }}">{{ $entry['kind'] === 'chitchat' ? 'lounge' : str_replace('_', ' ', $entry['kind']) }}</span>
                                     @if ($entry['severity'] === 'critical' || $entry['severity'] === 'warning')
                                         <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ring-inset {{ $severityClasses($entry['severity']) }}">{{ $entry['severity'] }}</span>
                                     @endif

@@ -53,6 +53,10 @@ class AdminPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,
+                fn (): View => view('filament.components.bot-operations-trigger'),
+            )
+            ->renderHook(
+                PanelsRenderHook::USER_MENU_BEFORE,
                 fn (): View => view('filament.components.ai-copilot-trigger'),
             )
             ->renderHook(
