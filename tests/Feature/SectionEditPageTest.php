@@ -89,6 +89,61 @@ test('sections activity record terms uses jsonb on postgres', function () {
     expect($type)->toBe('jsonb');
 });
 
+test('sections ffg settings uses jsonb and sections/users have no plain json columns on postgres', function () {
+    if (DB::connection()->getDriverName() !== 'pgsql') {
+        $this->markTestSkipped('Postgres-only assertion.');
+    }
+
+    $type = DB::selectOne(
+        "SELECT data_type FROM information_schema.columns WHERE table_name = 'sections' AND column_name = 'ffg_settings'"
+    )->data_type;
+
+    $plainJsonColumns = DB::select(
+        "SELECT table_name, column_name FROM information_schema.columns WHERE table_name IN ('sections', 'users') AND data_type = 'json'"
+    );
+
+    expect($type)->toBe('jsonb')
+        ->and($plainJsonColumns)->toBe([]);
+});
+
+test('migrations on sections and users never introduce plain json columns without a jsonb cast', function () {
+    $migrationFiles = glob(database_path('migrations/*.php')) ?: [];
+    $allContents = collect($migrationFiles)
+        ->mapWithKeys(fn (string $path): array => [basename($path) => file_get_contents($path) ?: '']);
+
+    $uncastJsonColumns = [];
+
+    foreach ($allContents as $file => $content) {
+        if (! preg_match_all('/Schema::(?:table|create)\(\s*[\'"](sections|users)[\'"]\s*,(.*?)\}\s*\)\s*;/s', $content, $tableBlocks, PREG_SET_ORDER)) {
+            continue;
+        }
+
+        foreach ($tableBlocks as $block) {
+            $table = $block[1];
+            $body = $block[2];
+
+            if (! preg_match_all('/->json\(\s*[\'"]([a-zA-Z0-9_]+)[\'"]\s*\)/', $body, $jsonMatches)) {
+                continue;
+            }
+
+            foreach ($jsonMatches[1] as $column) {
+                $hasCast = $allContents->contains(
+                    fn (string $otherContent): bool => (bool) preg_match(
+                        '/ALTER\s+TABLE\s+'.$table.'\s+ALTER\s+COLUMN\s+'.$column.'\s+TYPE\s+jsonb/i',
+                        $otherContent,
+                    ),
+                );
+
+                if (! $hasCast) {
+                    $uncastJsonColumns[] = "{$file}: {$table}.{$column}";
+                }
+            }
+        }
+    }
+
+    expect($uncastJsonColumns)->toBe([]);
+});
+
 test('admin can attach a student to a section with the season pivot', function () {
     $this->actingAs(User::factory()->superAdmin()->create());
 

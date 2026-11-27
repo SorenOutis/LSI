@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('sections', function (Blueprint $table): void {
-            $table->json('ffg_settings')->nullable()->after('activity_record_terms');
+            $table->jsonb('ffg_settings')->nullable()->after('activity_record_terms');
         });
     }
 
