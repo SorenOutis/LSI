@@ -411,7 +411,13 @@ class GradingSheetExporter
 
         $effectiveFinalCol = $finalGradeCol ?: $appendedFinalGradeCol;
 
-        [$rowByName, $maxOccupiedRow] = $this->scanStudentRows($spreadsheet, $worksheet, $layout, $dataStartRow);
+        [$rowByName, $blocks, $maxOccupiedRow] = $this->scanTemplateStudentSlots(
+            $spreadsheet,
+            $worksheet,
+            $layout,
+            $dataStartRow,
+            $resolvedColumns,
+        );
         foreach ($rows as $r) {
             if (! empty($r['source_row']) && is_numeric($r['source_row'])) {
                 $maxOccupiedRow = max($maxOccupiedRow, (int) $r['source_row']);
@@ -419,57 +425,90 @@ class GradingSheetExporter
         }
         $nextAppendRow = max($maxOccupiedRow + 1, $dataStartRow);
 
-        foreach ($rows as $row) {
-            $excelRow = null;
-            $isNewRow = false;
+        $slotToBlockIdx = [];
+        foreach ($blocks as $bIdx => $blockSlots) {
+            foreach ($blockSlots as $slotRow) {
+                $slotToBlockIdx[$slotRow] = $bIdx;
+            }
+        }
 
+        $rowsByBlock = [];
+        $appendedRows = [];
+        foreach ($rows as $row) {
+            $origSlot = null;
             if (! empty($row['source_row']) && is_numeric($row['source_row']) && (int) $row['source_row'] >= $dataStartRow) {
-                $excelRow = (int) $row['source_row'];
+                $origSlot = (int) $row['source_row'];
             } else {
                 $normalizedName = $this->normalizeRowName((string) ($row['raw_name'] ?? ''));
                 if ($normalizedName !== '' && isset($rowByName[$normalizedName])) {
-                    $excelRow = $rowByName[$normalizedName];
+                    $origSlot = $rowByName[$normalizedName];
+                }
+            }
+
+            if ($origSlot !== null && isset($slotToBlockIdx[$origSlot])) {
+                $rowsByBlock[$slotToBlockIdx[$origSlot]][] = [$row, $origSlot];
+            } else {
+                $appendedRows[] = [$row, $origSlot];
+            }
+        }
+
+        $resolvedColLetters = array_values(array_filter(array_map(
+            fn (array $col): string => (string) ($col['resolved_letter'] ?? ''),
+            $resolvedColumns,
+        )));
+
+        $lastBlockIdx = count($blocks) - 1;
+        foreach ($blocks as $bIdx => $blockSlots) {
+            $assigned = $rowsByBlock[$bIdx] ?? [];
+            if ($bIdx === $lastBlockIdx && count($assigned) < count($blockSlots) && $appendedRows !== []) {
+                $take = min(count($blockSlots) - count($assigned), count($appendedRows));
+                $assigned = array_merge($assigned, array_splice($appendedRows, 0, $take));
+            }
+
+            foreach ($blockSlots as $slotIdx => $excelRow) {
+                if (isset($assigned[$slotIdx])) {
+                    [$row, $origSlot] = $assigned[$slotIdx];
+                    $this->writeStudentRowToWorksheet(
+                        $spreadsheet,
+                        $worksheet,
+                        $layout,
+                        $layoutType,
+                        $resolvedColumns,
+                        $resolvedColLetters,
+                        $effectiveFinalCol,
+                        $excelRow,
+                        $row,
+                        $origSlot === null || $origSlot !== $excelRow,
+                    );
                 } else {
-                    $excelRow = $nextAppendRow;
-                    $nextAppendRow++;
-                    $isNewRow = true;
+                    $this->clearStudentSlotOnWorksheet(
+                        $spreadsheet,
+                        $worksheet,
+                        $layout,
+                        $layoutType,
+                        $resolvedColLetters,
+                        $effectiveFinalCol,
+                        $excelRow,
+                    );
                 }
             }
+        }
 
-            if ($isNewRow && $studentNameCol !== '') {
-                $nameCell = $worksheet->getCell("{$studentNameCol}{$excelRow}");
-                if (! $nameCell->isFormula()) {
-                    $nameCell->setValue((string) ($row['raw_name'] ?? ''));
-                }
-            }
-
-            $scores = is_array($row['scores'] ?? null) ? $row['scores'] : [];
-            foreach ($resolvedColumns as $col) {
-                $colLetter = (string) ($col['resolved_letter'] ?? '');
-                $colKey = (string) ($col['key'] ?? '');
-                if ($colLetter === '' || $colKey === '') {
-                    continue;
-                }
-
-                $scoreCell = $worksheet->getCell("{$colLetter}{$excelRow}");
-                if ($scoreCell->isFormula()) {
-                    continue;
-                }
-
-                $val = $scores[$colKey] ?? null;
-                if ($val !== null && $val !== '' && is_numeric($val)) {
-                    $scoreCell->setValue((float) $val);
-                } else {
-                    $scoreCell->setValue(null);
-                }
-            }
-
-            if ($effectiveFinalCol !== null && $effectiveFinalCol !== '') {
-                $finalCell = $worksheet->getCell("{$effectiveFinalCol}{$excelRow}");
-                if (! $finalCell->isFormula() && isset($row['computed_grade']) && is_numeric($row['computed_grade'])) {
-                    $finalCell->setValue((float) $row['computed_grade']);
-                }
-            }
+        foreach ($appendedRows as [$row, $origSlot]) {
+            $excelRow = $nextAppendRow;
+            $nextAppendRow++;
+            $this->writeStudentRowToWorksheet(
+                $spreadsheet,
+                $worksheet,
+                $layout,
+                $layoutType,
+                $resolvedColumns,
+                $resolvedColLetters,
+                $effectiveFinalCol,
+                $excelRow,
+                $row,
+                true,
+            );
         }
     }
 
@@ -752,27 +791,38 @@ class GradingSheetExporter
     }
 
     /**
-     * Scan existing student rows in the template so rows without `source_row` can be matched in place.
+     * Scan existing student rows and contiguous template slot blocks so deleted rows compact upward
+     * and vacated tail slots are cleared cleanly.
      *
      * @param  array{
      *     student_name_col: string,
      *     first_name_col: string|null,
      *     last_name_col: string|null,
      * }  $layout
-     * @return array{0: array<string, int>, 1: int}
+     * @param  list<array<string, mixed>>  $resolvedColumns
+     * @return array{0: array<string, int>, 1: list<list<int>>, 2: int}
      */
-    private function scanStudentRows(
+    private function scanTemplateStudentSlots(
         Spreadsheet $spreadsheet,
         Worksheet $worksheet,
         array $layout,
         int $dataStartRow,
+        array $resolvedColumns,
     ): array {
         $highestDataRow = min(max($dataStartRow, $worksheet->getHighestDataRow()), 400);
         $nameCol = $layout['student_name_col'];
         $firstCol = $layout['first_name_col'];
         $lastCol = $layout['last_name_col'];
 
+        $colLetters = array_values(array_filter(array_map(
+            fn (array $col): string => (string) ($col['resolved_letter'] ?? ''),
+            $resolvedColumns,
+        )));
+
         $rowByName = [];
+        $blocks = [];
+        $currentBlock = [];
+        $lastSlotRow = null;
         $maxStudentRow = $dataStartRow - 1;
 
         for ($r = $dataStartRow; $r <= $highestDataRow; $r++) {
@@ -785,17 +835,255 @@ class GradingSheetExporter
             }
 
             $normalized = $this->normalizeRowName($rawName);
-            if ($normalized === '' || $normalized === '0') {
+
+            $hasAnyScore = false;
+            foreach ($colLetters as $colLetter) {
+                $val = $worksheet->getCell("{$colLetter}{$r}")->getValue();
+                if (is_numeric($val)) {
+                    $hasAnyScore = true;
+                    break;
+                }
+            }
+
+            if (
+                str_contains($normalized, 'total no. of students')
+                || str_contains($normalized, 'nothing follows')
+                || str_contains($normalized, 'i hereby certify')
+                || (! $hasAnyScore && (
+                    str_starts_with($normalized, 'prepared')
+                    || str_starts_with($normalized, 'noted')
+                    || str_starts_with($normalized, 'approved')
+                    || str_starts_with($normalized, 'submitted')
+                ))
+            ) {
+                break;
+            }
+
+            if (in_array($normalized, [
+                'average', 'mean', 'total', 'class average', 'hps', 'highest possible score',
+                'male', 'female', 'boys', 'girls', 'summary', 'alphabetically', 'family name',
+            ], true)) {
+                continue;
+            }
+
+            if (($normalized === '' || $normalized === '0') && ! $hasAnyScore) {
                 continue;
             }
 
             $maxStudentRow = $r;
-            if (! isset($rowByName[$normalized])) {
+            if ($normalized !== '' && $normalized !== '0' && ! isset($rowByName[$normalized])) {
                 $rowByName[$normalized] = $r;
+            }
+
+            if ($lastSlotRow === null || $r === $lastSlotRow + 1) {
+                $currentBlock[] = $r;
+            } else {
+                if ($currentBlock !== []) {
+                    $blocks[] = $currentBlock;
+                }
+                $currentBlock = [$r];
+            }
+            $lastSlotRow = $r;
+        }
+
+        if ($currentBlock !== []) {
+            $blocks[] = $currentBlock;
+        }
+
+        return [$rowByName, $blocks, $maxStudentRow];
+    }
+
+    /**
+     * @param  array{
+     *     student_name_col: string,
+     *     first_name_col: string|null,
+     *     last_name_col: string|null,
+     * }  $layout
+     * @param  list<array<string, mixed>>  $resolvedColumns
+     * @param  list<string>  $resolvedColLetters
+     * @param  array<string, mixed>  $row
+     */
+    private function writeStudentRowToWorksheet(
+        Spreadsheet $spreadsheet,
+        Worksheet $worksheet,
+        array $layout,
+        string $layoutType,
+        array $resolvedColumns,
+        array $resolvedColLetters,
+        ?string $effectiveFinalCol,
+        int $excelRow,
+        array $row,
+        bool $writeName,
+    ): void {
+        if ($writeName) {
+            $this->writeStudentNameToSlot($spreadsheet, $worksheet, $layout, $excelRow, (string) ($row['raw_name'] ?? ''));
+        }
+
+        $scores = is_array($row['scores'] ?? null) ? $row['scores'] : [];
+        foreach ($resolvedColumns as $col) {
+            $colLetter = (string) ($col['resolved_letter'] ?? '');
+            $colKey = (string) ($col['key'] ?? '');
+            if ($colLetter === '' || $colKey === '') {
+                continue;
+            }
+
+            $scoreCell = $worksheet->getCell("{$colLetter}{$excelRow}");
+            if ($scoreCell->isFormula()) {
+                continue;
+            }
+
+            $val = $scores[$colKey] ?? null;
+            if ($val !== null && $val !== '' && is_numeric($val)) {
+                $scoreCell->setValue((float) $val);
+            } else {
+                $scoreCell->setValue(null);
             }
         }
 
-        return [$rowByName, $maxStudentRow];
+        if ($writeName && $layoutType === 'deped_shs') {
+            foreach (array_merge(self::DEPED_WW_COLUMNS, self::DEPED_PT_COLUMNS, self::DEPED_QA_COLUMNS) as $depedCol) {
+                if (in_array($depedCol, $resolvedColLetters, true)) {
+                    continue;
+                }
+                $extraCell = $worksheet->getCell("{$depedCol}{$excelRow}");
+                if (! $extraCell->isFormula()) {
+                    $extraCell->setValue(null);
+                }
+            }
+        }
+
+        if ($effectiveFinalCol !== null && $effectiveFinalCol !== '') {
+            $finalCell = $worksheet->getCell("{$effectiveFinalCol}{$excelRow}");
+            if (! $finalCell->isFormula()) {
+                if (isset($row['computed_grade']) && is_numeric($row['computed_grade'])) {
+                    $finalCell->setValue((float) $row['computed_grade']);
+                } elseif ($writeName) {
+                    $finalCell->setValue(null);
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  array{
+     *     student_name_col: string,
+     *     first_name_col: string|null,
+     *     last_name_col: string|null,
+     * }  $layout
+     * @param  list<string>  $resolvedColLetters
+     */
+    private function clearStudentSlotOnWorksheet(
+        Spreadsheet $spreadsheet,
+        Worksheet $worksheet,
+        array $layout,
+        string $layoutType,
+        array $resolvedColLetters,
+        ?string $effectiveFinalCol,
+        int $excelRow,
+    ): void {
+        $this->writeStudentNameToSlot($spreadsheet, $worksheet, $layout, $excelRow, null);
+
+        $studentNameCol = $layout['student_name_col'];
+        if ($studentNameCol !== 'A' && $layout['first_name_col'] !== 'A' && $layout['last_name_col'] !== 'A') {
+            $numCell = $worksheet->getCell("A{$excelRow}");
+            if (! $numCell->isFormula() && is_numeric($numCell->getValue())) {
+                $numCell->setValue(null);
+            }
+        }
+
+        $colsToClear = $resolvedColLetters;
+        if ($layoutType === 'deped_shs') {
+            $colsToClear = array_values(array_unique(array_merge(
+                $colsToClear,
+                self::DEPED_WW_COLUMNS,
+                self::DEPED_PT_COLUMNS,
+                self::DEPED_QA_COLUMNS,
+            )));
+        }
+
+        foreach ($colsToClear as $colLetter) {
+            if ($colLetter === '') {
+                continue;
+            }
+            $scoreCell = $worksheet->getCell("{$colLetter}{$excelRow}");
+            if (! $scoreCell->isFormula()) {
+                $scoreCell->setValue(null);
+            }
+        }
+
+        if ($effectiveFinalCol !== null && $effectiveFinalCol !== '') {
+            $finalCell = $worksheet->getCell("{$effectiveFinalCol}{$excelRow}");
+            if (! $finalCell->isFormula()) {
+                $finalCell->setValue(null);
+            }
+        }
+    }
+
+    /**
+     * @param  array{
+     *     student_name_col: string,
+     *     first_name_col: string|null,
+     *     last_name_col: string|null,
+     * }  $layout
+     */
+    private function writeStudentNameToSlot(
+        Spreadsheet $spreadsheet,
+        Worksheet $worksheet,
+        array $layout,
+        int $excelRow,
+        ?string $name,
+    ): void {
+        $firstCol = $layout['first_name_col'];
+        $lastCol = $layout['last_name_col'];
+        $studentNameCol = $layout['student_name_col'];
+
+        if ($firstCol || $lastCol) {
+            if ($firstCol) {
+                $c = $worksheet->getCell("{$firstCol}{$excelRow}");
+                if (! $c->isFormula()) {
+                    $c->setValue($name);
+                }
+            }
+            if ($lastCol) {
+                $c = $worksheet->getCell("{$lastCol}{$excelRow}");
+                if (! $c->isFormula()) {
+                    $c->setValue(null);
+                }
+            }
+
+            return;
+        }
+
+        if ($studentNameCol === '') {
+            return;
+        }
+
+        $nameCell = $worksheet->getCell("{$studentNameCol}{$excelRow}");
+        if (! $nameCell->isFormula()) {
+            $nameCell->setValue($name);
+
+            return;
+        }
+
+        $rawFormula = trim((string) $nameCell->getValue());
+        if (preg_match("/^='?([^'!]+)'?!\\$?([A-Z]+)\\$?(\d+)$/i", $rawFormula, $m)) {
+            $targetSheet = $spreadsheet->getSheetByName($m[1]);
+            if (! $targetSheet) {
+                foreach ($spreadsheet->getWorksheetIterator() as $ws) {
+                    if (strcasecmp($ws->getTitle(), $m[1]) === 0) {
+                        $targetSheet = $ws;
+                        break;
+                    }
+                }
+            }
+            if ($targetSheet) {
+                $targetCell = $targetSheet->getCell(strtoupper($m[2]).(int) $m[3]);
+                if (! $targetCell->isFormula()) {
+                    $targetCell->setValue($name);
+                }
+            }
+            $nameCell->setCalculatedValue(null);
+        }
     }
 
     private function readInferenceCellValue(Worksheet $worksheet, string $coord): string

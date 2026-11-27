@@ -46,6 +46,21 @@ class GradingSheetPublisher
         $tasksSynced = 0;
         $scoresSynced = 0;
         $skippedUnmatched = 0;
+        $activeUserIds = collect($rows)
+            ->pluck('user_id')
+            ->filter(fn (mixed $id): bool => is_numeric($id) && (int) $id > 0)
+            ->map(fn (mixed $id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+        $previouslyTrackedUserIds = array_merge(
+            (array) ($sheet->publish_options['pending_removed_user_ids'] ?? []),
+            (array) ($sheet->publish_options['synced_user_ids'] ?? []),
+        );
+        $removedUserIds = array_values(array_diff(
+            array_values(array_unique(array_filter(array_map('intval', $previouslyTrackedUserIds), fn (int $id): bool => $id > 0))),
+            $activeUserIds,
+        ));
 
         DB::transaction(function () use (
             $sheet,
@@ -55,6 +70,8 @@ class GradingSheetPublisher
             $syncActivities,
             &$columns,
             $rows,
+            $activeUserIds,
+            $removedUserIds,
             &$gradesSynced,
             &$tasksSynced,
             &$scoresSynced,
@@ -169,12 +186,47 @@ class GradingSheetPublisher
                 }
             }
 
+            if ($syncActivities && $taskIdsByColKey !== []) {
+                $syncedTaskIds = array_values($taskIdsByColKey);
+                $staleScoresQuery = ActivityTaskScore::query()->whereIn('activity_task_id', $syncedTaskIds);
+                if ($activeUserIds !== []) {
+                    $staleScoresQuery->whereNotIn('user_id', $activeUserIds);
+                }
+                $staleScoresQuery->delete();
+            }
+
+            if ($syncGrades && $removedUserIds !== [] && $sheet->section_id) {
+                Grade::query()
+                    ->where('section_id', $sheet->section_id)
+                    ->where('period', $sheet->term)
+                    ->whereIn('user_id', $removedUserIds)
+                    ->delete();
+
+                $recorderId = $sheet->admin_id ?? auth()->id();
+                if ($sheet->school_level === Section::SCHOOL_LEVEL_COLLEGE) {
+                    $ffgSync = app(CollegeFfgSyncService::class);
+                    foreach ($removedUserIds as $removedUid) {
+                        $ffgSync->syncForStudent($removedUid, (int) $sheet->section_id, $recorderId);
+                    }
+                } elseif ($sheet->school_level === Section::SCHOOL_LEVEL_SENIOR_HIGH) {
+                    $semKey = str_starts_with(Section::normalizeTermKey((string) $sheet->term), 'second semester')
+                        ? 'second_semester'
+                        : 'first_semester';
+                    $shsSync = app(ShsSemestralSyncService::class);
+                    foreach ($removedUserIds as $removedUid) {
+                        $shsSync->syncForStudent($removedUid, (int) $sheet->section_id, $semKey, $recorderId);
+                    }
+                }
+            }
+
             $sheet->columns = $columns;
             $sheet->rows = $rows;
             $sheet->status = GradingSheet::STATUS_PUBLISHED;
             $sheet->publish_options = [
                 'sync_grades' => $syncGrades,
                 'sync_activities' => $syncActivities,
+                'synced_user_ids' => $activeUserIds,
+                'pending_removed_user_ids' => [],
             ];
             $sheet->published_at = now();
             $sheet->save();

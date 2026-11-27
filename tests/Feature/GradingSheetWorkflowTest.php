@@ -2297,3 +2297,209 @@ it('computes 3-tier FFG remarks, supports DROPPED/INC/NFE overrides, and persist
         ->and($resolvedA['has_section_override'])->toBeTrue()
         ->and($resolvedBAfter['prepared_by_name'])->toBe('Ortiz P. Bugtong Jr');
 });
+
+it('deletes a grading sheet row completely so subsequent rows shift up with their scores, keys, and clean up published records', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $section = Section::factory()->create([
+        'name' => '12-ICT-A Row Delete',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+    ]);
+    $studentOne = User::factory()->create(['name' => 'One Student']);
+    $studentTwo = User::factory()->create(['name' => 'Two Student']);
+    $section->users()->attach([$studentOne->id, $studentTwo->id]);
+
+    $formulaSpec = GradingFormulaEngine::applyShsTrack([], 'tvl_sports_arts');
+    $columns = [
+        ['key' => 'ww_1', 'col_letter' => 'F', 'title' => 'WW 1', 'task_type' => 'Written Work', 'weight_group' => 'written_work', 'max_points' => 20, 'activity_task_id' => null],
+        ['key' => 'pt_1', 'col_letter' => 'S', 'title' => 'PT 1', 'task_type' => 'Performance Task', 'weight_group' => 'performance_task', 'max_points' => 50, 'activity_task_id' => null],
+    ];
+
+    $sheet = GradingSheet::factory()->create([
+        'workspace_id' => $section->workspace_id,
+        'admin_id' => $admin->id,
+        'section_id' => $section->id,
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'term' => 'First Semester - 1st Quarter Grade',
+        'formula_spec' => $formulaSpec,
+        'columns' => $columns,
+        'rows' => [
+            [
+                'row_id' => 'row-1',
+                'raw_name' => 'One, Student',
+                'user_id' => $studentOne->id,
+                'matched_name' => $studentOne->name,
+                'match_confidence' => 100,
+                'scores' => ['ww_1' => 18, 'pt_1' => 45],
+            ],
+            [
+                'row_id' => 'row-2',
+                'raw_name' => 'Two, Student',
+                'user_id' => $studentTwo->id,
+                'matched_name' => $studentTwo->name,
+                'match_confidence' => 100,
+                'scores' => ['ww_1' => 12, 'pt_1' => 35],
+            ],
+            [
+                'row_id' => 'row-3',
+                'raw_name' => 'Unknown, Student',
+                'user_id' => null,
+                'matched_name' => null,
+                'match_confidence' => 0,
+                'scores' => ['ww_1' => 20, 'pt_1' => 50],
+            ],
+        ],
+    ]);
+
+    app(GradingSheetPublisher::class)->publish($sheet, syncGrades: true, syncActivities: true);
+    expect(Grade::query()->where('user_id', $studentOne->id)->exists())->toBeTrue()
+        ->and(ActivityTaskScore::query()->where('user_id', $studentOne->id)->count())->toBe(2);
+
+    $component = Livewire::test(GradingSheetWorkspace::class)
+        ->call('openSheet', $sheet->id)
+        ->call('deleteRow', 0)
+        ->assertCount('rows', 2)
+        ->assertSet('rows.0.raw_name', 'Two, Student')
+        ->assertSet('rows.0.user_id', $studentTwo->id)
+        ->assertSet('rows.0.scores.ww_1', 12)
+        ->assertSet('rows.0.scores.pt_1', 35)
+        ->assertSet('rows.1.raw_name', 'Unknown, Student')
+        ->assertSet('rows.1.scores.ww_1', 20)
+        ->assertSet('rows.1.scores.pt_1', 50);
+
+    $html = $component->html();
+    expect($html)->toContain("sheet-row-{$sheet->id}-row-2-0")
+        ->toContain("sheet-score-{$sheet->id}-row-2-0-ww_1")
+        ->not->toContain("sheet-row-{$sheet->id}-row-1-");
+
+    $component->call('saveDraft')->assertNotified();
+
+    $sheet->refresh();
+    expect($sheet->rows)->toHaveCount(2)
+        ->and($sheet->rows[0]['raw_name'])->toBe('Two, Student')
+        ->and($sheet->rows[0]['scores']['ww_1'])->toEqual(12)
+        ->and($sheet->rows[0]['scores']['pt_1'])->toEqual(35);
+
+    $component->call('publishSheet')->assertNotified();
+
+    expect(Grade::query()->where('user_id', $studentOne->id)->exists())->toBeFalse()
+        ->and(ActivityTaskScore::query()->where('user_id', $studentOne->id)->exists())->toBeFalse()
+        ->and(Grade::query()->where('user_id', $studentTwo->id)->exists())->toBeTrue()
+        ->and(ActivityTaskScore::query()->where('user_id', $studentTwo->id)->count())->toBe(2);
+});
+
+it('compacts deleted student rows upward and clears vacated slots when exporting DepEd SHS and generic Excel templates', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+
+    $shsSection = Section::factory()->create([
+        'name' => '12-ICT-A Export Compact',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+    ]);
+
+    $wb = new Spreadsheet;
+    $inputWs = $wb->getActiveSheet();
+    $inputWs->setTitle('INPUT DATA');
+    $inputWs->setCellValue('AE8', 'TVL/ Sports/ Arts and Design Track');
+    $inputWs->setCellValue('B13', 'Abaya, Collin');
+    $inputWs->setCellValue('B14', 'Amistad, Raeganne');
+    $inputWs->setCellValue('B15', 'Baldon, Carl');
+
+    $q1Ws = $wb->createSheet();
+    $q1Ws->setTitle('1ST');
+    $q1Ws->setCellValue('B9', "Learners' Names");
+    $q1Ws->setCellValue('F9', 'WRITTEN WORK');
+    $q1Ws->setCellValue('S9', 'PERFORMANCE TASKS');
+    $q1Ws->setCellValue('AF9', 'QUARTERLY ASSESSMENT');
+    $q1Ws->setCellValue('F10', '1');
+    $q1Ws->setCellValue('S10', '1');
+    $q1Ws->setCellValue('B11', 'HIGHEST POSSIBLE SCORE');
+    $q1Ws->setCellValue('F11', 20);
+    $q1Ws->setCellValue('R11', 0.20);
+    $q1Ws->setCellValue('S11', 50);
+    $q1Ws->setCellValue('AE11', 0.60);
+    $q1Ws->setCellValue('AF11', 50);
+    $q1Ws->setCellValue('AH11', 0.20);
+
+    foreach ([13 => [11, 50, 40], 14 => [12, 42, 38], 15 => [14, 49, 45]] as $rNum => [$ww, $pt, $qa]) {
+        $q1Ws->setCellValue("A{$rNum}", $rNum - 12);
+        $q1Ws->setCellValue("B{$rNum}", "='INPUT DATA'!B{$rNum}");
+        $q1Ws->setCellValue("F{$rNum}", $ww);
+        $q1Ws->setCellValue("P{$rNum}", "=SUM(F{$rNum}:O{$rNum})");
+        $q1Ws->setCellValue("S{$rNum}", $pt);
+        $q1Ws->setCellValue("AF{$rNum}", $qa);
+        $q1Ws->setCellValue("AJ{$rNum}", "=IF(AI{$rNum}>=60,75,60)");
+    }
+
+    $relShs = 'grading-sheets/test_compact_shs_'.uniqid().'.xlsx';
+    $absShs = storage_path('app/private/'.$relShs);
+    if (! is_dir(dirname($absShs))) {
+        mkdir(dirname($absShs), 0777, true);
+    }
+    (new Xlsx($wb))->save($absShs);
+    $wb->disconnectWorksheets();
+
+    $exportedShs = sys_get_temp_dir().DIRECTORY_SEPARATOR.'exported_compact_shs_'.uniqid().'.xlsx';
+
+    try {
+        $analyzedShs = app(AiGradingSheetAnalyzer::class)->analyze($absShs, $shsSection, 'First Semester - 1st Quarter Grade');
+        $shsSheet = GradingSheet::factory()->create([
+            'workspace_id' => $shsSection->workspace_id,
+            'admin_id' => $admin->id,
+            'section_id' => $shsSection->id,
+            'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+            'term' => 'First Semester - 1st Quarter Grade',
+            'title' => '12-ICT-A — Q1',
+            'source_filename' => '12-ICT-A.xlsx',
+            'source_path' => $relShs,
+            'formula_spec' => $analyzedShs['formula_spec'],
+            'columns' => $analyzedShs['columns'],
+            'rows' => $analyzedShs['rows'],
+        ]);
+
+        Livewire::test(GradingSheetWorkspace::class)
+            ->call('openSheet', $shsSheet->id)
+            ->call('deleteRow', 0)
+            ->call('saveDraft');
+
+        $shsSheet->refresh();
+        $exported = app(GradingSheetExporter::class)->buildSpreadsheet(
+            $shsSheet->load('section'),
+            $shsSheet->title,
+            $shsSheet->formula_spec,
+            $shsSheet->columns,
+            $shsSheet->rows,
+        );
+        $writer = new Xlsx($exported);
+        $writer->setPreCalculateFormulas(false);
+        $writer->save($exportedShs);
+        $exported->disconnectWorksheets();
+
+        $reloaded = IOFactory::load($exportedShs);
+        $reloadedInput = $reloaded->getSheetByName('INPUT DATA');
+        $reloadedQ1 = $reloaded->getSheetByName('1ST');
+
+        expect($reloadedInput->getCell('B13')->getValue())->toBe('Amistad, Raeganne')
+            ->and($reloadedInput->getCell('B14')->getValue())->toBe('Baldon, Carl')
+            ->and($reloadedInput->getCell('B15')->getValue())->toBeNull()
+            ->and($reloadedQ1->getCell('B13')->getValue())->toBe("='INPUT DATA'!B13")
+            ->and($reloadedQ1->getCell('F13')->getValue())->toEqual(12.0)
+            ->and($reloadedQ1->getCell('S13')->getValue())->toEqual(42.0)
+            ->and($reloadedQ1->getCell('AF13')->getValue())->toEqual(38.0)
+            ->and($reloadedQ1->getCell('F14')->getValue())->toEqual(14.0)
+            ->and($reloadedQ1->getCell('S14')->getValue())->toEqual(49.0)
+            ->and($reloadedQ1->getCell('AF14')->getValue())->toEqual(45.0)
+            ->and($reloadedQ1->getCell('A15')->getValue())->toBeNull()
+            ->and($reloadedQ1->getCell('F15')->getValue())->toBeNull()
+            ->and($reloadedQ1->getCell('S15')->getValue())->toBeNull()
+            ->and($reloadedQ1->getCell('AF15')->getValue())->toBeNull()
+            ->and($reloadedQ1->getCell('P13')->isFormula())->toBeTrue()
+            ->and($reloadedQ1->getCell('AJ13')->isFormula())->toBeTrue();
+
+        $reloaded->disconnectWorksheets();
+    } finally {
+        @unlink($absShs);
+        @unlink($exportedShs);
+    }
+});

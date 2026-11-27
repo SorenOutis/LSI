@@ -1156,10 +1156,11 @@
                                 <th class="px-3 py-2 text-left font-semibold">Student (Excel)</th>
                                 <th class="px-3 py-2 text-left font-semibold">Matched Roster Student</th>
                                 @foreach ($columns as $cIdx => $col)
-                                    <th class="px-2 py-2 text-center font-semibold">
+                                    <th wire:key="sheet-col-{{ $activeSheetId }}-{{ $col['key'] }}-{{ $cIdx }}" class="px-2 py-2 text-center font-semibold">
                                         <div class="flex flex-col items-center gap-1">
                                             <div class="flex items-center gap-1">
                                                 <input
+                                                    wire:key="sheet-col-title-{{ $activeSheetId }}-{{ $col['key'] }}-{{ $cIdx }}"
                                                     type="text"
                                                     wire:model="columns.{{ $cIdx }}.title"
                                                     class="w-24 rounded border border-transparent bg-transparent px-1 py-0.5 text-center text-xs font-semibold hover:border-gray-300 focus:border-amber-500 focus:bg-white focus:outline-none dark:hover:border-white/20 dark:focus:bg-gray-800"
@@ -1170,6 +1171,7 @@
                                             <div class="inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-normal text-amber-700 dark:text-amber-300">
                                                 <span>{{ $col['task_type'] }} /</span>
                                                 <input
+                                                    wire:key="sheet-col-max-{{ $activeSheetId }}-{{ $col['key'] }}-{{ $cIdx }}"
                                                     type="number"
                                                     step="1"
                                                     min="1"
@@ -1197,12 +1199,13 @@
                                         ? $rosterOptions[$selectedUserId]
                                         : ($selectedUserId ? ($row['matched_name'] ?? "Student #{$selectedUserId}") : '-- Unmatched ('.($activeSectionName ?: 'section').') --');
                                 @endphp
-                                <tr wire:key="sheet-row-{{ $activeSheetId }}-{{ $row['row_id'] ?? $rIdx }}">
+                                <tr wire:key="sheet-row-{{ $activeSheetId }}-{{ $row['row_id'] ?? 'row' }}-{{ $rIdx }}">
                                     <td class="px-3 py-2">
-                                        <input type="text" wire:model="rows.{{ $rIdx }}.raw_name" class="w-32 rounded border border-gray-200 bg-transparent px-2 py-1 text-xs sm:w-40 dark:border-white/10" />
+                                        <input wire:key="sheet-row-name-{{ $activeSheetId }}-{{ $row['row_id'] ?? 'row' }}-{{ $rIdx }}" type="text" wire:model="rows.{{ $rIdx }}.raw_name" class="w-32 rounded border border-gray-200 bg-transparent px-2 py-1 text-xs sm:w-40 dark:border-white/10" />
                                     </td>
                                     <td class="px-3 py-2">
                                         <div
+                                            wire:key="sheet-row-roster-{{ $activeSheetId }}-{{ $row['row_id'] ?? 'row' }}-{{ $rIdx }}"
                                             x-data="{
                                                 open: false,
                                                 q: '',
@@ -1307,8 +1310,9 @@
                                         </div>
                                     </td>
                                     @foreach ($columns as $col)
-                                        <td class="px-2 py-2 text-center">
+                                        <td wire:key="sheet-cell-{{ $activeSheetId }}-{{ $row['row_id'] ?? 'row' }}-{{ $rIdx }}-{{ $col['key'] }}" class="px-2 py-2 text-center">
                                             <input
+                                                wire:key="sheet-score-{{ $activeSheetId }}-{{ $row['row_id'] ?? 'row' }}-{{ $rIdx }}-{{ $col['key'] }}"
                                                 type="number"
                                                 step="0.01"
                                                 wire:model="rows.{{ $rIdx }}.scores.{{ $col['key'] }}"
