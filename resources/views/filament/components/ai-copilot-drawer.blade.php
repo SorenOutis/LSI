@@ -12,10 +12,70 @@
             frameSrc: '',
             baseUrl: @js($copilotBaseUrl),
             currentSession: '',
+            locked: false,
+            returnFocusTo: null,
+            inertedNodes: [],
             init() {
                 try {
                     this.currentSession = window.localStorage.getItem('echoAiChatHead.session') || '';
                 } catch (e) {}
+
+                this.onHostMessage = (event) => {
+                    if (event.origin !== window.location.origin) return;
+
+                    const type = event.data ? event.data.type : null;
+
+                    if (type === 'echo-copilot:close') {
+                        this.open = false;
+                    } else if (type === 'echo-copilot:toggle') {
+                        this.toggleDrawer();
+                    }
+                };
+
+                window.addEventListener('message', this.onHostMessage);
+                this.$watch('open', (value) => (value ? this.lockPage() : this.unlockPage()));
+            },
+            destroy() {
+                window.removeEventListener('message', this.onHostMessage);
+                this.unlockPage();
+            },
+            lockPage() {
+                if (this.locked) return;
+
+                this.locked = true;
+                this.returnFocusTo = document.activeElement;
+
+                document.documentElement.style.overflow = 'hidden';
+
+                this.inertedNodes = Array.from(document.body.children).filter(
+                    (node) => node !== this.$el && ! ['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE'].includes(node.tagName),
+                );
+
+                this.inertedNodes.forEach((node) => node.setAttribute('inert', ''));
+            },
+            unlockPage() {
+                if (! this.locked) return;
+
+                this.locked = false;
+                document.documentElement.style.overflow = '';
+                this.inertedNodes.forEach((node) => node.removeAttribute('inert'));
+                this.inertedNodes = [];
+
+                const target = this.returnFocusTo;
+                this.returnFocusTo = null;
+
+                if (! target || typeof target.focus !== 'function' || target.closest?.('[data-echo-copilot-drawer]')) {
+                    return;
+                }
+
+                // The drawer is still mid-hide here; focus it back once x-show has applied display:none.
+                this.$nextTick(() => {
+                    setTimeout(() => {
+                        if (target.isConnected) {
+                            target.focus({ preventScroll: true });
+                        }
+                    }, 0);
+                });
             },
             buildUrl(session) {
                 const sep = this.baseUrl.includes('?') ? '&' : '?';
@@ -86,9 +146,10 @@
             x-transition:leave-start="translate-x-0 opacity-100"
             x-transition:leave-end="translate-x-full opacity-0"
             :style="wide ? 'width: min(42rem, 100vw);' : 'width: min(27rem, 100vw);'"
-            class="fixed inset-y-0 end-0 z-50 flex flex-col border-s border-zinc-200/80 bg-[#fafafa] shadow-2xl dark:border-zinc-800/80 dark:bg-zinc-950"
+            class="fixed inset-y-0 end-0 z-50 flex flex-col overscroll-contain border-s border-zinc-200/80 bg-[#fafafa] shadow-2xl dark:border-zinc-800/80 dark:bg-zinc-950"
             role="dialog"
-            aria-label="Echo AI Copilot"
+            aria-modal="true"
+            aria-labelledby="echo-copilot-title"
         >
             <header class="flex h-12 shrink-0 items-center justify-between border-b border-zinc-200/70 bg-[#fafafa]/95 px-3.5 dark:border-zinc-800/70 dark:bg-zinc-950/95">
                 <div class="flex min-w-0 items-center gap-2">
@@ -100,7 +161,7 @@
                         @endif
                     </span>
                     <div class="flex min-w-0 items-center gap-1.5">
-                        <span class="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">Echo AI</span>
+                        <span id="echo-copilot-title" class="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">Echo AI</span>
                         <span class="rounded-full bg-zinc-200/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">Copilot</span>
                     </div>
                 </div>

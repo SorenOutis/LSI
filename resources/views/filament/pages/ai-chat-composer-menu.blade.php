@@ -3,14 +3,14 @@
     x-show="composerMenuOpen && composerMenuItems.length > 0"
     x-cloak
     data-ai-composer-menu
-    class="absolute inset-x-0 bottom-full z-40 mb-2 overflow-hidden rounded-2xl border border-zinc-200/90 bg-white/95 p-1.5 text-left shadow-xl backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95"
+    class="absolute inset-x-0 bottom-full z-40 mb-2 overflow-hidden rounded-2xl border border-zinc-200/90 bg-white p-1.5 text-left shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
     role="listbox"
 >
-    <div class="flex items-center justify-between px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-        <span x-text="composerMenuMode === 'slash' ? 'Slash Commands — Enter or click to insert' : 'Workspace @@Mentions — Enter or click to tag'"></span>
-        <span>Esc to close</span>
+    <div class="flex items-center justify-between gap-2 px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+        <span class="whitespace-nowrap" x-text="composerMenuMode === 'slash' ? 'Slash commands' : 'Workspace @@mentions'"></span>
+        <span class="shrink-0 whitespace-nowrap">Enter to insert · Esc to close</span>
     </div>
-    <div class="max-h-56 space-y-0.5 overflow-y-auto">
+    <div class="max-h-56 space-y-0.5 overflow-y-auto" :style="'max-height: ' + composerMenuMaxHeight + 'px'">
         <template x-for="(item, mIdx) in composerMenuItems" :key="(item.key || item.type + '_' + item.id) + '_' + mIdx">
             <button
                 type="button"

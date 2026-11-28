@@ -569,3 +569,54 @@ describe('ai-chat-script inline component', () => {
         expect(component.artifactEditor.title).toBe('Midterm Schedule');
     });
 });
+
+describe('composer slash menu', () => {
+    it('ships templates with bracketed placeholders instead of empty holes', () => {
+        const { component } = loadComponent();
+
+        component.slashCommands.forEach((command: { command: string; template: string }) => {
+            expect(command.template.trim()).toBe(command.template);
+            expect(command.template).not.toMatch(/\s{2,}/);
+            expect(command.template).not.toMatch(/""/);
+
+            const opens = (command.template.match(/\[/g) || []).length;
+            const closes = (command.template.match(/\]/g) || []).length;
+
+            expect(closes).toBe(opens);
+        });
+    });
+
+    it('leaves a selectable placeholder behind for the commands that need a subject', () => {
+        const { component } = loadComponent();
+        const placeholders = component.slashCommands
+            .filter((command: { template: string }) => command.template.includes('['))
+            .map((command: { template: string }) => command.template.slice(command.template.indexOf('['), command.template.indexOf(']') + 1));
+
+        expect(placeholders).toEqual(expect.arrayContaining(['[section]', '[title]', '[name]', '[assignment]']));
+    });
+
+    it('finds the first placeholder at or after the insertion point', () => {
+        const { component } = loadComponent();
+        const template = 'Create an assignment titled [title] worth [points] points due [due date].';
+
+        const first = component.findPlaceholderRange(template, 0);
+        expect(template.slice(first.start, first.end)).toBe('[title]');
+
+        const second = component.findPlaceholderRange(template, first.end);
+        expect(template.slice(second.start, second.end)).toBe('[points]');
+
+        expect(component.findPlaceholderRange('Give me a workspace pulse check.', 0)).toBeNull();
+        expect(component.findPlaceholderRange('[unclosed', 0)).toBeNull();
+    });
+
+    it('clamps the menu height to the space above the composer', () => {
+        const { component } = loadComponent();
+        const at = (top: number) => ({ getBoundingClientRect: () => ({ top }) });
+
+        expect(component.measureComposerMenuSpace(at(192))).toBe(116);
+        expect(component.measureComposerMenuSpace(at(900))).toBe(224);
+        expect(component.measureComposerMenuSpace(at(0))).toBe(224);
+        expect(component.measureComposerMenuSpace(null)).toBe(224);
+        expect(component.composerMenuMaxHeight).toBe(224);
+    });
+});
