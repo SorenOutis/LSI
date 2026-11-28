@@ -90,7 +90,7 @@
                         </template>
                     </select>
                     <div x-show="selectedBot === 'team'" class="mt-2 space-y-1">
-                        <p class="text-[10px] text-zinc-400 dark:text-zinc-500">Participants (max 6)</p>
+                        <p class="text-[10px] text-zinc-500 dark:text-zinc-400">Participants (max 6)</p>
                         <template x-for="bot in (botPicker.specialists || []).slice(0, 6)" :key="bot.id">
                             <label class="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300">
                                 <input type="checkbox" :value="String(bot.id)" x-model="teamBotIds" class="rounded border-zinc-300 text-amber-500 focus:ring-amber-500/50" />
@@ -176,7 +176,7 @@
                         </div>
                         <div class="min-w-0 flex-1">
                             <p class="truncate text-xs font-medium text-zinc-800 dark:text-zinc-200" x-text="adminUser.name"></p>
-                            <p class="truncate text-[10px] text-zinc-400 dark:text-zinc-500" x-text="adminUser.email"></p>
+                            <p class="truncate text-[10px] text-zinc-500 dark:text-zinc-400" x-text="adminUser.email"></p>
                         </div>
                         <a
                             href="{{ $aiBotsSettingsUrl }}"
@@ -288,7 +288,6 @@
                         </div>
                         <div class="flex items-center gap-1.5">
                             <span class="text-xs font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">{{ $assistantName ?? 'Echo' }}</span>
-                            <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
                         </div>
                     </div>
                 </div>
@@ -306,7 +305,6 @@
                                     class="flex cursor-pointer items-center gap-1.5 rounded-full bg-zinc-200/50 px-2.5 py-1 text-[11px] text-zinc-600 transition hover:bg-zinc-200/80 hover:text-zinc-900 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                                     title="Switch active AI model"
                                 >
-                                    <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
                                     <span class="font-medium" x-text="providerLabel">{{ $providerLabel }}</span>
                                     <span class="text-zinc-300 dark:text-zinc-700">·</span>
                                     <span class="max-w-[140px] truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400" x-text="modelName">{{ $modelName }}</span>
@@ -334,10 +332,10 @@
                                             >
                                                 <div class="min-w-0">
                                                     <p class="truncate font-medium" x-text="m.label"></p>
-                                                    <p class="truncate font-mono text-[10px] text-zinc-400" x-text="m.id"></p>
+                                                    <p class="truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400" x-text="m.id"></p>
                                                 </div>
                                                 <div class="flex shrink-0 items-center gap-1.5">
-                                                    <span class="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400" x-text="m.tier"></span>
+                                                    <span class="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400" x-text="m.tier"></span>
                                                     <svg x-show="modelName === m.id" class="h-3.5 w-3.5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                                                         <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                                                     </svg>
@@ -365,7 +363,6 @@
                                 class="flex items-center gap-1.5 rounded-full bg-zinc-200/50 px-2.5 py-1 text-[11px] text-zinc-600 transition hover:bg-zinc-200/80 hover:text-zinc-900 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                                 title="AI provider & model"
                             >
-                                <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
                                 <span class="font-medium" x-text="providerLabel">{{ $providerLabel }}</span>
                                 <span class="text-zinc-300 dark:text-zinc-700">·</span>
                                 <span class="font-mono text-[10px] text-zinc-500 dark:text-zinc-400" x-text="modelName">{{ $modelName }}</span>
@@ -377,7 +374,7 @@
                     <div class="relative" @keydown.escape.window="styleMenuOpen = false">
                         <button
                             type="button"
-                            @click="styleMenuOpen = !styleMenuOpen; modelMenuOpen = false"
+                            @click="styleMenuOpen = !styleMenuOpen; modelMenuOpen = false; if (styleMenuOpen) { styleDraft = userPreferences.responseStyle || 'balanced'; }"
                             data-ai-style-trigger
                             class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-zinc-200/80 bg-white/80 px-2.5 py-1 text-[11px] font-medium text-zinc-600 transition hover:border-zinc-300 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-zinc-700"
                             title="Response style & custom instructions"
@@ -400,9 +397,9 @@
                                 <template x-for="styleOpt in ['concise', 'balanced', 'detailed']" :key="styleOpt">
                                     <button
                                         type="button"
-                                        @click="userPreferences.responseStyle = styleOpt"
+                                        @click="styleDraft = styleOpt"
                                         class="cursor-pointer rounded-lg py-1 font-medium capitalize transition"
-                                        :class="userPreferences.responseStyle === styleOpt
+                                        :class="styleDraft === styleOpt
                                             ? 'bg-white text-zinc-950 shadow-2xs dark:bg-zinc-900 dark:text-white'
                                             : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'"
                                         x-text="styleOpt"
@@ -422,7 +419,7 @@
                                 <span x-show="preferencesSavedMessage" x-cloak class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400" x-text="preferencesSavedMessage"></span>
                                 <button
                                     type="button"
-                                    @click="saveUserPreferences()"
+                                    @click="userPreferences.responseStyle = styleDraft || userPreferences.responseStyle; saveUserPreferences()"
                                     :disabled="preferencesSaving"
                                     class="ms-auto cursor-pointer rounded-lg bg-zinc-900 px-3 py-1 text-xs font-medium text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-amber-500 dark:text-amber-950 dark:hover:bg-amber-400"
                                 >
@@ -729,7 +726,7 @@
                                     </div>
 
                                     <div class="mt-2 flex items-center justify-between pt-1">
-                                        <div class="flex items-center gap-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+                                        <div class="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
                                             <button
                                                 type="button"
                                                 @click="$refs.welcomeFileInput.click()"
@@ -765,7 +762,6 @@
                                                 <span>Auto-approve</span>
                                             </button>
                                             <span class="hidden items-center gap-1.5 sm:flex">
-                                                <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
                                                 <span class="font-medium text-zinc-500 dark:text-zinc-400" x-text="providerLabel"></span>
                                                 <span class="text-zinc-300 dark:text-zinc-700">·</span>
                                                 <span class="font-mono text-[10px]" x-text="modelName"></span>
@@ -802,7 +798,7 @@
                                         </div>
                                     </div>
                                 </div>
-                                <p class="mt-2.5 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
+                                <p class="mt-2.5 text-center text-[11px] text-zinc-500 dark:text-zinc-400">
                                     Echo stages workspace writes. High-impact operations require your explicit confirmation.
                                 </p>
                             </form>
@@ -837,7 +833,7 @@
                                 ];
                             @endphp
                             <div class="welcome-suggestions mt-6 w-full max-w-xl">
-                                <p class="mb-2 text-left text-[11px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Try one of these</p>
+                                <p class="mb-2 text-left text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Try one of these</p>
                                 <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                     @foreach ($promptStarters as $starter)
                                         <button
@@ -852,7 +848,7 @@
                                             <span class="min-w-0 flex-1">
                                                 <span class="flex flex-wrap items-center gap-1.5">
                                                     <span class="text-xs font-medium text-zinc-800 dark:text-zinc-200">{{ $starter['title'] }}</span>
-                                                    <span class="rounded-full bg-zinc-100 px-1.5 py-px text-[10px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">{{ $starter['category'] }}</span>
+                                                    <span class="rounded-full bg-zinc-100 px-1.5 py-px text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{{ $starter['category'] }}</span>
                                                 </span>
                                                 <span class="mt-0.5 line-clamp-1 block text-[11px] text-zinc-500 dark:text-zinc-400">{{ $starter['prompt'] }}</span>
                                             </span>
@@ -864,7 +860,7 @@
                             {{-- Recent chats quick access (mobile only; desktop has the sidebar) --}}
                             @if (count($initialSessions) > 0)
                                 <div class="mt-5 w-full max-w-xl text-left md:hidden">
-                                    <p class="mb-2 text-[11px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Continue where you left off</p>
+                                    <p class="mb-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Continue where you left off</p>
                                     <div class="flex flex-wrap gap-1.5">
                                         @foreach (array_slice($initialSessions, 0, 2) as $session)
                                             <button
@@ -876,7 +872,7 @@
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
                                                 </svg>
                                                 <span class="truncate text-[11px] font-medium text-zinc-600 dark:text-zinc-300">{{ $session['title'] }}</span>
-                                                <span class="shrink-0 text-[10px] text-zinc-400 dark:text-zinc-500">{{ $session['updated_at_human'] }}</span>
+                                                <span class="shrink-0 text-[10px] text-zinc-500 dark:text-zinc-400">{{ $session['updated_at_human'] }}</span>
                                             </button>
                                         @endforeach
                                     </div>
@@ -1048,7 +1044,7 @@
                                                     </div>
                                                 </div>
 
-                                                <div x-show="msg.activity?.hasStaging" class="mt-2 flex items-center gap-1.5 pl-7 text-[11px] text-zinc-400 dark:text-zinc-500">
+                                                <div x-show="msg.activity?.hasStaging" class="mt-2 flex items-center gap-1.5 pl-7 text-[11px] text-zinc-500 dark:text-zinc-400">
                                                     <svg class="h-3 w-3 text-emerald-500" viewBox="0 0 20 20" fill="currentColor">
                                                         <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
                                                     </svg>
@@ -1481,7 +1477,7 @@
                                                 <button
                                                     type="button"
                                                     @click="copyText(msg.content); copiedMessageId = msg.content; setTimeout(() => { if (copiedMessageId === msg.content) copiedMessageId = null }, 1500)"
-                                                    class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                                                    class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
                                                     title="Copy message" aria-label="Copy message"
                                                 >
                                                     <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1493,7 +1489,7 @@
                                                 <button
                                                     type="button"
                                                     @click="speakText(msg.content)"
-                                                    class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                                                    class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
                                                     :title="speakingContent === msg.content ? 'Stop speaking' : 'Read aloud with voice'" :aria-label="speakingContent === msg.content ? 'Stop speaking' : 'Read aloud with voice'"
                                                 >
                                                     <svg x-show="speakingContent !== msg.content" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -1511,7 +1507,7 @@
                                                     type="button"
                                                     @click="regenerateReply(index)"
                                                     :disabled="isStreaming"
-                                                    class="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                                                    class="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
                                                     title="Regenerate response" aria-label="Regenerate response"
                                                 >
                                                     <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -1527,7 +1523,7 @@
                                                             @click="submitMessageFeedback(msg, msg.feedback === 'up' ? null : 'up')"
                                                             data-ai-feedback-up
                                                             class="inline-flex cursor-pointer items-center rounded p-1 transition"
-                                                            :class="msg.feedback === 'up' ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300'"
+                                                            :class="msg.feedback === 'up' ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300'"
                                                             title="Helpful" aria-label="Helpful"
                                                         >
                                                             <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -1539,7 +1535,7 @@
                                                             @click="submitMessageFeedback(msg, msg.feedback === 'down' ? null : 'down')"
                                                             data-ai-feedback-down
                                                             class="inline-flex cursor-pointer items-center rounded p-1 transition"
-                                                            :class="msg.feedback === 'down' ? 'bg-red-500/12 text-red-600 dark:text-red-400' : 'text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300'"
+                                                            :class="msg.feedback === 'down' ? 'bg-red-500/12 text-red-600 dark:text-red-400' : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300'"
                                                             title="Not helpful" aria-label="Not helpful"
                                                         >
                                                             <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -1689,7 +1685,7 @@
                         </div>
 
                         <div class="flex items-center justify-between pt-1">
-                            <div class="flex items-center gap-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+                            <div class="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
                                 <button
                                     type="button"
                                     @click="$refs.fileInput.click()"
@@ -1772,7 +1768,7 @@
                         </div>
                     </form>
 
-                    <p class="mt-2 text-center text-[10px] text-zinc-400 dark:text-zinc-500">
+                    <p class="mt-2 text-center text-[11px] text-zinc-500 dark:text-zinc-400">
                         Echo stages workspace writes. High-impact operations require your explicit confirmation.
                     </p>
                 </div>

@@ -18,6 +18,7 @@
                 customModelInput: '',
                 userPreferences: config.userPreferences || { responseStyle: 'balanced', customInstructions: '' },
                 styleMenuOpen: false,
+                styleDraft: null,
                 preferencesSaving: false,
                 preferencesSavedMessage: null,
                 preferencesError: null,
@@ -92,6 +93,8 @@
                 advancedExamSettingsOpen: false,
                 blockedStudentSearch: '',
 
+                isEmbedded: new URLSearchParams(window.location.search).has('embed'),
+
                 autoApprove: false,
                 autoApprovedActionIds: [],
                 autoStepCount: 0,
@@ -103,17 +106,18 @@
                 composerMenuMode: 'slash',
                 composerMenuItems: [],
                 composerMenuIndex: 0,
+                composerMenuMaxHeight: 224,
                 _composerTriggerInfo: null,
                 _mentionTimer: null,
                 slashCommands: [
-                    { key: 'quiz', command: '/quiz', label: 'Draft Quiz', description: 'Create a draft quiz with questions', template: 'Create a 20-minute draft quiz for Section  with 5 multiple-choice questions.' },
-                    { key: 'announcement', command: '/announcement', label: 'Post Announcement', description: 'Draft a student announcement', template: 'Draft an announcement for students about ' },
-                    { key: 'assignment', command: '/assignment', label: 'Create Assignment', description: 'Stage a new assignment', template: 'Create an assignment titled "" worth 100 points due ' },
+                    { key: 'quiz', command: '/quiz', label: 'Draft Quiz', description: 'Create a draft quiz with questions', template: 'Create a 20-minute draft quiz for [section] with 5 multiple-choice questions.' },
+                    { key: 'announcement', command: '/announcement', label: 'Post Announcement', description: 'Draft a student announcement', template: 'Draft an announcement for students about [topic].' },
+                    { key: 'assignment', command: '/assignment', label: 'Create Assignment', description: 'Stage a new assignment', template: 'Create an assignment titled [title] worth [points] points due [due date].' },
                     { key: 'overview', command: '/overview', label: 'Workspace Pulse', description: 'Students, sections & exams summary', template: 'Give me a quick overview of students, active sections, exams, and pending grading.' },
-                    { key: 'students', command: '/students', label: 'Lookup Student', description: 'Search enrolled students', template: 'Look up student ' },
+                    { key: 'students', command: '/students', label: 'Lookup Student', description: 'Search enrolled students', template: 'Look up student [name].' },
                     { key: 'at-risk', command: '/at-risk', label: 'At-Risk Students', description: 'Flag students needing support', template: 'Show students who may be at risk or falling behind in this workspace.' },
                     { key: 'grades', command: '/grades', label: 'Review Submissions', description: 'List pending exam submissions', template: 'List submissions waiting for review across my published exams.' },
-                    { key: 'rubric', command: '/rubric', label: 'Draft Rubric', description: 'Generate a structured grading rubric', template: 'Create a structured grading rubric table in Markdown for ' },
+                    { key: 'rubric', command: '/rubric', label: 'Draft Rubric', description: 'Generate a structured grading rubric', template: 'Create a structured grading rubric table in Markdown for [assignment].' },
                 ],
 
                 artifactPreviewOpen: false,
@@ -146,6 +150,8 @@
                     } catch (e) {
                         this.autoApprove = false;
                     }
+
+                    this.bindEmbedMessaging();
 
                     const rememberSession = () => {
                         try {
@@ -1296,11 +1302,30 @@
                     }
                 },
 
+                activeComposerTextarea() {
+                    try {
+                        const inputs = Array.from(document.querySelectorAll('textarea[x-model="inputMessage"]') || []);
+                        const visible = inputs.find((el) => el.offsetParent !== null);
+
+                        if (visible) {
+                            return visible;
+                        }
+
+                        if (inputs.length > 0) {
+                            return inputs[0];
+                        }
+                    } catch (e) {
+                        // Fall back to Alpine refs when the DOM query is unavailable.
+                    }
+
+                    return this.$refs?.composerInput || this.$refs?.welcomeComposerInput || null;
+                },
+
                 prefillPrompt(prompt) {
                     if (this.isStreaming) return;
                     this.inputMessage = prompt;
                     this.$nextTick(() => {
-                        const input = this.$refs.welcomeComposerInput || this.$refs.composerInput;
+                        const input = this.activeComposerTextarea();
                         if (!input) return;
                         this.autoGrowTextarea({ target: input });
                         input.focus();
@@ -2848,6 +2873,8 @@
                     const cursor = el && typeof el.selectionStart === 'number' ? el.selectionStart : value.length;
                     const beforeCursor = value.slice(0, cursor);
 
+                    this.composerMenuMaxHeight = this.measureComposerMenuSpace(el);
+
                     const slashMatch = beforeCursor.match(/(?:^|\s)(\/[a-z0-9_-]*)$/i);
                     if (slashMatch) {
                         const query = slashMatch[1].slice(1).toLowerCase();
@@ -2928,10 +2955,14 @@
                 selectComposerMenuItem(item) {
                     if (!item) return;
                     const trigger = this._composerTriggerInfo;
-                    if (this.composerMenuMode === 'slash') {
+                    const isSlash = this.composerMenuMode === 'slash';
+                    let insertedAt = 0;
+
+                    if (isSlash) {
                         const replacement = item.template || '';
                         if (trigger && trigger.start > 0) {
                             const raw = String(this.inputMessage || '');
+                            insertedAt = trigger.start;
                             this.inputMessage = raw.slice(0, trigger.start) + replacement + raw.slice(trigger.end);
                         } else {
                             this.inputMessage = replacement;
@@ -2946,14 +2977,99 @@
                         }
                     }
 
+                    const placeholder = isSlash ? this.findPlaceholderRange(this.inputMessage, insertedAt) : null;
+
                     this.closeComposerMenu();
                     this.$nextTick(() => {
-                        const input = this.$refs.composerInput || this.$refs.welcomeComposerInput;
-                        if (input) {
-                            this.autoGrowTextarea({ target: input });
-                            input.focus();
+                        const input = this.activeComposerTextarea();
+
+                        if (!input) {
+                            return;
+                        }
+
+                        this.autoGrowTextarea({ target: input });
+                        input.focus();
+
+                        if (placeholder && typeof input.setSelectionRange === 'function') {
+                            this.applyComposerPlaceholderSelection(input, placeholder);
                         }
                     });
+                },
+
+                applyComposerPlaceholderSelection(input, placeholder, frames = 0) {
+                    // x-model rewrites the textarea after the reactive update and parks the caret at the end,
+                    // so re-assert the selection for a few frames until it sticks.
+                    const expected = this.inputMessage;
+
+                    if (!input.isConnected || input.value !== expected) {
+                        return;
+                    }
+
+                    input.setSelectionRange(placeholder.start, placeholder.end);
+
+                    const stuck = input.selectionStart === placeholder.start && input.selectionEnd === placeholder.end;
+
+                    if (stuck || frames >= 4) {
+                        return;
+                    }
+
+                    const schedule = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb) => setTimeout(cb, 16);
+                    schedule(() => this.applyComposerPlaceholderSelection(input, placeholder, frames + 1));
+                },
+
+                postToParent(type) {
+                    try {
+                        if (window.parent && window.parent !== window) {
+                            window.parent.postMessage({ type }, window.location.origin);
+                        }
+                    } catch (e) {}
+                },
+
+                bindEmbedMessaging() {
+                    if (! this.isEmbedded) {
+                        return;
+                    }
+
+                    document.addEventListener('keydown', (event) => {
+                        if (event.key === 'Escape') {
+                            if (this.composerMenuOpen || this.artifactPreviewOpen || this.examPreviewOpen || this.advancedExamSettingsOpen) {
+                                return;
+                            }
+
+                            this.postToParent('echo-copilot:close');
+
+                            return;
+                        }
+
+                        if ((event.metaKey || event.ctrlKey) && String(event.key).toLowerCase() === 'j') {
+                            event.preventDefault();
+                            this.postToParent('echo-copilot:toggle');
+                        }
+                    });
+                },
+
+                measureComposerMenuSpace(anchor) {
+                    const rect = anchor && typeof anchor.getBoundingClientRect === 'function' ? anchor.getBoundingClientRect() : null;
+                    const top = rect && rect.top > 0 ? rect.top : 480;
+
+                    return Math.max(96, Math.min(224, Math.round(top - 76)));
+                },
+
+                findPlaceholderRange(text, from = 0) {
+                    const value = String(text || '');
+                    const start = value.indexOf('[', Math.max(0, from));
+
+                    if (start === -1) {
+                        return null;
+                    }
+
+                    const end = value.indexOf(']', start + 1);
+
+                    if (end === -1) {
+                        return null;
+                    }
+
+                    return { start, end: end + 1 };
                 },
 
                 closeComposerMenu() {
