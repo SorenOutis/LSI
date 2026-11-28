@@ -248,6 +248,10 @@
                 draggingFromStation: null,
                 dragOverStation: null,
                 officeController: null,
+                themeObserver: null,
+                mountedTheme: null,
+                officeContextLosses: 0,
+                officeLastLossAt: 0,
                 dialogueIntervalId: null,
                 dialogueBootTimeoutId: null,
                 setFloorView(view) {
@@ -280,8 +284,48 @@
                         this.readOfficeState(),
                         {
                             onSelectBot: (botId) => $wire.openBot(botId),
+                            onContextLost: () => this.handleContextLost(),
                         },
                     );
+                    this.mountedTheme = document.documentElement.classList.contains('dark');
+                },
+                handleContextLost() {
+                    this.officeController?.destroy();
+                    this.officeController = null;
+
+                    const now = Date.now();
+                    // Only losses in quick succession count as a bad GPU; a single
+                    // loss hours apart is usually a driver hiccup worth retrying.
+                    this.officeContextLosses = now - this.officeLastLossAt > 10000 ? 1 : this.officeContextLosses + 1;
+                    this.officeLastLossAt = now;
+
+                    if (this.officeContextLosses > 2) {
+                        this.setFloorView('2d');
+                        return;
+                    }
+
+                    setTimeout(() => {
+                        if (this.floorView === '3d' && !this.officeController) {
+                            this.mountOffice();
+                        }
+                    }, 1200 * this.officeContextLosses);
+                },
+                watchTheme() {
+                    if (typeof MutationObserver === 'undefined') return;
+                    this.themeObserver = new MutationObserver(() => {
+                        const isDark = document.documentElement.classList.contains('dark');
+                        if (isDark === this.mountedTheme) return;
+                        this.mountedTheme = isDark;
+                        this.officeController?.destroy();
+                        this.officeController = null;
+                        if (this.floorView === '3d') {
+                            this.$nextTick(() => this.mountOffice());
+                        }
+                    });
+                    this.themeObserver.observe(document.documentElement, {
+                        attributes: true,
+                        attributeFilter: ['class'],
+                    });
                 },
                 syncOffice() {
                     if (this.floorView === '3d') {
@@ -293,6 +337,8 @@
                     }
                 },
                 init() {
+                    this.mountedTheme = document.documentElement.classList.contains('dark');
+                    this.watchTheme();
                     if (this.floorView === '3d') {
                         this.$nextTick(() => this.mountOffice());
                     }
@@ -318,6 +364,7 @@
                     const cleanup = () => {
                         if (this.dialogueBootTimeoutId) clearTimeout(this.dialogueBootTimeoutId);
                         if (this.dialogueIntervalId) clearInterval(this.dialogueIntervalId);
+                        this.themeObserver?.disconnect();
                         this.officeController?.destroy();
                         this.officeController = null;
                     };
@@ -348,6 +395,15 @@
             class="overflow-hidden rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-gray-900"
         >
             <script type="application/json" id="bot-office-3d-state">@json($office3dPayload)</script>
+            <style>
+                /* OrbitControls forces touch-action: none, which traps page scrolling
+                   on phones. Let vertical swipes scroll the page there. */
+                @media (max-width: 639px) {
+                    .bot-office-stage canvas {
+                        touch-action: pan-y !important;
+                    }
+                }
+            </style>
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <div class="flex flex-wrap items-center gap-2">
@@ -444,18 +500,26 @@
                             <button type="button" @click="officeController?.setCameraPreset('commons')" class="{{ $filterButton }} bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10">Coffee & Hub</button>
                             <button type="button" @click="officeController?.setCameraPreset('recreation')" class="{{ $filterButton }} bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10">Gaming & Nap</button>
                         </div>
-                        <span class="text-[11px] text-gray-500 dark:text-gray-400">
-                            Drag to orbit · Scroll to zoom · Click a bot to inspect
+                        <span class="flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400">
+                            <span wire:offline class="rounded-full bg-danger-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">Offline</span>
+                            <span>Drag to orbit · Scroll to zoom · Hover for status · Click a bot to inspect</span>
                         </span>
                     </div>
 
                     <div
                         wire:ignore
                         x-ref="officeStage"
-                        class="relative h-[560px] w-full overflow-hidden rounded-xl border border-gray-200 bg-slate-50 dark:border-white/10 dark:bg-zinc-950"
+                        role="region"
+                        aria-label="3D office floor: bots walk between their office, the coffee bar, the collaboration hub, the gaming station and the nap lounge. The same bots are listed on the 2D floor view."
+                        class="bot-office-stage relative h-[420px] w-full overflow-hidden rounded-xl border border-gray-200 bg-slate-50 sm:h-[560px] dark:border-white/10 dark:bg-zinc-950"
                     >
                         <div data-office-canvas class="h-full w-full"></div>
                         <div data-office-bubbles class="pointer-events-none absolute inset-0 z-10 overflow-hidden"></div>
+                        @unless ($polling)
+                            <div class="pointer-events-none absolute left-3 top-3 z-20 rounded-full bg-amber-500/95 px-2.5 py-1 text-[11px] font-semibold text-amber-950 shadow-sm">
+                                Paused — showing the last snapshot
+                            </div>
+                        @endunless
                     </div>
                 </div>
 
