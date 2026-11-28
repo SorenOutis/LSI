@@ -9,13 +9,20 @@ class TopicResearchService
 {
     private const USER_AGENT = 'LSI-Learning-Platform/1.0 (contact@lsi.edu; educational AI assistant)';
 
-    private const TIMEOUT_SECONDS = 6;
+    private const TIMEOUT_SECONDS = 8;
 
     /**
-     * Research an academic topic online via Wikipedia and educational summaries.
-     * Returns structured, clean factual text suitable for exam and question generation.
+     * Plain-text research for callers that only need a body of facts.
      */
     public function research(string $topic): ?string
+    {
+        return $this->lookup($topic)['text'] ?? null;
+    }
+
+    /**
+     * @return array{title: string, description: string, extract: string, url: string, retrieved_at: string, text: string}|null
+     */
+    public function lookup(string $topic): ?array
     {
         $topic = trim($topic);
         if ($topic === '') {
@@ -23,27 +30,21 @@ class TopicResearchService
         }
 
         try {
-            // 1. Try direct summary first
             $summary = $this->fetchSummary($topic);
-            if ($summary && mb_strlen($summary) > 50) {
+            if ($summary !== null) {
                 return $summary;
             }
 
-            // 2. Search for the best matching article
             $bestTitle = $this->searchBestTitle($topic);
-            if ($bestTitle && strcasecmp($bestTitle, $topic) !== 0) {
+            if ($bestTitle !== null && strcasecmp($bestTitle, $topic) !== 0) {
                 $summary = $this->fetchSummary($bestTitle);
-                if ($summary && mb_strlen($summary) > 50) {
+                if ($summary !== null) {
                     return $summary;
                 }
             }
 
-            // 3. Fetch extract with intro
-            if ($bestTitle) {
-                $extract = $this->fetchExtract($bestTitle);
-                if ($extract && mb_strlen($extract) > 50) {
-                    return $extract;
-                }
+            if ($bestTitle !== null) {
+                return $this->fetchExtract($bestTitle);
             }
         } catch (\Throwable $e) {
             Log::warning('Topic research network error: '.$e->getMessage(), [
@@ -54,7 +55,10 @@ class TopicResearchService
         return null;
     }
 
-    private function fetchSummary(string $title): ?string
+    /**
+     * @return array{title: string, description: string, extract: string, url: string, retrieved_at: string, text: string}|null
+     */
+    private function fetchSummary(string $title): ?array
     {
         $url = 'https://en.wikipedia.org/api/rest_v1/page/summary/'.rawurlencode($title);
         $response = Http::withHeaders(['User-Agent' => self::USER_AGENT])
@@ -73,18 +77,31 @@ class TopicResearchService
             return null;
         }
 
-        $out = "Topic: {$title}\n";
-        if ($description !== '') {
-            $out .= "Overview: {$description}\n\n";
+        $resolvedTitle = trim((string) ($data['title'] ?? $title)) ?: $title;
+        $canonical = (string) ($data['content_urls']['desktop']['page'] ?? '');
+        if ($canonical === '') {
+            $canonical = 'https://en.wikipedia.org/wiki/'.rawurlencode(str_replace(' ', '_', $resolvedTitle));
         }
-        $out .= $extract;
 
-        return $out;
+        $text = "Topic: {$resolvedTitle}\n";
+        if ($description !== '') {
+            $text .= "Overview: {$description}\n\n";
+        }
+        $text .= $extract;
+
+        return [
+            'title' => $resolvedTitle,
+            'description' => $description,
+            'extract' => $extract,
+            'url' => $canonical,
+            'retrieved_at' => now()->toIso8601String(),
+            'text' => $text,
+        ];
     }
 
     private function searchBestTitle(string $query): ?string
     {
-        $url = 'https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch='.urlencode($query).'&format=json';
+        $url = 'https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch='.urlencode($query).'&srlimit=3&format=json';
         $response = Http::withHeaders(['User-Agent' => self::USER_AGENT])
             ->timeout(self::TIMEOUT_SECONDS)
             ->get($url);
@@ -101,7 +118,10 @@ class TopicResearchService
         return (string) ($results[0]['title'] ?? '');
     }
 
-    private function fetchExtract(string $title): ?string
+    /**
+     * @return array{title: string, description: string, extract: string, url: string, retrieved_at: string, text: string}|null
+     */
+    private function fetchExtract(string $title): ?array
     {
         $url = 'https://en.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&titles='.urlencode($title).'&format=json';
         $response = Http::withHeaders(['User-Agent' => self::USER_AGENT])
@@ -116,7 +136,19 @@ class TopicResearchService
         $first = reset($pages);
 
         $extract = trim((string) ($first['extract'] ?? ''));
+        if ($extract === '') {
+            return null;
+        }
 
-        return $extract !== '' ? "Topic: {$title}\n\n{$extract}" : null;
+        $resolvedTitle = trim((string) ($first['title'] ?? $title)) ?: $title;
+
+        return [
+            'title' => $resolvedTitle,
+            'description' => '',
+            'extract' => $extract,
+            'url' => 'https://en.wikipedia.org/wiki/'.rawurlencode(str_replace(' ', '_', $resolvedTitle)),
+            'retrieved_at' => now()->toIso8601String(),
+            'text' => "Topic: {$resolvedTitle}\n\n{$extract}",
+        ];
     }
 }

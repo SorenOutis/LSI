@@ -131,7 +131,7 @@ it('validates source and question counts before staging', function () {
         'exam_id' => $exam->id,
         'source_text' => '  ',
         'multiple_choice' => 1,
-    ])))->toContain('source_text is required')
+    ])))->toContain('provide source_text')
         ->and((new GenerateExamQuestionsTool)->handle(new Request([
             'exam_id' => $exam->id,
             'source_text' => 'Some material.',
