@@ -14,6 +14,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\AiProviderConfigurator;
 use App\Services\AiSdkProviderService;
+use App\Services\Documents\PdfConverter;
 use App\Services\GeminiAIService;
 use App\Support\AiBotsGate;
 use App\Support\PublicFileUrl;
@@ -91,6 +92,8 @@ class AdminAiChat extends Page
             AiSdkProviderService::isSdkRouted($provider) => AiSdkProviderService::for($provider)->model() ?: 'Standard model',
             default => 'Standard model',
         };
+
+        $pdfDocumentsEnabled = app(PdfConverter::class)->available();
 
         $workspace = app(WorkspaceContext::class)->workspace();
 

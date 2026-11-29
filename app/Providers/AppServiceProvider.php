@@ -22,6 +22,8 @@ use App\Observers\SubmissionObserver;
 use App\Observers\WorkspaceObserver;
 use App\Policies\UserPolicy;
 use App\Services\AiSdkProviderService;
+use App\Services\Documents\LibreOfficePdfConverter;
+use App\Services\Documents\PdfConverter;
 use App\Support\GamificationSyncContext;
 use App\Support\RequestCache;
 use App\Support\WorkspaceContext;
@@ -61,6 +63,22 @@ class AppServiceProvider extends ServiceProvider
         // Scoped lifetime gives each HTTP request / queue job fresh counters.
         $this->app->scoped(GamificationSyncContext::class);
         $this->app->scoped(WorkspaceContext::class);
+
+        // PDF export shells out to a local LibreOffice; the converter reports
+        // itself unavailable when no binary is installed, so deployments
+        // without one keep the feature switched off instead of failing.
+        $this->app->singleton(PdfConverter::class, function (): PdfConverter {
+            $config = (array) config('documents.pdf', []);
+            $workDir = $config['work_dir'] ?? null;
+
+            return new LibreOfficePdfConverter(
+                binary: (string) ($config['binary'] ?? 'soffice'),
+                timeout: (int) ($config['timeout'] ?? 120),
+                lockWait: (int) ($config['lock_wait'] ?? 20),
+                workRoot: is_string($workDir) && $workDir !== '' ? $workDir : null,
+                enabled: (bool) ($config['enabled'] ?? false),
+            );
+        });
     }
 
     /**

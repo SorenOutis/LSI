@@ -23,8 +23,20 @@ WORKDIR /app
 ARG PHP_MEMORY_LIMIT=256M
 ARG PHP_UPLOAD_MAX_FILESIZE=64M
 ARG PHP_POST_MAX_SIZE=64M
+# LibreOffice converts Echo's generated Word/PowerPoint/Excel files into
+# PDFs (app/Services/Documents/LibreOfficePdfConverter). The font packages keep
+# the rendered text metrically identical to the drafts: Carlito/Caladea stand in
+# for Calibri/Cambria and Liberation for Arial.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl supervisor \
+    && apt-get install -y --no-install-recommends \
+        curl \
+        supervisor \
+        libreoffice-writer \
+        libreoffice-impress \
+        libreoffice-calc \
+        fonts-liberation \
+        fonts-crosextra-carlito \
+        fonts-crosextra-caladea \
     && install-php-extensions \
         @composer \
         bcmath \

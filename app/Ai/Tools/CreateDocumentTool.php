@@ -23,8 +23,8 @@ class CreateDocumentTool extends PendingWriteTool implements Tool
     {
         return 'Draft a real, print-ready office file from structured content: a Word document (kind document), '
             .'a widescreen PowerPoint deck (kind slides), or an Excel workbook (kind spreadsheet). '
-            .'It writes .docx, .pptx, and .xlsx only, never a PDF. When the admin has not chosen a format '
-            .'and any of the three would fit, ask which one they want before calling this tool. '
+            .'Set format to pdf to hand back a PDF instead of the native file (the PDF is converted from the same design). '
+            .'When the admin has not chosen a format and more than one would fit, ask which one they want before calling this tool. '
             .'Use it when the administrator asks for a handout, lesson plan, worksheet, module, exam paper, report, '
             .'presentation, deck, tracker, or grade sheet. This tool only stages the draft for human approval; '
             .'no file exists and no filename or download link may be mentioned until the administrator approves the card. '
@@ -51,6 +51,7 @@ class CreateDocumentTool extends PendingWriteTool implements Tool
             $document = $content->normalize([
                 'kind' => $kind,
                 'template' => (string) ($request['template'] ?? ''),
+                'format' => (string) ($request['format'] ?? ''),
                 'title' => (string) ($request['title'] ?? ''),
                 'subtitle' => (string) ($request['subtitle'] ?? ''),
                 'content' => $request['content'] ?? [],
@@ -60,13 +61,14 @@ class CreateDocumentTool extends PendingWriteTool implements Tool
         }
 
         $format = strtoupper((string) $document['format']);
+        $formatLabel = $format.' ('.strtolower($format).')';
         $summary = 'Render the approved content as a real '.$format.' file ('.$content->describe($document).').';
 
         $title = mb_substr('Create '.$document['template_label'].': '.$document['title'], 0, 200);
 
         $changes = [
             ['field' => 'Draft', 'before' => null, 'after' => $document['template_label']],
-            ['field' => 'Format', 'before' => null, 'after' => $format.' ('.strtolower($format).')'],
+            ['field' => 'Format', 'before' => null, 'after' => $formatLabel],
             ['field' => 'Content', 'before' => null, 'after' => $content->describe($document)],
             ['field' => 'Download expiry', 'before' => null, 'after' => '24 hours after approval'],
         ];
@@ -102,6 +104,7 @@ class CreateDocumentTool extends PendingWriteTool implements Tool
             'template' => $schema->string()->description('Optional layout: lesson_plan, exam_paper, module_pack, rubric, or report for documents; deck for slides; grade_sheet or tracker for spreadsheets.')->required(),
             'title' => $schema->string()->description('Title printed on the file and shown on the approval card.')->required(),
             'subtitle' => $schema->string()->description('Optional one-line subtitle, class or section, or term.'),
+            'format' => $schema->string()->description('Optional output format: docx, pptx, xlsx, or pdf. Defaults to the native format for the kind. Use pdf when the administrator wants a PDF to print or share.'),
             'content' => $schema->array()->description('Structured blocks, slides, or sheets exactly as described by this tool. Never pass HTML or Markdown.')->required(),
         ];
     }

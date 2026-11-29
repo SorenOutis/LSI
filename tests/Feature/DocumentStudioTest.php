@@ -8,6 +8,8 @@ use App\Ai\Tools\CreateDocumentTool;
 use App\Models\PendingAiAction;
 use App\Models\User;
 use App\Services\Documents\DocumentExportService;
+use App\Services\Documents\PdfConversionException;
+use App\Services\Documents\PdfConverter;
 use App\Services\PendingAiActionService;
 use App\Support\WorkspaceContext;
 use Illuminate\Support\Facades\Storage;
@@ -90,6 +92,35 @@ function exportDraft(array $draft): array
     $workspaceId = app(WorkspaceContext::class)->id();
 
     return app(DocumentExportService::class)->export($draft, (int) auth()->id(), (int) $workspaceId);
+}
+
+/**
+ * A stand-in for the LibreOffice converter so the suite never needs the binary.
+ */
+function stubPdfConverter(bool $available = true, ?Throwable $failure = null, string $pdf = "%PDF-1.7\n%%EOF\n"): PdfConverter
+{
+    return new class($available, $failure, $pdf) implements PdfConverter
+    {
+        public function __construct(
+            private readonly bool $available,
+            private readonly ?Throwable $failure,
+            private readonly string $pdf,
+        ) {}
+
+        public function available(): bool
+        {
+            return $this->available;
+        }
+
+        public function convert(string $bytes, string $sourceFormat, string $title): string
+        {
+            if ($this->failure !== null) {
+                throw $this->failure;
+            }
+
+            return $this->pdf;
+        }
+    };
 }
 
 it('stages a Word draft without creating a file', function () {
@@ -355,6 +386,8 @@ it('mounts create_document when the deliverable is named but the format is not',
 });
 
 it('tells Echo to confirm the format before drafting an ambiguous document', function () {
+    $this->app->instance(PdfConverter::class, stubPdfConverter(available: false));
+
     $instructions = (string) (new AdminAssistantAgent)->instructions();
 
     expect($instructions)->toContain(
@@ -364,4 +397,102 @@ it('tells Echo to confirm the format before drafting an ambiguous document', fun
         'Excel workbook (.xlsx)',
         'PDF export is not available yet',
     );
+});
+
+it('offers a PDF option only when the converter is installed', function () {
+    $this->app->instance(PdfConverter::class, stubPdfConverter(available: true));
+    $available = (string) (new AdminAssistantAgent)->instructions();
+
+    expect($available)->toContain('a PDF (.pdf)', 'accepts format pdf')
+        ->not->toContain('PDF export is not available yet');
+
+    $this->app->instance(PdfConverter::class, stubPdfConverter(available: false));
+    $unavailable = (string) (new AdminAssistantAgent)->instructions();
+
+    expect($unavailable)->not->toContain('a PDF (.pdf)')
+        ->not->toContain('accepts format pdf')
+        ->toContain('PDF export is not available yet');
+});
+
+it('rejects an output format that does not match the kind', function () {
+    $this->actingAs(User::factory()->admin()->create());
+
+    $result = (string) (new CreateDocumentTool)->handle(new Request(['format' => 'xlsx'] + documentDraft()));
+
+    expect($result)->toBe('Error: format must be docx or pdf for document content.');
+    expect(PendingAiAction::query()->count())->toBe(0);
+});
+
+it('converts a PDF request and keeps the Word source beside it', function () {
+    $this->actingAs(User::factory()->admin()->create());
+    Storage::fake('local');
+
+    $this->app->instance(PdfConverter::class, stubPdfConverter());
+
+    $export = exportDraft(['format' => 'pdf'] + documentDraft());
+
+    expect($export['format'])->toBe('pdf')
+        ->and($export['mime'])->toBe('application/pdf')
+        ->and($export['filename'])->toEndWith('.pdf')
+        ->and($export['source_filename'])->toEndWith('.docx')
+        ->and($export['source_format'])->toBe('docx')
+        ->and($export['source_url'])->toContain('signature=');
+
+    Storage::disk('local')->assertExists($export['path']);
+
+    $files = Storage::disk('local')->allFiles('ai-reports');
+
+    expect($files)->toHaveCount(2)
+        ->and(implode(' ', $files))->toContain('.pdf')->toContain('.docx')
+        ->and(Storage::disk('local')->get($export['path']))->toBe("%PDF-1.7\n%%EOF\n");
+
+    $this->get($export['url'])->assertOk();
+    $this->get($export['source_url'])->assertOk();
+});
+
+it('links the source download after a PDF action is approved', function () {
+    $this->actingAs(User::factory()->admin()->create());
+
+    $this->app->instance(PdfConverter::class, stubPdfConverter());
+
+    (new CreateDocumentTool)->handle(new Request(['format' => 'pdf'] + documentDraft()));
+
+    $action = PendingAiAction::query()->where('action_type', 'create_document')->firstOrFail();
+    $nonce = app(PendingAiActionService::class)->present($action)['nonce'];
+
+    $this->postJson("/api/ai-actions/{$action->public_id}/approve", ['nonce' => $nonce])
+        ->assertOk();
+
+    $action->refresh();
+    $presented = ArtifactDraftPresenter::present($action);
+
+    expect($action->status)->toBe(PendingAiAction::STATUS_EXECUTED)
+        ->and((string) $action->result)->toContain('Also available as DOCX')
+        ->and($presented['format'])->toBe('pdf')
+        ->and($presented['formatLabel'])->toBe('Download .PDF')
+        ->and($presented['sourceUrl'])->toStartWith('http')
+        ->and($presented['sourceLabel'])->toBe('Also download .DOCX');
+});
+
+it('marks the action failed when the PDF conversion fails', function () {
+    $this->actingAs(User::factory()->admin()->create());
+    Storage::fake('local');
+
+    $this->app->instance(PdfConverter::class, stubPdfConverter(
+        failure: new PdfConversionException('The PDF converter is not installed on this server.'),
+    ));
+
+    (new CreateDocumentTool)->handle(new Request(['format' => 'pdf'] + documentDraft()));
+
+    $action = PendingAiAction::query()->where('action_type', 'create_document')->firstOrFail();
+    $nonce = app(PendingAiActionService::class)->present($action)['nonce'];
+
+    $this->postJson("/api/ai-actions/{$action->public_id}/approve", ['nonce' => $nonce])
+        ->assertStatus(422);
+
+    $action->refresh();
+
+    expect($action->status)->toBe(PendingAiAction::STATUS_FAILED)
+        ->and((string) $action->error)->toContain('not installed')
+        ->and(Storage::disk('local')->allFiles('ai-reports'))->toBe([]);
 });

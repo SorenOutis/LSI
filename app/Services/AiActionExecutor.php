@@ -32,6 +32,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Notifications\StudentActivityNotification;
 use App\Services\Documents\DocumentExportService;
+use App\Services\Documents\PdfConversionException;
 use App\Support\GamificationSyncContext;
 use App\Support\PlatformMaintenance;
 use Carbon\Carbon;
@@ -1409,11 +1410,21 @@ class AiActionExecutor
         $workspaceId = (int) $action->workspace_id;
 
         return function () use ($payload, $actorId, $workspaceId): string {
-            $export = app(DocumentExportService::class)->export($payload, $actorId, $workspaceId);
+            try {
+                $export = app(DocumentExportService::class)->export($payload, $actorId, $workspaceId);
+            } catch (PdfConversionException $exception) {
+                throw new PendingAiActionException($exception->getMessage());
+            }
 
-            return 'Document generated successfully: '.$export['filename']
+            $message = 'Document generated successfully: '.$export['filename']
                 .' ('.strtoupper($export['format']).', '.number_format($export['size']).' bytes).'
                 .' Download: '.$export['url'].' (expires '.$export['expires_at'].').';
+
+            if (is_string($export['source_url'] ?? null) && is_string($export['source_format'] ?? null)) {
+                $message .= ' Also available as '.strtoupper($export['source_format']).': '.$export['source_url'].'.';
+            }
+
+            return $message;
         };
     }
 

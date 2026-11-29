@@ -13,6 +13,7 @@
                 modelName: config.modelName,
                 availableModels: Array.isArray(config.availableModels) ? config.availableModels : [],
                 isSuperAdmin: Boolean(config.isSuperAdmin),
+                pdfDocumentsEnabled: Boolean(config.pdfDocumentsEnabled),
                 modelMenuOpen: false,
                 modelSwitching: false,
                 customModelInput: '',
@@ -1460,11 +1461,17 @@
                         && msg.content.includes('?');
 
                     if (documentRequest && asksFormat) {
-                        return [
+                        const options = [
                             { label: 'Word document (.docx)', prompt: 'Make it a Word document (.docx).' },
                             { label: 'PowerPoint deck (.pptx)', prompt: 'Make it a PowerPoint deck (.pptx).' },
                             { label: 'Excel workbook (.xlsx)', prompt: 'Make it an Excel workbook (.xlsx).' },
                         ];
+
+                        if (this.pdfDocumentsEnabled) {
+                            options.push({ label: 'PDF (.pdf)', prompt: 'Make it a PDF (.pdf).' });
+                        }
+
+                        return options;
                     }
 
                     if (/\b(exam|quiz|test)\b/.test(prevUser)) {

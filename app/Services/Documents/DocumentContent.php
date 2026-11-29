@@ -56,10 +56,15 @@ final class DocumentContent
         self::KIND_SPREADSHEET => 'tracker',
     ];
 
+    /** Every kind also converts to PDF; the converter is optional at runtime. */
+    public const FORMAT_PDF = 'pdf';
+
     /**
+     * The file format each kind renders natively before any conversion.
+     *
      * @var array<string, string>
      */
-    private const FORMATS = [
+    private const NATIVE_FORMATS = [
         self::KIND_DOCUMENT => 'docx',
         self::KIND_SLIDES => 'pptx',
         self::KIND_SPREADSHEET => 'xlsx',
@@ -91,6 +96,7 @@ final class DocumentContent
      *     template: string,
      *     template_label: string,
      *     format: string,
+     *     render_format: string,
      *     title: string,
      *     subtitle: string,
      *     content: list<array<string, mixed>>
@@ -114,6 +120,14 @@ final class DocumentContent
             throw new InvalidArgumentException("template {$template} cannot be used for {$kind} content.");
         }
 
+        $nativeFormat = self::NATIVE_FORMATS[$kind];
+        $format = strtolower(trim((string) ($input['format'] ?? '')));
+        $format = $format === '' ? $nativeFormat : $format;
+
+        if ($format !== $nativeFormat && $format !== self::FORMAT_PDF) {
+            throw new InvalidArgumentException("format must be {$nativeFormat} or pdf for {$kind} content.");
+        }
+
         $title = $this->text($input['title'] ?? null, 'title', 160, true);
         $subtitle = $this->text($input['subtitle'] ?? null, 'subtitle', 160);
 
@@ -132,7 +146,8 @@ final class DocumentContent
             'kind' => $kind,
             'template' => $template,
             'template_label' => self::TEMPLATES[$template]['label'],
-            'format' => self::FORMATS[$kind],
+            'format' => $format,
+            'render_format' => $nativeFormat,
             'title' => $title,
             'subtitle' => $subtitle,
             'content' => $normalised,

@@ -35,6 +35,12 @@ jobs:
         with:
           node-version: '22'
 
+      # Echo converts generated Word/PowerPoint/Excel files to PDF by shelling
+      # out to LibreOffice. Installing the same packages the Dockerfile ships
+      # lets the conversion test run for real instead of skipping.
+      - name: Install LibreOffice
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-writer libreoffice-impress libreoffice-calc fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea
+
       - name: Install Node Dependencies
         run: npm i
 

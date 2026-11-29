@@ -185,6 +185,22 @@ describe('ai-chat-script inline component', () => {
         expect(withoutQuestion.map((chip: { label: string }) => chip.label)).not.toContain('Word document (.docx)');
     });
 
+    it('adds a PDF pill when the deployment can convert PDFs', () => {
+        const { component } = loadComponent({ pdfDocumentsEnabled: true });
+        component.messages = [
+            { role: 'user', content: 'I need a lesson plan about the OSI model' },
+            { role: 'assistant', content: 'Happy to draft that. Which format works best — Word, PowerPoint, or Excel?' },
+        ];
+
+        const chips = component.followUpPrompts(component.messages[1], 1);
+        expect(chips.map((chip: { label: string }) => chip.label)).toEqual([
+            'Word document (.docx)',
+            'PowerPoint deck (.pptx)',
+            'Excel workbook (.xlsx)',
+            'PDF (.pdf)',
+        ]);
+    });
+
     it('manages exam draft preview state, inline editing, point totals, and student parts', () => {
         const { component } = loadComponent();
         const examAction = {

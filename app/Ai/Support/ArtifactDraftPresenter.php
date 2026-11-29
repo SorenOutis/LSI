@@ -159,11 +159,46 @@ final class ArtifactDraftPresenter
             'formatLabel' => 'Download .'.strtoupper($format),
             'summary' => (string) ($action->summary ?? ''),
             'downloadUrl' => self::downloadUrl($action),
+            'sourceUrl' => self::sourceUrl($action),
+            'sourceLabel' => self::sourceLabel($action, $format),
             'revision' => max(1, (int) ($action->preview['revision'] ?? 1)),
             'status' => $action->status,
             'recordId' => null,
             'editorUrl' => null,
         ];
+    }
+
+    /**
+     * A PDF export keeps the rendered Word/PowerPoint/Excel file next to it.
+     */
+    private static function sourceUrl(PendingAiAction $action): ?string
+    {
+        if (is_string($action->result) && preg_match('/Also available as [A-Za-z0-9]+:\s*(\S+)/', $action->result, $match) === 1) {
+            return $match[1];
+        }
+
+        return null;
+    }
+
+    /**
+     * A PDF export also keeps the editable Word/PowerPoint/Excel file.
+     */
+    private static function sourceLabel(PendingAiAction $action, string $format): ?string
+    {
+        if ($format !== 'pdf' || self::sourceUrl($action) === null) {
+            return null;
+        }
+
+        $payload = is_array($action->payload) ? $action->payload : [];
+
+        $source = match ((string) ($payload['kind'] ?? '')) {
+            'document' => 'docx',
+            'slides' => 'pptx',
+            'spreadsheet' => 'xlsx',
+            default => null,
+        };
+
+        return $source === null ? 'Also download the editable file' : 'Also download .'.strtoupper($source);
     }
 
     /**
