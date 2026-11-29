@@ -753,6 +753,37 @@ const getAnswerForQuestion = (answers: any, questionNumber: number) => {
     const entry = getAnswerObjectForQuestion(answers, questionNumber);
     return entry ? entry.answer : null;
 };
+const normalizeReviewText = (value: any) =>
+    String(value ?? '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^\w\s]/g, '')
+        .replace(/\s+/g, ' ');
+const submittedAnswerList = (part: ExamPart, questionIndex: number): any[] => {
+    if (!selectedExamForReview.value) return [];
+
+    const answer = getAnswerForQuestion(
+        getSubmissionForPart(selectedExamForReview.value, part.id)?.answers,
+        questionIndex + 1,
+    );
+
+    return Array.isArray(answer) ? answer : [];
+};
+const submittedAnswerLabel = (value: any): string =>
+    value === null || value === undefined || String(value).trim() === ''
+        ? 'No answer'
+        : String(value);
+const sequenceReviewText = (question: any, stepIndex: any): string => {
+    const item = (question.sequence_items ?? []).find(
+        (step: any) => Number(step.index) === Number(stepIndex),
+    );
+
+    return item?.text ?? 'Unknown step';
+};
+const orderedSequenceItems = (question: any): any[] =>
+    [...(question.sequence_items ?? [])].sort(
+        (a: any, b: any) => Number(a.index) - Number(b.index),
+    );
 const isAnswerCorrect = (
     question: any,
     submittedAnswer: any,
@@ -765,13 +796,79 @@ const isAnswerCorrect = (
         );
         return parseInt(submittedAnswer) === correctIndex;
     } else if (question.type === 'identification') {
-        const correctAnswers = Array.isArray(question.correct_answers)
-            ? question.correct_answers
-            : [question.correct_answer];
-        return correctAnswers.some(
-            (ans: string) =>
-                ans?.toLowerCase().trim() ===
-                submittedAnswer?.toString().toLowerCase().trim(),
+        const correctAnswers = [
+            question.correct_answer,
+            ...(question.accepted_answers ?? []),
+        ]
+            .filter(Boolean)
+            .map(normalizeReviewText);
+
+        return correctAnswers.includes(normalizeReviewText(submittedAnswer));
+    } else if (question.type === 'enumeration') {
+        const submitted = Array.isArray(submittedAnswer) ? submittedAnswer : [];
+        const items = question.enumeration_items ?? [];
+        const slots = Number(question.enumeration_answer_count) || items.length;
+        const used = new Set<number>();
+        let matched = 0;
+
+        for (const value of submitted) {
+            const normalized = normalizeReviewText(value);
+
+            if (normalized === '') continue;
+
+            const index = items.findIndex(
+                (item: any, itemIndex: number) =>
+                    !used.has(itemIndex) &&
+                    normalizeReviewText(item.answer) === normalized,
+            );
+
+            if (index !== -1) {
+                used.add(index);
+                matched++;
+            }
+        }
+
+        return slots > 0 && matched >= slots;
+    } else if (question.type === 'matching') {
+        const submitted = Array.isArray(submittedAnswer) ? submittedAnswer : [];
+        const items = question.matching_items ?? [];
+
+        return (
+            items.length > 0 &&
+            items.every((item: any) => {
+                const value = submitted[Number(item.index)];
+
+                return (
+                    value !== undefined &&
+                    normalizeReviewText(value) ===
+                        normalizeReviewText(item.answer)
+                );
+            })
+        );
+    } else if (question.type === 'fill_in_blanks') {
+        const submitted = Array.isArray(submittedAnswer) ? submittedAnswer : [];
+        const blanks = question.blanks ?? [];
+
+        if (blanks.length === 0 || submitted.length === 0) return false;
+
+        return blanks.every((blank: any, index: number) => {
+            const accepted = [blank.answer, ...(blank.accepted_answers ?? [])]
+                .filter(Boolean)
+                .map(normalizeReviewText);
+
+            return accepted.includes(normalizeReviewText(submitted[index]));
+        });
+    } else if (question.type === 'sequencing') {
+        const submitted = Array.isArray(submittedAnswer) ? submittedAnswer : [];
+        const items = question.sequence_items ?? [];
+
+        return (
+            items.length > 0 &&
+            submitted.length === items.length &&
+            submitted.every(
+                (value: any, index: number) =>
+                    Number(value) === Number(items[index]?.index),
+            )
         );
     } else if (question.type === 'essay') {
         return (answerObject?.ai_score ?? 0) > 0;
@@ -1660,6 +1757,12 @@ const activitiesTourSteps: TourStep[] = [
                                 >
                                     {{ question.text }}
                                 </p>
+                                <img
+                                    v-if="question.image_url"
+                                    :src="question.image_url"
+                                    :alt="`Question ${qIndex + 1} image`"
+                                    class="max-h-64 w-full rounded-lg border border-border/40 bg-background object-contain"
+                                />
                                 <div
                                     v-if="
                                         question.type === 'multiple_choice' ||
@@ -1779,6 +1882,220 @@ const activitiesTourSteps: TourStep[] = [
                                         >
                                             {{ question.correct_answer }}
                                         </p>
+                                    </div>
+                                </div>
+                                <div
+                                    v-else-if="question.type === 'enumeration'"
+                                    class="space-y-2"
+                                >
+                                    <div
+                                        class="rounded-lg border border-border/50 bg-muted/20 p-3"
+                                    >
+                                        <span
+                                            class="text-[10px] font-medium text-muted-foreground"
+                                            >Your answers</span
+                                        >
+                                        <ul class="mt-1 space-y-1">
+                                            <li
+                                                v-for="(
+                                                    value, valueIndex
+                                                ) in submittedAnswerList(
+                                                    part,
+                                                    qIndex,
+                                                )"
+                                                :key="valueIndex"
+                                                class="text-sm font-medium text-foreground"
+                                            >
+                                                {{ valueIndex + 1 }}.
+                                                {{
+                                                    submittedAnswerLabel(value)
+                                                }}
+                                            </li>
+                                            <li
+                                                v-if="
+                                                    submittedAnswerList(
+                                                        part,
+                                                        qIndex,
+                                                    ).length === 0
+                                                "
+                                                class="text-sm text-muted-foreground"
+                                            >
+                                                No answer
+                                            </li>
+                                        </ul>
+                                    </div>
+                                    <div
+                                        v-if="answersRevealed"
+                                        class="rounded-lg border border-[#4D9375]/30 bg-[#4D9375]/5 p-3"
+                                    >
+                                        <span
+                                            class="text-[10px] font-medium text-[#4D9375]"
+                                            >Accepted answers</span
+                                        >
+                                        <ul class="mt-1 space-y-0.5">
+                                            <li
+                                                v-for="item in question.enumeration_items"
+                                                :key="item.answer"
+                                                class="text-sm text-[#4D9375]"
+                                            >
+                                                {{ item.answer }}
+                                                <span
+                                                    class="text-[10px] text-muted-foreground"
+                                                    >{{ item.points }} pts</span
+                                                >
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </div>
+                                <div
+                                    v-else-if="question.type === 'matching'"
+                                    class="space-y-2"
+                                >
+                                    <div
+                                        v-for="(
+                                            item, itemIndex
+                                        ) in question.matching_items"
+                                        :key="itemIndex"
+                                        class="rounded-lg border border-border/50 bg-muted/20 p-3"
+                                    >
+                                        <div
+                                            class="flex items-start justify-between gap-3"
+                                        >
+                                            <span
+                                                class="text-sm font-medium text-foreground"
+                                                >{{ item.prompt }}</span
+                                            >
+                                            <span
+                                                class="max-w-[55%] text-right text-sm text-muted-foreground"
+                                                >{{
+                                                    submittedAnswerLabel(
+                                                        submittedAnswerList(
+                                                            part,
+                                                            qIndex,
+                                                        )[item.index],
+                                                    )
+                                                }}</span
+                                            >
+                                        </div>
+                                        <p
+                                            v-if="
+                                                answersRevealed && item.answer
+                                            "
+                                            class="mt-1 text-[11px] text-[#4D9375]"
+                                        >
+                                            Correct: {{ item.answer }}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div
+                                    v-else-if="
+                                        question.type === 'fill_in_blanks'
+                                    "
+                                    class="space-y-2"
+                                >
+                                    <div
+                                        v-for="(
+                                            blank, blankIndex
+                                        ) in question.blanks"
+                                        :key="blankIndex"
+                                        class="rounded-lg border border-border/50 bg-muted/20 p-3"
+                                    >
+                                        <span
+                                            class="text-[10px] font-medium text-muted-foreground"
+                                            >Blank {{ blankIndex + 1 }}</span
+                                        >
+                                        <p
+                                            class="mt-1 text-sm font-semibold text-foreground"
+                                        >
+                                            {{
+                                                submittedAnswerLabel(
+                                                    submittedAnswerList(
+                                                        part,
+                                                        qIndex,
+                                                    )[blankIndex],
+                                                )
+                                            }}
+                                        </p>
+                                        <p
+                                            v-if="
+                                                answersRevealed && blank.answer
+                                            "
+                                            class="mt-1 text-[11px] text-[#4D9375]"
+                                        >
+                                            Correct: {{ blank.answer }}
+                                            <span
+                                                v-if="
+                                                    (
+                                                        blank.accepted_answers ??
+                                                        []
+                                                    ).length > 0
+                                                "
+                                                class="text-muted-foreground"
+                                            >
+                                                (also accepted:
+                                                {{
+                                                    (
+                                                        blank.accepted_answers ??
+                                                        []
+                                                    ).join(', ')
+                                                }})
+                                            </span>
+                                        </p>
+                                    </div>
+                                </div>
+                                <div
+                                    v-else-if="question.type === 'sequencing'"
+                                    class="space-y-1.5"
+                                >
+                                    <div
+                                        v-for="(
+                                            stepIndex, position
+                                        ) in submittedAnswerList(part, qIndex)"
+                                        :key="position"
+                                        class="rounded-lg border border-border/50 bg-muted/20 p-2.5 text-xs"
+                                    >
+                                        <span
+                                            class="font-medium text-foreground"
+                                            >{{ position + 1 }}.
+                                            {{
+                                                sequenceReviewText(
+                                                    question,
+                                                    stepIndex,
+                                                )
+                                            }}</span
+                                        >
+                                    </div>
+                                    <div
+                                        v-if="
+                                            submittedAnswerList(part, qIndex)
+                                                .length === 0
+                                        "
+                                        class="text-sm text-muted-foreground"
+                                    >
+                                        No answer
+                                    </div>
+                                    <div
+                                        v-if="answersRevealed"
+                                        class="rounded-lg border border-[#4D9375]/30 bg-[#4D9375]/5 p-3"
+                                    >
+                                        <span
+                                            class="text-[10px] font-medium text-[#4D9375]"
+                                            >Correct order</span
+                                        >
+                                        <ol class="mt-1 space-y-0.5">
+                                            <li
+                                                v-for="(
+                                                    item, orderIndex
+                                                ) in orderedSequenceItems(
+                                                    question,
+                                                )"
+                                                :key="item.index"
+                                                class="text-sm text-[#4D9375]"
+                                            >
+                                                {{ orderIndex + 1 }}.
+                                                {{ item.text }}
+                                            </li>
+                                        </ol>
                                     </div>
                                 </div>
                                 <div

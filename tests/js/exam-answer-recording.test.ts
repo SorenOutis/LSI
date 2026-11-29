@@ -78,6 +78,8 @@ const makeExam = () => ({
                     text: 'What is the capital of France?',
                     type: 'multiple_choice',
                     points: 1,
+                    image_url:
+                        'https://luav6.test/storage/exam-questions/queue-diagram.png',
                     options: [
                         { text: 'Berlin' },
                         { text: 'Paris' },
@@ -140,6 +142,39 @@ const makeMatchingExam = () => ({
     ],
 });
 
+const makeSequencingExam = () => ({
+    id: 3,
+    title: 'Sequencing Exam',
+    description: 'desc',
+    exam_date: '2026-08-12',
+    duration_minutes: 60,
+    status: 'published',
+    url: null,
+    parts: [
+        {
+            id: 303,
+            title: 'Part I - Sequencing',
+            instructions: null,
+            type: 'section',
+            points: 3,
+            questions: [
+                {
+                    text: 'Put the queue operations in order.',
+                    type: 'sequencing',
+                    type_label: 'Sequencing',
+                    points: 3,
+                    options: null,
+                    sequence_items: [
+                        { id: 'seq-a', text: 'Enqueue an item', points: 1 },
+                        { id: 'seq-b', text: 'Dequeue an item', points: 1 },
+                        { id: 'seq-c', text: 'Check the front', points: 1 },
+                    ],
+                },
+            ],
+        },
+    ],
+});
+
 const mountShow = async (
     answerDrafts: Record<number, unknown> = {},
     exam = makeExam(),
@@ -192,6 +227,14 @@ describe('Exams/Show.vue answer recording', () => {
     it('records MC / true-false / identification answers in the submit payload', async () => {
         const wrapper = await mountShow();
         await startPart(wrapper);
+
+        const image = wrapper.find(
+            'img[src="https://luav6.test/storage/exam-questions/queue-diagram.png"]',
+        );
+        expect(
+            image.exists(),
+            'question image should render while taking',
+        ).toBe(true);
 
         // ── Multiple choice: pick "Paris" (index 1) ──
         const mcInputs = wrapper
@@ -402,5 +445,42 @@ describe('Exams/Show.vue answer recording', () => {
             (wrapper.find('input[type="text"]').element as HTMLInputElement)
                 .value,
         ).toBe('Jose Rizal');
+    });
+
+    it('submits the opaque sequencing ids without a correct-position field', async () => {
+        const wrapper = await mountShow({}, makeSequencingExam());
+        await startPart(wrapper);
+
+        // The steps render in the shuffled order the server sent, so the
+        // default answer is exactly that order of opaque ids.
+        expect(wrapper.text()).toContain('Enqueue an item');
+        expect(wrapper.text()).toContain('Check the front');
+
+        const submitBtn = wrapper
+            .findAll('button')
+            .find((b: any) => b.text().includes('Submit this part'));
+        expect(submitBtn, 'submit button should exist').toBeTruthy();
+        await submitBtn!.trigger('click');
+        await flushPromises();
+        await new Promise((r) => setTimeout(r, 50));
+
+        const anywayBtn = wrapper
+            .findAll('button')
+            .find((b: any) => b.text().includes('Submit Anyway'));
+        if (anywayBtn) {
+            await anywayBtn.trigger('click');
+            await flushPromises();
+        }
+
+        const [url, payload] = postMock.mock.calls.find(
+            (c: any) => typeof c[0] === 'string' && c[0].includes('/submit'),
+        ) as [string, any];
+
+        expect(url).toContain('/exams/3/parts/303/submit');
+        expect(payload.answers[0]).toMatchObject({
+            question_number: 1,
+            question_type: 'sequencing',
+            answer: ['seq-a', 'seq-b', 'seq-c'],
+        });
     });
 });

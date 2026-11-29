@@ -26,7 +26,7 @@ final class IdentificationAnswerMatcher
         }
 
         return collect($answers)
-            ->unique(fn (string $answer): string => self::normalize($answer))
+            ->unique(fn (string $answer): string => AnswerNormalizer::normalize($answer))
             ->values()
             ->all();
     }
@@ -36,14 +36,7 @@ final class IdentificationAnswerMatcher
      */
     public static function matches(mixed $submittedAnswer, array $question): bool
     {
-        $normalizedSubmitted = self::normalize((string) $submittedAnswer);
-
-        if ($normalizedSubmitted === '') {
-            return false;
-        }
-
-        return collect(self::acceptedAnswers($question))
-            ->contains(fn (string $answer): bool => self::normalize($answer) === $normalizedSubmitted);
+        return AnswerNormalizer::matchesAny($submittedAnswer, self::acceptedAnswers($question));
     }
 
     /**
@@ -54,14 +47,5 @@ final class IdentificationAnswerMatcher
         $answers = self::acceptedAnswers($question);
 
         return $answers === [] ? 'No answer key set' : implode(' or ', $answers);
-    }
-
-    private static function normalize(string $text): string
-    {
-        $text = strtolower(trim($text));
-        $text = preg_replace('/\s+/', ' ', $text) ?? '';
-        $text = preg_replace('/[^\w\s]/u', '', $text) ?? '';
-
-        return trim($text);
     }
 }

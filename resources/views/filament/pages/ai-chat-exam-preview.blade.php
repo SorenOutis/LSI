@@ -468,6 +468,8 @@
                                     <option value="identification">Identification</option>
                                     <option value="enumeration">Enumeration</option>
                                     <option value="matching">Matching Type</option>
+                                    <option value="fill_in_blanks">Fill in the Blanks</option>
+                                    <option value="sequencing">Sequencing</option>
                                     <option value="essay">Essay</option>
                                 </select>
                             </div>
@@ -475,7 +477,7 @@
                             <div class="flex items-center gap-1.5">
                                 <label class="flex items-center gap-1 rounded-lg bg-zinc-100/90 px-2 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
                                     <input
-                                        x-show="q.type !== 'enumeration' && q.type !== 'matching'"
+                                        x-show="!['enumeration', 'matching', 'fill_in_blanks', 'sequencing'].includes(q.type)"
                                         type="number"
                                         min="1"
                                         max="100"
@@ -485,7 +487,7 @@
                                         class="w-10 border-0 bg-transparent p-0 text-right font-mono text-[11px] font-semibold text-zinc-900 focus:ring-0 focus:outline-none dark:text-zinc-100"
                                     />
                                     <span
-                                        x-show="q.type === 'enumeration' || q.type === 'matching'"
+                                        x-show="['enumeration', 'matching', 'fill_in_blanks', 'sequencing'].includes(q.type)"
                                         class="font-mono text-[11px] font-semibold text-zinc-900 dark:text-zinc-100"
                                         x-text="questionPoints(q)"
                                     ></span>
@@ -706,9 +708,81 @@
                             >
                                 <span>+ Add expected answer</span>
                             </button>
+                            <label class="flex items-center gap-2 pt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                <span>Answers required from student</span>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    :max="(q.enumeration_items || []).length"
+                                    x-model.number="q.answer_count"
+                                    @input="markExamDirty()"
+                                    :readonly="!canEditExamQuestions"
+                                    placeholder="All"
+                                    class="w-14 rounded-lg border border-zinc-200/80 bg-[#fafafa] px-2 py-0.5 text-right font-mono text-[11px] text-zinc-800 focus:border-emerald-500/60 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-200"
+                                />
+                            </label>
+                            <p class="text-[10px] text-zinc-400 dark:text-zinc-500">Leave blank to require every answer above; a lower number lets any of them fill the required slots.</p>
                         </div>
 
-                        {{-- Type 5: Matching Type --}}
+                        {{-- Type 5: Fill in the Blanks --}}
+                        <div x-show="q.type === 'fill_in_blanks'" class="mt-2.5 space-y-1.5">
+                            <span class="block text-[10px] font-medium uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Blanks (In Order)</span>
+                            <p class="text-[10px] text-zinc-400 dark:text-zinc-500">Mark each blank in the question text with [blank] or ___.</p>
+                            <template x-for="(blank, bIdx) in (q.blanks || [])" :key="bIdx">
+                                <div class="flex items-center gap-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-2.5 py-1.5 dark:border-emerald-500/25 dark:bg-emerald-500/8">
+                                    <span class="w-4 shrink-0 font-mono text-[10px] text-zinc-400" x-text="(bIdx + 1) + '.'"></span>
+                                    <input
+                                        type="text"
+                                        x-model="blank.answer"
+                                        @input="markExamDirty()"
+                                        :readonly="!canEditExamQuestions"
+                                        placeholder="Correct word or phrase..."
+                                        class="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs font-medium text-emerald-950 focus:ring-0 focus:outline-none dark:text-emerald-200"
+                                    />
+                                    <label class="flex items-center gap-0.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">
+                                        <input type="number" min="1" max="100" x-model.number="blank.points" @input="markExamDirty()" :readonly="!canEditExamQuestions" class="w-7 border-0 bg-transparent p-0 text-right font-mono text-[10px] font-semibold focus:ring-0 focus:outline-none" />
+                                        <span>pt</span>
+                                    </label>
+                                    <button x-show="canEditExamQuestions && (q.blanks || []).length > 1" type="button" @click="removeExamBlank(qIdx, bIdx)" class="cursor-pointer rounded p-0.5 text-zinc-400 transition hover:text-red-500" title="Remove blank">
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                    </button>
+                                </div>
+                            </template>
+                            <button x-show="canEditExamQuestions && (q.blanks || []).length < 30" type="button" @click="addExamBlank(qIdx)" class="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200">
+                                <span>+ Add blank</span>
+                            </button>
+                        </div>
+
+                        {{-- Type 6: Sequencing --}}
+                        <div x-show="q.type === 'sequencing'" class="mt-2.5 space-y-1.5">
+                            <span class="block text-[10px] font-medium uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Steps In The Correct Order</span>
+                            <p class="text-[10px] text-zinc-400 dark:text-zinc-500">Students see these shuffled and must restore the order.</p>
+                            <template x-for="(step, sIdx) in (q.sequence_items || [])" :key="sIdx">
+                                <div class="flex items-center gap-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-2.5 py-1.5 dark:border-emerald-500/25 dark:bg-emerald-500/8">
+                                    <span class="w-4 shrink-0 font-mono text-[10px] text-zinc-400" x-text="(sIdx + 1) + '.'"></span>
+                                    <input
+                                        type="text"
+                                        x-model="step.text"
+                                        @input="markExamDirty()"
+                                        :readonly="!canEditExamQuestions"
+                                        placeholder="Step text..."
+                                        class="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs font-medium text-emerald-950 focus:ring-0 focus:outline-none dark:text-emerald-200"
+                                    />
+                                    <label class="flex items-center gap-0.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">
+                                        <input type="number" min="1" max="100" x-model.number="step.points" @input="markExamDirty()" :readonly="!canEditExamQuestions" class="w-7 border-0 bg-transparent p-0 text-right font-mono text-[10px] font-semibold focus:ring-0 focus:outline-none" />
+                                        <span>pt</span>
+                                    </label>
+                                    <button x-show="canEditExamQuestions && (q.sequence_items || []).length > 2" type="button" @click="removeExamStep(qIdx, sIdx)" class="cursor-pointer rounded p-0.5 text-zinc-400 transition hover:text-red-500" title="Remove step">
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                    </button>
+                                </div>
+                            </template>
+                            <button x-show="canEditExamQuestions && (q.sequence_items || []).length < 30" type="button" @click="addExamStep(qIdx)" class="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200">
+                                <span>+ Add step</span>
+                            </button>
+                        </div>
+
+                        {{-- Type 7: Matching Type --}}
                         <div x-show="q.type === 'matching'" class="mt-2.5 space-y-1.5">
                             <span class="block text-[10px] font-medium uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Matching Pairs (Prompt → Correct Match)</span>
                             <template x-for="(pair, mIdx) in (q.matching_items || [])" :key="mIdx">
@@ -808,6 +882,8 @@
                     <button type="button" @click="addExamQuestion('identification')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ Identification</button>
                     <button type="button" @click="addExamQuestion('enumeration')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ Enumeration</button>
                     <button type="button" @click="addExamQuestion('matching')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ Matching</button>
+                    <button type="button" @click="addExamQuestion('fill_in_blanks')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ Fill in the Blanks</button>
+                    <button type="button" @click="addExamQuestion('sequencing')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ Sequencing</button>
                     <button type="button" @click="addExamQuestion('essay')" class="cursor-pointer rounded-full border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-amber-500/50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white">+ Essay</button>
                 </div>
             </div>
@@ -868,10 +944,29 @@
                                 </div>
 
                                 <div x-show="item.type === 'enumeration'" class="mt-2.5 space-y-1.5">
-                                    <template x-for="(eItem, eIdx) in (item.enumeration_items || [])" :key="eIdx">
+                                    <template x-for="(eItem, eIdx) in (item.enumeration_items || []).slice(0, item.answer_count || (item.enumeration_items || []).length)" :key="eIdx">
                                         <div class="flex items-center gap-2 rounded-xl border border-dashed border-zinc-300 bg-[#fafafa]/60 px-3 py-1.5 text-[11px] text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950/50">
                                             <span class="font-mono text-zinc-400" x-text="(eIdx + 1) + '.'"></span>
                                             <span>Student lists answer...</span>
+                                        </div>
+                                    </template>
+                                </div>
+
+                                <div x-show="item.type === 'fill_in_blanks'" class="mt-2.5 space-y-1.5">
+                                    <template x-for="(blank, bIdx) in (item.blanks || [])" :key="bIdx">
+                                        <div class="flex items-center gap-2 rounded-xl border border-dashed border-zinc-300 bg-[#fafafa]/60 px-3 py-1.5 text-[11px] text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950/50">
+                                            <span class="font-mono text-zinc-400" x-text="'Blank ' + (bIdx + 1) + ':'"></span>
+                                            <span>Student types the missing word...</span>
+                                        </div>
+                                    </template>
+                                </div>
+
+                                <div x-show="item.type === 'sequencing'" class="mt-2.5 space-y-1.5">
+                                    <template x-for="(step, sIdx) in (item.sequence_items || [])" :key="sIdx">
+                                        <div class="flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-[#fafafa]/70 px-3 py-1.5 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950/50 dark:text-zinc-300">
+                                            <span class="font-mono text-[10px] text-zinc-400" x-text="(sIdx + 1) + '.'"></span>
+                                            <span class="min-w-0 flex-1 truncate" x-text="step.text"></span>
+                                            <span class="font-mono text-[10px] text-zinc-400">drag to reorder</span>
                                         </div>
                                     </template>
                                 </div>

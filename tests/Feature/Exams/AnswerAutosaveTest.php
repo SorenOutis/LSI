@@ -7,6 +7,7 @@ use App\Models\ExamPart;
 use App\Models\Season;
 use App\Models\Section;
 use App\Models\User;
+use App\Support\QuestionGrader;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -66,6 +67,24 @@ it('durably merges answer changes and broadcasts a private save acknowledgement'
             && $event->examPartId === $part->id
             && $event->questionNumbers === [2],
     );
+});
+
+it('accepts the opaque sequencing ids the taking screen autosaves', function () {
+    [$student, $exam] = answerAutosaveContext();
+    $part = ExamPart::factory()->forExam($exam)->sequencing()->create();
+    $tokens = QuestionGrader::sequenceTokens($part->questions[0]);
+
+    actingAs($student)
+        ->putJson("/exams/{$exam->id}/parts/{$part->id}/answers", [
+            'answers' => [
+                ['question_number' => 1, 'answer' => $tokens],
+            ],
+        ])
+        ->assertSuccessful();
+
+    expect(ExamAnswerDraft::firstOrFail()->answers)->toBe([
+        ['question_number' => 1, 'answer' => $tokens],
+    ]);
 });
 
 it('restores a server answer draft when the exam page reloads', function () {

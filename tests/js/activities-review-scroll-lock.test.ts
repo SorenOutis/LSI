@@ -11,6 +11,7 @@
  * bottom sheet has no reka overlay); on desktop reka owns the lock.
  */
 import { flushPromises, mount } from '@vue/test-utils';
+import axios from 'axios';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 
@@ -146,12 +147,10 @@ const stubs = {
     },
 };
 
-const mountHub = () =>
+const mountHub = (exam: any = closedExam) =>
     mount(Activities, {
         props: {
-            examsBySeason: [
-                { seasonName: 'Season 1', exams: [closedExam] },
-            ] as any,
+            examsBySeason: [{ seasonName: 'Season 1', exams: [exam] }] as any,
             examPagination: { hasMore: false, nextCursor: null },
             sectionTabs: [{ key: 'all', label: 'All sections', count: 1 }],
             hubStats: { exams: { total: 1, pending: 0, completed: 1 } },
@@ -171,6 +170,108 @@ afterEach(() => {
     document.body.style.overflow = '';
 });
 
+const newTypesReview = {
+    id: 12,
+    title: 'New Types Exam',
+    parts: [
+        {
+            id: 104,
+            title: 'Part IV',
+            instructions: null,
+            type: 'section',
+            points: 5,
+            questions: [
+                {
+                    text: 'The capital of France is [blank].',
+                    type: 'fill_in_blanks',
+                    points: 1,
+                    image_url:
+                        'https://luav6.test/storage/exam-questions/queue-diagram.png',
+                    blanks: [
+                        {
+                            index: 0,
+                            points: 1,
+                            answer: 'Paris',
+                            accepted_answers: [],
+                        },
+                    ],
+                },
+                {
+                    text: 'Put these queue operations in order.',
+                    type: 'sequencing',
+                    points: 2,
+                    sequence_items: [
+                        { index: 0, text: 'Enqueue an item', points: 1 },
+                        { index: 1, text: 'Dequeue an item', points: 1 },
+                    ],
+                },
+                {
+                    text: 'List two queue operations.',
+                    type: 'enumeration',
+                    points: 2,
+                    enumeration_answer_count: 2,
+                    enumeration_items: [
+                        { answer: 'Enqueue', points: 1 },
+                        { answer: 'Dequeue', points: 1 },
+                        { answer: 'Peek', points: 1 },
+                    ],
+                },
+                {
+                    text: 'Who wrote Noli Me Tangere?',
+                    type: 'identification',
+                    points: 1,
+                    correct_answer: 'Jose Rizal',
+                    accepted_answers: ['J. Rizal'],
+                },
+            ],
+        },
+    ],
+    submissions: [
+        {
+            id: 4,
+            exam_part_id: 104,
+            answers: [
+                {
+                    question_number: 1,
+                    answer: ['Paris'],
+                    question_type: 'fill_in_blanks',
+                    points: 1,
+                },
+                {
+                    question_number: 2,
+                    answer: [0, 1],
+                    question_type: 'sequencing',
+                    points: 2,
+                },
+                {
+                    question_number: 3,
+                    answer: ['Enqueue', 'Dequeue'],
+                    question_type: 'enumeration',
+                    points: 2,
+                },
+                {
+                    question_number: 4,
+                    answer: 'J. Rizal',
+                    question_type: 'identification',
+                    points: 1,
+                },
+            ],
+            status: 'submitted',
+            score: '5.00',
+        },
+    ],
+};
+
+const newTypesCard = {
+    ...closedExam,
+    id: 12,
+    title: 'New Types Exam',
+    total_parts: 1,
+    submitted_parts_count: 1,
+    results_available: true,
+    parts: [{ ...newTypesReview.parts[0], questions: [] }],
+    submissions: newTypesReview.submissions,
+};
 describe('activity hub — review modal scroll lock', () => {
     it('restores body scrolling after the review modal closes (desktop)', async () => {
         const wrapper = mountHub();
@@ -234,5 +335,96 @@ describe('activity hub — review modal scroll lock', () => {
         await nextTick();
 
         expect(document.body.style.overflow).toBe('');
+    });
+
+    it('renders fill-in-the-blanks, sequencing, enumeration, and an image', async () => {
+        vi.mocked(axios.get).mockResolvedValueOnce({
+            data: {
+                exam: newTypesReview,
+                submissions: newTypesReview.submissions,
+            },
+        } as any);
+
+        const wrapper = mountHub(newTypesCard);
+        await flushPromises();
+
+        const reviewButton = wrapper
+            .findAll('button')
+            .find((b) => b.text().includes('Review results'));
+        expect(reviewButton).toBeTruthy();
+        await reviewButton!.trigger('click');
+        await flushPromises();
+        await nextTick();
+        await flushPromises();
+
+        const text = document.body.textContent ?? '';
+        expect(text).toContain('The capital of France is [blank].');
+        expect(text).toContain('Paris');
+        expect(text).toContain('Enqueue an item');
+        expect(text).toContain('Dequeue an item');
+        expect(text).toContain('List two queue operations.');
+        expect(text).not.toContain('No answer');
+
+        const image = document.querySelector(
+            'img[src="https://luav6.test/storage/exam-questions/queue-diagram.png"]',
+        );
+        expect(image).toBeTruthy();
+
+        const identificationCard = Array.from(
+            document.querySelectorAll('.question-card'),
+        )
+            .filter((item) =>
+                item.textContent?.includes('Who wrote Noli Me Tangere?'),
+            )
+            .at(-1);
+        expect(identificationCard?.textContent).toContain('Correct');
+    });
+
+    it('marks an enumeration as incorrect until every required slot is filled', async () => {
+        const partialReview = {
+            ...newTypesReview,
+            submissions: [
+                {
+                    ...newTypesReview.submissions[0],
+                    answers: newTypesReview.submissions[0].answers.map(
+                        (answer: any) =>
+                            answer.question_number === 3
+                                ? { ...answer, answer: ['Enqueue', ''] }
+                                : answer,
+                    ),
+                    score: '4.00',
+                },
+            ],
+        };
+        const partialCard = {
+            ...newTypesCard,
+            submissions: partialReview.submissions,
+        };
+
+        vi.mocked(axios.get).mockResolvedValueOnce({
+            data: {
+                exam: partialReview,
+                submissions: partialReview.submissions,
+            },
+        } as any);
+
+        const wrapper = mountHub(partialCard);
+        await flushPromises();
+
+        await wrapper
+            .findAll('button')
+            .find((b) => b.text().includes('Review results'))
+            ?.trigger('click');
+        await flushPromises();
+
+        const cards = Array.from(
+            document.querySelectorAll('.question-card'),
+        ).filter((item) =>
+            item.textContent?.includes('List two queue operations.'),
+        );
+        const card = cards.at(-1);
+
+        expect(card).toBeTruthy();
+        expect(card!.textContent).toContain('Incorrect');
     });
 });

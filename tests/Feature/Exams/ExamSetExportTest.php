@@ -51,9 +51,30 @@ it('round-trips every question type through export and import', function () {
             'text' => 'List the pillars.',
             'type' => 'enumeration',
             'points' => 5,
+            'answer_count' => 2,
             'enumeration_items' => [
                 ['answer' => 'Technical SEO', 'points' => 2],
                 ['answer' => 'On-page SEO', 'points' => 3],
+                ['answer' => 'Off-page SEO', 'points' => 5],
+            ],
+        ],
+        [
+            'text' => 'The capital of France is [blank] and Japan is [blank].',
+            'type' => 'fill_in_blanks',
+            'points' => 2,
+            'blanks' => [
+                ['answer' => 'Paris', 'accepted_answers' => ['paris'], 'points' => 1],
+                ['answer' => 'Tokyo', 'accepted_answers' => ['tokyo'], 'points' => 1],
+            ],
+        ],
+        [
+            'text' => 'Put the water cycle in order.',
+            'type' => 'sequencing',
+            'points' => 3,
+            'sequence_items' => [
+                ['text' => 'Evaporation', 'points' => 1],
+                ['text' => 'Condensation', 'points' => 1],
+                ['text' => 'Precipitation', 'points' => 1],
             ],
         ],
         [
@@ -87,7 +108,7 @@ it('round-trips every question type through export and import', function () {
 
     $questions = $targetSet->parts()->first()->questions;
 
-    expect(count($questions))->toBe(6);
+    expect(count($questions))->toBe(8);
 
     $multipleChoice = collect($questions)->first(fn ($q) => $q['type'] === 'multiple_choice');
     expect($multipleChoice['options'][1]['text'])->toBe('Paris')
@@ -102,9 +123,20 @@ it('round-trips every question type through export and import', function () {
         ->and($identification['accepted_answers'][0]['answer'])->toBe('J. Rizal');
 
     $enumeration = collect($questions)->first(fn ($q) => $q['type'] === 'enumeration');
-    expect(count($enumeration['enumeration_items']))->toBe(2)
+    expect(count($enumeration['enumeration_items']))->toBe(3)
         ->and($enumeration['enumeration_items'][1]['answer'])->toBe('On-page SEO')
-        ->and((float) $enumeration['enumeration_items'][1]['points'])->toBe(3.0);
+        ->and((float) $enumeration['enumeration_items'][1]['points'])->toBe(3.0)
+        ->and($enumeration['answer_count'])->toBe(2);
+
+    $fillInBlanks = collect($questions)->first(fn ($q) => $q['type'] === 'fill_in_blanks');
+    expect($fillInBlanks['blanks'])->toHaveCount(2)
+        ->and($fillInBlanks['blanks'][0]['answer'])->toBe('Paris')
+        ->and($fillInBlanks['blanks'][0]['accepted_answers'])->toBe(['paris']);
+
+    $sequencing = collect($questions)->first(fn ($q) => $q['type'] === 'sequencing');
+    expect($sequencing['sequence_items'])->toHaveCount(3)
+        ->and(collect($sequencing['sequence_items'])->pluck('text')->all())
+        ->toBe(['Evaporation', 'Condensation', 'Precipitation']);
 
     $matching = collect($questions)->first(fn ($q) => $q['type'] === 'matching');
     expect(count($matching['matching_items']))->toBe(2)

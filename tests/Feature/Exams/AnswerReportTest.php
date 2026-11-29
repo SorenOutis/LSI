@@ -104,7 +104,7 @@ it('marks answers correct, wrong and scores essays exactly like the grader does'
         ->and($summary['essays_scored'])->toBe(1)
         ->and($summary['essay_points'])->toBe(7.0)
         ->and($summary['score'])->toBe(5.0)
-        ->and($summary['total_points'])->toBe(15)
+        ->and($summary['total_points'])->toBe(15.0)
         ->and($summary['percentage'])->toBe(33.3);
 });
 
@@ -191,9 +191,9 @@ it('reports Enumeration partial credit and per-item point breakdowns', function 
     expect($item['result'])->toBe('partial')
         ->and($item['earned'])->toBe(7.0)
         ->and($item['enumeration_breakdown'])->toMatchArray([
-            ['answer' => 'Technical SEO', 'points' => 2.0, 'earned' => 2.0, 'matched' => true],
-            ['answer' => 'On-page SEO', 'points' => 3.0, 'earned' => 0.0, 'matched' => false],
-            ['answer' => 'Off-page SEO', 'points' => 5.0, 'earned' => 5.0, 'matched' => true],
+            ['answer' => 'Technical SEO', 'submitted' => 'Technical SEO', 'points' => 2.0, 'earned' => 2.0, 'matched' => true],
+            ['answer' => 'On-page SEO', 'submitted' => '', 'points' => 3.0, 'earned' => 0.0, 'matched' => false],
+            ['answer' => 'Off-page SEO', 'submitted' => 'off-page seo', 'points' => 5.0, 'earned' => 5.0, 'matched' => true],
         ])
         ->and($report['students'][0]['summary']['partial'])->toBe(1);
 

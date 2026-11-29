@@ -10,6 +10,8 @@ use App\Models\ExamSubmission;
 use App\Models\User;
 use App\Support\IdentificationAnswerMatcher;
 use App\Support\MatchingAnswerMatcher;
+use App\Support\PublicFileUrl;
+use App\Support\QuestionGrader;
 use Illuminate\Support\Collection;
 
 /**
@@ -349,56 +351,72 @@ class ExamAnswerReportService
         }
 
         if ($type === QuestionType::Enumeration) {
-            $breakdown = $this->enumerationBreakdown($question['enumeration_items'] ?? [], $answer);
-            $earned = array_sum(array_column($breakdown, 'earned'));
             $item['student_answer'] = is_array($answer)
                 ? implode(', ', array_values(array_map(fn ($value): string => trim((string) $value), $answer)))
                 : null;
-            $item['enumeration_breakdown'] = $breakdown;
-            $item['earned'] = $earned;
-            $item['result'] = $earned >= (float) $question['points']
-                ? 'correct'
-                : ($earned > 0 ? 'partial' : 'wrong');
+            $item['enumeration_breakdown'] = QuestionGrader::enumerationBreakdown($question, $answer);
+            $item['earned'] = QuestionGrader::score($question, $answer);
+            $item['result'] = $this->resultForScore($item['earned'], QuestionGrader::maxPoints($question));
 
             return $item;
         }
 
         if ($type === QuestionType::Matching) {
             $breakdown = MatchingAnswerMatcher::breakdown($question, $answer);
-            $earned = array_sum(array_column($breakdown, 'earned'));
             $item['student_answer'] = collect($breakdown)
                 ->map(fn (array $pair): string => $pair['prompt'].': '.($pair['submitted'] !== '' ? $pair['submitted'] : 'No answer'))
                 ->implode('; ');
             $item['matching_breakdown'] = $breakdown;
-            $item['earned'] = $earned;
-            $item['result'] = $earned >= (float) $question['points']
-                ? 'correct'
-                : ($earned > 0 ? 'partial' : 'wrong');
+            $item['earned'] = QuestionGrader::score($question, $answer);
+            $item['result'] = $this->resultForScore($item['earned'], QuestionGrader::maxPoints($question));
+
+            return $item;
+        }
+
+        if ($type === QuestionType::FillInBlanks) {
+            $item['student_answer'] = is_array($answer)
+                ? implode(', ', array_values(array_map(fn ($value): string => trim((string) $value), $answer)))
+                : null;
+            $item['blanks_breakdown'] = QuestionGrader::blankBreakdown($question, $answer);
+            $item['earned'] = QuestionGrader::score($question, $answer);
+            $item['result'] = $this->resultForScore($item['earned'], QuestionGrader::maxPoints($question));
+
+            return $item;
+        }
+
+        if ($type === QuestionType::Sequencing) {
+            $item['sequencing_breakdown'] = QuestionGrader::sequenceBreakdown($question, $answer);
+            $item['student_answer'] = collect($item['sequencing_breakdown'])
+                ->map(fn (array $row): string => $row['position'].'. '.($row['submitted'] !== '' ? $row['submitted'] : 'No answer'))
+                ->implode('; ');
+            $item['earned'] = QuestionGrader::score($question, $answer);
+            $item['result'] = $this->resultForScore($item['earned'], QuestionGrader::maxPoints($question));
 
             return $item;
         }
 
         if ($type === QuestionType::Identification) {
             $item['student_answer'] = (string) $answer;
-            $item['result'] = IdentificationAnswerMatcher::matches($answer, $question)
-                ? 'correct'
-                : 'wrong';
         } elseif ($type->usesChoiceAnswer()) {
             $chosen = (int) $answer;
             $item['student_answer'] = $this->optionLabel($question['options'], $chosen);
-            $item['result'] = ($question['correct_index'] !== null && $chosen === $question['correct_index'])
-                ? 'correct'
-                : 'wrong';
         } else {
             $item['student_answer'] = (string) $answer;
-            $item['result'] = $this->normalizeText((string) $answer) === $this->normalizeText((string) ($question['correct_answer'] ?? ''))
-                ? 'correct'
-                : 'wrong';
         }
 
-        $item['earned'] = $item['result'] === 'correct' ? (float) $question['points'] : 0.0;
+        $item['earned'] = QuestionGrader::score($question, $answer);
+        $item['result'] = $this->resultForScore($item['earned'], QuestionGrader::maxPoints($question));
 
         return $item;
+    }
+
+    private function resultForScore(float $earned, float $maxPoints): string
+    {
+        if ($maxPoints > 0 && $earned >= $maxPoints) {
+            return 'correct';
+        }
+
+        return $earned > 0 ? 'partial' : 'wrong';
     }
 
     /**
@@ -427,26 +445,14 @@ class ExamAnswerReportService
                 continue;
             }
 
-            $type = QuestionType::tryFromStored($question['type'] ?? null) ?? QuestionType::MultipleChoice;
-            $enumerationItems = $type === QuestionType::Enumeration
-                ? collect($question['enumeration_items'] ?? [])
-                    ->filter(fn ($item): bool => is_array($item))
-                    ->map(fn (array $item): array => [
-                        'answer' => (string) ($item['answer'] ?? ''),
-                        'points' => (float) ($item['points'] ?? 0),
-                    ])
-                    ->filter(fn (array $item): bool => trim($item['answer']) !== '')
-                    ->values()
-                    ->all()
+            $type = QuestionGrader::type($question);
+            $enumerationItems = $type->usesEnumerationAnswer()
+                ? QuestionGrader::enumerationItems($question)
                 : [];
-            $matchingItems = $type === QuestionType::Matching
+            $matchingItems = $type->usesMatchingAnswer()
                 ? MatchingAnswerMatcher::items($question)
                 : [];
-            $points = $type === QuestionType::Enumeration
-                ? array_sum(array_column($enumerationItems, 'points'))
-                : ($type === QuestionType::Matching
-                    ? array_sum(array_column($matchingItems, 'points'))
-                    : (int) ($question['points'] ?? $defaultPoints));
+            $points = QuestionGrader::maxPoints($question, $defaultPoints);
             $totalPoints += $points;
 
             $options = [];
@@ -477,8 +483,22 @@ class ExamAnswerReportService
                 'type_label' => $type->label(),
                 'points' => $points,
                 'options' => $options,
+                'image_url' => PublicFileUrl::resolve($question['image_path'] ?? null),
                 'enumeration_items' => $enumerationItems,
+                'enumeration_answer_count' => $type->usesEnumerationAnswer()
+                    ? QuestionGrader::enumerationSlots($question)
+                    : null,
                 'matching_items' => $matchingItems,
+                'blanks' => $type->usesBlankAnswer()
+                    ? array_map(fn (array $blank): array => [
+                        'answer' => $blank['answer'],
+                        'accepted_answers' => array_map(fn (string $answer): array => ['answer' => $answer], $blank['accepted']),
+                        'points' => $blank['points'],
+                    ], QuestionGrader::blanks($question))
+                    : [],
+                'sequence_items' => $type->usesSequenceAnswer()
+                    ? QuestionGrader::sequenceItems($question)
+                    : [],
                 'correct_index' => $correctIndex,
                 'correct_answer' => $type === QuestionType::Identification
                     ? (string) ($question['correct_answer'] ?? '')
@@ -518,11 +538,19 @@ class ExamAnswerReportService
                 ? $this->optionLabel($options, $correctIndex)
                 : 'No correct option marked',
             QuestionType::Identification => IdentificationAnswerMatcher::display($question),
-            QuestionType::Enumeration => collect($question['enumeration_items'] ?? [])
+            QuestionType::Enumeration => collect(QuestionGrader::enumerationItems($question))
                 ->map(fn (array $item): string => $item['answer'].' ('.$item['points'].' pts)')
                 ->implode(', ') ?: 'No answer key set',
             QuestionType::Matching => collect(MatchingAnswerMatcher::items($question))
                 ->map(fn (array $item): string => $item['prompt'].' → '.$item['answer'].' ('.$item['points'].' pts)')
+                ->implode('; ') ?: 'No answer key set',
+            QuestionType::FillInBlanks => collect(QuestionGrader::blanks($question))
+                ->map(fn (array $blank, int $index): string => 'Blank '.($index + 1).': '
+                    .implode(' / ', array_merge([$blank['answer']], $blank['accepted']))
+                    .' ('.$blank['points'].' pts)')
+                ->implode('; ') ?: 'No answer key set',
+            QuestionType::Sequencing => collect(QuestionGrader::sequenceItems($question))
+                ->map(fn (array $item, int $index): string => ($index + 1).'. '.$item['text'].' ('.$item['points'].' pts)')
                 ->implode('; ') ?: 'No answer key set',
             QuestionType::Essay => ($question['grading_method'] ?? 'ai') === 'manual'
                 ? 'Graded by the teacher (no fixed key)'
@@ -530,54 +558,9 @@ class ExamAnswerReportService
         };
     }
 
-    /**
-     * @param  array<int, array<string, mixed>>  $items
-     * @return array<int, array{answer: string, points: float, earned: float, matched: bool}>
-     */
-    private function enumerationBreakdown(array $items, mixed $submittedAnswer): array
-    {
-        $submitted = is_array($submittedAnswer) ? array_values($submittedAnswer) : [];
-        $matchedIndexes = [];
-
-        return collect($items)
-            ->filter(fn ($item): bool => is_array($item))
-            ->map(function (array $item) use ($submitted, &$matchedIndexes): array {
-                $expectedAnswer = (string) ($item['answer'] ?? '');
-                $points = (float) ($item['points'] ?? 0);
-                $matchedAnswer = null;
-
-                foreach ($submitted as $submittedIndex => $answer) {
-                    if (in_array($submittedIndex, $matchedIndexes, true)) {
-                        continue;
-                    }
-
-                    if ($this->normalizeText((string) $answer) === $this->normalizeText($expectedAnswer)
-                        && $this->normalizeText($expectedAnswer) !== '') {
-                        $matchedIndexes[] = $submittedIndex;
-                        $matchedAnswer = trim((string) $answer);
-
-                        break;
-                    }
-                }
-
-                return [
-                    'answer' => $expectedAnswer,
-                    'points' => $points,
-                    'earned' => $matchedAnswer !== null ? $points : 0.0,
-                    'matched' => $matchedAnswer !== null,
-                ];
-            })
-            ->values()
-            ->all();
-    }
-
     private function isBlankAnswer(mixed $answer): bool
     {
-        if (is_array($answer)) {
-            return count($answer) === 0 || collect($answer)->every(fn ($item): bool => $this->isBlankAnswer($item));
-        }
-
-        return $answer === null || (is_string($answer) && trim($answer) === '');
+        return QuestionGrader::isBlankAnswer($answer);
     }
 
     /**
@@ -622,16 +605,6 @@ class ExamAnswerReportService
         $source = (string) ($row['ai_feedback_source'] ?? '');
 
         return $source !== '' && $source !== 'automatic';
-    }
-
-    /** Same normalisation ExamController applies when grading identification. */
-    private function normalizeText(string $text): string
-    {
-        $text = strtolower(trim($text));
-        $text = preg_replace('/\s+/', ' ', $text) ?? '';
-        $text = preg_replace('/[^\w\s]/u', '', $text) ?? '';
-
-        return trim($text);
     }
 
     private function letter(int $index): string

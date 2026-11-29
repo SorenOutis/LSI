@@ -137,6 +137,7 @@
 
         .q__head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
         .q__text { font-weight: 600; }
+        .q__image { max-width: 320px; max-height: 220px; border-radius: 6px; border: 1px solid #d4d4d8; margin-top: .4rem; }
         .q__type { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
         .q__row { margin-top: .3rem; }
         .q__label { display: inline-block; min-width: 110px; color: var(--muted); }
@@ -288,6 +289,9 @@
                     <div class="q">
                         <div class="q__head">
                             <div class="q__text">{{ $question['number'] }}. {{ $question['text'] }}</div>
+                            @if (! empty($question['image_url']))
+                                <img class="q__image" src="{{ $question['image_url'] }}" alt="Question {{ $question['number'] }} image">
+                            @endif
                             <div class="q__type">{{ $question['type_label'] }} · {{ $question['points'] }} pt{{ $question['points'] === 1 ? '' : 's' }}</div>
                         </div>
 
@@ -369,6 +373,9 @@
                                 <div class="q q--{{ $badgeTone }}">
                                     <div class="q__head">
                                         <div class="q__text">{{ $question['number'] }}. {{ $question['text'] }}</div>
+                                        @if (! empty($question['image_url']))
+                                            <img class="q__image" src="{{ $question['image_url'] }}" alt="Question {{ $question['number'] }} image">
+                                        @endif
                                         <div class="q__type">
                                             <span class="badge badge--{{ $badgeTone }}">{{ $badgeText }}</span>
                                             {{ $item['earned_known'] ? $item['earned'] : '?' }} / {{ $question['points'] }}
@@ -447,6 +454,36 @@
                                                                 Student: {{ $matchingPair['submitted'] !== '' ? $matchingPair['submitted'] : 'No answer' }}
                                                                 | Expected: {{ $matchingPair['expected'] }}
                                                                 | {{ $matchingPair['earned'] }} / {{ $matchingPair['points'] }} pts
+                                                            </span>
+                                                        </li>
+                                                    @endforeach
+                                                </ul>
+                                            </div>
+                                        @elseif ($question['type'] === 'fill_in_blanks')
+                                            <div class="q__row">
+                                                <span class="q__label">Blank breakdown</span>
+                                                <ul class="options">
+                                                    @foreach ($item['blanks_breakdown'] ?? [] as $blank)
+                                                        <li class="{{ $blank['matched'] ? 'is-correct' : '' }}">
+                                                            Blank {{ $blank['index'] }}: {{ $blank['submitted'] !== '' ? $blank['submitted'] : 'No answer' }}
+                                                            <span class="meta">
+                                                                | Expected: {{ $blank['answer'] }}
+                                                                | {{ $blank['earned'] }} / {{ $blank['points'] }} pts
+                                                            </span>
+                                                        </li>
+                                                    @endforeach
+                                                </ul>
+                                            </div>
+                                        @elseif ($question['type'] === 'sequencing')
+                                            <div class="q__row">
+                                                <span class="q__label">Correct order</span>
+                                                <ul class="options">
+                                                    @foreach ($item['sequencing_breakdown'] ?? [] as $step)
+                                                        <li class="{{ $step['matched'] ? 'is-correct' : '' }}">
+                                                            {{ $step['position'] }}. {{ $step['expected'] }}
+                                                            <span class="meta">
+                                                                | Student placed: {{ $step['submitted'] !== '' ? $step['submitted'] : 'No answer' }}
+                                                                | {{ $step['earned'] }} / {{ $step['points'] }} pts
                                                             </span>
                                                         </li>
                                                     @endforeach

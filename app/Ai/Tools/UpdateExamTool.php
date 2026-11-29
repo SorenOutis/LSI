@@ -353,8 +353,8 @@ class UpdateExamTool extends PendingWriteTool implements Tool
             'questions' => $schema->array()->items(
                 $schema->object([
                     'text' => $schema->string()->description('Question text or prompt.')->required(),
-                    'type' => $schema->string()->description('Question type: multiple_choice, true_false, identification, enumeration, matching, or essay.')->required(),
-                    'points' => $schema->integer()->description('Point value for this question (computed from sub-items for enumeration/matching).'),
+                    'type' => $schema->string()->description('Question type: multiple_choice, true_false, identification, enumeration, matching, fill_in_blanks, sequencing, or essay.')->required(),
+                    'points' => $schema->integer()->description('Point value for this question (computed from sub-items for enumeration, matching, fill_in_blanks and sequencing).'),
                     'options' => $schema->array()->items(
                         $schema->object([
                             'text' => $schema->string()->description('Choice text.')->required(),
@@ -372,7 +372,8 @@ class UpdateExamTool extends PendingWriteTool implements Tool
                             'answer' => $schema->string()->description('Expected enumeration answer.')->required(),
                             'points' => $schema->integer()->description('Points for this enumeration item (default 1).'),
                         ])
-                    )->description('Required for enumeration questions.'),
+                    )->description('Required for enumeration questions. Add more items than the student must list to accept any combination.'),
+                    'answer_count' => $schema->integer()->description('For enumeration: how many answers the student must list (defaults to the number of enumeration_items).'),
                     'matching_items' => $schema->array()->items(
                         $schema->object([
                             'prompt' => $schema->string()->description('Left-side prompt.')->required(),
@@ -380,6 +381,19 @@ class UpdateExamTool extends PendingWriteTool implements Tool
                             'points' => $schema->integer()->description('Points for this pair (default 1).'),
                         ])
                     )->description('Required for matching questions.'),
+                    'blanks' => $schema->array()->items(
+                        $schema->object([
+                            'answer' => $schema->string()->description('Correct word or phrase for the blank.')->required(),
+                            'accepted_answers' => $schema->array()->items($schema->string())->description('Optional alternative spellings or synonyms that also earn the point.'),
+                            'points' => $schema->integer()->description('Points for this blank (default 1).'),
+                        ])
+                    )->description('Required for fill_in_blanks questions: one entry per blank, in order. Mark each blank in the question text with [blank].'),
+                    'sequence_items' => $schema->array()->items(
+                        $schema->object([
+                            'text' => $schema->string()->description('Step text.')->required(),
+                            'points' => $schema->integer()->description('Points for this step (default 1).'),
+                        ])
+                    )->description('Required for sequencing questions: steps listed in the correct order.'),
                     'grading_method' => $schema->string()->description('For essay questions: ai or manual.'),
                 ])
             )->description('Complete updated array of exam questions preserving unmodified items Q1..Qn.'),

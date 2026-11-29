@@ -9,6 +9,8 @@ import {
     Clock,
     ChevronLeft,
     ChevronRight,
+    ChevronUp,
+    ChevronDown,
     Check,
     CheckCircle2,
     FileText,
@@ -44,13 +46,20 @@ const { isVisible: isLoaderVisible } = useLoader();
 const { isMdUp } = useMdBreakpoint();
 const isBooted = ref(false);
 
-type AnswerValue = string | number | string[] | null;
+type AnswerValue = string | number | Array<string | number> | null;
 
 interface Question {
     text: string;
     type: string;
     type_label?: string;
+    type_description?: string | null;
+    image_url?: string | null;
     enumeration_items?: { points: number }[] | null;
+    enumeration_answer_count?: number | null;
+    blanks?: { index: number; points: number }[] | null;
+    sequence_items?:
+        | { id: string; index?: number; text: string; points: number }[]
+        | null;
     matching_items?: { index: number; prompt: string; points: number }[] | null;
     matching_options?: { value: string; text: string }[] | null;
     // The answer key is stripped server-side while an exam is in progress and
@@ -265,7 +274,15 @@ useEcho<ExamAnswersSavedEvent>(
 
 const isAnswerComplete = (answer: AnswerValue | undefined): boolean => {
     if (Array.isArray(answer)) {
-        return answer.length > 0 && answer.every((item) => item.trim() !== '');
+        return (
+            answer.length > 0 &&
+            answer.every(
+                (item) =>
+                    item !== null &&
+                    item !== undefined &&
+                    (typeof item === 'number' || item.trim() !== ''),
+            )
+        );
     }
 
     return (
@@ -1049,18 +1066,51 @@ const formatType = (type: string) => type.replace(/_/g, ' ');
 const getQuestionTypeLabel = (question: Question) =>
     question.type_label ?? formatType(question.type);
 
-const getQuestionMaxPoints = (question: Question, fallback = 1): number =>
-    question.type === 'enumeration'
-        ? (question.enumeration_items ?? []).reduce(
-              (sum, item) => sum + (item.points ?? 0),
-              0,
-          )
-        : question.type === 'matching'
-          ? (question.matching_items ?? []).reduce(
-                (sum, item) => sum + (item.points ?? 0),
-                0,
-            )
-          : (question.points ?? fallback);
+const getQuestionMaxPoints = (question: Question, fallback = 1): number => {
+    // The serializer grades every per-item type from the answer key, so its
+    // computed total is authoritative for enumeration banks, blanks and
+    // sequencing as well.
+    if (typeof question.points === 'number' && question.points > 0) {
+        return question.points;
+    }
+
+    if (question.type === 'enumeration') {
+        const items = [...(question.enumeration_items ?? [])].sort(
+            (a, b) => (b.points ?? 0) - (a.points ?? 0),
+        );
+        const slots = Math.min(
+            items.length,
+            question.enumeration_answer_count ?? items.length,
+        );
+
+        return items
+            .slice(0, slots)
+            .reduce((sum, item) => sum + (item.points ?? 0), 0);
+    }
+
+    if (question.type === 'matching') {
+        return (question.matching_items ?? []).reduce(
+            (sum, item) => sum + (item.points ?? 0),
+            0,
+        );
+    }
+
+    if (question.type === 'fill_in_blanks') {
+        return (question.blanks ?? []).reduce(
+            (sum, blank) => sum + (blank.points ?? 0),
+            0,
+        );
+    }
+
+    if (question.type === 'sequencing') {
+        return (question.sequence_items ?? []).reduce(
+            (sum, item) => sum + (item.points ?? 0),
+            0,
+        );
+    }
+
+    return question.points ?? fallback;
+};
 
 const getQuestionTypes = (part: ExamPart) => [
     ...new Set(part.questions?.map(getQuestionTypeLabel) ?? []),
@@ -1212,13 +1262,25 @@ const handleBeforeUnload = (e: BeforeUnloadEvent) => {
     }
 };
 
+const textAnswer = (questionIndex: number): string => {
+    const answer = answers[questionIndex];
+
+    return typeof answer === 'string' || typeof answer === 'number'
+        ? String(answer)
+        : '';
+};
+
+const setTextAnswer = (questionIndex: number, event: Event) => {
+    answers[questionIndex] = (event.target as HTMLTextAreaElement).value;
+};
+
 const getEnumerationAnswer = (
     questionIndex: number,
     itemIndex: number,
 ): string => {
     const answer = answers[questionIndex];
 
-    return Array.isArray(answer) ? (answer[itemIndex] ?? '') : '';
+    return Array.isArray(answer) ? String(answer[itemIndex] ?? '') : '';
 };
 
 const setEnumerationAnswer = (
@@ -1257,12 +1319,73 @@ const setMatchingAnswer = (
     current[itemIndex] = select.value;
     answers[questionIndex] = current;
 };
+// Enumeration questions may carry more accepted answers than the teacher
+// wants the student to type. Only the required number of slots is rendered;
+// the rest stay hidden in the answer key as an accepted-answer bank.
+const enumerationSlots = (question: Question) => {
+    const items = question.enumeration_items ?? [];
+    const required = question.enumeration_answer_count ?? items.length;
+
+    return items.slice(0, Math.max(0, Math.min(required, items.length)));
+};
+
+const getBlankAnswer = (questionIndex: number, blankIndex: number): string => {
+    const answer = answers[questionIndex];
+
+    return Array.isArray(answer) ? String(answer[blankIndex] ?? '') : '';
+};
+
+const setBlankAnswer = (
+    questionIndex: number,
+    blankIndex: number,
+    event: Event,
+) => {
+    const input = event.target as HTMLInputElement;
+    const current = Array.isArray(answers[questionIndex])
+        ? [...answers[questionIndex]]
+        : [];
+
+    current[blankIndex] = input.value;
+    answers[questionIndex] = current;
+};
+
+const getSequenceAnswer = (questionIndex: number): string[] => {
+    const answer = answers[questionIndex];
+
+    if (!Array.isArray(answer)) return [];
+
+    return answer.map((value) => String(value)).filter((value) => value !== '');
+};
+
+const moveSequenceAnswer = (
+    questionIndex: number,
+    position: number,
+    direction: -1 | 1,
+) => {
+    const current = getSequenceAnswer(questionIndex);
+    const target = position + direction;
+
+    if (target < 0 || target >= current.length) return;
+
+    [current[position], current[target]] = [current[target], current[position]];
+    answers[questionIndex] = current;
+};
+
+const sequenceItem = (question: Question, stepId: string) =>
+    (question.sequence_items ?? []).find((item) => item.id === stepId) ?? null;
+
+// Inline fill-in-the-blank markers become a visible underline in the stem;
+// students type each missing word in the labeled inputs below the question.
+const formatQuestionText = (question: Question): string =>
+    question.type === 'fill_in_blanks'
+        ? question.text.replace(/\[blank\]|\{\{blank\}\}|_{3,}/gi, '______')
+        : question.text;
 
 const initializeEnumerationAnswers = () => {
     selectedPart.value?.questions?.forEach((question, index) => {
         if (question.type !== 'enumeration') return;
 
-        const itemCount = question.enumeration_items?.length ?? 0;
+        const itemCount = enumerationSlots(question).length;
         const current = answers[index];
         const values = Array.isArray(current)
             ? current
@@ -1295,6 +1418,47 @@ const initializeMatchingAnswers = () => {
     });
 };
 
+const initializeBlankAnswers = () => {
+    selectedPart.value?.questions?.forEach((question, index) => {
+        if (question.type !== 'fill_in_blanks') return;
+
+        const blankCount = question.blanks?.length ?? 0;
+        const current = answers[index];
+        const values = Array.isArray(current)
+            ? current
+            : typeof current === 'string' && current.trim() !== ''
+              ? [current]
+              : [];
+
+        answers[index] = Array.from({ length: blankCount }, (_, blankIndex) =>
+            String(values[blankIndex] ?? ''),
+        );
+    });
+};
+
+const initializeSequencingAnswers = () => {
+    selectedPart.value?.questions?.forEach((question, index) => {
+        if (question.type !== 'sequencing') return;
+
+        const items = question.sequence_items ?? [];
+        const current = answers[index];
+        const isValidPermutation =
+            Array.isArray(current) &&
+            current.length === items.length &&
+            new Set(current.map((value) => String(value))).size ===
+                items.length &&
+            current.every((value) =>
+                items.some((item) => item.id === String(value)),
+            );
+
+        // Keep a restored draft order; only seed the shuffled order when the
+        // saved answer is missing or no longer a complete permutation.
+        if (!isValidPermutation) {
+            answers[index] = items.map((item) => item.id);
+        }
+    });
+};
+
 const startPart = () => {
     // Reset state for the new part
     Object.keys(answers).forEach((key) => delete answers[Number(key)]);
@@ -1318,6 +1482,8 @@ const startPart = () => {
     loadDraft(); // Load any saved progress
     initializeEnumerationAnswers();
     initializeMatchingAnswers();
+    initializeBlankAnswers();
+    initializeSequencingAnswers();
     void sendMonitorProgress('starting');
 
     // Anchor the per-part clock on the server, then run the countdown from the
@@ -2848,11 +3014,29 @@ const feedbackContent = computed(() => {
                                                 class="text-sm leading-relaxed whitespace-pre-wrap text-foreground"
                                             >
                                                 {{
-                                                    selectedPart!.questions![
-                                                        mobileQuestionIndex
-                                                    ].text
+                                                    formatQuestionText(
+                                                        selectedPart!
+                                                            .questions![
+                                                            mobileQuestionIndex
+                                                        ],
+                                                    )
                                                 }}
                                             </p>
+
+                                            <img
+                                                v-if="
+                                                    selectedPart!.questions![
+                                                        mobileQuestionIndex
+                                                    ].image_url
+                                                "
+                                                :src="
+                                                    selectedPart!.questions![
+                                                        mobileQuestionIndex
+                                                    ].image_url || ''
+                                                "
+                                                alt="Question illustration"
+                                                class="mt-3 max-h-64 w-full rounded-lg border border-border/40 object-contain"
+                                            />
                                         </div>
 
                                         <!-- Answer Area -->
@@ -2943,10 +3127,12 @@ const feedbackContent = computed(() => {
                                                 <div
                                                     v-for="(
                                                         item, itemIndex
-                                                    ) in selectedPart!
-                                                        .questions![
-                                                        mobileQuestionIndex
-                                                    ].enumeration_items"
+                                                    ) in enumerationSlots(
+                                                        selectedPart!
+                                                            .questions![
+                                                            mobileQuestionIndex
+                                                        ],
+                                                    )"
                                                     :key="itemIndex"
                                                     class="space-y-1"
                                                 >
@@ -3059,6 +3245,149 @@ const feedbackContent = computed(() => {
                                                 </div>
                                             </div>
 
+                                            <!-- Fill in the Blanks -->
+                                            <div
+                                                v-else-if="
+                                                    selectedPart!.questions![
+                                                        mobileQuestionIndex
+                                                    ].type === 'fill_in_blanks'
+                                                "
+                                                class="w-full space-y-3"
+                                            >
+                                                <div
+                                                    v-for="(
+                                                        blank, blankIndex
+                                                    ) in selectedPart!
+                                                        .questions![
+                                                        mobileQuestionIndex
+                                                    ].blanks"
+                                                    :key="blankIndex"
+                                                    class="space-y-1"
+                                                >
+                                                    <label
+                                                        class="flex items-center justify-between text-xs font-medium text-muted-foreground"
+                                                    >
+                                                        <span
+                                                            >Blank
+                                                            {{
+                                                                blankIndex + 1
+                                                            }}</span
+                                                        >
+                                                        <span
+                                                            >{{
+                                                                blank.points
+                                                            }}
+                                                            pts</span
+                                                        >
+                                                    </label>
+                                                    <input
+                                                        :value="
+                                                            getBlankAnswer(
+                                                                mobileQuestionIndex,
+                                                                blankIndex,
+                                                            )
+                                                        "
+                                                        @input="
+                                                            setBlankAnswer(
+                                                                mobileQuestionIndex,
+                                                                blankIndex,
+                                                                $event,
+                                                            )
+                                                        "
+                                                        type="text"
+                                                        placeholder="Type the missing word..."
+                                                        class="w-full rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-sm transition-all outline-none placeholder:text-muted-foreground/30 focus:border-primary focus:ring-1 focus:ring-primary"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <!-- Sequencing -->
+                                            <div
+                                                v-else-if="
+                                                    selectedPart!.questions![
+                                                        mobileQuestionIndex
+                                                    ].type === 'sequencing'
+                                                "
+                                                class="w-full space-y-2"
+                                            >
+                                                <p
+                                                    class="text-[11px] text-muted-foreground"
+                                                >
+                                                    Arrange the steps from first
+                                                    to last.
+                                                </p>
+                                                <div
+                                                    v-for="(
+                                                        stepIndex, position
+                                                    ) in getSequenceAnswer(
+                                                        mobileQuestionIndex,
+                                                    )"
+                                                    :key="`${stepIndex}-${position}`"
+                                                    class="flex items-center gap-2 rounded-lg border border-border/40 bg-muted/10 p-2.5"
+                                                >
+                                                    <span
+                                                        class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary"
+                                                        >{{
+                                                            position + 1
+                                                        }}</span
+                                                    >
+                                                    <span
+                                                        class="min-w-0 flex-1 text-sm leading-snug text-foreground"
+                                                        >{{
+                                                            sequenceItem(
+                                                                selectedPart!
+                                                                    .questions![
+                                                                    mobileQuestionIndex
+                                                                ],
+                                                                stepIndex,
+                                                            )?.text
+                                                        }}</span
+                                                    >
+                                                    <button
+                                                        type="button"
+                                                        @click="
+                                                            moveSequenceAnswer(
+                                                                mobileQuestionIndex,
+                                                                position,
+                                                                -1,
+                                                            )
+                                                        "
+                                                        :disabled="
+                                                            position === 0
+                                                        "
+                                                        class="rounded-md border border-border/40 p-1 text-muted-foreground transition enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-25"
+                                                        aria-label="Move step up"
+                                                    >
+                                                        <ChevronUp
+                                                            class="h-3.5 w-3.5"
+                                                        />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        @click="
+                                                            moveSequenceAnswer(
+                                                                mobileQuestionIndex,
+                                                                position,
+                                                                1,
+                                                            )
+                                                        "
+                                                        :disabled="
+                                                            position ===
+                                                            getSequenceAnswer(
+                                                                mobileQuestionIndex,
+                                                            ).length -
+                                                                1
+                                                        "
+                                                        class="rounded-md border border-border/40 p-1 text-muted-foreground transition enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-25"
+                                                        aria-label="Move step down"
+                                                    >
+                                                        <ChevronDown
+                                                            class="h-3.5 w-3.5"
+                                                        />
+                                                    </button>
+                                                </div>
+                                            </div>
+
                                             <!-- Essay -->
                                             <div
                                                 v-else-if="
@@ -3069,10 +3398,16 @@ const feedbackContent = computed(() => {
                                                 class="w-full"
                                             >
                                                 <textarea
-                                                    v-model="
-                                                        answers[
-                                                            mobileQuestionIndex
-                                                        ]
+                                                    :value="
+                                                        textAnswer(
+                                                            mobileQuestionIndex,
+                                                        )
+                                                    "
+                                                    @input="
+                                                        setTextAnswer(
+                                                            mobileQuestionIndex,
+                                                            $event,
+                                                        )
                                                     "
                                                     rows="6"
                                                     placeholder="Write your answer here..."
@@ -3248,8 +3583,19 @@ const feedbackContent = computed(() => {
                                                 <p
                                                     class="text-base leading-relaxed whitespace-pre-wrap text-foreground"
                                                 >
-                                                    {{ question.text }}
+                                                    {{
+                                                        formatQuestionText(
+                                                            question,
+                                                        )
+                                                    }}
                                                 </p>
+
+                                                <img
+                                                    v-if="question.image_url"
+                                                    :src="question.image_url"
+                                                    alt="Question illustration"
+                                                    class="max-h-72 w-full rounded-lg border border-border/40 object-contain"
+                                                />
                                             </div>
                                         </div>
 
@@ -3333,7 +3679,9 @@ const feedbackContent = computed(() => {
                                                 <div
                                                     v-for="(
                                                         item, itemIndex
-                                                    ) in question.enumeration_items"
+                                                    ) in enumerationSlots(
+                                                        question,
+                                                    )"
                                                     :key="itemIndex"
                                                     class="space-y-1"
                                                 >
@@ -3440,6 +3788,141 @@ const feedbackContent = computed(() => {
                                                 </div>
                                             </div>
 
+                                            <!-- Fill in the Blanks -->
+                                            <div
+                                                v-else-if="
+                                                    question.type ===
+                                                    'fill_in_blanks'
+                                                "
+                                                class="max-w-xl space-y-3"
+                                            >
+                                                <div
+                                                    v-for="(
+                                                        blank, blankIndex
+                                                    ) in question.blanks"
+                                                    :key="blankIndex"
+                                                    class="space-y-1"
+                                                >
+                                                    <label
+                                                        class="flex items-center justify-between text-xs font-medium text-muted-foreground"
+                                                    >
+                                                        <span
+                                                            >Blank
+                                                            {{
+                                                                blankIndex + 1
+                                                            }}</span
+                                                        >
+                                                        <span
+                                                            >{{
+                                                                blank.points
+                                                            }}
+                                                            pts</span
+                                                        >
+                                                    </label>
+                                                    <input
+                                                        :value="
+                                                            getBlankAnswer(
+                                                                qIndex,
+                                                                blankIndex,
+                                                            )
+                                                        "
+                                                        @input="
+                                                            setBlankAnswer(
+                                                                qIndex,
+                                                                blankIndex,
+                                                                $event,
+                                                            )
+                                                        "
+                                                        type="text"
+                                                        placeholder="Type the missing word..."
+                                                        class="w-full rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-sm transition-all outline-none placeholder:text-muted-foreground/30 focus:border-primary focus:ring-1 focus:ring-primary"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <!-- Sequencing -->
+                                            <div
+                                                v-else-if="
+                                                    question.type ===
+                                                    'sequencing'
+                                                "
+                                                class="max-w-xl space-y-2"
+                                            >
+                                                <p
+                                                    class="text-[11px] text-muted-foreground"
+                                                >
+                                                    Arrange the steps from first
+                                                    to last.
+                                                </p>
+                                                <div
+                                                    v-for="(
+                                                        stepIndex, position
+                                                    ) in getSequenceAnswer(
+                                                        qIndex,
+                                                    )"
+                                                    :key="`${stepIndex}-${position}`"
+                                                    class="flex items-center gap-2 rounded-lg border border-border/40 bg-muted/10 p-2.5"
+                                                >
+                                                    <span
+                                                        class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary"
+                                                        >{{
+                                                            position + 1
+                                                        }}</span
+                                                    >
+                                                    <span
+                                                        class="min-w-0 flex-1 text-sm leading-snug text-foreground"
+                                                        >{{
+                                                            sequenceItem(
+                                                                question,
+                                                                stepIndex,
+                                                            )?.text
+                                                        }}</span
+                                                    >
+                                                    <button
+                                                        type="button"
+                                                        @click="
+                                                            moveSequenceAnswer(
+                                                                qIndex,
+                                                                position,
+                                                                -1,
+                                                            )
+                                                        "
+                                                        :disabled="
+                                                            position === 0
+                                                        "
+                                                        class="rounded-md border border-border/40 p-1 text-muted-foreground transition enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-25"
+                                                        aria-label="Move step up"
+                                                    >
+                                                        <ChevronUp
+                                                            class="h-3.5 w-3.5"
+                                                        />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        @click="
+                                                            moveSequenceAnswer(
+                                                                qIndex,
+                                                                position,
+                                                                1,
+                                                            )
+                                                        "
+                                                        :disabled="
+                                                            position ===
+                                                            getSequenceAnswer(
+                                                                qIndex,
+                                                            ).length -
+                                                                1
+                                                        "
+                                                        class="rounded-md border border-border/40 p-1 text-muted-foreground transition enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-25"
+                                                        aria-label="Move step down"
+                                                    >
+                                                        <ChevronDown
+                                                            class="h-3.5 w-3.5"
+                                                        />
+                                                    </button>
+                                                </div>
+                                            </div>
+
                                             <!-- Essay -->
                                             <div
                                                 v-else-if="
@@ -3451,8 +3934,14 @@ const feedbackContent = computed(() => {
                                                     class="group/textarea relative"
                                                 >
                                                     <textarea
-                                                        v-model="
-                                                            answers[qIndex]
+                                                        :value="
+                                                            textAnswer(qIndex)
+                                                        "
+                                                        @input="
+                                                            setTextAnswer(
+                                                                qIndex,
+                                                                $event,
+                                                            )
                                                         "
                                                         rows="10"
                                                         placeholder="Write your answer here..."

@@ -123,7 +123,10 @@ class ExamPartAnswerLabels
 
             if ($type?->usesChoiceAnswer()) {
                 $data['answers'][$key]['response_choice'] = self::normalizeChoiceState($answer);
-            } elseif ($type?->usesEnumerationAnswer() || $type?->usesMatchingAnswer()) {
+            } elseif ($type !== null && ($type->usesEnumerationAnswer()
+                || $type->usesMatchingAnswer()
+                || $type->usesBlankAnswer()
+                || $type->usesSequenceAnswer())) {
                 $data['answers'][$key]['response_text'] = is_array($answer)
                     ? implode("\n", array_map('strval', $answer))
                     : (string) ($answer ?? '');
@@ -161,11 +164,15 @@ class ExamPartAnswerLabels
                 $data['answers'][$key]['answer'] = ($choice === null || $choice === '')
                     ? null
                     : (int) $choice;
-            } elseif ($type?->usesEnumerationAnswer() || $type?->usesMatchingAnswer()) {
+            } elseif ($type !== null && ($type->usesEnumerationAnswer()
+                || $type->usesMatchingAnswer()
+                || $type->usesBlankAnswer()
+                || $type->usesSequenceAnswer())) {
                 $text = trim((string) ($row['response_text'] ?? ''));
-                $data['answers'][$key]['answer'] = $text === ''
-                    ? []
-                    : (preg_split('/\r?\n/', $text) ?: []);
+                $lines = $text === '' ? [] : (preg_split('/\r?\n/', $text) ?: []);
+                $data['answers'][$key]['answer'] = $type->usesSequenceAnswer()
+                    ? array_map(fn ($value): ?int => is_numeric(trim((string) $value)) ? (int) $value : null, $lines)
+                    : $lines;
             } else {
                 $text = $row['response_text'] ?? null;
                 $data['answers'][$key]['answer'] = ($text === null || $text === '')

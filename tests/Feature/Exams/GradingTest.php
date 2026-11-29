@@ -18,6 +18,7 @@ use App\Models\Season;
 use App\Models\Section;
 use App\Models\User;
 use App\Services\AIService;
+use App\Support\QuestionGrader;
 use Illuminate\Support\Facades\Queue;
 
 use function Pest\Laravel\actingAs;
@@ -54,6 +55,21 @@ function submitAnswers(User $student, Exam $exam, ExamPart $part, array $answers
     ])->values()->all();
 
     return actingAs($student)->post("/exams/{$exam->id}/parts/{$part->id}/submit", [
+        'answers' => $payload,
+    ]);
+}
+
+/**
+ * Post answers as JSON so validation failures return 422 instead of a redirect.
+ */
+function submitAnswersJson(User $student, Exam $exam, ExamPart $part, array $answers)
+{
+    $payload = collect($answers)->map(fn ($answer, $number) => [
+        'question_number' => $number,
+        'answer' => $answer,
+    ])->values()->all();
+
+    return actingAs($student)->postJson("/exams/{$exam->id}/parts/{$part->id}/submit", [
         'answers' => $payload,
     ]);
 }
@@ -512,4 +528,105 @@ it('rejects malformed Matching Type answer payloads', function () {
             ->postJson("/exams/{$exam->id}/parts/{$part->id}/submit", $payload)
             ->assertStatus(422);
     }
+});
+// ─────────────────────────────────────────────
+//  Enumeration answer bank
+// ─────────────────────────────────────────────
+
+it('scores any answer_count accepted Enumeration answers and caps at the best slots', function () {
+    [$student, $exam] = examContext();
+    $part = ExamPart::factory()->forExam($exam)->enumeration([
+        ['answer' => 'Technical SEO', 'points' => 2],
+        ['answer' => 'On-page SEO', 'points' => 3],
+        ['answer' => 'Off-page SEO', 'points' => 5],
+        ['answer' => 'Local SEO', 'points' => 4],
+    ], answerCount: 2)->create();
+
+    // The student only sees two slots; the two highest-value picks are accepted
+    // even though they are the third and fourth rows of the bank.
+    submitAnswers($student, $exam, $part, [1 => ['off-page seo', 'LOCAL SEO']]);
+
+    expect(ExamSubmission::first()->score)->toEqual('9.00');
+});
+
+it('rejects more Enumeration answers than the student was given slots', function () {
+    [$student, $exam] = examContext();
+    $part = ExamPart::factory()->forExam($exam)->enumeration([
+        ['answer' => 'Item one', 'points' => 2],
+        ['answer' => 'Item two', 'points' => 3],
+        ['answer' => 'Item three', 'points' => 5],
+    ], answerCount: 2)->create();
+
+    submitAnswersJson($student, $exam, $part, [1 => ['Item three', 'Item one', 'Item two']])
+        ->assertStatus(422);
+});
+
+// ─────────────────────────────────────────────
+//  Fill in the Blanks
+// ─────────────────────────────────────────────
+
+it('scores Fill in the Blanks per blank with normalization and alternatives', function () {
+    [$student, $exam] = examContext();
+    $part = ExamPart::factory()->forExam($exam)->fillInBlanks()->create();
+
+    submitAnswers($student, $exam, $part, [1 => [' paris! ', 'Tokyo']]);
+
+    expect(ExamSubmission::first()->score)->toEqual('4.00');
+});
+
+it('awards partial credit for Fill in the Blanks', function () {
+    [$student, $exam] = examContext();
+    $part = ExamPart::factory()->forExam($exam)->fillInBlanks()->create();
+
+    submitAnswers($student, $exam, $part, [1 => ['Paris', 'Kyoto']]);
+
+    expect(ExamSubmission::first()->score)->toEqual('2.00');
+});
+
+it('rejects a Fill in the Blanks payload with more answers than blanks', function () {
+    [$student, $exam] = examContext();
+    $part = ExamPart::factory()->forExam($exam)->fillInBlanks()->create();
+
+    submitAnswersJson($student, $exam, $part, [1 => ['Paris', 'Tokyo', 'Extra']])
+        ->assertStatus(422);
+});
+
+// ─────────────────────────────────────────────
+//  Sequencing
+// ─────────────────────────────────────────────
+
+it('scores Sequencing per correctly placed step', function () {
+    [$student, $exam] = examContext();
+    $part = ExamPart::factory()->forExam($exam)->sequencing()->create();
+
+    submitAnswers($student, $exam, $part, [1 => [0, 2, 1, 3]]);
+
+    expect(ExamSubmission::first()->score)->toEqual('2.00');
+});
+
+it('awards full Sequencing credit for the stored order', function () {
+    [$student, $exam] = examContext();
+    $part = ExamPart::factory()->forExam($exam)->sequencing()->create();
+
+    submitAnswers($student, $exam, $part, [1 => [0, 1, 2, 3]]);
+
+    expect(ExamSubmission::first()->score)->toEqual('4.00');
+});
+
+it('rejects a Sequencing payload that repeats or omits a step', function () {
+    [$student, $exam] = examContext();
+    $part = ExamPart::factory()->forExam($exam)->sequencing()->create();
+
+    submitAnswersJson($student, $exam, $part, [1 => [0, 1, 1, 3]])->assertStatus(422);
+    submitAnswersJson($student, $exam, $part, [1 => [0, 1, 2]])->assertStatus(422);
+});
+
+it('accepts the opaque sequencing ids sent by the taking screen', function () {
+    [$student, $exam] = examContext();
+    $part = ExamPart::factory()->forExam($exam)->sequencing()->create();
+    $tokens = QuestionGrader::sequenceTokens($part->questions[0]);
+
+    submitAnswers($student, $exam, $part, [1 => $tokens]);
+
+    expect(ExamSubmission::first()->score)->toEqual('4.00');
 });

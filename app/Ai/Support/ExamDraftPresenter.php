@@ -22,6 +22,8 @@ class ExamDraftPresenter
         'identification',
         'enumeration',
         'matching',
+        'fill_in_blanks',
+        'sequencing',
         'essay',
     ];
 
@@ -104,6 +106,9 @@ class ExamDraftPresenter
                     'options' => [],
                     'correct_answer' => null,
                     'enumeration_items' => $enumerationItems,
+                    'answer_count' => isset($raw['answer_count'])
+                        ? min(count($enumerationItems), max(1, (int) $raw['answer_count']))
+                        : null,
                 ];
 
                 continue;
@@ -119,6 +124,36 @@ class ExamDraftPresenter
                     'options' => [],
                     'correct_answer' => null,
                     'matching_items' => $matchingItems,
+                ];
+
+                continue;
+            }
+
+            if ($type === 'fill_in_blanks') {
+                $blanks = self::normalizeBlanks($raw['blanks'] ?? []);
+                $totalBlankPoints = array_sum(array_column($blanks, 'points'));
+                $normalized[] = [
+                    'text' => $text,
+                    'type' => 'fill_in_blanks',
+                    'points' => max(1, $totalBlankPoints > 0 ? $totalBlankPoints : $points),
+                    'options' => [],
+                    'correct_answer' => null,
+                    'blanks' => $blanks,
+                ];
+
+                continue;
+            }
+
+            if ($type === 'sequencing') {
+                $sequenceItems = self::normalizeSequenceItems($raw['sequence_items'] ?? $raw['options'] ?? []);
+                $totalSequencePoints = array_sum(array_column($sequenceItems, 'points'));
+                $normalized[] = [
+                    'text' => $text,
+                    'type' => 'sequencing',
+                    'points' => max(1, $totalSequencePoints > 0 ? $totalSequencePoints : $points),
+                    'options' => [],
+                    'correct_answer' => null,
+                    'sequence_items' => $sequenceItems,
                 ];
 
                 continue;
@@ -474,9 +509,12 @@ class ExamDraftPresenter
         $normalized = match ($raw) {
             'mcq', 'multiple-choice', 'multiple choice' => 'multiple_choice',
             'tf', 'true-false', 'true/false', 'true or false', 'boolean' => 'true_false',
-            'short_answer', 'short-answer', 'fill_in_the_blank', 'fill-in-the-blank' => 'identification',
+            'short_answer', 'short-answer' => 'identification',
+            'fill_in_blanks', 'fill_in_the_blanks', 'fill-in-the-blanks', 'fill in the blanks', 'fill_blanks', 'cloze' => 'fill_in_blanks',
+            'fill_in_the_blank', 'fill-in-the-blank' => 'fill_in_blanks',
             'enum', 'enumeration_list', 'list' => 'enumeration',
             'match', 'matching_type', 'matching type', 'matching-type', 'pairs' => 'matching',
+            'sequence', 'sequencing_type', 'ordering', 'order', 'arrange', 'arrangement' => 'sequencing',
             default => $raw,
         };
 
@@ -592,6 +630,88 @@ class ExamDraftPresenter
             $items = [
                 ['prompt' => 'Term A', 'answer' => 'Definition A', 'points' => 1],
                 ['prompt' => 'Term B', 'answer' => 'Definition B', 'points' => 1],
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * @return list<array{answer: string, accepted_answers: list<string>, points: int}>
+     */
+    private static function normalizeBlanks(mixed $rawItems): array
+    {
+        $items = [];
+
+        if (is_array($rawItems)) {
+            foreach ($rawItems as $entry) {
+                $answer = is_array($entry)
+                    ? trim((string) ($entry['answer'] ?? $entry['text'] ?? ''))
+                    : (is_string($entry) ? trim($entry) : '');
+
+                if ($answer === '') {
+                    continue;
+                }
+
+                $accepted = [];
+                $rawAccepted = is_array($entry)
+                    ? ($entry['accepted_answers'] ?? $entry['alternatives'] ?? [])
+                    : [];
+
+                foreach ((array) $rawAccepted as $alternative) {
+                    $value = is_array($alternative) ? ($alternative['answer'] ?? null) : $alternative;
+
+                    if (is_string($value) && trim($value) !== '') {
+                        $accepted[] = Str::limit(trim($value), 255, '');
+                    }
+                }
+
+                $items[] = [
+                    'answer' => Str::limit($answer, 255, ''),
+                    'accepted_answers' => $accepted,
+                    'points' => min(100, max(1, (int) ($entry['points'] ?? 1))),
+                ];
+            }
+        }
+
+        if ($items === []) {
+            $items = [
+                ['answer' => 'Answer 1', 'accepted_answers' => [], 'points' => 1],
+                ['answer' => 'Answer 2', 'accepted_answers' => [], 'points' => 1],
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * @return list<array{text: string, points: int}>
+     */
+    private static function normalizeSequenceItems(mixed $rawItems): array
+    {
+        $items = [];
+
+        if (is_array($rawItems)) {
+            foreach ($rawItems as $entry) {
+                $text = is_array($entry)
+                    ? trim((string) ($entry['text'] ?? $entry['step'] ?? $entry['answer'] ?? ''))
+                    : (is_string($entry) ? trim($entry) : '');
+
+                if ($text === '') {
+                    continue;
+                }
+
+                $items[] = [
+                    'text' => Str::limit($text, 255, ''),
+                    'points' => min(100, max(1, (int) ($entry['points'] ?? 1))),
+                ];
+            }
+        }
+
+        if ($items === []) {
+            $items = [
+                ['text' => 'Step 1', 'points' => 1],
+                ['text' => 'Step 2', 'points' => 1],
             ];
         }
 

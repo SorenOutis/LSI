@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Enums\QuestionType;
 use App\Models\ExamPart;
 use App\Support\MatchingAnswerMatcher;
+use App\Support\QuestionGrader;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
@@ -26,6 +27,44 @@ class SubmitExamPartRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * Sequencing is submitted with the opaque ids the taking screen
+     * received. Translate them back to stored indices before the rules see
+     * the payload; unknown ids are left alone and rejected by validation.
+     */
+    protected function prepareForValidation(): void
+    {
+        $examPart = $this->route('examPart');
+        if (! $examPart instanceof ExamPart) {
+            return;
+        }
+
+        $answers = $this->input('answers');
+        if (! is_array($answers)) {
+            return;
+        }
+
+        $questions = is_array($examPart->questions) ? $examPart->questions : [];
+
+        foreach ($answers as $index => $submittedAnswer) {
+            if (! is_array($submittedAnswer)) {
+                continue;
+            }
+
+            $question = $questions[((int) ($submittedAnswer['question_number'] ?? 0)) - 1] ?? null;
+            if (! is_array($question) || ! QuestionType::tryFromStored($question['type'] ?? null)?->usesSequenceAnswer()) {
+                continue;
+            }
+
+            $answers[$index]['answer'] = QuestionGrader::normalizeSequenceAnswer(
+                $question,
+                $submittedAnswer['answer'] ?? null,
+            );
+        }
+
+        $this->merge(['answers' => $answers]);
     }
 
     /**
@@ -93,42 +132,95 @@ class SubmitExamPartRequest extends FormRequest
                 }
 
                 $type = QuestionType::tryFromStored($question['type'] ?? null);
-                if (! $type?->usesMatchingAnswer()) {
-                    continue;
-                }
-
                 $answer = $submittedAnswer['answer'] ?? null;
-                $matchingAnswers = is_array($answer) ? $answer : null;
-                $expectedItems = is_array($question['matching_items'] ?? null)
-                    ? $question['matching_items']
-                    : [];
 
-                if ($matchingAnswers === null || count($matchingAnswers) > count($expectedItems)) {
-                    $validator->errors()->add(
-                        "answers.{$index}.answer",
-                        'Matching answers must match the available prompts.',
-                    );
+                if ($type?->usesMatchingAnswer()) {
+                    $matchingAnswers = is_array($answer) ? $answer : null;
+                    $expectedItems = is_array($question['matching_items'] ?? null)
+                        ? $question['matching_items']
+                        : [];
 
-                    continue;
-                }
-
-                foreach ($matchingAnswers as $matchingAnswer) {
-                    if ($matchingAnswer !== null && ! is_string($matchingAnswer)) {
+                    if ($matchingAnswers === null || count($matchingAnswers) > count($expectedItems)) {
                         $validator->errors()->add(
                             "answers.{$index}.answer",
-                            'Each matching answer must be a text choice.',
+                            'Matching answers must match the available prompts.',
                         );
 
-                        break;
+                        continue;
                     }
 
-                    if (! MatchingAnswerMatcher::isValidSelection($matchingAnswer, $question)) {
+                    foreach ($matchingAnswers as $matchingAnswer) {
+                        if ($matchingAnswer !== null && ! is_string($matchingAnswer)) {
+                            $validator->errors()->add(
+                                "answers.{$index}.answer",
+                                'Each matching answer must be a text choice.',
+                            );
+
+                            break;
+                        }
+
+                        if (! MatchingAnswerMatcher::isValidSelection($matchingAnswer, $question)) {
+                            $validator->errors()->add(
+                                "answers.{$index}.answer",
+                                'Each matching answer must be one of the available choices.',
+                            );
+
+                            break;
+                        }
+                    }
+                } elseif ($type?->usesEnumerationAnswer()) {
+                    $values = is_array($answer) ? $answer : null;
+                    $slots = QuestionGrader::enumerationSlots($question);
+
+                    if ($values === null || $slots === 0 || count($values) > $slots) {
                         $validator->errors()->add(
                             "answers.{$index}.answer",
-                            'Each matching answer must be one of the available choices.',
+                            'Enumeration answers must match the available answer fields.',
                         );
+                    } elseif (collect($values)->contains(fn ($item): bool => $item !== null && ! is_string($item))) {
+                        $validator->errors()->add(
+                            "answers.{$index}.answer",
+                            'Each enumeration answer must be text.',
+                        );
+                    }
+                } elseif ($type?->usesBlankAnswer()) {
+                    if ($answer !== null) {
+                        $blankCount = count(QuestionGrader::blanks($question));
+                        $values = is_array($answer) ? $answer : null;
 
-                        break;
+                        if ($values === null || $blankCount === 0 || count($values) > $blankCount) {
+                            $validator->errors()->add(
+                                "answers.{$index}.answer",
+                                'Fill in the blanks answers must match the number of blanks.',
+                            );
+                        } elseif (collect($values)->contains(fn ($item): bool => $item !== null && ! is_string($item))) {
+                            $validator->errors()->add(
+                                "answers.{$index}.answer",
+                                'Each blank answer must be text.',
+                            );
+                        }
+                    }
+                } elseif ($type?->usesSequenceAnswer()) {
+                    if ($answer !== null) {
+                        $itemCount = count(QuestionGrader::sequenceItems($question));
+                        $values = is_array($answer) ? array_values($answer) : null;
+
+                        if ($values === null || $itemCount === 0 || count($values) !== $itemCount) {
+                            $validator->errors()->add(
+                                "answers.{$index}.answer",
+                                'The sequencing answer must place every step.',
+                            );
+                        } elseif (collect($values)->contains(fn ($item): bool => ! is_int($item) || $item < 0 || $item >= $itemCount)) {
+                            $validator->errors()->add(
+                                "answers.{$index}.answer",
+                                'The sequencing answer contains an unknown step.',
+                            );
+                        } elseif (count(array_unique($values)) !== $itemCount) {
+                            $validator->errors()->add(
+                                "answers.{$index}.answer",
+                                'The sequencing answer cannot repeat a step.',
+                            );
+                        }
                     }
                 }
             }

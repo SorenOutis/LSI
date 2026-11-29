@@ -83,11 +83,12 @@ class ExamPartSerializer
     private static function questions(ExamPart $part, bool $revealAnswers): array
     {
         $questions = is_array($part->questions) ? $part->questions : [];
+        $defaultPoints = (float) ($part->points ?? 1);
 
-        return collect($questions)->map(function ($question) use ($revealAnswers) {
-            $type = QuestionType::tryFromStored($question['type'] ?? null) ?? QuestionType::MultipleChoice;
+        return collect($questions)->map(function ($question) use ($revealAnswers, $defaultPoints) {
+            $type = QuestionGrader::type($question);
             $enumerationItems = $type->usesEnumerationAnswer()
-                ? self::enumerationItems($question)
+                ? self::enumerationItems($question, $revealAnswers)
                 : null;
             $matchingItems = $type->usesMatchingAnswer()
                 ? self::matchingItems($question, $revealAnswers)
@@ -95,15 +96,18 @@ class ExamPartSerializer
             $safe = [
                 'text' => $question['text'] ?? '',
                 'type' => $type->value,
+                'type_description' => $type->description(),
                 'type_label' => $type->label(),
-                'points' => $enumerationItems !== null
-                    ? array_sum(array_column($enumerationItems, 'points'))
-                    : ($matchingItems !== null
-                        ? array_sum(array_column($matchingItems, 'points'))
-                        : $question['points'] ?? null),
+                'points' => QuestionGrader::maxPoints($question, $defaultPoints),
+                'image_url' => PublicFileUrl::resolve($question['image_path'] ?? null),
                 'enumeration_items' => $enumerationItems,
+                'enumeration_answer_count' => $type->usesEnumerationAnswer()
+                    ? QuestionGrader::enumerationSlots($question)
+                    : null,
                 'matching_items' => $matchingItems,
                 'matching_options' => $matchingItems !== null ? self::matchingOptions($question) : null,
+                'blanks' => $type->usesBlankAnswer() ? self::blanks($question, $revealAnswers) : null,
+                'sequence_items' => $type->usesSequenceAnswer() ? self::sequenceItems($question, $revealAnswers) : null,
                 'options' => self::options($question, $revealAnswers),
             ];
 
@@ -123,22 +127,84 @@ class ExamPartSerializer
     }
 
     /**
-     * Expose Enumeration item counts and points without leaking expected answers.
+     * Expose one row per answer slot the student must fill. The accepted
+     * answers stay hidden until review is permitted.
      *
      * @param  array<string, mixed>  $question
-     * @return array<int, array{points: float}>
+     * @return array<int, array<string, mixed>>
      */
-    private static function enumerationItems(array $question): array
+    private static function enumerationItems(array $question, bool $revealAnswers): array
     {
-        if (! isset($question['enumeration_items']) || ! is_array($question['enumeration_items'])) {
-            return [];
-        }
+        $items = QuestionGrader::enumerationItems($question);
+        $slots = QuestionGrader::enumerationSlots($question);
 
-        return collect($question['enumeration_items'])
-            ->filter(fn ($item): bool => is_array($item))
-            ->map(fn (array $item): array => [
-                'points' => (float) ($item['points'] ?? 1),
-            ])
+        return collect(array_slice($items, 0, $slots))
+            ->map(function (array $item) use ($revealAnswers): array {
+                $safe = ['points' => $item['points']];
+
+                if ($revealAnswers) {
+                    $safe['answer'] = $item['answer'];
+                }
+
+                return $safe;
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Expose fill-in-the-blanks slot points without leaking the expected words.
+     *
+     * @param  array<string, mixed>  $question
+     * @return array<int, array<string, mixed>>
+     */
+    private static function blanks(array $question, bool $revealAnswers): array
+    {
+        return collect(QuestionGrader::blanks($question))
+            ->map(function (array $blank, int $index) use ($revealAnswers): array {
+                $safe = [
+                    'index' => $index,
+                    'points' => $blank['points'],
+                ];
+
+                if ($revealAnswers) {
+                    $safe['answer'] = $blank['answer'];
+                    $safe['accepted_answers'] = $blank['accepted'];
+                }
+
+                return $safe;
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Expose sequencing items in a deterministic shuffle. The taking screen
+     * receives only an opaque `id`; `index` (the correct position) is added
+     * when answers may be revealed so the review UI can re-sort the steps.
+     *
+     * @param  array<string, mixed>  $question
+     * @return array<int, array{id: string, index?: int, text: string, points: float}>
+     */
+    private static function sequenceItems(array $question, bool $revealAnswers): array
+    {
+        $tokens = QuestionGrader::sequenceTokens($question);
+
+        return collect(QuestionGrader::sequenceItems($question))
+            ->map(function (array $item, int $index) use ($tokens, $revealAnswers): array {
+                $safe = [
+                    'id' => $tokens[$index],
+                    'text' => $item['text'],
+                    'points' => $item['points'],
+                ];
+
+                if ($revealAnswers) {
+                    $safe['index'] = $index;
+                }
+
+                return $safe;
+            })
+            ->sortBy(fn (array $item): string => hash('sha256', (string) ($question['text'] ?? '').'|'.$item['text']))
             ->values()
             ->all();
     }
