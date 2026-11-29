@@ -397,6 +397,7 @@
         manage_lesson_quiz: { icon: 'pen', label: 'Preparing lesson quiz updates', write: true },
         manage_maintenance: { icon: 'shield', label: 'Preparing maintenance mode review', write: true },
         export_report: { icon: 'file-text', label: 'Preparing downloadable report', write: true },
+        create_document: { icon: 'file-text', label: 'Drafting document', write: true },
         delegate_to_bot: { icon: 'users', label: 'Handing off to a specialist', write: false },
         remember_bot_memory: { icon: 'sparkles', label: 'Saving workspace memory', write: false },
     };

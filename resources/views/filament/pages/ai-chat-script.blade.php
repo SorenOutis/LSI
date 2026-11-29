@@ -13,6 +13,7 @@
                 modelName: config.modelName,
                 availableModels: Array.isArray(config.availableModels) ? config.availableModels : [],
                 isSuperAdmin: Boolean(config.isSuperAdmin),
+                pdfDocumentsEnabled: Boolean(config.pdfDocumentsEnabled),
                 modelMenuOpen: false,
                 modelSwitching: false,
                 customModelInput: '',
@@ -1079,7 +1080,8 @@
                         'create_activity_task', 'delete_activity_task',
                         'award_student_xp', 'record_grade', 'update_grade', 'delete_grade',
                         'grade_submission', 'record_activity_task_score',
-                        'generate_exam_questions', 'manage_maintenance', 'export_report'
+                        'generate_exam_questions', 'manage_maintenance', 'export_report',
+                        'create_document'
                     ].includes(toolName);
 
                     if (isStagingTool) {
@@ -1453,6 +1455,24 @@
                         }
                         return '';
                     })();
+
+                    const documentRequest = /\b(lesson plan|module pack|handout|worksheet|rubric|exam paper|study guide|syllabus|cheat sheet|deck|presentation|slides?|tracker|grade ?book|grade sheet|reports?)\b/.test(prevUser);
+                    const asksFormat = /\b(docx|pptx|xlsx|pdf|word|powerpoint|excel|format)\b/i.test(msg.content)
+                        && msg.content.includes('?');
+
+                    if (documentRequest && asksFormat) {
+                        const options = [
+                            { label: 'Word document (.docx)', prompt: 'Make it a Word document (.docx).' },
+                            { label: 'PowerPoint deck (.pptx)', prompt: 'Make it a PowerPoint deck (.pptx).' },
+                            { label: 'Excel workbook (.xlsx)', prompt: 'Make it an Excel workbook (.xlsx).' },
+                        ];
+
+                        if (this.pdfDocumentsEnabled) {
+                            options.push({ label: 'PDF (.pdf)', prompt: 'Make it a PDF (.pdf).' });
+                        }
+
+                        return options;
+                    }
 
                     if (/\b(exam|quiz|test)\b/.test(prevUser)) {
                         return [

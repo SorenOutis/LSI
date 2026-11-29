@@ -6,10 +6,11 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AiReportDownloadController extends Controller
 {
-    public function __invoke(Request $request, int $workspace, string $filename): Response
+    public function __invoke(Request $request, int $workspace, string $filename): Response|BinaryFileResponse
     {
         abort_unless((bool) $request->user()?->is_admin, 403);
         abort_unless((int) $request->query('actor') === (int) $request->user()->id, 403);

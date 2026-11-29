@@ -212,16 +212,28 @@
                             <template x-if="artifactEditor.kind === 'report'">
                                 <div class="space-y-3">
                                     <p class="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300" x-text="artifactEditor.summary"></p>
-                                    <template x-if="artifactEditor.downloadUrl">
-                                        <a
-                                            :href="artifactEditor.downloadUrl"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
-                                        >
-                                            <span>Download CSV Report</span>
-                                        </a>
-                                    </template>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <template x-if="artifactEditor.downloadUrl">
+                                            <a
+                                                :href="artifactEditor.downloadUrl"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
+                                            >
+                                                <span x-text="artifactEditor.formatLabel || 'Download report'"></span>
+                                            </a>
+                                        </template>
+                                        <template x-if="artifactEditor.sourceUrl">
+                                            <a
+                                                :href="artifactEditor.sourceUrl"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:border-emerald-500 hover:text-emerald-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-emerald-500 dark:hover:text-emerald-300"
+                                            >
+                                                <span x-text="artifactEditor.sourceLabel || 'Also download the editable file'"></span>
+                                            </a>
+                                        </template>
+                                    </div>
                                 </div>
                             </template>
                             <template x-if="artifactEditor.kind !== 'report'">

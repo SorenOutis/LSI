@@ -81,6 +81,9 @@ services:
       PHP_MEMORY_LIMIT: "${PHP_MEMORY_LIMIT:-256M}"
       OCTANE_WORKERS: "${OCTANE_WORKERS:-4}"
       OCTANE_MAX_REQUESTS: "${OCTANE_MAX_REQUESTS:-500}"
+      # Echo's PDF exports are rendered by the gotenberg service below; the
+      # converter treats an empty value as "no sidecar" and falls back.
+      DOCUMENTS_PDF_GOTENBERG_URL: "${DOCUMENTS_PDF_GOTENBERG_URL:-http://gotenberg:3000}"
       <<: *r2-env
     ports:
       - "127.0.0.1:8000:8000"
@@ -92,6 +95,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      gotenberg:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/up"]
       interval: 30s
@@ -102,7 +107,10 @@ services:
       resources:
         limits:
           cpus: "2.0"
-          memory: 512M
+          # PDF conversion moved to the gotenberg sidecar, so no LibreOffice
+          # child runs here; the headroom stays for assembling large
+          # documents in PHP beside four Octane workers.
+          memory: 1G
 
   # Queue runner: Laravel Horizon manages Redis-backed queues; for every other
   # queue connection this role automatically falls back to Supervisor-managed
@@ -115,6 +123,7 @@ services:
       HORIZON_PROCESSES: "${QUEUE_WORKER_PROCESSES:-4}"
       HORIZON_TRIES: "${QUEUE_TRIES:-3}"
       HORIZON_TIMEOUT: "${QUEUE_TIMEOUT:-300}"
+      DOCUMENTS_PDF_GOTENBERG_URL: "${DOCUMENTS_PDF_GOTENBERG_URL:-http://gotenberg:3000}"
       <<: *r2-env
     volumes:
       - app_storage:/app/storage
@@ -140,7 +149,9 @@ services:
       resources:
         limits:
           cpus: "2.0"
-          memory: 512M
+          # Same headroom for the queue workers: large DOCX/XLSX imports and
+          # AI jobs run beside Huffman/Redis pipelines.
+          memory: 1G
 
   scheduler:
     <<: *app-prod
@@ -160,6 +171,39 @@ services:
         limits:
           cpus: "0.5"
           memory: 128M
+
+  # Renders Echo's generated Word/PowerPoint/Excel files to PDF. Keeping
+  # LibreOffice in its own container means a conversion cannot crowd the Octane
+  # workers for memory, and the app image stays ~400 MB smaller. Only the app
+  # network can reach it; nothing is published to the host.
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    restart: unless-stopped
+    read_only: true
+    environment:
+      # Gotenberg reads unprefixed env names (API_TIMEOUT, not GOTENBERG_*).
+      # Its 30s default kills a cold LibreOffice run, so start LibreOffice at
+      # boot instead and keep the request limit above the app's 60s client
+      # timeout, so Gotenberg reports its own error rather than the app timing out.
+      API_TIMEOUT: 120s
+      LIBREOFFICE_AUTO_START: "true"
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
 
   db:
     image: postgres:16-alpine

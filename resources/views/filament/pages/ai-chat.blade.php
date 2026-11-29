@@ -10,6 +10,7 @@
         modelName: '{{ $modelName }}',
         availableModels: {{ Js::from($availableModels ?? []) }},
         isSuperAdmin: {{ Js::from($isSuperAdmin ?? false) }},
+        pdfDocumentsEnabled: {{ Js::from($pdfDocumentsEnabled ?? false) }},
         userPreferences: {{ Js::from($userPreferences ?? ['responseStyle' => 'balanced', 'customInstructions' => '']) }},
         workspaceEntities: {{ Js::from($workspaceEntities ?? []) }},
         aiSettingsUrl: {{ Js::from($aiBotsSettingsUrl) }},

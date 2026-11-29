@@ -15,6 +15,7 @@ use App\Ai\Tools\CoursesAdminTool;
 use App\Ai\Tools\CreateActivityTaskTool;
 use App\Ai\Tools\CreateAssignmentTool;
 use App\Ai\Tools\CreateCourseTool;
+use App\Ai\Tools\CreateDocumentTool;
 use App\Ai\Tools\CreateExamTool;
 use App\Ai\Tools\CreateLearningMaterialTool;
 use App\Ai\Tools\CreateSectionTool;
@@ -112,6 +113,7 @@ final class ToolRegistry
         'failed_jobs' => ['class' => FailedJobsTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'manage_maintenance' => ['class' => ManageMaintenanceTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::PLATFORM]],
         'export_report' => ['class' => ExportReportTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::EXPORT]],
+        'create_document' => ['class' => CreateDocumentTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::EXPORT]],
         'generate_exam_questions' => ['class' => GenerateExamQuestionsTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::EXAMS]],
         'create_exam' => ['class' => CreateExamTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::EXAMS]],
         'update_exam' => ['class' => UpdateExamTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::EXAMS]],

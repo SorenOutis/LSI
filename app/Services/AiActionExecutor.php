@@ -31,6 +31,8 @@ use App\Models\SupportTicket;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Notifications\StudentActivityNotification;
+use App\Services\Documents\DocumentExportService;
+use App\Services\Documents\PdfConversionException;
 use App\Support\GamificationSyncContext;
 use App\Support\PlatformMaintenance;
 use Carbon\Carbon;
@@ -95,6 +97,7 @@ class AiActionExecutor
             'generate_exam_questions' => $this->prepareGenerateExamQuestions($action),
             'manage_maintenance' => $this->prepareManageMaintenance($action),
             'export_report' => $this->prepareExportReport($action),
+            'create_document' => $this->prepareCreateDocument($action),
             'remember_bot_memory' => $this->prepareRememberBotMemory($action),
             default => throw new PendingAiActionException('This AI action type is no longer supported.'),
         };
@@ -1396,6 +1399,32 @@ class AiActionExecutor
             $export = app(ReportExportService::class)->export($payload, $actorId, $workspaceId);
 
             return 'Report exported successfully: '.$export['filename'].'. Download: '.$export['url'].' (expires '.$export['expires_at'].').';
+        };
+    }
+
+    /** @return Closure(): string */
+    private function prepareCreateDocument(PendingAiAction $action): Closure
+    {
+        $payload = $action->payload;
+        $actorId = (int) $action->user_id;
+        $workspaceId = (int) $action->workspace_id;
+
+        return function () use ($payload, $actorId, $workspaceId): string {
+            try {
+                $export = app(DocumentExportService::class)->export($payload, $actorId, $workspaceId);
+            } catch (PdfConversionException $exception) {
+                throw new PendingAiActionException($exception->getMessage());
+            }
+
+            $message = 'Document generated successfully: '.$export['filename']
+                .' ('.strtoupper($export['format']).', '.number_format($export['size']).' bytes).'
+                .' Download: '.$export['url'].' (expires '.$export['expires_at'].').';
+
+            if (is_string($export['source_url'] ?? null) && is_string($export['source_format'] ?? null)) {
+                $message .= ' Also available as '.strtoupper($export['source_format']).': '.$export['source_url'].'.';
+            }
+
+            return $message;
         };
     }
 

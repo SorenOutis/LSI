@@ -23,8 +23,15 @@ WORKDIR /app
 ARG PHP_MEMORY_LIMIT=256M
 ARG PHP_UPLOAD_MAX_FILESIZE=64M
 ARG PHP_POST_MAX_SIZE=64M
+# Echo's PDF exports are rendered by the Gotenberg sidecar declared in
+# docker-compose.production.yml, so LibreOffice is deliberately NOT part of this
+# image: conversions cannot crowd the Octane workers for memory and the image
+# stays roughly 400 MB smaller. Local development without the sidecar falls back
+# to a LibreOffice binary on the host (app/Services/Documents/LibreOfficePdfConverter).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl supervisor \
+    && apt-get install -y --no-install-recommends \
+        curl \
+        supervisor \
     && install-php-extensions \
         @composer \
         bcmath \

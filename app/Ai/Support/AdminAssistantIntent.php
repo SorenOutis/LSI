@@ -107,7 +107,7 @@ final class AdminAssistantIntent
         if (preg_match('/\b(maintenance|platform|all workspaces|every workspace|failed job|queue)\b/u', $m)) {
             $groups[] = self::PLATFORM;
         }
-        if (preg_match('/\b(export|download|csv|xlsx|docx|pdf report|excel|spreadsheet)\b/u', $m)) {
+        if (preg_match('/\b(export|download|csv|xlsx|docx|pdf|excel|spreadsheet|document|word|powerpoint|pptx?|slides?|slide deck|deck|presentation|worksheet|handout|tracker|lesson plan|module pack|rubric|exam paper|study guide|syllabus|cheat sheet|grade ?book|grade ?sheet|reports?)\b/u', $m)) {
             $groups[] = self::EXPORT;
         }
 
