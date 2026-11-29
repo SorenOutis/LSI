@@ -1455,6 +1455,18 @@
                         return '';
                     })();
 
+                    const documentRequest = /\b(lesson plan|module pack|handout|worksheet|rubric|exam paper|study guide|syllabus|cheat sheet|deck|presentation|slides?|tracker|grade ?book|grade sheet|reports?)\b/.test(prevUser);
+                    const asksFormat = /\b(docx|pptx|xlsx|pdf|word|powerpoint|excel|format)\b/i.test(msg.content)
+                        && msg.content.includes('?');
+
+                    if (documentRequest && asksFormat) {
+                        return [
+                            { label: 'Word document (.docx)', prompt: 'Make it a Word document (.docx).' },
+                            { label: 'PowerPoint deck (.pptx)', prompt: 'Make it a PowerPoint deck (.pptx).' },
+                            { label: 'Excel workbook (.xlsx)', prompt: 'Make it an Excel workbook (.xlsx).' },
+                        ];
+                    }
+
                     if (/\b(exam|quiz|test)\b/.test(prevUser)) {
                         return [
                             { label: 'Review submissions pending grading', prompt: 'List submissions waiting for review across my published exams.' },

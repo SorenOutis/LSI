@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\Agents\AdminAssistantAgent;
 use App\Ai\Support\AdminAssistantIntent;
 use App\Ai\Support\ArtifactDraftPresenter;
 use App\Ai\Support\ToolRegistry;
@@ -335,4 +336,32 @@ it('mounts create_document for document requests', function () {
     expect($groups)->toContain(AdminAssistantIntent::EXPORT);
     expect(ToolRegistry::keysForIntent(AdminAssistantIntent::EXPORT))->toContain('create_document');
     expect(ToolRegistry::isWrite('create_document'))->toBeTrue();
+});
+
+it('mounts create_document when the deliverable is named but the format is not', function () {
+    $formatless = [
+        'I need a lesson plan about the OSI model',
+        'draft a study guide for week 3',
+        'I need a module pack on subnetting',
+        'build a grade book for Section A',
+    ];
+
+    foreach ($formatless as $message) {
+        $groups = AdminAssistantIntent::detect($message);
+
+        expect($groups)->toContain(AdminAssistantIntent::EXPORT)
+            ->and($groups)->not->toContain(AdminAssistantIntent::ALL);
+    }
+});
+
+it('tells Echo to confirm the format before drafting an ambiguous document', function () {
+    $instructions = (string) (new AdminAssistantAgent)->instructions();
+
+    expect($instructions)->toContain(
+        'FORMAT FIRST',
+        'Word document (.docx)',
+        'PowerPoint deck (.pptx)',
+        'Excel workbook (.xlsx)',
+        'PDF export is not available yet',
+    );
 });

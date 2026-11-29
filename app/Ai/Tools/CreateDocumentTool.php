@@ -23,6 +23,8 @@ class CreateDocumentTool extends PendingWriteTool implements Tool
     {
         return 'Draft a real, print-ready office file from structured content: a Word document (kind document), '
             .'a widescreen PowerPoint deck (kind slides), or an Excel workbook (kind spreadsheet). '
+            .'It writes .docx, .pptx, and .xlsx only, never a PDF. When the admin has not chosen a format '
+            .'and any of the three would fit, ask which one they want before calling this tool. '
             .'Use it when the administrator asks for a handout, lesson plan, worksheet, module, exam paper, report, '
             .'presentation, deck, tracker, or grade sheet. This tool only stages the draft for human approval; '
             .'no file exists and no filename or download link may be mentioned until the administrator approves the card. '
