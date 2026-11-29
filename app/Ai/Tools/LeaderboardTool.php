@@ -2,7 +2,9 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Support\ToolList;
 use App\Models\Season;
+use App\Models\Section;
 use App\Services\LeaderboardService;
 use App\Support\WorkspaceContext;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -63,15 +65,18 @@ class LeaderboardTool implements Tool
                 return "Error: section #{$sectionId} not found, has no enrollments in season \"{$season->name}\", or has no leaderboard data.";
             }
 
-            return json_encode([
+            $leaders = $this->mapUsers($board['users'] ?? [], $limit);
+            $totalPlayers = (int) $board['totalPlayers'];
+
+            return ToolList::json('leaders', $leaders, $totalPlayers, [
                 'season' => ['id' => $season->id, 'name' => (string) $season->name],
                 'section' => [
                     'id' => (int) $board['sectionId'],
                     'name' => (string) $board['sectionName'],
                     'workspace' => $board['workspaceName'] ?? null,
-                    'total_players' => (int) $board['totalPlayers'],
+                    'total_players' => $totalPlayers,
                 ],
-                'leaders' => $this->mapUsers($board['users'] ?? [], $limit),
+                'note' => 'Only the top students are shown. Raise limit (max 50) for more.',
             ]);
         }
 
@@ -83,18 +88,32 @@ class LeaderboardTool implements Tool
             sectionLimit: $sectionLimit,
         );
 
-        $sections = collect($boards)->map(fn (array $board) => [
-            'id' => (int) $board['sectionId'],
-            'name' => (string) $board['sectionName'],
-            'workspace' => $board['workspaceName'] ?? null,
-            'total_players' => (int) $board['totalPlayers'],
-            'leaders' => $this->mapUsers($board['users'] ?? [], $limit),
-        ])->values();
+        $sections = collect($boards)->map(function (array $board) use ($limit): array {
+            $totalPlayers = (int) $board['totalPlayers'];
+            $leaders = $this->mapUsers($board['users'] ?? [], $limit);
 
-        return json_encode([
+            return [
+                'id' => (int) $board['sectionId'],
+                'name' => (string) $board['sectionName'],
+                'workspace' => $board['workspaceName'] ?? null,
+                'total_players' => $totalPlayers,
+                'leaders' => $leaders,
+                'leaders_returned' => count($leaders),
+                'leaders_has_more' => $totalPlayers > count($leaders),
+            ];
+        })->values()->all();
+
+        $totalSections = Section::query()
+            ->when(
+                $workspaceId !== null && $admin->isSuperAdmin(),
+                fn ($query) => $query->where('sections.workspace_id', $workspaceId),
+            )
+            ->whereHas('users', fn ($query) => $query->where('section_user.season_id', $season->id))
+            ->count();
+
+        return ToolList::json('sections', $sections, $totalSections, [
             'season' => ['id' => $season->id, 'name' => (string) $season->name],
-            'sections' => $sections,
-            'note' => $sections->isEmpty()
+            'note' => $sections === []
                 ? 'No sections with leaderboard enrollments found for this season.'
                 : 'Only the top students per section are shown. Pass section_id for a fuller board.',
         ]);

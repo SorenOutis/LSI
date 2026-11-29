@@ -39,7 +39,13 @@ class Assignment extends Model
      */
     public function status(): ?AssignmentStatus
     {
-        return AssignmentStatus::tryFrom((string) $this->getAttribute('status'));
+        $raw = $this->attributes['status'] ?? null;
+
+        if ($raw instanceof AssignmentStatus) {
+            return $raw;
+        }
+
+        return is_string($raw) ? AssignmentStatus::tryFrom($raw) : null;
     }
 
     public function course()

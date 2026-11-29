@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { planAssignments } from './office-assignments';
+import { PLANT_POSITIONS, buildOfficeNavGrid, findPath } from './office-nav';
 
 export interface OfficeBotState {
     id: number;
@@ -30,9 +32,16 @@ export interface OfficeState {
 
 export interface OfficeCallbacks {
     onSelectBot?: (botId: number) => void;
+    /** The WebGL context was lost; the host should rebuild the scene. */
+    onContextLost?: () => void;
 }
 
-export type CameraPreset = 'overview' | 'offices' | 'commons' | 'recreation' | 'reset';
+export type CameraPreset =
+    | 'overview'
+    | 'offices'
+    | 'commons'
+    | 'recreation'
+    | 'reset';
 
 export interface OfficeController {
     update: (state: OfficeState) => void;
@@ -49,6 +58,8 @@ interface AmenitySpot {
     pos: THREE.Vector3;
     lookAt: THREE.Vector3;
     occupiedBy: number | null;
+    /** Height the bot sits above the floor when using this spot (e.g. on a daybed). */
+    lift?: number;
 }
 
 interface OfficeSlot {
@@ -74,12 +85,17 @@ interface BotActor {
     armR: THREE.Mesh;
     ringMesh: THREE.Mesh;
     haloMesh: THREE.Mesh | null;
+    beaconMesh: THREE.Mesh;
     nameSprite: THREE.Sprite;
     nameMat: THREE.SpriteMaterial;
+    /** GPU resources owned by this actor alone, freed when it leaves. */
+    own: Array<{ dispose: () => void }>;
     pos: THREE.Vector3;
     target: THREE.Vector3;
     lookAt: THREE.Vector3;
     activity: IdleActivity;
+    seatLift: number;
+    labelKey: string;
     decisionTimer: number;
     spotId: string | null;
     phaseOffset: number;
@@ -156,7 +172,9 @@ function makeWoodFloorTexture(isDark: boolean): THREE.CanvasTexture {
                 ctx.fillRect(x, y, 254, plankH - 2);
 
                 // Subtle wood grain lines
-                ctx.strokeStyle = isDark ? 'rgba(0,0,0,0.18)' : 'rgba(120,80,40,0.12)';
+                ctx.strokeStyle = isDark
+                    ? 'rgba(0,0,0,0.18)'
+                    : 'rgba(120,80,40,0.12)';
                 ctx.lineWidth = 1;
                 for (let g = 10; g < plankH - 6; g += 14) {
                     ctx.beginPath();
@@ -190,8 +208,12 @@ function makeTileFloorTexture(isDark: boolean): THREE.CanvasTexture {
             for (let x = 0; x < 256; x += size) {
                 const alt = ((x + y) / size) % 2 === 0;
                 ctx.fillStyle = isDark
-                    ? alt ? '#232a32' : '#1b2028'
-                    : alt ? '#f3f4f6' : '#e2e8f0';
+                    ? alt
+                        ? '#232a32'
+                        : '#1b2028'
+                    : alt
+                      ? '#f3f4f6'
+                      : '#e2e8f0';
                 ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
             }
         }
@@ -204,7 +226,10 @@ function makeTileFloorTexture(isDark: boolean): THREE.CanvasTexture {
     return tex;
 }
 
-function makeRugTexture(baseHex: string, accentHex: string): THREE.CanvasTexture {
+function makeRugTexture(
+    baseHex: string,
+    accentHex: string,
+): THREE.CanvasTexture {
     const canvas = document.createElement('canvas');
     canvas.width = 256;
     canvas.height = 256;
@@ -410,7 +435,10 @@ function makeArcadeScreenTexture(): THREE.CanvasTexture {
     return tex;
 }
 
-function createLiveGameScreen(): { texture: THREE.CanvasTexture; tick: (elapsed: number) => void } {
+function createLiveGameScreen(): {
+    texture: THREE.CanvasTexture;
+    tick: (elapsed: number) => void;
+} {
     const canvas = document.createElement('canvas');
     canvas.width = 320;
     canvas.height = 160;
@@ -438,7 +466,11 @@ function createLiveGameScreen(): { texture: THREE.CanvasTexture; tick: (elapsed:
         // Top HUD
         ctx.fillStyle = '#e879f9';
         ctx.font = 'bold 13px monospace';
-        ctx.fillText(`SCORE ${String(Math.floor(elapsed * 25) % 9999).padStart(4, '0')}`, 12, 20);
+        ctx.fillText(
+            `SCORE ${String(Math.floor(elapsed * 25) % 9999).padStart(4, '0')}`,
+            12,
+            20,
+        );
         ctx.fillStyle = '#38bdf8';
         ctx.fillText('P1 vs P2', 238, 20);
 
@@ -479,13 +511,20 @@ function createLiveGameScreen(): { texture: THREE.CanvasTexture; tick: (elapsed:
     return { texture, tick };
 }
 
-function makeZoneSignTexture(title: string, subtitle: string, accentHex: string, isDark: boolean): THREE.CanvasTexture {
+function makeZoneSignTexture(
+    title: string,
+    subtitle: string,
+    accentHex: string,
+    isDark: boolean,
+): THREE.CanvasTexture {
     const canvas = document.createElement('canvas');
     canvas.width = 480;
     canvas.height = 112;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-        ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.94)';
+        ctx.fillStyle = isDark
+            ? 'rgba(15, 23, 42, 0.88)'
+            : 'rgba(255, 255, 255, 0.94)';
         ctx.strokeStyle = accentHex;
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -511,6 +550,65 @@ function makeZoneSignTexture(title: string, subtitle: string, accentHex: string,
     return texture;
 }
 
+const NAMEPLATE_WIDTH = 380;
+const NAMEPLATE_HEIGHT = 116;
+
+/**
+ * Splits text at word boundaries into at most `maxLines` lines, ellipsising
+ * whatever does not fit. Long single words are cut rather than overflowing.
+ */
+export function wrapCanvasText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    maxWidth: number,
+    maxLines: number,
+): string[] {
+    const words = text.split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let current = '';
+
+    for (let index = 0; index < words.length; index++) {
+        const word = words[index];
+        const candidate = current === '' ? word : `${current} ${word}`;
+
+        if (ctx.measureText(candidate).width <= maxWidth || current === '') {
+            current = candidate;
+            continue;
+        }
+
+        lines.push(current);
+
+        // The rest of the text becomes the final line, so it is truncated with
+        // an ellipsis instead of silently disappearing.
+        if (lines.length === maxLines - 1) {
+            current = words.slice(index).join(' ');
+            break;
+        }
+
+        current = word;
+    }
+
+    if (current !== '' && lines.length < maxLines) {
+        lines.push(current);
+    }
+
+    const last = lines.length - 1;
+    let line = lines[last] ?? '';
+
+    if (line !== '' && ctx.measureText(line).width > maxWidth) {
+        while (
+            line.length > 1 &&
+            ctx.measureText(`${line}…`).width > maxWidth
+        ) {
+            line = line.slice(0, -1).trimEnd();
+        }
+
+        lines[last] = `${line}…`;
+    }
+
+    return lines;
+}
+
 function makeNameplateTexture(
     name: string,
     tag: string,
@@ -519,15 +617,17 @@ function makeNameplateTexture(
     isDark: boolean,
 ): THREE.CanvasTexture {
     const canvas = document.createElement('canvas');
-    canvas.width = 380;
-    canvas.height = 96;
+    canvas.width = NAMEPLATE_WIDTH;
+    canvas.height = NAMEPLATE_HEIGHT;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-        ctx.fillStyle = isDark ? 'rgba(9, 9, 11, 0.88)' : 'rgba(255, 255, 255, 0.95)';
+        ctx.fillStyle = isDark
+            ? 'rgba(9, 9, 11, 0.88)'
+            : 'rgba(255, 255, 255, 0.95)';
         ctx.strokeStyle = isCoordinator ? '#f59e0b' : outfitHex;
         ctx.lineWidth = isCoordinator ? 4 : 3;
         ctx.beginPath();
-        ctx.roundRect(8, 8, 364, 80, 22);
+        ctx.roundRect(8, 8, NAMEPLATE_WIDTH - 16, NAMEPLATE_HEIGHT - 16, 22);
         ctx.fill();
         ctx.stroke();
 
@@ -535,25 +635,39 @@ function makeNameplateTexture(
         ctx.font = '600 24px system-ui, -apple-system, sans-serif';
         ctx.textAlign = 'center';
         const titleText = isCoordinator ? `★ ${name}` : name;
-        const clipped = titleText.length > 21 ? `${titleText.slice(0, 20)}…` : titleText;
-        ctx.fillText(clipped, 190, 38);
+        const lines = wrapCanvasText(ctx, titleText, NAMEPLATE_WIDTH - 60, 2);
+        const nameTop = lines.length > 1 ? 42 : 52;
+
+        lines.forEach((line, index) => {
+            ctx.fillText(line, NAMEPLATE_WIDTH / 2, nameTop + index * 27);
+        });
 
         ctx.fillStyle = isDark ? '#94a3b8' : '#475569';
         ctx.font = '500 18px system-ui, -apple-system, sans-serif';
-        ctx.fillText(tag, 190, 68);
+        ctx.fillText(
+            tag,
+            NAMEPLATE_WIDTH / 2,
+            nameTop + (lines.length - 1) * 27 + 30,
+        );
     }
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
 }
 
-function makeOfficeSignTexture(roleName: string, isCoordinator: boolean, isDark: boolean): THREE.CanvasTexture {
+function makeOfficeSignTexture(
+    roleName: string,
+    isCoordinator: boolean,
+    isDark: boolean,
+): THREE.CanvasTexture {
     const canvas = document.createElement('canvas');
     canvas.width = 320;
     canvas.height = 72;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-        ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.92)' : 'rgba(248, 250, 252, 0.96)';
+        ctx.fillStyle = isDark
+            ? 'rgba(15, 23, 42, 0.92)'
+            : 'rgba(248, 250, 252, 0.96)';
         ctx.strokeStyle = isCoordinator ? '#f59e0b' : '#64748b';
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -562,15 +676,36 @@ function makeOfficeSignTexture(roleName: string, isCoordinator: boolean, isDark:
         ctx.stroke();
 
         ctx.fillStyle = isDark ? '#f1f5f9' : '#0f172a';
-        ctx.font = '600 22px system-ui, -apple-system, sans-serif';
+        ctx.font = '600 19px system-ui, -apple-system, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const clipped = roleName.length > 20 ? `${roleName.slice(0, 19)}…` : roleName;
+        let clipped = roleName;
+
+        while (clipped.length > 1 && ctx.measureText(clipped).width > 300) {
+            clipped = `${clipped.slice(0, -2).trimEnd()}…`;
+        }
+
         ctx.fillText(clipped, 160, 36);
     }
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
+}
+
+function makeContactShadowTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        const gradient = ctx.createRadialGradient(48, 48, 2, 48, 48, 46);
+        gradient.addColorStop(0, 'rgba(15, 23, 42, 0.55)');
+        gradient.addColorStop(0.55, 'rgba(15, 23, 42, 0.22)');
+        gradient.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 96, 96);
+    }
+    return new THREE.CanvasTexture(canvas);
 }
 
 export function mountBotOffice3D(
@@ -579,7 +714,18 @@ export function mountBotOffice3D(
     callbacks: OfficeCallbacks = {},
 ): OfficeController {
     const isDark = document.documentElement.classList.contains('dark');
+    const reduceMotion =
+        window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ??
+        false;
     const disposables: Array<{ dispose: () => void }> = [];
+    // Sprites are world-scaled, so they balloon when you zoom in. Keep a registry
+    // and rescale them by camera distance so labels stay readable at any zoom.
+    const scaleTracked: Array<{
+        obj: THREE.Object3D;
+        baseW: number;
+        baseH: number;
+        owner?: number;
+    }> = [];
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(isDark ? 0x0b0f17 : 0xe2e8f0);
@@ -590,20 +736,68 @@ export function mountBotOffice3D(
     const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 160);
     camera.position.set(0, 20.5, 23.5);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    // A 2x ratio on a retina phone means four times the fragments for a
+    // decorative floor; 1.5 is the point where it still looks sharp.
+    const maxPixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+    });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(maxPixelRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
 
-    const canvasHost = container.querySelector<HTMLElement>('[data-office-canvas]') ?? container;
+    const canvasHost =
+        container.querySelector<HTMLElement>('[data-office-canvas]') ??
+        container;
     canvasHost.innerHTML = '';
     canvasHost.appendChild(renderer.domElement);
 
-    const bubbleLayer = container.querySelector<HTMLElement>('[data-office-bubbles]');
+    const bubbleLayer = container.querySelector<HTMLElement>(
+        '[data-office-bubbles]',
+    );
+
+    const tooltipEl = document.createElement('div');
+    tooltipEl.style.cssText = [
+        'position:absolute',
+        'left:0',
+        'top:0',
+        'z-index:30',
+        'display:none',
+        'pointer-events:none',
+        'transform:translate(-50%,-100%)',
+        'max-width:220px',
+        'padding:6px 9px',
+        'border-radius:10px',
+        'font-size:11px',
+        'line-height:1.35',
+        'box-shadow:0 6px 18px rgba(0,0,0,0.28)',
+        `border:1px solid ${isDark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.12)'}`,
+        `background:${isDark ? 'rgba(24,24,27,0.96)' : 'rgba(255,255,255,0.97)'}`,
+        `color:${isDark ? '#f4f4f5' : '#18181b'}`,
+    ].join(';');
+    const tooltipTitleEl = document.createElement('div');
+    tooltipTitleEl.style.cssText =
+        'font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:0.04em;' +
+        `color:${isDark ? '#fbbf24' : '#b45309'};`;
+    const tooltipBodyEl = document.createElement('div');
+    tooltipBodyEl.style.cssText = 'margin-top:2px;';
+    tooltipEl.appendChild(tooltipTitleEl);
+    tooltipEl.appendChild(tooltipBodyEl);
+    // The bubble layer belongs to speech bubbles only; the hover tooltip is
+    // chrome that sits above it.
+    container.appendChild(tooltipEl);
+
+    // Screen readers get the same hover information through the keyboard.
+    const liveRegion = document.createElement('div');
+    liveRegion.setAttribute('aria-live', 'polite');
+    liveRegion.style.cssText =
+        'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;';
+    container.appendChild(liveRegion);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -616,7 +810,11 @@ export function mountBotOffice3D(
     controls.update();
 
     // Warm realistic indoor lighting
-    const hemi = new THREE.HemisphereLight(0xfffbeb, isDark ? 0x1e293b : 0x94a3b8, isDark ? 0.85 : 1.05);
+    const hemi = new THREE.HemisphereLight(
+        0xfffbeb,
+        isDark ? 0x1e293b : 0x94a3b8,
+        isDark ? 0.85 : 1.05,
+    );
     scene.add(hemi);
 
     const dirLight = new THREE.DirectionalLight(0xfff7ed, isDark ? 1.15 : 1.25);
@@ -688,7 +886,17 @@ export function mountBotOffice3D(
         win.position.set(wx, 1.65, -10.76);
         scene.add(win);
     });
-    disposables.push(wallMat, trimMat, backWallGeo, leftWallGeo, baseBackGeo, baseLeftGeo, winTex, winGeo, winMat);
+    disposables.push(
+        wallMat,
+        trimMat,
+        backWallGeo,
+        leftWallGeo,
+        baseBackGeo,
+        baseLeftGeo,
+        winTex,
+        winGeo,
+        winMat,
+    );
 
     // ------------------------------------------------------------------
     // 1. Personal Role Offices Wing (10 furnished suites)
@@ -713,20 +921,56 @@ export function mountBotOffice3D(
         opacity: 0.2,
         roughness: 0.1,
     });
-    const mullionMat = new THREE.MeshStandardMaterial({ color: isDark ? 0x334155 : 0x475569, metalness: 0.4 });
-    const deskTopMat = new THREE.MeshStandardMaterial({ color: isDark ? 0x3f2e21 : 0xf8fafc, roughness: 0.45 });
-    const execDeskMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.35 });
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.45 });
-    const chairMat = new THREE.MeshStandardMaterial({ color: isDark ? 0x1e293b : 0x334155, roughness: 0.75 });
-    const monitorFrameMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.4 });
-    const mugMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
-    const kbMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.6 });
+    const mullionMat = new THREE.MeshStandardMaterial({
+        color: isDark ? 0x334155 : 0x475569,
+        metalness: 0.4,
+    });
+    const deskTopMat = new THREE.MeshStandardMaterial({
+        color: isDark ? 0x3f2e21 : 0xf8fafc,
+        roughness: 0.45,
+    });
+    const execDeskMat = new THREE.MeshStandardMaterial({
+        color: 0x78350f,
+        roughness: 0.35,
+    });
+    const legMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        metalness: 0.45,
+    });
+    const chairMat = new THREE.MeshStandardMaterial({
+        color: isDark ? 0x1e293b : 0x334155,
+        roughness: 0.75,
+    });
+    const monitorFrameMat = new THREE.MeshStandardMaterial({
+        color: 0x09090b,
+        roughness: 0.4,
+    });
+    const mugMat = new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        roughness: 0.3,
+    });
+    const kbMat = new THREE.MeshStandardMaterial({
+        color: 0x18181b,
+        roughness: 0.6,
+    });
 
-    const rugTexOffice = makeRugTexture(isDark ? '#1e293b' : '#cbd5e1', '#64748b');
-    const rugTexExec = makeRugTexture(isDark ? '#422006' : '#fef3c7', '#d97706');
+    const rugTexOffice = makeRugTexture(
+        isDark ? '#1e293b' : '#cbd5e1',
+        '#64748b',
+    );
+    const rugTexExec = makeRugTexture(
+        isDark ? '#422006' : '#fef3c7',
+        '#d97706',
+    );
     const officeRugGeo = new THREE.BoxGeometry(3.7, 0.025, 3.3);
-    const officeRugMat = new THREE.MeshStandardMaterial({ map: rugTexOffice, roughness: 0.95 });
-    const execRugMat = new THREE.MeshStandardMaterial({ map: rugTexExec, roughness: 0.95 });
+    const officeRugMat = new THREE.MeshStandardMaterial({
+        map: rugTexOffice,
+        roughness: 0.95,
+    });
+    const execRugMat = new THREE.MeshStandardMaterial({
+        map: rugTexExec,
+        roughness: 0.95,
+    });
 
     const partBackGeo = new THREE.BoxGeometry(4.0, 1.2, 0.06);
     const partSideGeo = new THREE.BoxGeometry(0.06, 1.2, 3.4);
@@ -779,7 +1023,10 @@ export function mountBotOffice3D(
         const g = new THREE.Group();
         g.position.set(ox, 0, oz);
 
-        const rug = new THREE.Mesh(officeRugGeo, index === 2 ? execRugMat : officeRugMat);
+        const rug = new THREE.Mesh(
+            officeRugGeo,
+            index === 2 ? execRugMat : officeRugMat,
+        );
         rug.position.y = 0.015;
         rug.receiveShadow = true;
         g.add(rug);
@@ -807,7 +1054,10 @@ export function mountBotOffice3D(
             g.add(post);
         });
 
-        const top = new THREE.Mesh(deskGeo, index === 2 ? execDeskMat : deskTopMat);
+        const top = new THREE.Mesh(
+            deskGeo,
+            index === 2 ? execDeskMat : deskTopMat,
+        );
         top.position.set(0, 0.68, -0.78);
         top.castShadow = true;
         top.receiveShadow = true;
@@ -874,40 +1124,65 @@ export function mountBotOffice3D(
     // ------------------------------------------------------------------
     const amenitySpots: AmenitySpot[] = [];
 
-    const addZoneSign = (x: number, y: number, z: number, title: string, subtitle: string, accentHex: string) => {
+    const addZoneSign = (
+        x: number,
+        y: number,
+        z: number,
+        title: string,
+        subtitle: string,
+        accentHex: string,
+    ) => {
         const tex = makeZoneSignTexture(title, subtitle, accentHex, isDark);
-        const sMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+        const sMat = new THREE.SpriteMaterial({
+            map: tex,
+            transparent: true,
+            depthWrite: false,
+        });
         const sprite = new THREE.Sprite(sMat);
         sprite.position.set(x, y, z);
         sprite.scale.set(3.2, 0.75, 1);
         scene.add(sprite);
+        scaleTracked.push({ obj: sprite, baseW: 3.2, baseH: 0.75 });
         disposables.push(tex, sMat);
     };
 
     // A. Coffee Bar & Pantry (Tiled floor, wood counter, marble top, menu board, espresso)
     const tileTex = makeTileFloorTexture(isDark);
     const cafeFloorGeo = new THREE.BoxGeometry(8.2, 0.03, 5.2);
-    const cafeFloorMat = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.4 });
+    const cafeFloorMat = new THREE.MeshStandardMaterial({
+        map: tileTex,
+        roughness: 0.4,
+    });
     const cafeFloor = new THREE.Mesh(cafeFloorGeo, cafeFloorMat);
     cafeFloor.position.set(7.5, 0.015, -1.5);
     cafeFloor.receiveShadow = true;
     scene.add(cafeFloor);
 
     const barGeo = new THREE.BoxGeometry(4.4, 0.92, 1.0);
-    const barMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.55 });
+    const barMat = new THREE.MeshStandardMaterial({
+        color: 0x78350f,
+        roughness: 0.55,
+    });
     const coffeeBar = new THREE.Mesh(barGeo, barMat);
     coffeeBar.position.set(7.5, 0.46, -2.6);
     coffeeBar.castShadow = true;
     scene.add(coffeeBar);
 
     const marbleGeo = new THREE.BoxGeometry(4.5, 0.08, 1.1);
-    const marbleMat = new THREE.MeshStandardMaterial({ color: isDark ? 0x334155 : 0xf8fafc, roughness: 0.2 });
+    const marbleMat = new THREE.MeshStandardMaterial({
+        color: isDark ? 0x334155 : 0xf8fafc,
+        roughness: 0.2,
+    });
     const marbleTop = new THREE.Mesh(marbleGeo, marbleMat);
     marbleTop.position.set(7.5, 0.95, -2.6);
     scene.add(marbleTop);
 
     const espressoGeo = new THREE.BoxGeometry(0.75, 0.62, 0.52);
-    const espressoMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.25 });
+    const espressoMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        metalness: 0.75,
+        roughness: 0.25,
+    });
     const espresso = new THREE.Mesh(espressoGeo, espressoMat);
     espresso.position.set(7.5, 1.3, -2.6);
     espresso.castShadow = true;
@@ -922,7 +1197,10 @@ export function mountBotOffice3D(
 
     const stoolSeatGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.08, 16);
     const stoolLegGeo = new THREE.CylinderGeometry(0.06, 0.14, 0.52, 12);
-    const stoolMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.6 });
+    const stoolMat = new THREE.MeshStandardMaterial({
+        color: 0x92400e,
+        roughness: 0.6,
+    });
     [-1.35, 0, 1.35].forEach((dx, i) => {
         const seat = new THREE.Mesh(stoolSeatGeo, stoolMat);
         seat.position.set(7.5 + dx, 0.55, -1.45);
@@ -939,7 +1217,14 @@ export function mountBotOffice3D(
             occupiedBy: null,
         });
     });
-    addZoneSign(7.5, 0.45, 0.75, 'Coffee Bar', 'Espresso & quick breaks', '#f59e0b');
+    addZoneSign(
+        7.5,
+        0.45,
+        0.75,
+        'Coffee Bar',
+        'Espresso & quick breaks',
+        '#f59e0b',
+    );
     disposables.push(
         tileTex,
         cafeFloorGeo,
@@ -961,14 +1246,20 @@ export function mountBotOffice3D(
     // B. Collaboration & Briefing Hub (Woven rug, oak round table, laptops, whiteboard)
     const hubRugTex = makeRugTexture(isDark ? '#064e3b' : '#d1fae5', '#10b981');
     const hubRugGeo = new THREE.BoxGeometry(6.8, 0.025, 5.0);
-    const hubRugMat = new THREE.MeshStandardMaterial({ map: hubRugTex, roughness: 0.95 });
+    const hubRugMat = new THREE.MeshStandardMaterial({
+        map: hubRugTex,
+        roughness: 0.95,
+    });
     const hubRug = new THREE.Mesh(hubRugGeo, hubRugMat);
     hubRug.position.set(0.5, 0.015, 5.2);
     hubRug.receiveShadow = true;
     scene.add(hubRug);
 
     const hubTableGeo = new THREE.CylinderGeometry(1.45, 1.45, 0.09, 28);
-    const hubTableMat = new THREE.MeshStandardMaterial({ color: isDark ? 0x78350f : 0xd97706, roughness: 0.45 });
+    const hubTableMat = new THREE.MeshStandardMaterial({
+        color: isDark ? 0x78350f : 0xd97706,
+        roughness: 0.45,
+    });
     const hubTable = new THREE.Mesh(hubTableGeo, hubTableMat);
     hubTable.position.set(0.5, 0.72, 5.0);
     hubTable.castShadow = true;
@@ -1008,20 +1299,47 @@ export function mountBotOffice3D(
             occupiedBy: null,
         });
     });
-    addZoneSign(0.5, 0.45, 7.35, 'Collaboration Hub', 'Briefings & lounge dialogue', '#10b981');
-    disposables.push(hubRugTex, hubRugGeo, hubRugMat, hubTableGeo, hubTableMat, hubPedGeo, wbTex, wbGeo, wbMat, wbStandGeo);
+    addZoneSign(
+        0.5,
+        0.45,
+        7.35,
+        'Collaboration Hub',
+        'Briefings & lounge dialogue',
+        '#10b981',
+    );
+    disposables.push(
+        hubRugTex,
+        hubRugGeo,
+        hubRugMat,
+        hubTableGeo,
+        hubTableMat,
+        hubPedGeo,
+        wbTex,
+        wbGeo,
+        wbMat,
+        wbStandGeo,
+    );
 
     // C. Gaming & Arcade Station (Animated live game TV + credenza + arcade cabinet + beanbags)
-    const gameRugTex = makeRugTexture(isDark ? '#2e1065' : '#ede9fe', '#8b5cf6');
+    const gameRugTex = makeRugTexture(
+        isDark ? '#2e1065' : '#ede9fe',
+        '#8b5cf6',
+    );
     const gameRugGeo = new THREE.BoxGeometry(7.4, 0.025, 4.8);
-    const gameRugMat = new THREE.MeshStandardMaterial({ map: gameRugTex, roughness: 0.95 });
+    const gameRugMat = new THREE.MeshStandardMaterial({
+        map: gameRugTex,
+        roughness: 0.95,
+    });
     const gameRug = new THREE.Mesh(gameRugGeo, gameRugMat);
     gameRug.position.set(8.2, 0.015, 4.0);
     gameRug.receiveShadow = true;
     scene.add(gameRug);
 
     const credenzaGeo = new THREE.BoxGeometry(3.4, 0.55, 0.75);
-    const credenzaMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 });
+    const credenzaMat = new THREE.MeshStandardMaterial({
+        color: 0x18181b,
+        roughness: 0.5,
+    });
     const credenza = new THREE.Mesh(credenzaGeo, credenzaMat);
     credenza.position.set(8.2, 0.28, 2.1);
     credenza.castShadow = true;
@@ -1047,7 +1365,10 @@ export function mountBotOffice3D(
 
     // Arcade cabinet
     const arcadeBodyGeo = new THREE.BoxGeometry(0.95, 1.85, 0.8);
-    const arcadeBodyMat = new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.4 });
+    const arcadeBodyMat = new THREE.MeshStandardMaterial({
+        color: 0x1e1b4b,
+        roughness: 0.4,
+    });
     const arcade = new THREE.Mesh(arcadeBodyGeo, arcadeBodyMat);
     arcade.position.set(11.1, 0.93, 2.3);
     arcade.castShadow = true;
@@ -1068,7 +1389,10 @@ export function mountBotOffice3D(
     const beanColors = [0x7c3aed, 0xdb2777, 0x2563eb];
     const beanGeo = new THREE.SphereGeometry(0.45, 16, 12);
     [-1.45, 0, 1.45].forEach((dx, i) => {
-        const bMat = new THREE.MeshStandardMaterial({ color: beanColors[i], roughness: 0.85 });
+        const bMat = new THREE.MeshStandardMaterial({
+            color: beanColors[i],
+            roughness: 0.85,
+        });
         const bean = new THREE.Mesh(beanGeo, bMat);
         bean.scale.set(1.1, 0.62, 1.1);
         bean.position.set(8.2 + dx, 0.25, 4.3);
@@ -1078,12 +1402,19 @@ export function mountBotOffice3D(
         amenitySpots.push({
             id: `gaming-${i}`,
             activity: 'gaming',
-            pos: new THREE.Vector3(8.2 + dx, 0, 4.3),
+            pos: new THREE.Vector3(8.2 + dx, 0, 3.4),
             lookAt: new THREE.Vector3(8.2 + dx * 0.35, 0, 2.1),
             occupiedBy: null,
         });
     });
-    addZoneSign(8.2, 0.45, 6.1, 'Gaming Station', 'Live arcade & console breaks', '#a855f7');
+    addZoneSign(
+        8.2,
+        0.45,
+        6.1,
+        'Gaming Station',
+        'Live arcade & console breaks',
+        '#a855f7',
+    );
     disposables.push(
         gameRugTex,
         gameRugGeo,
@@ -1105,16 +1436,25 @@ export function mountBotOffice3D(
     // D. Nap & Recharge Lounge (Cozy rug, upholstered daybeds with pillows, warm lamp)
     const napRugTex = makeRugTexture(isDark ? '#172554' : '#dbeafe', '#3b82f6');
     const napRugGeo = new THREE.BoxGeometry(7.4, 0.025, 3.6);
-    const napRugMat = new THREE.MeshStandardMaterial({ map: napRugTex, roughness: 0.95 });
+    const napRugMat = new THREE.MeshStandardMaterial({
+        map: napRugTex,
+        roughness: 0.95,
+    });
     const napRug = new THREE.Mesh(napRugGeo, napRugMat);
     napRug.position.set(8.2, 0.015, 8.7);
     napRug.receiveShadow = true;
     scene.add(napRug);
 
     const podBaseGeo = new THREE.BoxGeometry(1.85, 0.38, 1.15);
-    const podBaseMat = new THREE.MeshStandardMaterial({ color: isDark ? 0x1e3a8a : 0x60a5fa, roughness: 0.85 });
+    const podBaseMat = new THREE.MeshStandardMaterial({
+        color: isDark ? 0x1e3a8a : 0x60a5fa,
+        roughness: 0.85,
+    });
     const pillowGeo = new THREE.BoxGeometry(0.45, 0.18, 0.72);
-    const pillowMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9 });
+    const pillowMat = new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        roughness: 0.9,
+    });
     [-2.2, 0, 2.2].forEach((dx, i) => {
         const pod = new THREE.Mesh(podBaseGeo, podBaseMat);
         pod.position.set(8.2 + dx, 0.2, 8.6);
@@ -1131,23 +1471,39 @@ export function mountBotOffice3D(
             pos: new THREE.Vector3(8.2 + dx, 0, 8.6),
             lookAt: new THREE.Vector3(8.2 + dx, 0, 7.0),
             occupiedBy: null,
+            lift: 0.4,
         });
     });
-    addZoneSign(8.2, 0.45, 10.25, 'Nap & Recharge', 'Daybeds & quiet rest', '#3b82f6');
-    disposables.push(napRugTex, napRugGeo, napRugMat, podBaseGeo, podBaseMat, pillowGeo, pillowMat);
+    addZoneSign(
+        8.2,
+        0.45,
+        10.25,
+        'Nap & Recharge',
+        'Daybeds & quiet rest',
+        '#3b82f6',
+    );
+    disposables.push(
+        napRugTex,
+        napRugGeo,
+        napRugMat,
+        podBaseGeo,
+        podBaseMat,
+        pillowGeo,
+        pillowMat,
+    );
 
     // Decorative potted plants
     const potGeo = new THREE.CylinderGeometry(0.32, 0.24, 0.5, 16);
-    const potMat = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.7 });
+    const potMat = new THREE.MeshStandardMaterial({
+        color: 0x9a3412,
+        roughness: 0.7,
+    });
     const leafGeo = new THREE.DodecahedronGeometry(0.52, 0);
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
-    [
-        [-12.6, -9.8],
-        [12.6, -9.8],
-        [-3.6, 8.6],
-        [12.6, 1.5],
-        [-12.6, 8.6],
-    ].forEach(([px, pz]) => {
+    const leafMat = new THREE.MeshStandardMaterial({
+        color: 0x15803d,
+        roughness: 0.8,
+    });
+    PLANT_POSITIONS.forEach(([px, pz]) => {
         const pot = new THREE.Mesh(potGeo, potMat);
         pot.position.set(px, 0.25, pz);
         pot.castShadow = true;
@@ -1163,224 +1519,51 @@ export function mountBotOffice3D(
     // ------------------------------------------------------------------
     // 2.5 Navigation Grid & A* Obstacle Avoidance
     // ------------------------------------------------------------------
-    const NAV_CELL = 0.5;
-    const NAV_MIN_X = -13.5;
-    const NAV_MAX_X = 13.5;
-    const NAV_MIN_Z = -10.5;
-    const NAV_MAX_Z = 10.5;
-    const NAV_COLS = Math.round((NAV_MAX_X - NAV_MIN_X) / NAV_CELL) + 1;
-    const NAV_ROWS = Math.round((NAV_MAX_Z - NAV_MIN_Z) / NAV_CELL) + 1;
-    const navBlocked = new Uint8Array(NAV_COLS * NAV_ROWS);
+    const navGrid = buildOfficeNavGrid(officeCoords);
 
-    const markBlockedRect = (minX: number, maxX: number, minZ: number, maxZ: number): void => {
-        const c0 = Math.max(0, Math.floor((minX - NAV_MIN_X) / NAV_CELL));
-        const c1 = Math.min(NAV_COLS - 1, Math.ceil((maxX - NAV_MIN_X) / NAV_CELL));
-        const r0 = Math.max(0, Math.floor((minZ - NAV_MIN_Z) / NAV_CELL));
-        const r1 = Math.min(NAV_ROWS - 1, Math.ceil((maxZ - NAV_MIN_Z) / NAV_CELL));
-        for (let r = r0; r <= r1; r++) {
-            for (let c = c0; c <= c1; c++) {
-                navBlocked[r * NAV_COLS + c] = 1;
-            }
+    /**
+     * Plans a route and reports whether the bot can actually get there. An
+     * unreachable goal leaves the actor where it is instead of walking it
+     * straight through the furniture.
+     */
+    const trySetDestination = (
+        actor: BotActor,
+        dest: THREE.Vector3,
+        lookAt: THREE.Vector3,
+    ): boolean => {
+        actor.target.copy(dest);
+        actor.lookAt.copy(lookAt);
+        actor.path = findPath(navGrid, actor.pos, dest).map(
+            (point) => new THREE.Vector3(point.x, 0, point.z),
+        );
+
+        if (
+            actor.path.length === 0 &&
+            Math.hypot(dest.x - actor.pos.x, dest.z - actor.pos.z) > 0.25
+        ) {
+            actor.target.copy(actor.pos);
+
+            return false;
         }
-    };
 
-    const markBlockedCircle = (cx: number, cz: number, radius: number): void => {
-        const c0 = Math.max(0, Math.floor((cx - radius - NAV_MIN_X) / NAV_CELL));
-        const c1 = Math.min(NAV_COLS - 1, Math.ceil((cx + radius - NAV_MIN_X) / NAV_CELL));
-        const r0 = Math.max(0, Math.floor((cz - radius - NAV_MIN_Z) / NAV_CELL));
-        const r1 = Math.min(NAV_ROWS - 1, Math.ceil((cz + radius - NAV_MIN_Z) / NAV_CELL));
-        const rSq = radius * radius;
-        for (let r = r0; r <= r1; r++) {
-            const wz = NAV_MIN_Z + r * NAV_CELL;
-            for (let c = c0; c <= c1; c++) {
-                const wx = NAV_MIN_X + c * NAV_CELL;
-                if ((wx - cx) * (wx - cx) + (wz - cz) * (wz - cz) <= rSq) {
-                    navBlocked[r * NAV_COLS + c] = 1;
-                }
-            }
-        }
-    };
-
-    // Office partitions & desks (front doorway stays open!)
-    const margin = 0.35;
-    officeCoords.forEach(([ox, oz]) => {
-        // Back glass wall
-        markBlockedRect(ox - 2.0 - margin, ox + 2.0 + margin, oz - 1.8 - margin, oz - 1.7 + margin);
-        // Left & right glass walls
-        markBlockedRect(ox - 2.0 - margin, ox - 2.0 + margin, oz - 1.7, oz + 1.6);
-        markBlockedRect(ox + 2.0 - margin, ox + 2.0 + margin, oz - 1.7, oz + 1.6);
-        // Desk
-        markBlockedRect(ox - 0.95 - margin, ox + 0.95 + margin, oz - 1.22 - margin, oz - 0.34 + margin);
-    });
-
-    // Coffee Bar counter & wall
-    markBlockedRect(5.2 - margin, 9.8 + margin, -3.15 - margin, -2.05 + margin);
-    // Collaboration Hub round table & whiteboard
-    markBlockedCircle(0.5, 5.0, 1.5 + margin);
-    markBlockedRect(-0.9 - margin, 1.9 + margin, 2.6 - margin, 2.9 + margin);
-    // Gaming credenza & arcade
-    markBlockedRect(6.5 - margin, 9.9 + margin, 1.7 - margin, 2.5 + margin);
-    markBlockedRect(10.6 - margin, 11.6 + margin, 1.9 - margin, 2.7 + margin);
-    // Potted plants
-    [
-        [-12.6, -9.8],
-        [12.6, -9.8],
-        [-3.6, 8.6],
-        [12.6, 1.5],
-        [-12.6, 8.6],
-    ].forEach(([px, pz]) => markBlockedCircle(px, pz, 0.55));
-
-    const worldToGrid = (x: number, z: number): [number, number] => [
-        Math.max(0, Math.min(NAV_COLS - 1, Math.round((x - NAV_MIN_X) / NAV_CELL))),
-        Math.max(0, Math.min(NAV_ROWS - 1, Math.round((z - NAV_MIN_Z) / NAV_CELL))),
-    ];
-
-    const gridToWorld = (c: number, r: number): THREE.Vector3 =>
-        new THREE.Vector3(NAV_MIN_X + c * NAV_CELL, 0, NAV_MIN_Z + r * NAV_CELL);
-
-    const nearestWalkable = (c: number, r: number): [number, number] => {
-        if (navBlocked[r * NAV_COLS + c] === 0) return [c, r];
-        for (let rad = 1; rad <= 6; rad++) {
-            for (let dr = -rad; dr <= rad; dr++) {
-                for (let dc = -rad; dc <= rad; dc++) {
-                    const nc = c + dc;
-                    const nr = r + dr;
-                    if (nc >= 0 && nc < NAV_COLS && nr >= 0 && nr < NAV_ROWS && navBlocked[nr * NAV_COLS + nc] === 0) {
-                        return [nc, nr];
-                    }
-                }
-            }
-        }
-        return [c, r];
-    };
-
-    const hasLineOfSight = (a: THREE.Vector3, b: THREE.Vector3): boolean => {
-        const dist = Math.hypot(b.x - a.x, b.z - a.z);
-        const steps = Math.ceil(dist / (NAV_CELL * 0.5));
-        for (let i = 1; i < steps; i++) {
-            const t = i / steps;
-            const [c, r] = worldToGrid(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
-            if (navBlocked[r * NAV_COLS + c] === 1) return false;
-        }
         return true;
     };
 
-    const findPath = (from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] => {
-        if (hasLineOfSight(from, to)) {
-            return [to.clone()];
-        }
-
-        const [sc0, sr0] = worldToGrid(from.x, from.z);
-        const [gc0, gr0] = worldToGrid(to.x, to.z);
-        const [sc, sr] = nearestWalkable(sc0, sr0);
-        const [gc, gr] = nearestWalkable(gc0, gr0);
-
-        const total = NAV_COLS * NAV_ROWS;
-        const gScore = new Float32Array(total).fill(Infinity);
-        const fScore = new Float32Array(total).fill(Infinity);
-        const cameFrom = new Int32Array(total).fill(-1);
-        const closed = new Uint8Array(total);
-
-        const startIdx = sr * NAV_COLS + sc;
-        const goalIdx = gr * NAV_COLS + gc;
-        gScore[startIdx] = 0;
-        fScore[startIdx] = Math.hypot(gc - sc, gr - sr);
-        const open: number[] = [startIdx];
-
-        const dirs: Array<[number, number, number]> = [
-            [1, 0, 1],
-            [-1, 0, 1],
-            [0, 1, 1],
-            [0, -1, 1],
-            [1, 1, 1.414],
-            [1, -1, 1.414],
-            [-1, 1, 1.414],
-            [-1, -1, 1.414],
-        ];
-
-        let found = false;
-        while (open.length > 0) {
-            let bestPos = 0;
-            for (let i = 1; i < open.length; i++) {
-                if (fScore[open[i]] < fScore[open[bestPos]]) bestPos = i;
-            }
-            const curr = open.splice(bestPos, 1)[0];
-            if (curr === goalIdx) {
-                found = true;
-                break;
-            }
-            if (closed[curr]) continue;
-            closed[curr] = 1;
-
-            const cc = curr % NAV_COLS;
-            const cr = Math.floor(curr / NAV_COLS);
-
-            for (const [dc, dr, cost] of dirs) {
-                const nc = cc + dc;
-                const nr = cr + dr;
-                if (nc < 0 || nc >= NAV_COLS || nr < 0 || nr >= NAV_ROWS) continue;
-                const nIdx = nr * NAV_COLS + nc;
-                if (closed[nIdx] || navBlocked[nIdx]) continue;
-                // Prevent cutting corners diagonally
-                if (dc !== 0 && dr !== 0) {
-                    if (navBlocked[cr * NAV_COLS + nc] || navBlocked[nr * NAV_COLS + cc]) continue;
-                }
-                const tentative = gScore[curr] + cost;
-                if (tentative < gScore[nIdx]) {
-                    cameFrom[nIdx] = curr;
-                    gScore[nIdx] = tentative;
-                    fScore[nIdx] = tentative + Math.hypot(gc - nc, gr - nr);
-                    open.push(nIdx);
-                }
-            }
-        }
-
-        if (!found) {
-            return [to.clone()];
-        }
-
-        const raw: THREE.Vector3[] = [];
-        let cur = goalIdx;
-        while (cur !== -1 && cur !== startIdx) {
-            raw.push(gridToWorld(cur % NAV_COLS, Math.floor(cur / NAV_COLS)));
-            cur = cameFrom[cur];
-        }
-        raw.reverse();
-        if (raw.length > 0) {
-            raw[raw.length - 1] = to.clone();
-        } else {
-            raw.push(to.clone());
-        }
-
-        // Smooth waypoints using line-of-sight
-        const smoothed: THREE.Vector3[] = [];
-        let anchor = from.clone();
-        let idx = 0;
-        while (idx < raw.length) {
-            let furthest = idx;
-            for (let j = raw.length - 1; j > idx; j--) {
-                if (hasLineOfSight(anchor, raw[j])) {
-                    furthest = j;
-                    break;
-                }
-            }
-            smoothed.push(raw[furthest]);
-            anchor = raw[furthest];
-            idx = furthest + 1;
-        }
-        return smoothed;
-    };
-
-    const setActorDestination = (actor: BotActor, dest: THREE.Vector3, lookAt: THREE.Vector3): void => {
-        actor.target.copy(dest);
-        actor.lookAt.copy(lookAt);
-        actor.path = findPath(actor.pos, dest);
+    const setActorDestination = (
+        actor: BotActor,
+        dest: THREE.Vector3,
+        lookAt: THREE.Vector3,
+    ): void => {
+        trySetDestination(actor, dest, lookAt);
     };
 
     // ------------------------------------------------------------------
     // 3. Bot Actors with Distinct Outfit Colors & Autonomous Decisions
     // ------------------------------------------------------------------
     const actors = new Map<number, BotActor>();
+    // Cached for the hover raycast: rebuilding this array on every pointer move
+    // was the most expensive thing the canvas did.
+    let actorGroups: THREE.Object3D[] = [];
     const bubbles: SpeechBubble[] = [];
     const seenMessageIds = new Set<number>();
     const pendingBubbleTimeouts = new Set<number>();
@@ -1397,18 +1580,39 @@ export function mountBotOffice3D(
     };
 
     const refreshNameplate = (actor: BotActor): void => {
+        // While en route the badge names the destination, so a walking bot no
+        // longer claims to be somewhere it has not reached yet.
+        const walking = actor.path.length > 0;
         const tag =
             actor.data.op_state === 'sleeping'
-                ? ACTIVITY_BADGE[actor.activity]
+                ? walking
+                    ? `→ ${ACTIVITY_BADGE[actor.activity]}`
+                    : ACTIVITY_BADGE[actor.activity]
                 : actor.data.op_label;
+        const labelKey = `${actor.data.name}|${tag}|${actor.data.is_coordinator ? 1 : 0}`;
+        if (labelKey === actor.labelKey) {
+            return;
+        }
+        actor.labelKey = labelKey;
         const outfitHex = `#${actor.outfitColor.toString(16).padStart(6, '0')}`;
-        const tex = makeNameplateTexture(actor.data.name, tag, outfitHex, actor.data.is_coordinator, isDark);
+        const tex = makeNameplateTexture(
+            actor.data.name,
+            tag,
+            outfitHex,
+            actor.data.is_coordinator,
+            isDark,
+        );
         actor.nameMat.map?.dispose();
         actor.nameMat.map = tex;
         actor.nameMat.needsUpdate = true;
     };
 
-    const assignOfficeSign = (office: OfficeSlot, bot: OfficeBotState): void => {
+    const assignOfficeSign = (
+        office: OfficeSlot,
+        bot: OfficeBotState,
+    ): void => {
+        // The role title is a full sentence, which the small door plate can only
+        // truncate; the name stays legible from the overview zoom.
         const tex = makeOfficeSignTexture(bot.name, bot.is_coordinator, isDark);
         if (office.signSprite && office.signMat) {
             office.signMat.map?.dispose();
@@ -1416,11 +1620,16 @@ export function mountBotOffice3D(
             office.signMat.needsUpdate = true;
             return;
         }
-        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+        const mat = new THREE.SpriteMaterial({
+            map: tex,
+            transparent: true,
+            depthWrite: false,
+        });
         const sprite = new THREE.Sprite(mat);
         sprite.position.set(0, 1.5, -1.72);
         sprite.scale.set(2.3, 0.52, 1);
         office.group.add(sprite);
+        scaleTracked.push({ obj: sprite, baseW: 2.3, baseH: 0.52 });
         office.signSprite = sprite;
         office.signMat = mat;
         disposables.push(mat);
@@ -1429,44 +1638,94 @@ export function mountBotOffice3D(
     const pickIdleDecision = (actor: BotActor): void => {
         releaseSpot(actor);
 
-        const choices: IdleActivity[] = ['coffee', 'gaming', 'nap', 'socialize', 'desk'];
+        const choices: IdleActivity[] = [
+            'coffee',
+            'gaming',
+            'nap',
+            'socialize',
+            'desk',
+        ];
         const choice = choices[Math.floor(Math.random() * choices.length)];
 
         if (choice !== 'desk') {
-            const freeSpots = amenitySpots.filter((s) => s.activity === choice && s.occupiedBy === null);
+            const freeSpots = amenitySpots.filter(
+                (s) => s.activity === choice && s.occupiedBy === null,
+            );
+
             if (freeSpots.length > 0) {
-                const chosen = freeSpots[Math.floor(Math.random() * freeSpots.length)];
-                chosen.occupiedBy = actor.id;
-                actor.spotId = chosen.id;
-                actor.activity = choice;
-                setActorDestination(actor, chosen.pos, chosen.lookAt);
-                refreshNameplate(actor);
-                return;
+                const chosen =
+                    freeSpots[Math.floor(Math.random() * freeSpots.length)];
+
+                if (trySetDestination(actor, chosen.pos, chosen.lookAt)) {
+                    chosen.occupiedBy = actor.id;
+                    actor.spotId = chosen.id;
+                    actor.activity = choice;
+                    actor.seatLift = chosen.lift ?? 0;
+                    refreshNameplate(actor);
+
+                    return;
+                }
             }
         }
 
         const office = officeSlots[actor.officeIndex % officeSlots.length];
         actor.activity = 'desk';
+        actor.seatLift = 0;
         setActorDestination(actor, office.seatPos, office.lookAt);
         refreshNameplate(actor);
     };
 
-    const createActor = (bot: OfficeBotState, officeIdx: number, colorIdx: number): BotActor => {
-        const officeIndex = bot.is_coordinator ? 2 : officeIdx % officeSlots.length;
-        const office = officeSlots[officeIndex];
+    const contactShadowTex = makeContactShadowTexture();
+    const contactShadowGeo = new THREE.PlaneGeometry(1.15, 1.15);
+    const contactShadowMat = new THREE.MeshBasicMaterial({
+        map: contactShadowTex,
+        transparent: true,
+        opacity: 0.5,
+        depthWrite: false,
+    });
+    disposables.push(contactShadowTex, contactShadowGeo, contactShadowMat);
+
+    // Bots that need a human get a red marker above their head, visible from
+    // the overview zoom where the ring colour is too subtle to spot.
+    const beaconGeo = new THREE.OctahedronGeometry(0.1, 0);
+    const beaconMat = new THREE.MeshStandardMaterial({
+        color: 0xf43f5e,
+        emissive: 0xf43f5e,
+        emissiveIntensity: 1.2,
+        transparent: true,
+        opacity: 0.95,
+    });
+    disposables.push(beaconGeo, beaconMat);
+
+    const needsAttention = (state: string): boolean =>
+        state === 'error' || state === 'paused';
+
+    const createActor = (
+        bot: OfficeBotState,
+        officeIndex: number,
+        colorIndex: number,
+    ): BotActor => {
+        const office = officeSlots[officeIndex % officeSlots.length];
         assignOfficeSign(office, bot);
 
         const outfitColor = bot.is_coordinator
             ? 0xd97706
-            : BOT_OUTFIT_PALETTE[colorIdx % BOT_OUTFIT_PALETTE.length];
+            : BOT_OUTFIT_PALETTE[colorIndex % BOT_OUTFIT_PALETTE.length];
         const statusColor = STATE_COLORS[bot.op_state] ?? 0x3b82f6;
+        // Freed as soon as this bot leaves the floor, not at page teardown.
+        const own: Array<{ dispose: () => void }> = [];
 
         const group = new THREE.Group();
         group.userData = { botId: bot.id };
 
         const bodyGeo = new THREE.CapsuleGeometry(0.26, 0.44, 6, 12);
-        const bodyMat = new THREE.MeshStandardMaterial({ color: outfitColor, roughness: 0.42, metalness: 0.12 });
+        const bodyMat = new THREE.MeshStandardMaterial({
+            color: outfitColor,
+            roughness: 0.42,
+            metalness: 0.12,
+        });
         const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+        own.push(bodyGeo, bodyMat);
         bodyMesh.position.y = 0.56;
         bodyMesh.castShadow = true;
         bodyMesh.userData = { botId: bot.id };
@@ -1474,6 +1733,7 @@ export function mountBotOffice3D(
 
         // Arms
         const armGeo = new THREE.CapsuleGeometry(0.07, 0.28, 4, 8);
+        own.push(armGeo);
         const armL = new THREE.Mesh(armGeo, bodyMat);
         armL.position.set(-0.33, 0.58, 0);
         armL.castShadow = true;
@@ -1485,8 +1745,12 @@ export function mountBotOffice3D(
         group.add(armR);
 
         const headGeo = new THREE.SphereGeometry(0.23, 16, 16);
-        const headMat = new THREE.MeshStandardMaterial({ color: isDark ? 0xe2e8f0 : 0xffffff, roughness: 0.28 });
+        const headMat = new THREE.MeshStandardMaterial({
+            color: isDark ? 0xe2e8f0 : 0xffffff,
+            roughness: 0.28,
+        });
         const headMesh = new THREE.Mesh(headGeo, headMat);
+        own.push(headGeo, headMat);
         headMesh.position.y = 1.14;
         headMesh.castShadow = true;
         headMesh.userData = { botId: bot.id };
@@ -1498,6 +1762,7 @@ export function mountBotOffice3D(
             emissive: statusColor,
             emissiveIntensity: bot.is_active ? 0.75 : 0.15,
         });
+        own.push(visorGeo, visorMat);
         const visor = new THREE.Mesh(visorGeo, visorMat);
         visor.position.set(0, 1.15, 0.18);
         visor.userData = { botId: bot.id };
@@ -1510,10 +1775,20 @@ export function mountBotOffice3D(
             transparent: true,
             opacity: 0.85,
         });
+        own.push(ringGeo, ringMat);
         const ringMesh = new THREE.Mesh(ringGeo, ringMat);
         ringMesh.rotation.x = -Math.PI / 2;
         ringMesh.position.y = 0.05;
         group.add(ringMesh);
+
+        const contactShadow = new THREE.Mesh(
+            contactShadowGeo,
+            contactShadowMat,
+        );
+        contactShadow.rotation.x = -Math.PI / 2;
+        contactShadow.position.y = 0.015;
+        contactShadow.renderOrder = 2;
+        group.add(contactShadow);
 
         let haloMesh: THREE.Mesh | null = null;
         if (bot.is_coordinator) {
@@ -1527,18 +1802,33 @@ export function mountBotOffice3D(
             haloMesh.rotation.x = Math.PI / 2;
             haloMesh.position.y = 1.48;
             group.add(haloMesh);
-            disposables.push(haloGeo, haloMat);
+            own.push(haloGeo, haloMat);
         }
 
         const outfitHex = `#${outfitColor.toString(16).padStart(6, '0')}`;
-        const nameTex = makeNameplateTexture(bot.name, bot.op_label, outfitHex, bot.is_coordinator, isDark);
-        const nameMat = new THREE.SpriteMaterial({ map: nameTex, transparent: true, depthWrite: false });
+        const nameTex = makeNameplateTexture(
+            bot.name,
+            bot.op_label,
+            outfitHex,
+            bot.is_coordinator,
+            isDark,
+        );
+        const nameMat = new THREE.SpriteMaterial({
+            map: nameTex,
+            transparent: true,
+            depthWrite: false,
+        });
         const nameSprite = new THREE.Sprite(nameMat);
-        nameSprite.position.set(0, 1.88, 0);
-        nameSprite.scale.set(2.2, 0.56, 1);
+        nameSprite.position.set(0, 1.92, 0);
+        nameSprite.scale.set(2.2, 0.67, 1);
         group.add(nameSprite);
 
-        disposables.push(bodyGeo, bodyMat, armGeo, headGeo, headMat, visorGeo, visorMat, ringGeo, ringMat, nameMat);
+        own.push(nameMat);
+
+        const beaconMesh = new THREE.Mesh(beaconGeo, beaconMat);
+        beaconMesh.position.y = 1.66;
+        beaconMesh.visible = needsAttention(bot.op_state);
+        group.add(beaconMesh);
 
         group.position.copy(office.seatPos);
         scene.add(group);
@@ -1555,21 +1845,32 @@ export function mountBotOffice3D(
             armR,
             ringMesh,
             haloMesh,
+            beaconMesh,
             nameSprite,
             nameMat,
+            own,
             pos: office.seatPos.clone(),
             target: office.seatPos.clone(),
             lookAt: office.lookAt.clone(),
             activity: 'desk',
-            decisionTimer: 1.5 + officeIdx * 1.4,
+            seatLift: 0,
+            labelKey: '',
+            decisionTimer: 1.5 + officeIndex * 1.4,
             spotId: null,
-            phaseOffset: officeIdx * 1.1,
+            phaseOffset: officeIndex * 1.1,
             chatTarget: null,
             chatLookAt: null,
             chatUntil: 0,
             isSprinting: false,
             path: [],
         };
+
+        scaleTracked.push({
+            obj: nameSprite,
+            baseW: 2.2,
+            baseH: 0.67,
+            owner: bot.id,
+        });
 
         if (bot.op_state === 'sleeping') {
             pickIdleDecision(actor);
@@ -1581,7 +1882,10 @@ export function mountBotOffice3D(
         return actor;
     };
 
-    const spawnBubble = (msg: OfficeChitchatMessage, durationMs: number): void => {
+    const spawnBubble = (
+        msg: OfficeChitchatMessage,
+        durationMs: number,
+    ): void => {
         if (!bubbleLayer || !msg.bot_id) return;
         const existingIdx = bubbles.findIndex((b) => b.botId === msg.bot_id);
         if (existingIdx !== -1) {
@@ -1595,14 +1899,19 @@ export function mountBotOffice3D(
             : '#f59e0b';
 
         const el = document.createElement('div');
-        el.className = 'pointer-events-none absolute -translate-x-1/2 -translate-y-full transition-opacity duration-300';
+        el.className =
+            'pointer-events-none absolute -translate-x-1/2 -translate-y-full transition-opacity duration-300';
         el.style.maxWidth = '185px';
         el.style.width = 'max-content';
         el.style.padding = '5px 9px';
         el.style.borderRadius = '10px';
-        el.style.border = isDark ? '1px solid rgba(255, 255, 255, 0.16)' : '1px solid rgba(15, 23, 42, 0.12)';
+        el.style.border = isDark
+            ? '1px solid rgba(255, 255, 255, 0.16)'
+            : '1px solid rgba(15, 23, 42, 0.12)';
         el.style.boxShadow = '0 6px 18px rgba(0, 0, 0, 0.3)';
-        el.style.backgroundColor = isDark ? 'rgba(24, 24, 27, 0.95)' : 'rgba(255, 255, 255, 0.96)';
+        el.style.backgroundColor = isDark
+            ? 'rgba(24, 24, 27, 0.95)'
+            : 'rgba(255, 255, 255, 0.96)';
         el.style.color = isDark ? '#f4f4f5' : '#18181b';
         el.style.fontSize = '11px';
         el.style.lineHeight = '1.3';
@@ -1645,7 +1954,9 @@ export function mountBotOffice3D(
         tailEl.style.height = '0';
         tailEl.style.borderLeft = '5px solid transparent';
         tailEl.style.borderRight = '5px solid transparent';
-        tailEl.style.borderTop = isDark ? '6px solid rgba(24, 24, 27, 0.95)' : '6px solid rgba(255, 255, 255, 0.96)';
+        tailEl.style.borderTop = isDark
+            ? '6px solid rgba(24, 24, 27, 0.95)'
+            : '6px solid rgba(255, 255, 255, 0.96)';
 
         el.appendChild(headerEl);
         el.appendChild(bodyEl);
@@ -1664,7 +1975,9 @@ export function mountBotOffice3D(
     };
 
     const clearWorkBubble = (botId: number): void => {
-        const idx = bubbles.findIndex((b) => b.botId === botId && b.kind !== 'dialogue');
+        const idx = bubbles.findIndex(
+            (b) => b.botId === botId && b.kind !== 'dialogue',
+        );
         if (idx !== -1) {
             bubbles[idx].element.remove();
             bubbles.splice(idx, 1);
@@ -1673,21 +1986,30 @@ export function mountBotOffice3D(
 
     const spawnWorkBubble = (bot: OfficeBotState, durationMs = 15000): void => {
         if (!bubbleLayer) return;
-        const existingDialogue = bubbles.find((b) => b.botId === bot.id && b.kind === 'dialogue');
+        const existingDialogue = bubbles.find(
+            (b) => b.botId === bot.id && b.kind === 'dialogue',
+        );
         if (existingDialogue) return;
 
         clearWorkBubble(bot.id);
 
         const isQueued = bot.op_state === 'queued';
         const el = document.createElement('div');
-        el.className = 'pointer-events-none absolute -translate-x-1/2 -translate-y-full transition-opacity duration-300';
+        el.className =
+            'pointer-events-none absolute -translate-x-1/2 -translate-y-full transition-opacity duration-300';
         el.style.maxWidth = '185px';
         el.style.width = 'max-content';
         el.style.padding = '5px 9px';
         el.style.borderRadius = '10px';
-        el.style.border = isQueued ? '1px solid rgba(251, 191, 36, 0.5)' : '1px solid rgba(52, 211, 153, 0.5)';
+        el.style.border = isQueued
+            ? '1px solid rgba(251, 191, 36, 0.5)'
+            : '1px solid rgba(52, 211, 153, 0.5)';
         el.style.boxShadow = '0 6px 18px rgba(0, 0, 0, 0.3)';
-        el.style.backgroundColor = isDark ? 'rgba(24, 24, 27, 0.95)' : (isQueued ? 'rgba(255, 251, 235, 0.96)' : 'rgba(236, 253, 245, 0.96)');
+        el.style.backgroundColor = isDark
+            ? 'rgba(24, 24, 27, 0.95)'
+            : isQueued
+              ? 'rgba(255, 251, 235, 0.96)'
+              : 'rgba(236, 253, 245, 0.96)';
         el.style.fontSize = '11px';
         el.style.lineHeight = '1.3';
 
@@ -1698,9 +2020,15 @@ export function mountBotOffice3D(
         headerEl.style.letterSpacing = '0.04em';
         headerEl.style.marginBottom = '2px';
         headerEl.style.color = isQueued
-            ? (isDark ? '#fbbf24' : '#b45309')
-            : (isDark ? '#34d399' : '#047857');
-        headerEl.textContent = isQueued ? `⏳ ${bot.name} · Waiting` : `⚡ ${bot.name} · Working`;
+            ? isDark
+                ? '#fbbf24'
+                : '#b45309'
+            : isDark
+              ? '#34d399'
+              : '#047857';
+        headerEl.textContent = isQueued
+            ? `⏳ ${bot.name} · Waiting`
+            : `⚡ ${bot.name} · Working`;
 
         const bodyEl = document.createElement('div');
         bodyEl.className = 'line-clamp-2';
@@ -1729,25 +2057,37 @@ export function mountBotOffice3D(
             if (!nextIds.has(id)) {
                 releaseSpot(actor);
                 scene.remove(actor.group);
+                actor.own.forEach((resource) => resource.dispose());
+                actor.nameMat.map?.dispose();
                 actors.delete(id);
+                for (let i = scaleTracked.length - 1; i >= 0; i--) {
+                    if (scaleTracked[i].owner === id) {
+                        scaleTracked.splice(i, 1);
+                    }
+                }
             }
         }
 
-        let specialistCounter = 0;
-        let colorCounter = 0;
-        state.bots.forEach((bot) => {
-            const slotSeed = bot.is_coordinator
-                ? 2
-                : specialistCounter === 2
-                  ? (++specialistCounter, specialistCounter++)
-                  : specialistCounter++;
-            const colorIdx = colorCounter === 2 ? (++colorCounter, colorCounter++) : colorCounter++;
+        const assignments = planAssignments(
+            state.bots,
+            officeSlots.length,
+            BOT_OUTFIT_PALETTE.length,
+        );
 
+        state.bots.forEach((bot) => {
+            const assignment = assignments.get(bot.id) ?? {
+                officeIndex: 0,
+                colorIndex: 0,
+            };
             const existing = actors.get(bot.id);
             const statusColor = STATE_COLORS[bot.op_state] ?? 0x3b82f6;
 
             if (!existing) {
-                const created = createActor(bot, slotSeed, colorIdx);
+                const created = createActor(
+                    bot,
+                    assignment.officeIndex,
+                    assignment.colorIndex,
+                );
                 actors.set(bot.id, created);
                 if (bot.op_state === 'working' || bot.op_state === 'queued') {
                     spawnWorkBubble(bot, 14000);
@@ -1758,27 +2098,53 @@ export function mountBotOffice3D(
             const prevState = existing.data.op_state;
             const prevDetail = existing.data.op_detail;
             existing.data = bot;
-            (existing.ringMesh.material as THREE.MeshBasicMaterial).color.setHex(statusColor);
+            (
+                existing.ringMesh.material as THREE.MeshBasicMaterial
+            ).color.setHex(statusColor);
+            existing.beaconMesh.visible = needsAttention(bot.op_state);
 
-            const office = officeSlots[existing.officeIndex % officeSlots.length];
-            const screenTex = bot.op_state === 'working' ? screenTexGreen : bot.is_coordinator ? screenTexGold : screenTexBlue;
+            const office =
+                officeSlots[existing.officeIndex % officeSlots.length];
+            const screenTex =
+                bot.op_state === 'working'
+                    ? screenTexGreen
+                    : bot.is_coordinator
+                      ? screenTexGold
+                      : screenTexBlue;
             office.screenMat.map = screenTex;
             office.screenMat.emissiveMap = screenTex;
             office.screenMat.needsUpdate = true;
 
             if (bot.op_state !== 'sleeping') {
-                releaseSpot(existing);
-                existing.chatTarget = null;
-                existing.chatLookAt = null;
-                existing.activity = 'desk';
-                setActorDestination(existing, office.seatPos, office.lookAt);
+                const chatting =
+                    existing.chatTarget !== null &&
+                    performance.now() < existing.chatUntil;
 
-                if ((bot.op_state === 'working' || bot.op_state === 'queued') && prevState === 'sleeping') {
+                if (!chatting) {
+                    releaseSpot(existing);
+                    existing.chatTarget = null;
+                    existing.chatLookAt = null;
+                    existing.activity = 'desk';
+                    existing.seatLift = 0;
+                    setActorDestination(
+                        existing,
+                        office.seatPos,
+                        office.lookAt,
+                    );
+                }
+
+                if (
+                    (bot.op_state === 'working' || bot.op_state === 'queued') &&
+                    prevState === 'sleeping'
+                ) {
                     existing.isSprinting = true;
                 }
 
                 if (bot.op_state === 'working' || bot.op_state === 'queued') {
-                    if (prevState !== bot.op_state || prevDetail !== bot.op_detail) {
+                    if (
+                        prevState !== bot.op_state ||
+                        prevDetail !== bot.op_detail
+                    ) {
                         spawnWorkBubble(bot, 15000);
                     }
                 } else {
@@ -1793,6 +2159,8 @@ export function mountBotOffice3D(
             }
         });
 
+        actorGroups = Array.from(actors.values()).map((actor) => actor.group);
+
         const newMessages: OfficeChitchatMessage[] = [];
         for (const msg of state.recent_chitchat ?? []) {
             if (!seenMessageIds.has(msg.id)) {
@@ -1801,12 +2169,25 @@ export function mountBotOffice3D(
             }
         }
 
+        // Chitchat ids only need remembering long enough to spot repeats.
+        while (seenMessageIds.size > 200) {
+            const oldest = seenMessageIds.values().next().value;
+
+            if (oldest === undefined) {
+                break;
+            }
+
+            seenMessageIds.delete(oldest);
+        }
+
         if (firstSync) {
             firstSync = false;
             const latestTwo = newMessages.slice(-2);
             const nowMs = Date.now();
             latestTwo.forEach((msg, i) => {
-                const ageMs = msg.posted_at_iso ? nowMs - Date.parse(msg.posted_at_iso) : Infinity;
+                const ageMs = msg.posted_at_iso
+                    ? nowMs - Date.parse(msg.posted_at_iso)
+                    : Infinity;
                 if (ageMs < 10 * 60 * 1000) {
                     const delay = i === 0 ? 0 : 1500;
                     const tId = window.setTimeout(() => {
@@ -1818,19 +2199,31 @@ export function mountBotOffice3D(
             });
         } else if (newMessages.length > 0) {
             const pair = newMessages.slice(-2);
-            const speakerA = pair[0]?.bot_id ? actors.get(pair[0].bot_id) : undefined;
-            const speakerB = pair[1]?.bot_id ? actors.get(pair[1].bot_id) : undefined;
+            const speakerA = pair[0]?.bot_id
+                ? actors.get(pair[0].bot_id)
+                : undefined;
+            const speakerB = pair[1]?.bot_id
+                ? actors.get(pair[1].bot_id)
+                : undefined;
 
             if (speakerA && speakerB && speakerA.id !== speakerB.id) {
                 const useCoffeeSpot = dialogueCounter++ % 2 === 1;
-                const posA = useCoffeeSpot ? new THREE.Vector3(6.2, 0, -0.5) : new THREE.Vector3(-1.65, 0, 5.0);
-                const posB = useCoffeeSpot ? new THREE.Vector3(8.8, 0, -0.5) : new THREE.Vector3(2.65, 0, 5.0);
+                const posA = useCoffeeSpot
+                    ? new THREE.Vector3(6.2, 0, -0.5)
+                    : new THREE.Vector3(-1.65, 0, 5.0);
+                const posB = useCoffeeSpot
+                    ? new THREE.Vector3(8.8, 0, -0.5)
+                    : new THREE.Vector3(2.65, 0, 5.0);
                 speakerA.chatTarget = posA;
                 speakerA.chatLookAt = posB;
-                speakerA.path = findPath(speakerA.pos, posA);
+                speakerA.path = findPath(navGrid, speakerA.pos, posA).map(
+                    (point) => new THREE.Vector3(point.x, 0, point.z),
+                );
                 speakerB.chatTarget = posB;
                 speakerB.chatLookAt = posA;
-                speakerB.path = findPath(speakerB.pos, posB);
+                speakerB.path = findPath(navGrid, speakerB.pos, posB).map(
+                    (point) => new THREE.Vector3(point.x, 0, point.z),
+                );
                 const until = performance.now() + 13500;
                 speakerA.chatUntil = until;
                 speakerB.chatUntil = until;
@@ -1847,36 +2240,186 @@ export function mountBotOffice3D(
         }
     };
 
-    const setCameraPreset = (preset: CameraPreset): void => {
-        if (preset === 'offices') {
-            controls.target.set(-3.0, 0.5, -4.5);
-            camera.position.set(-3.0, 13.5, 9.0);
-        } else if (preset === 'commons') {
-            controls.target.set(3.5, 0.5, 2.2);
-            camera.position.set(3.5, 11.5, 12.5);
-        } else if (preset === 'recreation') {
-            controls.target.set(8.2, 0.5, 5.8);
-            camera.position.set(8.2, 9.5, 14.2);
-        } else {
-            controls.target.set(0, 0.5, 0);
-            camera.position.set(0, 20.5, 23.5);
-        }
-        controls.update();
+    const CAMERA_STORAGE_KEY = 'bot_operations_camera';
+    const CAMERA_PRESETS: Record<
+        CameraPreset,
+        { position: [number, number, number]; target: [number, number, number] }
+    > = {
+        overview: { position: [0, 20.5, 23.5], target: [0, 0.5, 0] },
+        offices: { position: [-3.0, 13.5, 9.0], target: [-3.0, 0.5, -4.5] },
+        commons: { position: [3.5, 11.5, 12.5], target: [3.5, 0.5, 2.2] },
+        recreation: { position: [8.2, 9.5, 14.2], target: [8.2, 0.5, 5.8] },
+        reset: { position: [0, 20.5, 23.5], target: [0, 0.5, 0] },
     };
+
+    let cameraTween: {
+        fromPos: THREE.Vector3;
+        toPos: THREE.Vector3;
+        fromTarget: THREE.Vector3;
+        toTarget: THREE.Vector3;
+        startedAt: number;
+        duration: number;
+    } | null = null;
+
+    const isFiniteTriple = (
+        value: unknown,
+    ): value is [number, number, number] =>
+        Array.isArray(value) &&
+        value.length === 3 &&
+        value.every((entry) => Number.isFinite(entry));
+
+    const persistCamera = (): void => {
+        try {
+            window.localStorage.setItem(
+                CAMERA_STORAGE_KEY,
+                JSON.stringify({
+                    position: camera.position.toArray(),
+                    target: controls.target.toArray(),
+                }),
+            );
+        } catch {
+            // Storage can be unavailable in private mode; the view just resets.
+        }
+    };
+
+    /** Picks up where the last visit left off, when that view is still valid. */
+    const restoreCamera = (): boolean => {
+        try {
+            const raw = window.localStorage.getItem(CAMERA_STORAGE_KEY);
+
+            if (!raw) {
+                return false;
+            }
+
+            const saved = JSON.parse(raw) as {
+                position?: unknown;
+                target?: unknown;
+            };
+
+            if (
+                !isFiniteTriple(saved.position) ||
+                !isFiniteTriple(saved.target)
+            ) {
+                return false;
+            }
+
+            camera.position.fromArray(saved.position);
+            controls.target.fromArray(saved.target);
+            controls.update();
+
+            return true;
+        } catch {
+            return false;
+        }
+    };
+
+    const setCameraPreset = (preset: CameraPreset): void => {
+        const pose = CAMERA_PRESETS[preset] ?? CAMERA_PRESETS.overview;
+        const toPos = new THREE.Vector3().fromArray(pose.position);
+        const toTarget = new THREE.Vector3().fromArray(pose.target);
+
+        if (reduceMotion) {
+            cameraTween = null;
+            camera.position.copy(toPos);
+            controls.target.copy(toTarget);
+            controls.update();
+            persistCamera();
+
+            return;
+        }
+
+        cameraTween = {
+            fromPos: camera.position.clone(),
+            toPos,
+            fromTarget: controls.target.clone(),
+            toTarget,
+            startedAt: performance.now(),
+            duration: 520,
+        };
+    };
+
+    controls.addEventListener('start', () => {
+        cameraTween = null;
+    });
+    controls.addEventListener('end', persistCamera);
+
+    restoreCamera();
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
+    let pointerOverCanvas = false;
+    let hoverDirty = false;
+    let hoverClient = { x: 0, y: 0 };
+    let hoveredBotId: number | null = null;
+    let keyboardFocusId: number | null = null;
+    let lastHoverAt = 0;
 
     const findBotIdFromHit = (object: THREE.Object3D | null): number | null => {
         let cur: THREE.Object3D | null = object;
+
         while (cur) {
             if (typeof cur.userData?.botId === 'number') {
                 return cur.userData.botId as number;
             }
+
             cur = cur.parent;
         }
+
         return null;
+    };
+
+    const pickBotAtPointer = (): number | null => {
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(actorGroups, true);
+
+        return hits.length > 0 ? findBotIdFromHit(hits[0].object) : null;
+    };
+
+    const setPointerFromEvent = (e: PointerEvent): void => {
+        const rect = renderer.domElement.getBoundingClientRect();
+
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        hoverClient = { x: e.clientX, y: e.clientY };
+    };
+
+    const hideTooltip = (): void => {
+        tooltipEl.style.display = 'none';
+        hoveredBotId = null;
+    };
+
+    /** Runs at most once per frame so a fast mouse cannot flood the raycaster. */
+    const updateHover = (): void => {
+        if (!pointerOverCanvas) {
+            hideTooltip();
+            renderer.domElement.style.cursor = 'grab';
+
+            return;
+        }
+
+        const botId = pickBotAtPointer();
+        renderer.domElement.style.cursor = botId !== null ? 'pointer' : 'grab';
+
+        const actor = botId !== null ? actors.get(botId) : undefined;
+
+        if (!actor) {
+            hideTooltip();
+
+            return;
+        }
+
+        if (botId !== hoveredBotId) {
+            tooltipTitleEl.textContent = `${actor.data.name} · ${actor.data.op_label}`;
+            tooltipBodyEl.textContent =
+                actor.data.op_detail || 'No active task';
+        }
+
+        hoveredBotId = botId;
+        const rect = renderer.domElement.getBoundingClientRect();
+        tooltipEl.style.left = `${Math.round(hoverClient.x - rect.left)}px`;
+        tooltipEl.style.top = `${Math.round(hoverClient.y - rect.top - 10)}px`;
+        tooltipEl.style.display = 'block';
     };
 
     const onPointerDown = (e: PointerEvent): void => {
@@ -1884,36 +2427,105 @@ export function mountBotOffice3D(
     };
 
     const onPointerUp = (e: PointerEvent): void => {
-        const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-        if (moved > 6) return;
+        const moved = Math.hypot(
+            e.clientX - pointerDownPos.x,
+            e.clientY - pointerDownPos.y,
+        );
 
-        const rect = renderer.domElement.getBoundingClientRect();
-        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        raycaster.setFromCamera(pointer, camera);
+        if (moved > 6) {
+            return;
+        }
 
-        const hits = raycaster.intersectObjects(Array.from(actors.values()).map((a) => a.group), true);
-        if (hits.length > 0) {
-            const botId = findBotIdFromHit(hits[0].object);
-            if (botId !== null) {
-                callbacks.onSelectBot?.(botId);
-            }
+        setPointerFromEvent(e);
+        const botId = pickBotAtPointer();
+
+        if (botId !== null) {
+            callbacks.onSelectBot?.(botId);
         }
     };
 
     const onPointerMove = (e: PointerEvent): void => {
-        const rect = renderer.domElement.getBoundingClientRect();
-        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        raycaster.setFromCamera(pointer, camera);
-
-        const hits = raycaster.intersectObjects(Array.from(actors.values()).map((a) => a.group), true);
-        renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+        setPointerFromEvent(e);
+        pointerOverCanvas = true;
+        hoverDirty = true;
     };
+
+    const onPointerLeave = (): void => {
+        pointerOverCanvas = false;
+        hoverDirty = true;
+    };
+
+    const announce = (text: string): void => {
+        liveRegion.textContent = text;
+    };
+
+    const onKeyDown = (e: KeyboardEvent): void => {
+        const ids = Array.from(actors.keys()).sort((a, b) => a - b);
+
+        if (ids.length === 0) {
+            return;
+        }
+
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            e.preventDefault();
+            const currentIndex =
+                keyboardFocusId === null ? -1 : ids.indexOf(keyboardFocusId);
+            const nextIndex =
+                e.key === 'ArrowRight'
+                    ? (currentIndex + 1) % ids.length
+                    : currentIndex <= 0
+                      ? ids.length - 1
+                      : currentIndex - 1;
+            keyboardFocusId = ids[nextIndex];
+
+            const actor = actors.get(keyboardFocusId);
+            announce(
+                actor
+                    ? `${actor.data.name}, ${actor.data.op_label}. Press Enter to open.`
+                    : '',
+            );
+
+            return;
+        }
+
+        if ((e.key === 'Enter' || e.key === ' ') && keyboardFocusId !== null) {
+            e.preventDefault();
+            callbacks.onSelectBot?.(keyboardFocusId);
+
+            return;
+        }
+
+        if (e.key === 'Escape') {
+            keyboardFocusId = null;
+            announce('');
+        }
+    };
+
+    // A lost GPU context leaves a dead canvas behind; the page remounts the
+    // scene instead of showing a black rectangle until the tab is reloaded.
+    const onContextLost = (event: Event): void => {
+        event.preventDefault();
+        stopLoop();
+        callbacks.onContextLost?.();
+    };
+
+    renderer.domElement.tabIndex = 0;
+    renderer.domElement.setAttribute('role', 'application');
+    renderer.domElement.setAttribute(
+        'aria-label',
+        'Interactive 3D office floor. Use the left and right arrow keys to step through bots and Enter to open one.',
+    );
 
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerleave', onPointerLeave);
+    renderer.domElement.addEventListener('keydown', onKeyDown);
+    renderer.domElement.addEventListener(
+        'webglcontextlost',
+        onContextLost,
+        false,
+    );
 
     const resize = (): void => {
         const w = Math.max(container.clientWidth, 320);
@@ -1923,18 +2535,111 @@ export function mountBotOffice3D(
         renderer.setSize(w, h);
     };
 
-    const resizeObserver = new ResizeObserver(() => resize());
-    resizeObserver.observe(container);
+    const resizeObserver =
+        typeof ResizeObserver !== 'undefined'
+            ? new ResizeObserver(() => resize())
+            : null;
+    resizeObserver?.observe(container);
 
     let rafId = 0;
     let prevTime = performance.now();
+    let loopRunning = false;
+    let destroyed = false;
+    let intersecting = true;
+    let pageVisible = document.visibilityState !== 'hidden';
+    let pixelRatioStep = maxPixelRatio;
+    let perfWarmup = 60;
+    let perfSamples = 0;
+    let perfTotal = 0;
     const projVec = new THREE.Vector3();
+    const spriteWorldPos = new THREE.Vector3();
+
+    const startLoop = (): void => {
+        if (loopRunning || destroyed) {
+            return;
+        }
+        loopRunning = true;
+        prevTime = performance.now();
+        rafId = requestAnimationFrame(animate);
+    };
+
+    const stopLoop = (): void => {
+        if (!loopRunning) {
+            return;
+        }
+        loopRunning = false;
+        cancelAnimationFrame(rafId);
+    };
+
+    const syncLoop = (): void => {
+        if (destroyed) {
+            return;
+        }
+        if (intersecting && pageVisible) {
+            resize();
+            startLoop();
+        } else {
+            stopLoop();
+        }
+    };
+
+    const intersectionObserver =
+        typeof IntersectionObserver !== 'undefined'
+            ? new IntersectionObserver(
+                  (entries) => {
+                      const last = entries[entries.length - 1];
+                      intersecting = last?.isIntersecting ?? true;
+                      syncLoop();
+                  },
+                  { threshold: 0.01 },
+              )
+            : null;
+    intersectionObserver?.observe(container);
+
+    const onVisibilityChange = (): void => {
+        pageVisible = document.visibilityState !== 'hidden';
+        syncLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const animate = (now: number): void => {
+        if (!loopRunning) {
+            return;
+        }
         rafId = requestAnimationFrame(animate);
         const dt = Math.min((now - prevTime) / 1000, 0.1);
         prevTime = now;
         const elapsed = now / 1000;
+
+        // Hover work is capped at one raycast per frame (and re-checked twice a
+        // second) instead of once per pointer event.
+        if (hoverDirty || (pointerOverCanvas && now - lastHoverAt > 500)) {
+            hoverDirty = false;
+            lastHoverAt = now;
+            updateHover();
+        }
+
+        if (pixelRatioStep > 1) {
+            if (perfWarmup > 0) {
+                perfWarmup--;
+            } else {
+                perfSamples++;
+                perfTotal += dt;
+
+                if (perfSamples >= 90) {
+                    // Slower than ~42fps: drop the drawing buffer instead of
+                    // grinding on a device that cannot afford it.
+                    if (perfTotal / perfSamples > 0.024) {
+                        pixelRatioStep = 1;
+                        renderer.setPixelRatio(1);
+                        resize();
+                    }
+
+                    perfSamples = 0;
+                    perfTotal = 0;
+                }
+            }
+        }
 
         liveGame.tick(elapsed);
 
@@ -1955,11 +2660,17 @@ export function mountBotOffice3D(
                 }
             }
 
-            while (actor.path.length > 1 && Math.hypot(actor.path[0].x - actor.pos.x, actor.path[0].z - actor.pos.z) < 0.16) {
+            while (
+                actor.path.length > 1 &&
+                Math.hypot(
+                    actor.path[0].x - actor.pos.x,
+                    actor.path[0].z - actor.pos.z,
+                ) < 0.16
+            ) {
                 actor.path.shift();
             }
 
-            const dest = actor.path[0] ?? (actor.chatTarget ?? actor.target);
+            const dest = actor.path[0] ?? actor.chatTarget ?? actor.target;
             const diff = dest.clone().sub(actor.pos);
             diff.y = 0;
             const dist = diff.length();
@@ -1975,19 +2686,34 @@ export function mountBotOffice3D(
 
                 const bounceFreq = actor.isSprinting ? 15.0 : 8.5;
                 const bounceAmp = actor.isSprinting ? 0.11 : 0.07;
-                actor.group.position.y = Math.abs(Math.sin(elapsed * bounceFreq + actor.phaseOffset)) * bounceAmp;
-                actor.bodyMesh.rotation.x = actor.isSprinting ? 0.16 : 0;
+                actor.group.position.y = reduceMotion
+                    ? 0
+                    : Math.abs(
+                          Math.sin(elapsed * bounceFreq + actor.phaseOffset),
+                      ) * bounceAmp;
+                actor.bodyMesh.rotation.x =
+                    actor.isSprinting && !reduceMotion ? 0.16 : 0;
 
                 // Walking / sprinting arm swing
                 const swingFreq = actor.isSprinting ? 15.5 : 9.0;
                 const swingAmp = actor.isSprinting ? 0.95 : 0.55;
-                const swing = Math.sin(elapsed * swingFreq + actor.phaseOffset) * swingAmp;
+                const swing = reduceMotion
+                    ? 0
+                    : Math.sin(elapsed * swingFreq + actor.phaseOffset) *
+                      swingAmp;
                 actor.armL.rotation.x = swing;
                 actor.armR.rotation.x = -swing;
             } else {
+                const justArrived = actor.path.length > 0;
+
                 if (actor.path.length > 0) {
                     actor.path.shift();
                 }
+
+                if (justArrived) {
+                    refreshNameplate(actor);
+                }
+
                 actor.isSprinting = false;
                 actor.bodyMesh.rotation.x = 0;
 
@@ -1997,28 +2723,82 @@ export function mountBotOffice3D(
                     actor.group.rotation.y = Math.atan2(lookDiff.x, lookDiff.z);
                 }
 
-                if (actor.activity === 'nap' && actor.data.op_state === 'sleeping' && !actor.chatTarget) {
-                    actor.group.position.y = 0.16 + Math.sin(elapsed * 1.6 + actor.phaseOffset) * 0.015;
+                let targetY = actor.seatLift;
+
+                if (reduceMotion) {
                     actor.armL.rotation.x = 0;
                     actor.armR.rotation.x = 0;
-                } else if (actor.activity === 'gaming' && actor.data.op_state === 'sleeping' && !actor.chatTarget) {
-                    actor.group.position.y = Math.abs(Math.sin(elapsed * 4.5 + actor.phaseOffset)) * 0.04;
-                    actor.armL.rotation.x = -0.7 + Math.sin(elapsed * 12) * 0.15;
-                    actor.armR.rotation.x = -0.7 + Math.cos(elapsed * 12) * 0.15;
-                } else if (actor.data.op_state === 'working' || actor.activity === 'desk') {
-                    actor.group.position.y = Math.sin(elapsed * 2.4 + actor.phaseOffset) * 0.02;
-                    actor.armL.rotation.x = -0.5 + Math.sin(elapsed * 10) * 0.08;
-                    actor.armR.rotation.x = -0.5 + Math.cos(elapsed * 10) * 0.08;
+                } else if (
+                    actor.activity === 'nap' &&
+                    actor.data.op_state === 'sleeping' &&
+                    !actor.chatTarget
+                ) {
+                    targetY =
+                        actor.seatLift +
+                        Math.sin(elapsed * 1.6 + actor.phaseOffset) * 0.015;
+                    actor.armL.rotation.x = 0;
+                    actor.armR.rotation.x = 0;
+                } else if (
+                    actor.activity === 'gaming' &&
+                    actor.data.op_state === 'sleeping' &&
+                    !actor.chatTarget
+                ) {
+                    targetY =
+                        actor.seatLift +
+                        Math.abs(Math.sin(elapsed * 4.5 + actor.phaseOffset)) *
+                            0.04;
+                    actor.armL.rotation.x =
+                        -0.7 + Math.sin(elapsed * 12) * 0.15;
+                    actor.armR.rotation.x =
+                        -0.7 + Math.cos(elapsed * 12) * 0.15;
+                } else if (
+                    actor.data.op_state === 'working' ||
+                    actor.activity === 'desk'
+                ) {
+                    targetY =
+                        actor.seatLift +
+                        Math.sin(elapsed * 2.4 + actor.phaseOffset) * 0.02;
+                    actor.armL.rotation.x =
+                        -0.5 + Math.sin(elapsed * 10) * 0.08;
+                    actor.armR.rotation.x =
+                        -0.5 + Math.cos(elapsed * 10) * 0.08;
                 } else {
-                    actor.group.position.y = 0;
                     actor.armL.rotation.x = 0;
                     actor.armR.rotation.x = 0;
                 }
+
+                actor.group.position.y +=
+                    (targetY - actor.group.position.y) * Math.min(1, dt * 12);
             }
 
             if (actor.haloMesh) {
-                actor.haloMesh.position.y = 1.48 + Math.sin(elapsed * 2 + actor.phaseOffset) * 0.04;
+                actor.haloMesh.position.y = reduceMotion
+                    ? 1.48
+                    : 1.48 + Math.sin(elapsed * 2 + actor.phaseOffset) * 0.04;
             }
+
+            if (actor.beaconMesh.visible) {
+                actor.beaconMesh.rotation.y = reduceMotion ? 0 : elapsed * 2.2;
+                actor.beaconMesh.scale.setScalar(
+                    reduceMotion ? 1 : 1 + Math.sin(elapsed * 4.5) * 0.18,
+                );
+            }
+
+            // Keyboard focus is drawn on the floor ring, so arrow keys show
+            // sighted users which bot the announcement refers to.
+            actor.ringMesh.scale.setScalar(
+                actor.id === keyboardFocusId ? 1.55 : 1,
+            );
+        }
+
+        for (const entry of scaleTracked) {
+            entry.obj.getWorldPosition(spriteWorldPos);
+            const factor = THREE.MathUtils.clamp(
+                camera.position.distanceTo(spriteWorldPos) / 31,
+                0.7,
+                1.4,
+            );
+            entry.obj.scale.set(entry.baseW * factor, entry.baseH * factor, 1);
         }
 
         const canvasW = renderer.domElement.clientWidth;
@@ -2046,7 +2826,11 @@ export function mountBotOffice3D(
                 continue;
             }
 
-            projVec.set(actor.group.position.x, actor.group.position.y + 2.35, actor.group.position.z);
+            projVec.set(
+                actor.group.position.x,
+                actor.group.position.y + 2.35,
+                actor.group.position.z,
+            );
             projVec.project(camera);
 
             if (projVec.z > 1) {
@@ -2056,8 +2840,17 @@ export function mountBotOffice3D(
 
             const w = Math.max(b.element.offsetWidth || 200, 120);
             const h = Math.max(b.element.offsetHeight || 56, 40);
-            const x = Math.max(w / 2 + 8, Math.min(canvasW - w / 2 - 8, (projVec.x * 0.5 + 0.5) * canvasW));
-            const y = Math.max(h + 8, Math.min(canvasH - 8, (-projVec.y * 0.5 + 0.5) * canvasH));
+            const x = Math.max(
+                w / 2 + 8,
+                Math.min(
+                    canvasW - w / 2 - 8,
+                    (projVec.x * 0.5 + 0.5) * canvasW,
+                ),
+            );
+            const y = Math.max(
+                h + 8,
+                Math.min(canvasH - 8, (-projVec.y * 0.5 + 0.5) * canvasH),
+            );
 
             placed.push({ bubble: b, x, y, w, h });
         }
@@ -2070,12 +2863,14 @@ export function mountBotOffice3D(
                 for (let j = i + 1; j < placed.length; j++) {
                     const a = placed[i];
                     const b = placed[j];
-                    const overlapX = (a.w + b.w) / 2 + pad - Math.abs(a.x - b.x);
+                    const overlapX =
+                        (a.w + b.w) / 2 + pad - Math.abs(a.x - b.x);
                     if (overlapX <= 0) continue;
 
                     const aTop = a.y - a.h;
                     const bTop = b.y - b.h;
-                    const overlapY = Math.min(a.y, b.y) - Math.max(aTop, bTop) + pad;
+                    const overlapY =
+                        Math.min(a.y, b.y) - Math.max(aTop, bTop) + pad;
                     if (overlapY <= 0) continue;
 
                     // Stack higher bubble upward so neither obscures the other
@@ -2094,31 +2889,72 @@ export function mountBotOffice3D(
             p.bubble.element.style.opacity = '1';
         }
 
+        if (cameraTween) {
+            const progress = Math.min(
+                1,
+                (now - cameraTween.startedAt) / cameraTween.duration,
+            );
+            const eased = 1 - Math.pow(1 - progress, 3);
+            camera.position.lerpVectors(
+                cameraTween.fromPos,
+                cameraTween.toPos,
+                eased,
+            );
+            controls.target.lerpVectors(
+                cameraTween.fromTarget,
+                cameraTween.toTarget,
+                eased,
+            );
+
+            if (progress >= 1) {
+                cameraTween = null;
+                persistCamera();
+            }
+        }
+
         controls.update();
         renderer.render(scene, camera);
     };
 
     update(initialState);
-    rafId = requestAnimationFrame(animate);
+    startLoop();
 
     const destroy = (): void => {
-        cancelAnimationFrame(rafId);
+        destroyed = true;
+        stopLoop();
         for (const tId of pendingBubbleTimeouts) {
             clearTimeout(tId);
         }
         pendingBubbleTimeouts.clear();
-        resizeObserver.disconnect();
+        resizeObserver?.disconnect();
+        intersectionObserver?.disconnect();
+        document.removeEventListener('visibilitychange', onVisibilityChange);
         renderer.domElement.removeEventListener('pointerdown', onPointerDown);
         renderer.domElement.removeEventListener('pointerup', onPointerUp);
         renderer.domElement.removeEventListener('pointermove', onPointerMove);
+        renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
+        renderer.domElement.removeEventListener('keydown', onKeyDown);
+        renderer.domElement.removeEventListener(
+            'webglcontextlost',
+            onContextLost,
+        );
+        persistCamera();
         controls.dispose();
         for (const b of bubbles) {
             b.element.remove();
         }
         bubbles.length = 0;
+        for (const actor of actors.values()) {
+            actor.own.forEach((resource) => resource.dispose());
+            actor.nameMat.map?.dispose();
+        }
+        actors.clear();
+        tooltipEl.remove();
+        liveRegion.remove();
         for (const d of disposables) {
             d.dispose();
         }
+        renderer.domElement.remove();
         renderer.dispose();
     };
 

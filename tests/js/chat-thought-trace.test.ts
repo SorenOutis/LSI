@@ -130,7 +130,7 @@ describe('chatActivity helpers', () => {
         expect(researchStep.icon).toBe('globe');
         expect(researchStep.pills[0]).toEqual({
             dot: 'slate',
-            code: 'WIKI',
+            code: 'WEB',
             label: 'Photosynthesis',
         });
 

@@ -163,7 +163,15 @@ abstract class PendingWriteTool
                 ->first();
         }
 
-        return null;
+        // A student who has not been placed in any workspace yet (no workspace
+        // membership and no section) can still be graded once the admin picks a
+        // section in their own workspace. Students that already belong to a
+        // different workspace stay out of reach here.
+        return User::query()
+            ->where($applyIdentifierFilter)
+            ->whereDoesntHave('workspaces')
+            ->whereDoesntHave('sections')
+            ->first();
     }
 
     protected function resolveUserByIdentifiers(int|string|null $identifier = null, ?string $name = null, ?string $email = null): ?User

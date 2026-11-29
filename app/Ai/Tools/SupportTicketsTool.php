@@ -2,6 +2,7 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Support\ToolList;
 use App\Models\SupportTicket;
 use App\Support\WorkspaceContext;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -58,16 +59,20 @@ class SupportTicketsTool implements Tool
             ->map(fn ($total) => (int) $total)
             ->all();
 
-        $tickets = (clone $base)
-            ->when($status === 'active', fn ($query) => $query->whereIn('status', [
+        $query = (clone $base)
+            ->when($status === 'active', fn ($builder) => $builder->whereIn('status', [
                 SupportTicket::STATUS_OPEN,
                 SupportTicket::STATUS_IN_PROGRESS,
             ]))
-            ->when(! in_array($status, ['active', 'all'], true), fn ($query) => $query->where('status', $status))
-            ->when($priority !== '', fn ($query) => $query->where('priority', $priority))
-            ->when($search, fn ($query) => $query->where(fn ($sub) => $sub
+            ->when(! in_array($status, ['active', 'all'], true), fn ($builder) => $builder->where('status', $status))
+            ->when($priority !== '', fn ($builder) => $builder->where('priority', $priority))
+            ->when($search, fn ($builder) => $builder->where(fn ($sub) => $sub
                 ->where('subject', 'like', "%{$search}%")
-                ->orWhere('message', 'like', "%{$search}%")))
+                ->orWhere('message', 'like', "%{$search}%")));
+
+        $total = (clone $query)->count();
+
+        $tickets = $query
             ->with('user:id,name,email')
             ->withCount('replies')
             ->withMax('replies', 'created_at')
@@ -93,12 +98,12 @@ class SupportTicketsTool implements Tool
                     ? (string) $ticket->replies_max_created_at
                     : null,
             ])
-            ->values();
+            ->values()
+            ->all();
 
-        return json_encode([
+        return ToolList::json('tickets', $tickets, $total, [
             'counts_by_status' => $counts,
             'filter' => $status,
-            'tickets' => $tickets,
             'note' => 'Use reply_support_ticket to draft a staged reply (and optionally resolve the ticket); the administrator still has to approve it.',
         ]);
     }

@@ -3,7 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Models\Exam;
-use App\Services\TopicResearchService;
+use App\Services\WebResearchService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -47,21 +47,29 @@ class GenerateExamQuestionsTool extends PendingWriteTool implements Tool
 
         $topic = trim((string) ($request['topic'] ?? '')) ?: null;
         $sourceText = trim((string) ($request['source_text'] ?? ''));
+        $sources = [];
 
         if ($sourceText === '' && $topic !== null) {
             try {
-                $researcher = app(TopicResearchService::class);
-                $researched = $researcher->research($topic);
-                if ($researched && mb_strlen($researched) > 100) {
-                    $sourceText = $researched;
+                $researcher = app(WebResearchService::class);
+                $research = $researcher->research($topic, 3);
+                if (($research['sources'] ?? []) !== []) {
+                    $sourceText = $researcher->brief($research, 30000);
+                    $sources = collect($research['sources'])
+                        ->map(fn (array $source): array => [
+                            'n' => (int) $source['n'],
+                            'title' => (string) $source['title'],
+                            'url' => (string) $source['url'],
+                        ])
+                        ->all();
                 }
             } catch (\Throwable) {
-                // Ignore network issues and fall back to required check
+                // Ignore network issues and fall back to the validation below.
             }
         }
 
         if ($sourceText === '') {
-            return 'Error: source_text is required.';
+            return 'Error: provide source_text, or a topic that live web research can find sources for.';
         }
         if (mb_strlen($sourceText) > 32000) {
             return 'Error: source_text is too long (maximum 32,000 characters). Split the material into a smaller question-generation action.';
@@ -93,6 +101,9 @@ class GenerateExamQuestionsTool extends PendingWriteTool implements Tool
             ->map(fn (int $count, string $type): string => self::TYPE_LABELS[$type].": {$count}")
             ->values()
             ->all();
+        $referenceSummary = $sources === []
+            ? 'Admin-supplied source material (no live research used)'
+            : collect($sources)->map(fn (array $source): string => "[{$source['n']}] {$source['title']} — {$source['url']}")->implode("\n");
 
         return $this->stageAction(
             'generate_exam_questions',
@@ -107,6 +118,7 @@ class GenerateExamQuestionsTool extends PendingWriteTool implements Tool
                 'type_counts' => $counts,
                 'points' => $points,
                 'instructions' => $instructions,
+                'sources' => $sources,
             ],
             [
                 ['field' => 'Target exam', 'before' => "{$exam->title} (#{$exam->id})", 'after' => "Private AI question draft for {$exam->title} (#{$exam->id}) — teacher approval still required"],
@@ -116,6 +128,7 @@ class GenerateExamQuestionsTool extends PendingWriteTool implements Tool
                 ['field' => 'Points per question', 'before' => null, 'after' => $points],
                 ['field' => 'Part instructions', 'before' => null, 'after' => $instructions ?: 'Default instructions by question type'],
                 ['field' => 'Source material', 'before' => null, 'after' => $sourceText],
+                ['field' => 'References (live research)', 'before' => null, 'after' => $referenceSummary],
             ],
         );
     }
@@ -124,7 +137,7 @@ class GenerateExamQuestionsTool extends PendingWriteTool implements Tool
     {
         return [
             'exam_id' => $schema->integer()->description('Target exam ID from exams_admin.')->required(),
-            'source_text' => $schema->string()->description('Source material for the questions.')->required(),
+            'source_text' => $schema->string()->description('Optional source material. Omit it to research the topic online automatically and cite real URLs.'),
             'topic' => $schema->string()->description('Optional topic/title to focus on.'),
             'difficulty' => $schema->string()->description('easy, medium, or hard (default medium).'),
             'multiple_choice' => $schema->integer()->description('Multiple choice count (0–30).'),

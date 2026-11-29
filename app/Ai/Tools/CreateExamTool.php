@@ -218,10 +218,14 @@ class CreateExamTool extends PendingWriteTool implements Tool
 
         $preview = ExamDraftPresenter::buildChangesPreview($payload, $sectionLabel);
 
+        $summary = $questions === []
+            ? "Create the {$examStatus} exam \"{$title}\" for {$sectionLabel} with NO questions yet — items must be added in the Exam Preview before students can take it."
+            : "Create the {$examStatus} exam \"{$title}\" for {$sectionLabel} with ".count($questions).' question(s).';
+
         $stagedMessage = $this->stageAction(
             'create_exam',
             'Create draft exam',
-            "Create the {$examStatus} exam \"{$title}\" for {$sectionLabel}.",
+            $summary,
             $payload,
             $preview,
         );

@@ -44,6 +44,7 @@ use App\Ai\Tools\ManageLessonTool;
 use App\Ai\Tools\ManageMaintenanceTool;
 use App\Ai\Tools\PlatformCountsTool;
 use App\Ai\Tools\PostAnnouncementTool;
+use App\Ai\Tools\ReadUrlTool;
 use App\Ai\Tools\RecordActivityTaskScoreTool;
 use App\Ai\Tools\RecordGradeTool;
 use App\Ai\Tools\RememberBotMemory;
@@ -101,6 +102,7 @@ final class ToolRegistry
         'announcements_admin' => ['class' => AnnouncementsAdminTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'materials_admin' => ['class' => LearningMaterialsAdminTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'research_topic' => ['class' => ResearchTopicTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
+        'read_url' => ['class' => ReadUrlTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'activity_tasks_admin' => ['class' => ActivityTasksAdminTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'submissions_to_grade' => ['class' => SubmissionsToGradeTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'grades_admin' => ['class' => AdminGradesTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],

@@ -30,7 +30,7 @@ class GradeSubmissionTool extends PendingWriteTool implements Tool
         $submission = ExamSubmission::query()
             ->whereKey($submissionId)
             ->whereHas('exam', fn ($q) => $q->where('workspace_id', $this->workspaceId()))
-            ->with(['user:id,name', 'exam:id,title'])
+            ->with(['user:id,name', 'exam:id,title', 'exam.parts'])
             ->first();
 
         if (! $submission) {
@@ -42,6 +42,19 @@ class GradeSubmissionTool extends PendingWriteTool implements Tool
         }
 
         $score = (float) $request['score'];
+
+        if ($score < 0) {
+            return 'Error: score cannot be negative.';
+        }
+
+        $totalPoints = round((float) $submission->exam?->parts->sum(
+            fn ($part): float => $part->totalPoints(),
+        ), 2);
+
+        if ($totalPoints > 0 && $score > $totalPoints) {
+            return "Error: score {$score} exceeds the exam's total points ({$totalPoints}). Grades cannot exceed the maximum.";
+        }
+
         $feedback = trim((string) ($request['feedback'] ?? '')) ?: null;
 
         $studentName = $submission->user?->name ?? "Student #{$submission->user_id}";

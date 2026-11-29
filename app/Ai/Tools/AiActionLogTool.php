@@ -81,11 +81,18 @@ class AiActionLogTool implements Tool
                 'result' => $action->result ? Str::limit((string) $action->result, 200) : null,
                 'error' => $action->error ? Str::limit((string) $action->error, 200) : null,
             ])
-            ->values();
+            ->values()
+            ->all();
+
+        $total = array_sum($counts);
+        $returned = count($rows);
 
         return json_encode([
             'window_days' => $days,
-            'total_in_window' => array_sum($counts),
+            'total' => $total,
+            'total_in_window' => $total,
+            'returned' => $returned,
+            'has_more' => $total > $returned,
             'counts_by_status' => $counts,
             'actions' => $rows,
             'note' => 'Every write requested through the assistant requires human approval; executed rows were approved by an administrator, pending rows are still awaiting review.',

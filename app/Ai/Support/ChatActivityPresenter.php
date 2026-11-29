@@ -34,6 +34,7 @@ final class ChatActivityPresenter
         'announcements_admin' => ['icon' => 'megaphone', 'label' => 'Reading school announcements'],
         'materials_admin' => ['icon' => 'book', 'label' => 'Reading learning materials'],
         'research_topic' => ['icon' => 'globe', 'label' => 'Researching the topic'],
+        'read_url' => ['icon' => 'globe', 'label' => 'Reading the page'],
         'activity_tasks_admin' => ['icon' => 'file-text', 'label' => 'Checking activity tasks'],
         'submissions_to_grade' => ['icon' => 'file-text', 'label' => 'Reviewing submissions to grade'],
         'grades_admin' => ['icon' => 'chart', 'label' => 'Reviewing student grades'],
@@ -187,8 +188,16 @@ final class ChatActivityPresenter
         if ($toolName === 'research_topic' && ! empty($arguments['topic'])) {
             $pills[] = [
                 'dot' => 'slate',
-                'code' => 'WIKI',
+                'code' => 'WEB',
                 'label' => Str::limit($sanitize((string) $arguments['topic']), 44),
+                'tag' => null,
+            ];
+        } elseif ($toolName === 'read_url' && ! empty($arguments['url'])) {
+            $host = (string) parse_url((string) $arguments['url'], PHP_URL_HOST);
+            $pills[] = [
+                'dot' => 'slate',
+                'code' => 'URL',
+                'label' => Str::limit($sanitize($host !== '' ? $host : (string) $arguments['url']), 44),
                 'tag' => null,
             ];
         } elseif ($toolName === 'delegate_to_bot' && ! empty($arguments['bot'])) {

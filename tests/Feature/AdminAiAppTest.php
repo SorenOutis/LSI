@@ -179,6 +179,10 @@ it('renders the in-panel Echo AI copilot trigger and slide-over drawer across th
         ->assertSee('data-echo-copilot-trigger', escape: false)
         ->assertSee('data-echo-copilot-drawer', escape: false)
         ->assertSee('data-dashboard-echo-trigger', escape: false)
+        ->assertSee('aria-modal="true"', escape: false)
+        ->assertSee('aria-labelledby="echo-copilot-title"', escape: false)
+        ->assertSee('id="echo-copilot-title"', escape: false)
+        ->assertSee('overscroll-contain', escape: false)
         ->assertSee('Ask Echo AI');
 
     Setting::setGlobal('admin_ai_chat_enabled', '0');

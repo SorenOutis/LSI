@@ -66,6 +66,7 @@ const TOOL_DESCRIPTIONS: Record<string, ToolMeta> = {
         label: 'Reading school announcements',
     },
     research_topic: { icon: 'globe', label: 'Researching the topic' },
+    read_url: { icon: 'globe', label: 'Reading the page' },
     create_exam: {
         icon: 'pen',
         label: 'Preparing the exam draft',
@@ -147,8 +148,24 @@ export function describeToolStep(
     ) {
         pills.push({
             dot: 'slate',
-            code: 'WIKI',
+            code: 'WEB',
             label: truncate(args.topic),
+        });
+    } else if (
+        toolName === 'read_url' &&
+        typeof args.url === 'string' &&
+        args.url.trim()
+    ) {
+        let host = args.url.trim();
+        try {
+            host = new URL(args.url).hostname || host;
+        } catch {
+            // Keep the raw URL when it is not parseable.
+        }
+        pills.push({
+            dot: 'slate',
+            code: 'URL',
+            label: truncate(host),
         });
     } else if (meta.write) {
         const title = args.title || args.name;
