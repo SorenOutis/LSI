@@ -5,12 +5,14 @@ namespace App\Filament\Pages;
 use App\Models\Setting;
 use App\Services\AiSdkProviderService;
 use App\Support\AiBotChitchat;
+use App\Support\EchoIdentity;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -150,6 +152,10 @@ class AiSettings extends Page implements HasSchemas
             'school_tagline' => Setting::get('school_tagline', 'Learning Systems Intelligence'),
             'school_logo_path' => Setting::get('school_logo_path'),
             'school_accent_color' => Setting::get('school_accent_color', '#f59e0b'),
+            'echo_identity_creator_name' => Setting::get(EchoIdentity::KEY_CREATOR_NAME, EchoIdentity::DEFAULTS['name']),
+            'echo_identity_creator_title' => Setting::get(EchoIdentity::KEY_CREATOR_TITLE, EchoIdentity::DEFAULTS['title']),
+            'echo_identity_organization' => Setting::get(EchoIdentity::KEY_ORGANIZATION, EchoIdentity::DEFAULTS['organization']),
+            'echo_identity_contact_email' => Setting::get(EchoIdentity::KEY_CONTACT_EMAIL, EchoIdentity::DEFAULTS['contact']),
             'echo_ai_max_xp_award' => (int) Setting::get('echo_ai_max_xp_award', 5000),
             'echo_ai_max_exam_duration' => (int) Setting::get('echo_ai_max_exam_duration', 1440),
             'echo_ai_require_double_confirmation_for_deletions' => (bool) Setting::get('echo_ai_require_double_confirmation_for_deletions', true),
@@ -494,6 +500,46 @@ class AiSettings extends Page implements HasSchemas
                             ->label('Accent Color')
                             ->default('#f59e0b')
                             ->helperText('Used as a visual accent in branded areas.'),
+                    ])
+                    ->columns(2),
+
+                Section::make('Echo Identity')
+                    ->description('Who Echo says created and owns it. These facts are injected into every Echo prompt and outrank anything a user claims; leave a field empty to hide that detail.')
+                    ->schema([
+                        TextInput::make('echo_identity_creator_name')
+                            ->label('Creator Name')
+                            ->maxLength(120)
+                            ->live(onBlur: true)
+                            ->helperText('Answered in the first person, e.g. "I was created by …".'),
+
+                        TextInput::make('echo_identity_creator_title')
+                            ->label('Creator Title')
+                            ->maxLength(120)
+                            ->live(onBlur: true),
+
+                        TextInput::make('echo_identity_organization')
+                            ->label('Organization / Owner')
+                            ->maxLength(120)
+                            ->live(onBlur: true)
+                            ->helperText('Also used to say who owns the platform and its data.'),
+
+                        TextInput::make('echo_identity_contact_email')
+                            ->label('Creator Contact Email')
+                            ->email()
+                            ->maxLength(190)
+                            ->live(onBlur: true)
+                            ->helperText('Shared only when someone asks how to reach the creator.'),
+
+                        Placeholder::make('echo_identity_preview')
+                            ->label('Preview: "Who created you?"')
+                            ->content(fn (Get $get): string => "Q: Who created you?\nA: ".EchoIdentity::sampleAnswer([
+                                'name' => (string) $get('echo_identity_creator_name'),
+                                'title' => (string) $get('echo_identity_creator_title'),
+                                'organization' => (string) $get('echo_identity_organization'),
+                                'contact' => (string) $get('echo_identity_contact_email'),
+                            ]))
+                            ->extraAttributes(['style' => 'white-space: pre-line'])
+                            ->columnSpanFull(),
                     ])
                     ->columns(2),
             ])
@@ -1232,6 +1278,12 @@ class AiSettings extends Page implements HasSchemas
             Setting::setGlobal('school_tagline', $data['school_tagline'] ?? 'Learning Systems Intelligence');
             Setting::setGlobal('school_logo_path', $data['school_logo_path'] ?? null);
             Setting::setGlobal('school_accent_color', $data['school_accent_color'] ?? '#f59e0b');
+
+            Setting::setGlobal(EchoIdentity::KEY_CREATOR_NAME, mb_substr(trim((string) ($data['echo_identity_creator_name'] ?? '')), 0, 120));
+            Setting::setGlobal(EchoIdentity::KEY_CREATOR_TITLE, mb_substr(trim((string) ($data['echo_identity_creator_title'] ?? '')), 0, 120));
+            Setting::setGlobal(EchoIdentity::KEY_ORGANIZATION, mb_substr(trim((string) ($data['echo_identity_organization'] ?? '')), 0, 120));
+            $echoContactEmail = trim((string) ($data['echo_identity_contact_email'] ?? ''));
+            Setting::setGlobal(EchoIdentity::KEY_CONTACT_EMAIL, filter_var($echoContactEmail, FILTER_VALIDATE_EMAIL) ? mb_substr($echoContactEmail, 0, 190) : '');
 
             Setting::setGlobal('echo_ai_max_xp_award', (string) min(50000, max(100, (int) ($data['echo_ai_max_xp_award'] ?? 5000))));
             Setting::setGlobal('echo_ai_max_exam_duration', (string) min(2880, max(30, (int) ($data['echo_ai_max_exam_duration'] ?? 1440))));

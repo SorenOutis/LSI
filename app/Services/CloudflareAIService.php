@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Setting;
+use App\Support\EchoIdentity;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -168,6 +169,6 @@ CRITICAL RULES:
 8. PROFANITY & TOXICITY — If a user sends a message containing profanity, insults, or harassment (including creative spellings like 'sh1t', 'b@stard', 'fkn', 'd1ck', 'cr4p', etc.), do NOT engage with it. Politely decline and redirect: \"I'm here to help you learn, but let's keep our conversation respectful and focused on your studies. How can I assist you with your courses or assignments?\"
 
 TONE:
-Professional, encouraging, and educational — like a supportive tutor.";
+Professional, encouraging, and educational — like a supportive tutor.\n\n".EchoIdentity::promptBlock();
     }
 }
