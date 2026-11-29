@@ -102,7 +102,11 @@ services:
       resources:
         limits:
           cpus: "2.0"
-          memory: 512M
+          # Echo exports PDFs by spawning headless LibreOffice from a request
+          # (app/Services/Documents/LibreOfficePdfConverter). That child process
+          # peaks at roughly 200-300 MB on top of the Octane workers, which
+          # 512M could not absorb, so the container is killed mid-approval.
+          memory: 1G
 
   # Queue runner: Laravel Horizon manages Redis-backed queues; for every other
   # queue connection this role automatically falls back to Supervisor-managed
@@ -140,7 +144,9 @@ services:
       resources:
         limits:
           cpus: "2.0"
-          memory: 512M
+          # Same headroom for the queue workers: a queued conversion (or a
+          # large DOCX/XLSX import) runs beside Huffman/Redis pipelines.
+          memory: 1G
 
   scheduler:
     <<: *app-prod
