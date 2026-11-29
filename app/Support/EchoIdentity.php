@@ -144,9 +144,19 @@ class EchoIdentity
         return $answer;
     }
 
+    /**
+     * Read one fact, falling back to its default when the settings store is
+     * unreachable. Building a prompt must never throw: identity is decoration
+     * for the answer, not a reason to fail a chat turn (or a unit test that
+     * builds the prompt outside a booted application).
+     */
     private static function value(string $key, string $default): string
     {
-        $value = Setting::get($key);
+        try {
+            $value = Setting::get($key);
+        } catch (\Throwable) {
+            return $default;
+        }
 
         if ($value === null) {
             return $default;
