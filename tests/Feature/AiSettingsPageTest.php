@@ -13,6 +13,7 @@ use App\Filament\Pages\AiSettings;
 use App\Filament\Pages\AiUsageDashboard;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\EchoIdentity;
 use Filament\Forms\Components\Repeater;
 use Livewire\Livewire;
 
@@ -297,4 +298,35 @@ it('shows separate toggles for student AI chat and admin AI chat and persists th
     expect(Setting::get('ai_chat_enabled'))->toBe('0')
         ->and(Setting::get('ai_chat_maintenance_message'))->toBe('Student chat maintenance')
         ->and(Setting::get('admin_ai_chat_enabled'))->toBe('0');
+});
+it('exposes and persists the Echo identity facts', function () {
+    $this->actingAs(User::factory()->superAdmin()->create());
+
+    Livewire::test(AiSettings::class)
+        ->assertSchemaComponentExists('echo_identity_creator_name', 'form')
+        ->assertSchemaComponentExists('echo_identity_creator_title', 'form')
+        ->assertSchemaComponentExists('echo_identity_organization', 'form')
+        ->assertSchemaComponentExists('echo_identity_contact_email', 'form')
+        ->assertSchemaComponentExists('echo_identity_preview', 'form')
+        ->assertSet('data.echo_identity_creator_name', 'Soren Outis')
+        ->assertSet('data.echo_identity_contact_email', 'poweredbyrazer022@gmail.com')
+        ->set('data.echo_identity_creator_name', '  Jane Doe  ')
+        ->set('data.echo_identity_creator_title', 'Head of School')
+        ->set('data.echo_identity_organization', 'Acme Academy')
+        ->set('data.echo_identity_contact_email', 'jane@example.com')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Setting::get(EchoIdentity::KEY_CREATOR_NAME))->toBe('Jane Doe')
+        ->and(Setting::get(EchoIdentity::KEY_ORGANIZATION))->toBe('Acme Academy')
+        ->and(EchoIdentity::sampleAnswer())->toContain('I was created by Jane Doe, Head of School.');
+});
+
+it('rejects an invalid creator contact email', function () {
+    $this->actingAs(User::factory()->superAdmin()->create());
+
+    Livewire::test(AiSettings::class)
+        ->set('data.echo_identity_contact_email', 'not-an-email')
+        ->call('save')
+        ->assertHasErrors(['data.echo_identity_contact_email']);
 });

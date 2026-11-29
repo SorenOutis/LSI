@@ -7,6 +7,7 @@ use App\Ai\Skills\AdminAssistantSkill;
 use App\Ai\Support\AdminAssistantIntent;
 use App\Ai\Support\ToolRegistry;
 use App\Services\Documents\PdfConverter;
+use App\Support\EchoIdentity;
 use App\Support\PlatformKnowledge;
 use Laravel\Ai\Attributes\MaxSteps;
 use Laravel\Ai\Contracts\Agent;
@@ -117,6 +118,8 @@ Documents, decks, and workbooks: when the admin asks for a Word file, PowerPoint
         if ($this->userContext) {
             $instructions .= "\n\n{$this->userContext}";
         }
+
+        $instructions .= "\n\n".EchoIdentity::promptBlock();
 
         $instructions .= "\n\n".PlatformKnowledge::adminNotes();
         $instructions .= "\n\nRUNTIME SKILL:\n".AdminAssistantSkill::instructions();
