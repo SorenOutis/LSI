@@ -231,10 +231,74 @@ class AiPolicyEngineService
                 }
             }
 
+            $declaredMax = isset($payload['max_score']) && is_numeric($payload['max_score'])
+                ? (float) $payload['max_score']
+                : null;
+
+            if ($declaredMax !== null && isset($payload['score']) && (float) $payload['score'] > $declaredMax) {
+                $checks[] = [
+                    'label' => 'Score Within Maximum',
+                    'passed' => false,
+                    'explanation' => 'Grade score must not exceed its max_score.',
+                ];
+                $violations[] = 'score_exceeds_max_score';
+
+                return new PolicyEvaluationResult(
+                    policyCode: self::POLICY_OPERATIONAL_SAFETY,
+                    allowed: false,
+                    checks: $checks,
+                    violations: $violations,
+                    reason: "Grade score {$payload['score']} cannot exceed max_score {$declaredMax}.",
+                );
+            }
+
+            if (! empty($payload['changes']) && is_array($payload['changes'])) {
+                $changedScore = $payload['changes']['score'] ?? null;
+                $changedMax = $payload['changes']['max_score'] ?? null;
+
+                if (is_numeric($changedScore) && is_numeric($changedMax) && (float) $changedScore > (float) $changedMax) {
+                    $checks[] = [
+                        'label' => 'Score Within Maximum',
+                        'passed' => false,
+                        'explanation' => 'Grade score must not exceed its max_score.',
+                    ];
+                    $violations[] = 'score_exceeds_max_score';
+
+                    return new PolicyEvaluationResult(
+                        policyCode: self::POLICY_OPERATIONAL_SAFETY,
+                        allowed: false,
+                        checks: $checks,
+                        violations: $violations,
+                        reason: "Grade score {$changedScore} cannot exceed max_score {$changedMax}.",
+                    );
+                }
+            }
+
             if (! empty($payload['items']) && is_array($payload['items'])) {
                 foreach ($payload['items'] as $item) {
                     if (isset($item['score'])) {
                         $itemScore = (float) $item['score'];
+                        $itemMax = isset($item['max_points']) && is_numeric($item['max_points'])
+                            ? (float) $item['max_points']
+                            : null;
+
+                        if ($itemMax !== null && $itemMax > 0 && $itemScore > $itemMax) {
+                            $checks[] = [
+                                'label' => 'Score Within Maximum',
+                                'passed' => false,
+                                'explanation' => 'Activity score must not exceed the task max_points.',
+                            ];
+                            $violations[] = 'score_exceeds_max_score';
+
+                            return new PolicyEvaluationResult(
+                                policyCode: self::POLICY_OPERATIONAL_SAFETY,
+                                allowed: false,
+                                checks: $checks,
+                                violations: $violations,
+                                reason: "Activity score {$itemScore} cannot exceed max_points {$itemMax}.",
+                            );
+                        }
+
                         if ($itemScore < 0 || $itemScore > 1000) {
                             $checks[] = [
                                 'label' => 'Grade Value Invariant (0 - 1000)',

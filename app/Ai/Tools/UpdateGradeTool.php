@@ -88,6 +88,17 @@ class UpdateGradeTool extends PendingWriteTool implements Tool
             return 'No changes were proposed for this grade record.';
         }
 
+        $effectiveScore = (float) ($changes['score'] ?? $grade->score);
+        $effectiveMax = (float) ($changes['max_score'] ?? $grade->max_score);
+
+        if ($effectiveScore < 0) {
+            return 'Error: score cannot be negative.';
+        }
+
+        if ($effectiveScore > $effectiveMax) {
+            return "Error: the resulting score {$effectiveScore} would exceed max_score {$effectiveMax}. Lower the score or raise max_score in the same update.";
+        }
+
         $payload = [
             'grade_id' => $grade->id,
             'expected_updated_at' => $grade->updated_at?->toJSON(),

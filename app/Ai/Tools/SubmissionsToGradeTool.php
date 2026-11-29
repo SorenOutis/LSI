@@ -2,7 +2,9 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Support\ToolList;
 use App\Models\ExamSubmission;
+use App\Support\WorkspaceContext;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -15,33 +17,42 @@ class SubmissionsToGradeTool implements Tool
         return 'submissions_to_grade';
     }
 
-    /**
-     * Get the description of the tool's purpose.
-     */
     public function description(): Stringable|string
     {
-        return 'List exam submissions in the admin\'s workspace that are waiting for grading (pending AI grading, pending review, or where grading failed) — student, exam, status, and when submitted.';
+        return 'List exam submissions waiting for grading (AI review or manual), optionally narrowed to one exam or section. The response always states the true total and whether the list is complete.';
     }
 
-    /**
-     * Execute the tool.
-     */
     public function handle(Request $request): Stringable|string
     {
         $admin = auth()->user();
-
         if (! $admin?->is_admin) {
             return 'Only admins can use this tool.';
         }
 
-        $submissions = ExamSubmission::query()
-            ->with(['user:id,name', 'exam:id,title'])
-            ->where(fn ($query) => $query
+        $workspaceId = app(WorkspaceContext::class)->id();
+        if (! $workspaceId) {
+            return 'Error: no active workspace selected.';
+        }
+
+        $limit = min(max((int) ($request['limit'] ?? 10), 1), 50);
+        $examId = (int) ($request['exam_id'] ?? 0);
+        $sectionId = (int) ($request['section_id'] ?? 0);
+
+        $query = ExamSubmission::query()
+            ->with(['user:id,name', 'exam:id,title,section_id'])
+            ->where(fn ($builder) => $builder
                 ->whereIn('status', ['pending_ai', 'pending_review'])
                 ->orWhere('grading_failed', true))
-            ->whereHas('exam')
+            ->whereHas('exam', fn ($builder) => $builder
+                ->where('workspace_id', $workspaceId)
+                ->when($examId > 0, fn ($sub) => $sub->whereKey($examId))
+                ->when($sectionId > 0, fn ($sub) => $sub->where('section_id', $sectionId)));
+
+        $total = (clone $query)->count();
+
+        $submissions = $query
             ->latest('updated_at')
-            ->limit(10)
+            ->limit($limit)
             ->get()
             ->map(fn (ExamSubmission $submission) => [
                 'id' => $submission->id,
@@ -51,20 +62,26 @@ class SubmissionsToGradeTool implements Tool
                 'grading_failed' => (bool) $submission->grading_failed,
                 'when' => $submission->updated_at?->diffForHumans(),
             ])
-            ->values();
+            ->values()
+            ->all();
 
-        if ($submissions->isEmpty()) {
-            return 'Nothing is waiting for grading — all submissions are up to date.';
-        }
-
-        return json_encode($submissions);
+        return ToolList::json('submissions', $submissions, $total, [
+            'filters' => array_filter([
+                'exam_id' => $examId > 0 ? $examId : null,
+                'section_id' => $sectionId > 0 ? $sectionId : null,
+            ], fn ($value): bool => $value !== null),
+            'message' => $total === 0
+                ? 'Nothing is waiting for grading — all submissions are up to date.'
+                : null,
+        ]);
     }
 
-    /**
-     * Get the tool's schema definition.
-     */
     public function schema(JsonSchema $schema): array
     {
-        return [];
+        return [
+            'exam_id' => $schema->integer()->description('Optional exam ID to list only that exam\'s pending submissions.'),
+            'section_id' => $schema->integer()->description('Optional section ID to list only submissions from one section.'),
+            'limit' => $schema->integer()->description('Maximum submissions to return (1-50, default 10). The response reports the full total.'),
+        ];
     }
 }

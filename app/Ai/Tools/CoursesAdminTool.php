@@ -2,6 +2,7 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Support\ToolList;
 use App\Models\Course;
 use App\Support\WorkspaceContext;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -18,7 +19,7 @@ class CoursesAdminTool implements Tool
 
     public function description(): Stringable|string
     {
-        return 'List all courses in the active workspace with course ID, title, description, module count, and total lessons.';
+        return 'List courses in the active workspace with course ID, title, description, module count, and total lessons. Supports text search and limit; the response always states the true total and whether the list is complete.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -29,12 +30,27 @@ class CoursesAdminTool implements Tool
         }
 
         $workspaceId = app(WorkspaceContext::class)->id();
+        if (! $workspaceId) {
+            return 'Error: no active workspace selected.';
+        }
 
-        $courses = Course::query()
+        $search = trim((string) ($request['search'] ?? ''));
+        $limit = min(max((int) ($request['limit'] ?? 20), 1), 50);
+
+        $query = Course::query()
             ->withoutGlobalScope('workspace')
             ->where('workspace_id', $workspaceId)
             ->withCount('modules')
+            ->when($search !== '', fn ($builder) => $builder
+                ->where(fn ($inner) => $inner
+                    ->where('name', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%")));
+
+        $total = (clone $query)->count();
+
+        $courses = $query
             ->orderBy('name')
+            ->limit($limit)
             ->get()
             ->map(fn (Course $course) => [
                 'id' => $course->id,
@@ -43,17 +59,24 @@ class CoursesAdminTool implements Tool
                 'modules_count' => $course->modules_count,
                 'total_lessons' => (int) ($course->total_lessons ?? 0),
             ])
-            ->values();
+            ->values()
+            ->all();
 
-        if ($courses->isEmpty()) {
-            return 'There are no courses in this workspace yet. You can create one using create_course.';
-        }
-
-        return (string) json_encode($courses);
+        return ToolList::json('courses', $courses, $total, [
+            'filters' => array_filter([
+                'search' => $search !== '' ? $search : null,
+            ], fn ($value): bool => $value !== null),
+            'message' => $total === 0
+                ? 'There are no courses matching in this workspace yet. You can create one using create_course.'
+                : null,
+        ]);
     }
 
     public function schema(JsonSchema $schema): array
     {
-        return [];
+        return [
+            'search' => $schema->string()->description('Optional course name or description search term.'),
+            'limit' => $schema->integer()->description('Maximum courses to return (1-50, default 20). The response reports the full total.'),
+        ];
     }
 }
