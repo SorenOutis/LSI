@@ -3,7 +3,7 @@
 ## Architecture
 
 ```
-Reverse proxy / Load Balancer (TLS) → :8000 → Octane (FrankenPHP)
+Reverse proxy / Load Balancer (TLS) → :8000 → Octane (FrankenPHP) → gotenberg (PDF export)
                                                         ↑ shared Postgres "db"
                        horizon (queue supervisor) ------+-- Redis "redis" (queue)
                        scheduler -----------------------+
@@ -210,6 +210,16 @@ PostgreSQL, that no invalid indexes are left behind.
   Horizon is running (`docker compose ... ps` — the `app` service should be
   `(healthy)`), then confirm `ai_provider` is set to `cloudflare` in
   Platform Settings. Pending jobs sit in Redis until a worker picks them up.
+- Echo renders Word/PowerPoint/Excel files itself; the **PDF export is rendered
+  by the `gotenberg` sidecar** (`gotenberg/gotenberg:8`), which owns
+  LibreOffice in its own container. The app image therefore ships no
+  LibreOffice (~400 MB smaller) and a conversion cannot crowd the Octane
+  workers for memory. The sidecar is capped at 1 CPU / 1 GB, publishes no
+  port, and is reachable only as `http://gotenberg:3000` — the overlay sets
+  `DOCUMENTS_PDF_GOTENBERG_URL` for you; set `DOCUMENTS_PDF_ENABLED=false`
+  to hide the PDF option entirely. Without a sidecar, the converter falls back
+  to a local `soffice` binary (that is how local development works). Budget
+  roughly 2.5–3 GB RAM for the whole stack.
 - **Secrets live only in `.env.production`** (gitignored) — never in the image.
 - The production overlay runs with `read_only: true`, `no-new-privileges`,
   dropped capabilities, `tmpfs /tmp`, and CPU/memory limits. Laravel writes to

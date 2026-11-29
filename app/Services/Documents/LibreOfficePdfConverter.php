@@ -9,8 +9,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Smalot\PdfParser\Parser;
-use Throwable;
 
 /**
  * Converts a rendered office file to PDF with a local LibreOffice install.
@@ -106,18 +104,18 @@ final class LibreOfficePdfConverter implements PdfConverter
                     'stderr' => mb_substr($result['stderr'], 0, 500),
                 ]);
 
-                throw new PdfConversionException('The PDF converter failed. The Word file is still available.');
+                throw new PdfConversionException('Echo could not build the PDF. Try again in a moment.');
             }
 
             $output = $outDir.DIRECTORY_SEPARATOR.'source.pdf';
             if (! File::exists($output)) {
                 Log::error('documents.pdf.failed', ['title' => $title, 'reason' => 'missing_output']);
 
-                throw new PdfConversionException('The PDF converter produced no file. The Word file is still available.');
+                throw new PdfConversionException('Echo could not build the PDF. Try again in a moment.');
             }
 
             $pdf = (string) File::get($output);
-            $pages = $this->pageCount($pdf);
+            $pages = PdfValidator::pageCount($pdf);
 
             Log::info('documents.pdf.converted', [
                 'title' => $title,
@@ -176,7 +174,7 @@ final class LibreOfficePdfConverter implements PdfConverter
                 fclose($pipes[1]);
                 fclose($pipes[2]);
 
-                throw new PdfConversionException('The PDF converter timed out.');
+                throw new PdfConversionException('Echo could not build the PDF in time. Try again in a moment.');
             }
 
             usleep(20000);
@@ -208,25 +206,6 @@ final class LibreOfficePdfConverter implements PdfConverter
             'LANG' => 'C.UTF-8',
             'SAL_USE_VCLPLUGIN' => 'svp',
         ];
-    }
-
-    private function pageCount(string $pdf): int
-    {
-        if (! str_starts_with($pdf, '%PDF-')) {
-            throw new PdfConversionException('The PDF converter returned an unreadable file.');
-        }
-
-        try {
-            $pages = count((new Parser)->parseContent($pdf)->getPages());
-        } catch (Throwable) {
-            $pages = 0;
-        }
-
-        if ($pages < 1) {
-            throw new PdfConversionException('The PDF converter returned an empty document.');
-        }
-
-        return $pages;
     }
 
     private function fileUri(string $path): string

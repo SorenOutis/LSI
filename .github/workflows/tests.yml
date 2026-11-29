@@ -19,6 +19,24 @@ jobs:
       matrix:
         php-version: ['8.4', '8.5']
 
+    # Echo renders PDFs through Gotenberg in production (the compose overlay
+    # runs the same image). The service container lets the Gotenberg conversion
+    # test convert a real document instead of skipping.
+    services:
+      gotenberg:
+        image: gotenberg/gotenberg:8
+        env:
+          # Gotenberg reads unprefixed env names. Start LibreOffice at boot and
+          # keep the request limit above the 30s default so a cold CI runner
+          # does not fail the first conversion.
+          API_TIMEOUT: 120s
+          LIBREOFFICE_AUTO_START: "true"
+        ports:
+          - 3000:3000
+
+    env:
+      DOCUMENTS_PDF_GOTENBERG_URL: http://localhost:3000
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -35,9 +53,9 @@ jobs:
         with:
           node-version: '22'
 
-      # Echo converts generated Word/PowerPoint/Excel files to PDF by shelling
-      # out to LibreOffice. Installing the same packages the Dockerfile ships
-      # lets the conversion test run for real instead of skipping.
+      # The fallback converter (used when no Gotenberg sidecar is configured)
+      # shells out to LibreOffice. Installing it lets that conversion test run
+      # for real instead of skipping; the Docker image no longer ships it.
       - name: Install LibreOffice
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-writer libreoffice-impress libreoffice-calc fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea
 
