@@ -566,14 +566,21 @@ class AiActionExecutor
                 throw new PendingAiActionException('The student is no longer enrolled in the selected section.');
             }
 
+            $score = (float) ($payload['score'] ?? 0);
+            $maxScore = (float) ($payload['max_score'] ?? 100);
+
+            if ($maxScore <= 0 || $score < 0 || $score > $maxScore) {
+                throw new PendingAiActionException("Refusing to record an invalid grade ({$score}/{$maxScore}): the score must be between 0 and max_score.");
+            }
+
             $grade = Grade::query()->create([
                 'workspace_id' => $action->workspace_id,
                 'user_id' => $student->id,
                 'section_id' => $section->id,
                 'subject' => $payload['subject'],
                 'period' => $payload['period'],
-                'score' => $payload['score'],
-                'max_score' => $payload['max_score'] ?? 100,
+                'score' => $score,
+                'max_score' => $maxScore,
                 'remarks' => $payload['remarks'] ?? null,
                 'recorded_by' => $action->user_id,
             ]);
@@ -599,6 +606,11 @@ class AiActionExecutor
                     $changes[] = "{$field} → {$value}";
                 }
             }
+
+            if ((float) $grade->score < 0 || (float) $grade->max_score <= 0 || (float) $grade->score > (float) $grade->max_score) {
+                throw new PendingAiActionException('Refusing to save an invalid grade: the score must be between 0 and max_score.');
+            }
+
             $grade->save();
 
             $studentName = $grade->student?->name ?? "Student #{$grade->user_id}";
@@ -645,7 +657,16 @@ class AiActionExecutor
 
             $this->assertUnchanged($submission, $payload['expected_updated_at'] ?? null);
 
-            $submission->score = $payload['score'];
+            $score = (float) $payload['score'];
+            $totalPoints = round((float) $submission->exam?->parts->sum(
+                fn ($part): float => $part->totalPoints(),
+            ), 2);
+
+            if ($score < 0 || ($totalPoints > 0 && $score > $totalPoints)) {
+                throw new PendingAiActionException("Refusing to grade with {$score}: the submission score must be between 0 and the exam total ({$totalPoints}).");
+            }
+
+            $submission->score = $score;
             $submission->status = $payload['status'] ?? 'graded';
             if (array_key_exists('feedback', $payload)) {
                 $submission->feedback = $payload['feedback'];
@@ -1233,6 +1254,11 @@ class AiActionExecutor
                 /** @var ActivityTask $task */
                 $task = $this->lockWorkspaceRecord(ActivityTask::class, (int) $payload['activity_task_id'], $action, 'The activity task no longer exists in this workspace.');
 
+                $requested = (float) ($payload['score'] ?? 0);
+                if ($requested < 0 || $requested > (float) $task->max_points) {
+                    throw new PendingAiActionException("Refusing to record {$requested} on \"{$task->title}\": the task max is {$task->max_points}.");
+                }
+
                 $count = 0;
                 foreach ($payload['students'] as $st) {
                     $student = $this->lockWorkspaceUser((int) $st['student_id'], $action, 'A student no longer belongs to this workspace.');
@@ -1270,6 +1296,11 @@ class AiActionExecutor
             foreach ($items as $item) {
                 /** @var ActivityTask $task */
                 $task = $this->lockWorkspaceRecord(ActivityTask::class, (int) $item['activity_task_id'], $action, 'The activity task no longer exists in this workspace.');
+
+                $requested = (float) ($item['score'] ?? 0);
+                if ($requested < 0 || $requested > (float) $task->max_points) {
+                    throw new PendingAiActionException("Refusing to record {$requested} on \"{$task->title}\": the task max is {$task->max_points}.");
+                }
 
                 $score = ActivityTaskScore::query()->updateOrCreate(
                     [

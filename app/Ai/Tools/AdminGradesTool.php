@@ -2,6 +2,7 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Support\ToolList;
 use App\Models\Grade;
 use App\Support\WorkspaceContext;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -70,6 +71,7 @@ class AdminGradesTool implements Tool
 
         $limit = min(max((int) ($request['limit'] ?? 20), 1), 50);
 
+        $total = (clone $query)->count();
         $gradeModels = $query->latest('id')->limit($limit)->get();
 
         if ($gradeModels->isEmpty() && ($studentId || $studentName || $studentEmail) && $admin->isSuperAdmin()) {
@@ -77,6 +79,8 @@ class AdminGradesTool implements Tool
                 ->withoutGlobalScope('workspace')
                 ->with(['student:id,name,email', 'section:id,name']);
             $applyFilters($fallbackQuery);
+
+            $total = (clone $fallbackQuery)->count();
             $gradeModels = $fallbackQuery->latest('id')->limit($limit)->get();
         }
 
@@ -95,13 +99,19 @@ class AdminGradesTool implements Tool
                 'remarks' => $grade->remarks,
                 'recorded_at' => $grade->created_at?->format('M d, Y'),
             ])
-            ->values();
+            ->values()
+            ->all();
 
-        if ($grades->isEmpty()) {
-            return 'No matching student grades found in this workspace.';
-        }
-
-        return json_encode($grades);
+        return ToolList::json('grades', $grades, $total, [
+            'filters' => array_filter([
+                'student_id' => $studentId,
+                'student_name' => $studentName,
+                'student_email' => $studentEmail,
+                'section_id' => ! empty($request['section_id']) ? (int) $request['section_id'] : null,
+                'subject' => ! empty($request['subject']) ? trim((string) $request['subject']) : null,
+            ], fn ($value): bool => $value !== null),
+            'message' => $total === 0 ? 'No matching student grades found in this workspace.' : null,
+        ]);
     }
 
     public function schema(JsonSchema $schema): array
@@ -112,7 +122,7 @@ class AdminGradesTool implements Tool
             'student_email' => $schema->string(),
             'section_id' => $schema->integer(),
             'subject' => $schema->string(),
-            'limit' => $schema->integer(),
+            'limit' => $schema->integer()->description('Maximum grade rows to return (1-50, default 20). The response reports the full total.'),
         ];
     }
 }

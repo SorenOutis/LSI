@@ -125,15 +125,15 @@ class RecordActivityTaskScoreTool extends PendingWriteTool implements Tool
             }
 
             if (! $student) {
-                $student = $this->resolveUserByIdentifiers(
-                    $request['student_id'] ?? null,
-                    $request['student_name'] ?? null,
-                    $request['student_email'] ?? null,
-                );
-            }
+                $identifiersGiven = filled($request['student_id'] ?? null)
+                    || filled($request['student_name'] ?? null)
+                    || filled($request['student_email'] ?? null);
 
-            if (! $student) {
-                return 'Error: student not found. Provide a valid student_id, student_name, or student_email.';
+                if (! $identifiersGiven) {
+                    return 'Error: student not found. Provide a valid student_id, student_name, or student_email.';
+                }
+
+                return 'Error: no student matching that name, email, or ID was found in this workspace. Use the students tool to look up the exact student first — activity scores cannot be recorded for students outside the active workspace.';
             }
 
             if ($specifiedSection && ! $student->sections()->where('sections.id', $specifiedSection->id)->exists()) {
@@ -176,7 +176,17 @@ class RecordActivityTaskScoreTool extends PendingWriteTool implements Tool
         }
 
         if ($tasks->isEmpty()) {
-            return 'Error: no matching activity tasks found in this workspace'.($section ? " for section {$section->name}." : '. Check activity_tasks_admin for valid tasks.');
+            return 'Error: no matching activity tasks found in this workspace'.($specifiedSection ? " for section {$specifiedSection->name}." : '. Check activity_tasks_admin for valid tasks.');
+        }
+
+        $overLimit = $tasks->filter(fn (ActivityTask $task): bool => (float) $task->max_points < $score);
+
+        if ($overLimit->isNotEmpty()) {
+            $details = $overLimit
+                ->map(fn (ActivityTask $task): string => "\"{$task->title}\" (max {$task->max_points})")
+                ->implode(', ');
+
+            return "Error: score {$score} is higher than the max points for: {$details}. Lower the score or raise the task's max_points first.";
         }
 
         $remarks = trim((string) ($request['remarks'] ?? '')) ?: null;

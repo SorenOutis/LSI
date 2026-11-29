@@ -2,6 +2,7 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Support\ToolList;
 use App\Models\Section;
 use App\Models\User;
 use App\Support\WorkspaceContext;
@@ -112,17 +113,17 @@ class AtRiskStudentsTool implements Tool
             })
             ->filter()
             ->sortByDesc('risk_score')
-            ->values()
-            ->take($limit)
             ->values();
 
-        return json_encode([
+        $total = $flagged->count();
+        $rows = $flagged->take($limit)->values()->all();
+
+        return ToolList::json('students', $rows, $total, [
             'window_days' => $days,
             'min_exam_average' => $minAverage,
             'section' => $section ? ['id' => $section->id, 'name' => (string) $section->name] : null,
             'candidates_checked' => $students->count(),
-            'flagged_count' => $flagged->count(),
-            'students' => $flagged,
+            'flagged_count' => $total,
             'note' => 'Risk score counts how many signals apply (inactivity, no graded exams, low exam average, no streak). Exam average is the raw average score of graded submissions.',
         ]);
     }

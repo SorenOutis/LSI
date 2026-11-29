@@ -261,10 +261,13 @@ it('inspects student grades scoped to the workspace via AdminGradesTool', functi
     $data = json_decode($response, true);
 
     expect($data)->toBeArray()
-        ->and($data)->toHaveCount(1)
-        ->and($data[0]['student_name'])->toBe('Maria Clara')
-        ->and($data[0]['subject'])->toBe('Science')
-        ->and($data[0]['score'])->toBe(92.5);
+        ->and($data['total'])->toBe(1)
+        ->and($data['returned'])->toBe(1)
+        ->and($data['has_more'])->toBeFalse()
+        ->and($data['grades'])->toHaveCount(1)
+        ->and($data['grades'][0]['student_name'])->toBe('Maria Clara')
+        ->and($data['grades'][0]['subject'])->toBe('Science')
+        ->and($data['grades'][0]['score'])->toBe(92.5);
 });
 
 it('stages and records a new student grade with admin approval', function () {
@@ -389,7 +392,7 @@ it('stages and grades an exam submission with admin approval', function () {
         'admin_id' => $admin->id,
         'title' => 'Chemistry Practical',
     ]);
-    $part = ExamPart::factory()->create(['exam_id' => $exam->id]);
+    $part = ExamPart::factory()->create(['exam_id' => $exam->id, 'points' => 100]);
 
     $submission = ExamSubmission::factory()->create([
         'user_id' => $student->id,
@@ -1850,18 +1853,19 @@ it('filters activity tasks in activity_tasks_admin tool by search and section', 
 
     // Search by title
     $searchResult = json_decode((string) $tool->handle(new Request(['search' => 'Chemistry'])), true);
-    expect($searchResult)->toHaveCount(1)
-        ->and($searchResult[0]['title'])->toBe('Chemistry Lab 2');
+    expect($searchResult['total'])->toBe(1)
+        ->and($searchResult['activity_tasks'])->toHaveCount(1)
+        ->and($searchResult['activity_tasks'][0]['title'])->toBe('Chemistry Lab 2');
 
     // Filter by section_id
     $sectionResult = json_decode((string) $tool->handle(new Request(['section_id' => $section1->id])), true);
-    expect($sectionResult)->toHaveCount(1)
-        ->and($sectionResult[0]['title'])->toBe('Biology Lab 1');
+    expect($sectionResult['total'])->toBe(1)
+        ->and($sectionResult['activity_tasks'][0]['title'])->toBe('Biology Lab 1');
 
     // Filter by section_name
     $sectionNameResult = json_decode((string) $tool->handle(new Request(['section_name' => 'Section Beta'])), true);
-    expect($sectionNameResult)->toHaveCount(1)
-        ->and($sectionNameResult[0]['title'])->toBe('Chemistry Lab 2');
+    expect($sectionNameResult['total'])->toBe(1)
+        ->and($sectionNameResult['activity_tasks'][0]['title'])->toBe('Chemistry Lab 2');
 });
 
 it('creates activity task with default performance task type and populates section roster upon approval', function () {

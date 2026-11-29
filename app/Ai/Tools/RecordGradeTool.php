@@ -34,15 +34,15 @@ class RecordGradeTool extends PendingWriteTool implements Tool
         );
 
         if (! $student) {
-            $student = $this->resolveUserByIdentifiers(
-                $request['student_id'] ?? null,
-                $request['student_name'] ?? null,
-                $request['student_email'] ?? null,
-            );
-        }
+            $identifiersGiven = filled($request['student_id'] ?? null)
+                || filled($request['student_name'] ?? null)
+                || filled($request['student_email'] ?? null);
 
-        if (! $student) {
-            return 'Error: student not found. Provide a valid student_id, student_name, or student_email.';
+            if (! $identifiersGiven) {
+                return 'Error: student not found. Provide a valid student_id, student_name, or student_email.';
+            }
+
+            return 'Error: no student matching that name, email, or ID was found in this workspace. Use the students tool to look up the exact student first — grades cannot be recorded for students outside the active workspace.';
         }
 
         $targetWorkspaceId = $this->workspaceId() ?: $this->resolveUserWorkspaceId($student);
@@ -102,6 +102,14 @@ class RecordGradeTool extends PendingWriteTool implements Tool
 
         if ($maxScore <= 0) {
             return 'Error: max_score must be greater than 0.';
+        }
+
+        if ($score < 0) {
+            return 'Error: score cannot be negative.';
+        }
+
+        if ($score > $maxScore) {
+            return "Error: score {$score} is higher than max_score {$maxScore}. Grades cannot exceed the maximum — pass the real max_score for this assessment (for example 150 for a 150-point exam) or a score within the range.";
         }
 
         $remarks = trim((string) ($request['remarks'] ?? '')) ?: null;

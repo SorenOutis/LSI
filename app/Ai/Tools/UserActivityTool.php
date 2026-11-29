@@ -2,6 +2,7 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Support\ToolList;
 use App\Models\User;
 use App\Support\WorkspaceContext;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -77,6 +78,7 @@ class UserActivityTool implements Tool
                 ->orderByDesc('created_at'),
         };
 
+        $total = (clone $query)->count();
         $users = $query->limit($limit)->get();
 
         $summary = [
@@ -106,13 +108,12 @@ class UserActivityTool implements Tool
             'days_since_login' => $user->last_login_at ? (int) $user->last_login_at->diffInDays(now()) : null,
             'joined_at' => $user->created_at?->format('M d, Y'),
             'sections' => $user->sections->pluck('name')->values()->all(),
-        ])->values();
+        ])->values()->all();
 
-        return json_encode([
+        return ToolList::json('users', $rows, $total, [
             'mode' => $mode,
             'window_days' => $days,
             'summary' => $summary,
-            'users' => $rows,
         ]);
     }
 
