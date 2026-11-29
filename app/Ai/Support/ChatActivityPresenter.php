@@ -83,6 +83,7 @@ final class ChatActivityPresenter
         'manage_lesson_quiz' => ['icon' => 'pen', 'label' => 'Preparing lesson quiz updates'],
         'manage_maintenance' => ['icon' => 'shield', 'label' => 'Preparing maintenance mode review'],
         'export_report' => ['icon' => 'file-text', 'label' => 'Preparing downloadable report'],
+        'create_document' => ['icon' => 'file-text', 'label' => 'Drafting document'],
         'delegate_to_bot' => ['icon' => 'users', 'label' => 'Handing off to a specialist'],
         'remember_bot_memory' => ['icon' => 'sparkles', 'label' => 'Saving workspace memory'],
         // Student tools (ToolNameResolver returns class_basename when name() is not defined)

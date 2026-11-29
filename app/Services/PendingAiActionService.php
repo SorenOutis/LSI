@@ -71,6 +71,7 @@ class PendingAiActionService
         'generate_exam_questions',
         'manage_maintenance',
         'export_report',
+        'create_document',
         'remember_bot_memory',
     ];
 

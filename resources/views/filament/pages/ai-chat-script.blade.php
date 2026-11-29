@@ -1079,7 +1079,8 @@
                         'create_activity_task', 'delete_activity_task',
                         'award_student_xp', 'record_grade', 'update_grade', 'delete_grade',
                         'grade_submission', 'record_activity_task_score',
-                        'generate_exam_questions', 'manage_maintenance', 'export_report'
+                        'generate_exam_questions', 'manage_maintenance', 'export_report',
+                        'create_document'
                     ].includes(toolName);
 
                     if (isStagingTool) {

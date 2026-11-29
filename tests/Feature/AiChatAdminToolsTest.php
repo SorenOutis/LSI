@@ -832,5 +832,5 @@ it('fast-paths casual greetings without mounting workspace tools while keeping b
     $defaultAgent = new AdminAssistantAgent;
 
     expect($conversationalAgent->tools())->toBe([])
-        ->and(count($defaultAgent->tools()))->toBe(64);
+        ->and(count($defaultAgent->tools()))->toBe(65);
 });

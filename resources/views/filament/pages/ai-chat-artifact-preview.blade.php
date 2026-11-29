@@ -219,7 +219,7 @@
                                             rel="noopener noreferrer"
                                             class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
                                         >
-                                            <span>Download CSV Report</span>
+                                            <span x-text="artifactEditor.formatLabel || 'Download report'"></span>
                                         </a>
                                     </template>
                                 </div>
