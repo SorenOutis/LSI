@@ -168,9 +168,11 @@ const activePrimaryIndex = computed(() =>
     primaryItems.value.findIndex((item) => isActive(item.href)),
 );
 
-const activeOverflow = computed(
+const isMoreActive = computed(
     () =>
-        hasOverflow.value && activeNavIndex.value >= primaryItems.value.length,
+        hasOverflow.value &&
+        activePrimaryIndex.value === -1 &&
+        activeNavIndex.value !== -1,
 );
 
 const activeSlot = computed(() => {
@@ -178,14 +180,12 @@ const activeSlot = computed(() => {
         return activePrimaryIndex.value;
     }
 
-    if (activeOverflow.value) {
+    if (isMoreActive.value) {
         return primaryItems.value.length;
     }
 
     return -1;
 });
-
-const isMoreActive = computed(() => activeOverflow.value);
 
 // --- GSAP Animated Indicator ---
 const indicatorRef = ref<HTMLElement | null>(null);
