@@ -9,10 +9,12 @@ use App\Models\Section as SectionModel;
 use App\Services\ExamBlockService;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
@@ -316,6 +318,18 @@ class ExamForm
                                                     ->label('Question')
                                                     ->required()
                                                     ->placeholder('Enter the question text')
+                                                    ->helperText(fn (Get $get): ?string => $get('type') === QuestionType::FillInBlanks->value
+                                                        ? 'Mark each blank with [blank] or three underscores (___). Example: The capital of France is [blank].'
+                                                        : null)
+                                                    ->columnSpanFull(),
+                                                FileUpload::make('image_path')
+                                                    ->label('Question Image')
+                                                    ->helperText('Optional. Students see this image above the answer fields.')
+                                                    ->image()
+                                                    ->disk('public')
+                                                    ->directory('exam-questions')
+                                                    ->visibility('public')
+                                                    ->maxSize(5120)
                                                     ->columnSpanFull(),
                                                 Select::make('type')
                                                     ->label('Type')
@@ -327,8 +341,11 @@ class ExamForm
                                                     ->label('Points')
                                                     ->numeric()
                                                     ->default(fn ($get) => $get('../../points') ?? 1)
-                                                    ->required(fn ($get): bool => ! in_array($get('type'), [QuestionType::Enumeration->value, QuestionType::Matching->value], true))
-                                                    ->visible(fn ($get): bool => ! in_array($get('type'), [QuestionType::Enumeration->value, QuestionType::Matching->value], true))
+                                                    ->required(fn (Get $get): bool => ! (QuestionType::tryFromStored($get('type'))?->usesItemPoints() ?? false))
+                                                    ->visible(fn (Get $get): bool => ! (QuestionType::tryFromStored($get('type'))?->usesItemPoints() ?? false))
+                                                    ->helperText(fn (Get $get): ?string => (QuestionType::tryFromStored($get('type'))?->usesItemPoints() ?? false)
+                                                        ? 'Points come from the items below.'
+                                                        : null)
                                                     ->columnSpan(1),
                                                 Radio::make('grading_method')
                                                     ->label('Essay Grading')
@@ -420,6 +437,64 @@ class ExamForm
                                                     ->columns(2)
                                                     ->visible(fn ($get): bool => $get('type') === QuestionType::Enumeration->value)
                                                     ->dehydrated(fn ($get): bool => $get('type') === QuestionType::Enumeration->value)
+                                                    ->columnSpanFull(),
+                                                TextInput::make('answer_count')
+                                                    ->label('Answers Required From Student')
+                                                    ->helperText('How many answers must the student list? Defaults to the number of answers above. Add extra accepted answers above to build a bank: any of them may fill the required slots, and each slot is worth its item points.')
+                                                    ->numeric()
+                                                    ->minValue(1)
+                                                    ->visible(fn ($get): bool => $get('type') === QuestionType::Enumeration->value)
+                                                    ->dehydrated(fn ($get): bool => $get('type') === QuestionType::Enumeration->value)
+                                                    ->columnSpan(1),
+                                                Repeater::make('blanks')
+                                                    ->label('Blanks')
+                                                    ->helperText('One row per blank, in the order they appear in the question text. Students see one answer field per blank.')
+                                                    ->schema([
+                                                        TextInput::make('answer')
+                                                            ->label('Correct Word / Phrase')
+                                                            ->required()
+                                                            ->maxLength(255),
+                                                        TextInput::make('points')
+                                                            ->label('Points')
+                                                            ->numeric()
+                                                            ->minValue(0)
+                                                            ->required()
+                                                            ->default(1),
+                                                        TagsInput::make('accepted_answers')
+                                                            ->label('Other Accepted Answers')
+                                                            ->helperText('Optional. Add every alternative spelling or synonym that should earn the point.')
+                                                            ->columnSpanFull(),
+                                                    ])
+                                                    ->minItems(1)
+                                                    ->columns(2)
+                                                    ->visible(fn ($get): bool => $get('type') === QuestionType::FillInBlanks->value)
+                                                    ->dehydrated(fn ($get): bool => $get('type') === QuestionType::FillInBlanks->value)
+                                                    ->itemLabel(fn (array $state): ?string => $state['answer'] ?? null)
+                                                    ->addActionLabel('Add blank')
+                                                    ->collapsible()
+                                                    ->columnSpanFull(),
+                                                Repeater::make('sequence_items')
+                                                    ->label('Steps In The Correct Order')
+                                                    ->helperText('Add the steps top to bottom in the correct order. Students see them shuffled and must put them back in order.')
+                                                    ->schema([
+                                                        TextInput::make('text')
+                                                            ->label('Step')
+                                                            ->required()
+                                                            ->maxLength(255),
+                                                        TextInput::make('points')
+                                                            ->label('Points')
+                                                            ->numeric()
+                                                            ->minValue(0)
+                                                            ->required()
+                                                            ->default(1),
+                                                    ])
+                                                    ->minItems(2)
+                                                    ->columns(2)
+                                                    ->visible(fn ($get): bool => $get('type') === QuestionType::Sequencing->value)
+                                                    ->dehydrated(fn ($get): bool => $get('type') === QuestionType::Sequencing->value)
+                                                    ->itemLabel(fn (array $state): ?string => $state['text'] ?? null)
+                                                    ->addActionLabel('Add step')
+                                                    ->collapsible()
                                                     ->columnSpanFull(),
                                             ])
                                             ->itemLabel(fn (array $state): ?string => $state['text'] ?? 'New Question')

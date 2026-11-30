@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Enums\QuestionType;
 use App\Models\ExamPart;
 use App\Support\MatchingAnswerMatcher;
+use App\Support\QuestionGrader;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
@@ -116,11 +117,9 @@ class SaveExamAnswersRequest extends FormRequest
                     }
                 } elseif ($type?->usesEnumerationAnswer()) {
                     $enumerationAnswers = is_array($answer) ? $answer : null;
-                    $expectedItems = is_array($question['enumeration_items'] ?? null)
-                        ? $question['enumeration_items']
-                        : [];
+                    $slots = QuestionGrader::enumerationSlots($question);
 
-                    if ($enumerationAnswers === null || count($enumerationAnswers) > count($expectedItems)) {
+                    if ($enumerationAnswers === null || $slots === 0 || count($enumerationAnswers) > $slots) {
                         $validator->errors()->add(
                             "answers.{$index}.answer",
                             'Enumeration answers must match the available answer fields.',
@@ -129,6 +128,44 @@ class SaveExamAnswersRequest extends FormRequest
                         $validator->errors()->add(
                             "answers.{$index}.answer",
                             'Each enumeration answer must be text.',
+                        );
+                    }
+                } elseif ($type?->usesBlankAnswer()) {
+                    $blankAnswers = is_array($answer) ? $answer : null;
+                    $blankCount = count(QuestionGrader::blanks($question));
+
+                    if ($blankAnswers === null || $blankCount === 0 || count($blankAnswers) > $blankCount) {
+                        $validator->errors()->add(
+                            "answers.{$index}.answer",
+                            'Fill in the blanks answers must match the number of blanks.',
+                        );
+                    } elseif (collect($blankAnswers)->contains(fn ($item): bool => $item !== null && ! is_string($item))) {
+                        $validator->errors()->add(
+                            "answers.{$index}.answer",
+                            'Each blank answer must be text.',
+                        );
+                    }
+                } elseif ($type?->usesSequenceAnswer()) {
+                    $sequenceAnswer = is_array($answer) ? array_values($answer) : null;
+                    $itemCount = count(QuestionGrader::sequenceItems($question));
+                    $tokens = array_flip(QuestionGrader::sequenceTokens($question));
+                    $isKnownStep = fn (mixed $item): bool => (is_int($item) && $item >= 0 && $item < $itemCount)
+                        || (is_string($item) && isset($tokens[$item]));
+
+                    if ($sequenceAnswer === null || $itemCount === 0 || count($sequenceAnswer) !== $itemCount) {
+                        $validator->errors()->add(
+                            "answers.{$index}.answer",
+                            'The sequencing answer must place every step.',
+                        );
+                    } elseif (collect($sequenceAnswer)->contains(fn ($item): bool => ! $isKnownStep($item))) {
+                        $validator->errors()->add(
+                            "answers.{$index}.answer",
+                            'The sequencing answer contains an unknown step.',
+                        );
+                    } elseif (count(array_unique($sequenceAnswer)) !== $itemCount) {
+                        $validator->errors()->add(
+                            "answers.{$index}.answer",
+                            'The sequencing answer cannot repeat a step.',
                         );
                     }
                 } elseif ($type?->usesChoiceAnswer()) {

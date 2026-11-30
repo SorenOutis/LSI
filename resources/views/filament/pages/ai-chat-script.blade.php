@@ -2136,9 +2136,19 @@
                         accepted_answers: (Array.isArray(q.accepted_answers) ? q.accepted_answers : []).map((a) => ({
                             answer: a.answer || '',
                         })),
+                        answer_count: (parseInt(q.answer_count, 10) || 0) > 0 ? parseInt(q.answer_count, 10) : null,
                         enumeration_items: (Array.isArray(q.enumeration_items) ? q.enumeration_items : []).map((e) => ({
                             answer: e.answer || '',
                             points: Math.max(1, parseInt(e.points, 10) || 1),
+                        })),
+                        blanks: (Array.isArray(q.blanks) ? q.blanks : []).map((b) => ({
+                            answer: b.answer || '',
+                            points: Math.max(1, parseInt(b.points, 10) || 1),
+                            accepted_answers: Array.isArray(b.accepted_answers) ? b.accepted_answers : [],
+                        })),
+                        sequence_items: (Array.isArray(q.sequence_items) ? q.sequence_items : []).map((s) => ({
+                            text: s.text || '',
+                            points: Math.max(1, parseInt(s.points, 10) || 1),
                         })),
                         matching_items: (Array.isArray(q.matching_items) ? q.matching_items : []).map((m) => ({
                             prompt: m.prompt || '',
@@ -2342,8 +2352,11 @@
                         correct_answer: '',
                         grading_method: 'ai',
                         accepted_answers: [],
+                        answer_count: null,
                         enumeration_items: [],
                         matching_items: [],
+                        blanks: [],
+                        sequence_items: [],
                         options: [],
                     };
                     if (type === 'multiple_choice') {
@@ -2367,6 +2380,16 @@
                         item.matching_items = [
                             { prompt: 'Term A', answer: 'Definition A', points: 1 },
                             { prompt: 'Term B', answer: 'Definition B', points: 1 },
+                        ];
+                    } else if (type === 'fill_in_blanks') {
+                        item.blanks = [
+                            { answer: 'Answer 1', points: 1, accepted_answers: [] },
+                            { answer: 'Answer 2', points: 1, accepted_answers: [] },
+                        ];
+                    } else if (type === 'sequencing') {
+                        item.sequence_items = [
+                            { text: 'Step 1', points: 1 },
+                            { text: 'Step 2', points: 1 },
                         ];
                     }
                     this.examEditor.questions.push(item);
@@ -2394,61 +2417,53 @@
                     const q = this.examEditor.questions[qIdx];
                     if (!q || q.type === newType) return;
                     q.type = newType;
+                    q.correct_answer = '';
+                    q.accepted_answers = [];
+                    q.options = [];
+                    q.enumeration_items = [];
+                    q.answer_count = null;
+                    q.matching_items = [];
+                    q.blanks = [];
+                    q.sequence_items = [];
+
                     if (newType === 'true_false') {
                         q.options = [
                             { text: 'True', is_correct: true },
                             { text: 'False', is_correct: false },
                         ];
-                        q.correct_answer = '';
-                        q.accepted_answers = [];
-                        q.enumeration_items = [];
-                        q.matching_items = [];
                     } else if (newType === 'multiple_choice') {
-                        if (!Array.isArray(q.options) || q.options.length < 2) {
-                            q.options = [
-                                { text: 'Choice A', is_correct: true },
-                                { text: 'Choice B', is_correct: false },
-                                { text: 'Choice C', is_correct: false },
-                                { text: 'Choice D', is_correct: false },
-                            ];
-                        }
-                        q.correct_answer = '';
-                        q.accepted_answers = [];
-                        q.enumeration_items = [];
-                        q.matching_items = [];
+                        q.options = [
+                            { text: 'Choice A', is_correct: true },
+                            { text: 'Choice B', is_correct: false },
+                            { text: 'Choice C', is_correct: false },
+                            { text: 'Choice D', is_correct: false },
+                        ];
                     } else if (newType === 'enumeration') {
-                        q.options = [];
-                        q.correct_answer = '';
-                        q.accepted_answers = [];
-                        q.matching_items = [];
-                        if (!Array.isArray(q.enumeration_items) || q.enumeration_items.length === 0) {
-                            q.enumeration_items = [
-                                { answer: 'Item 1', points: 1 },
-                                { answer: 'Item 2', points: 1 },
-                            ];
-                        }
+                        q.enumeration_items = [
+                            { answer: 'Item 1', points: 1 },
+                            { answer: 'Item 2', points: 1 },
+                        ];
                     } else if (newType === 'matching') {
-                        q.options = [];
-                        q.correct_answer = '';
+                        q.matching_items = [
+                            { prompt: 'Term A', answer: 'Definition A', points: 1 },
+                            { prompt: 'Term B', answer: 'Definition B', points: 1 },
+                        ];
+                    } else if (newType === 'fill_in_blanks') {
+                        q.blanks = [
+                            { answer: 'Answer 1', points: 1, accepted_answers: [] },
+                            { answer: 'Answer 2', points: 1, accepted_answers: [] },
+                        ];
+                    } else if (newType === 'sequencing') {
+                        q.sequence_items = [
+                            { text: 'Step 1', points: 1 },
+                            { text: 'Step 2', points: 1 },
+                        ];
+                    } else if (newType === 'identification') {
                         q.accepted_answers = [];
-                        q.enumeration_items = [];
-                        if (!Array.isArray(q.matching_items) || q.matching_items.length === 0) {
-                            q.matching_items = [
-                                { prompt: 'Term A', answer: 'Definition A', points: 1 },
-                                { prompt: 'Term B', answer: 'Definition B', points: 1 },
-                            ];
-                        }
-                    } else {
-                        q.options = [];
-                        q.enumeration_items = [];
-                        q.matching_items = [];
-                        if (newType === 'identification' && !Array.isArray(q.accepted_answers)) {
-                            q.accepted_answers = [];
-                        }
-                        if (newType === 'essay' && !q.grading_method) {
-                            q.grading_method = 'ai';
-                        }
+                    } else if (newType === 'essay' && !q.grading_method) {
+                        q.grading_method = 'ai';
                     }
+
                     this.markExamDirty();
                 },
 
@@ -2485,6 +2500,42 @@
                     const q = this.examEditor.questions[qIdx];
                     if (!q || !Array.isArray(q.enumeration_items) || q.enumeration_items.length <= 1) return;
                     q.enumeration_items.splice(eIdx, 1);
+                    this.markExamDirty();
+                },
+
+                addExamBlank(qIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q) return;
+                    q.blanks = Array.isArray(q.blanks) ? q.blanks : [];
+                    if (q.blanks.length >= 30) return;
+                    q.blanks.push({ answer: 'Answer ' + (q.blanks.length + 1), points: 1, accepted_answers: [] });
+                    this.markExamDirty();
+                },
+
+                removeExamBlank(qIdx, bIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || !Array.isArray(q.blanks) || q.blanks.length <= 1) return;
+                    q.blanks.splice(bIdx, 1);
+                    this.markExamDirty();
+                },
+
+                addExamStep(qIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q) return;
+                    q.sequence_items = Array.isArray(q.sequence_items) ? q.sequence_items : [];
+                    if (q.sequence_items.length >= 30) return;
+                    q.sequence_items.push({ text: 'Step ' + (q.sequence_items.length + 1), points: 1 });
+                    this.markExamDirty();
+                },
+
+                removeExamStep(qIdx, sIdx) {
+                    if (!this.examEditor || !this.canEditExamQuestions) return;
+                    const q = this.examEditor.questions[qIdx];
+                    if (!q || !Array.isArray(q.sequence_items) || q.sequence_items.length <= 2) return;
+                    q.sequence_items.splice(sIdx, 1);
                     this.markExamDirty();
                 },
 
@@ -2544,13 +2595,23 @@
 
                 questionPoints(q) {
                     if (!q) return 1;
+
+                    const itemPoints = (items) => (Array.isArray(items) ? items : [])
+                        .map((item) => Math.max(1, parseInt(item.points, 10) || 1));
+
                     if (q.type === 'enumeration' && Array.isArray(q.enumeration_items) && q.enumeration_items.length > 0) {
-                        const sum = q.enumeration_items.reduce((acc, item) => acc + Math.max(1, parseInt(item.points, 10) || 1), 0);
-                        return Math.max(1, sum);
+                        const all = itemPoints(q.enumeration_items).sort((a, b) => b - a);
+                        const slots = Math.min(all.length, Math.max(1, parseInt(q.answer_count, 10) || all.length));
+                        return Math.max(1, all.slice(0, slots).reduce((acc, points) => acc + points, 0));
                     }
                     if (q.type === 'matching' && Array.isArray(q.matching_items) && q.matching_items.length > 0) {
-                        const sum = q.matching_items.reduce((acc, item) => acc + Math.max(1, parseInt(item.points, 10) || 1), 0);
-                        return Math.max(1, sum);
+                        return Math.max(1, itemPoints(q.matching_items).reduce((acc, points) => acc + points, 0));
+                    }
+                    if (q.type === 'fill_in_blanks' && Array.isArray(q.blanks) && q.blanks.length > 0) {
+                        return Math.max(1, itemPoints(q.blanks).reduce((acc, points) => acc + points, 0));
+                    }
+                    if (q.type === 'sequencing' && Array.isArray(q.sequence_items) && q.sequence_items.length > 0) {
+                        return Math.max(1, itemPoints(q.sequence_items).reduce((acc, points) => acc + points, 0));
                     }
                     return Math.max(1, parseInt(q.points, 10) || 1);
                 },
@@ -2577,6 +2638,8 @@
                         identification: 'Identification',
                         enumeration: 'Enumeration',
                         matching: 'Matching Type',
+                        fill_in_blanks: 'Fill in the Blanks',
+                        sequencing: 'Sequencing',
                         essay: 'Essay',
                     };
                     const order = [];
@@ -2661,10 +2724,27 @@
                                         .filter((a) => (a.answer || '').trim() !== '')
                                         .map((a) => ({ answer: a.answer.trim() }))
                                     : undefined,
+                                answer_count: q.type === 'enumeration' && (parseInt(q.answer_count, 10) || 0) > 0
+                                    ? Math.min((q.enumeration_items || []).length, parseInt(q.answer_count, 10))
+                                    : undefined,
                                 enumeration_items: q.type === 'enumeration'
                                     ? (q.enumeration_items || [])
                                         .filter((e) => (e.answer || '').trim() !== '')
                                         .map((e) => ({ answer: e.answer.trim(), points: Math.min(100, Math.max(1, parseInt(e.points, 10) || 1)) }))
+                                    : undefined,
+                                blanks: q.type === 'fill_in_blanks'
+                                    ? (q.blanks || [])
+                                        .filter((b) => (b.answer || '').trim() !== '')
+                                        .map((b) => ({
+                                            answer: b.answer.trim(),
+                                            accepted_answers: (b.accepted_answers || []).filter((a) => (a || '').trim() !== ''),
+                                            points: Math.min(100, Math.max(1, parseInt(b.points, 10) || 1)),
+                                        }))
+                                    : undefined,
+                                sequence_items: q.type === 'sequencing'
+                                    ? (q.sequence_items || [])
+                                        .filter((s) => (s.text || '').trim() !== '')
+                                        .map((s) => ({ text: s.text.trim(), points: Math.min(100, Math.max(1, parseInt(s.points, 10) || 1)) }))
                                     : undefined,
                                 matching_items: q.type === 'matching'
                                     ? (q.matching_items || [])

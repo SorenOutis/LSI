@@ -120,7 +120,7 @@ class ExamPartFactory extends Factory
     public function enumeration(array $items = [
         ['answer' => 'Item one', 'points' => 2],
         ['answer' => 'Item two', 'points' => 3],
-    ]): static
+    ], ?int $answerCount = null): static
     {
         $totalPoints = array_sum(array_column($items, 'points'));
 
@@ -132,6 +132,63 @@ class ExamPartFactory extends Factory
                 'type' => QuestionType::Enumeration->value,
                 'points' => $totalPoints,
                 'enumeration_items' => $items,
+                'answer_count' => $answerCount,
+            ]],
+        ]);
+    }
+
+    /**
+     * Fill in the blanks question. Each blank stores one primary answer plus
+     * optional accepted alternatives and its own points.
+     *
+     * @param  array<int, array{answer: string, accepted_answers?: array<int, string>, points: int|float}>  $blanks
+     */
+    public function fillInBlanks(array $blanks = [
+        ['answer' => 'Paris', 'accepted_answers' => ['paris'], 'points' => 2],
+        ['answer' => 'Tokyo', 'accepted_answers' => [], 'points' => 2],
+    ]): static
+    {
+        $totalPoints = array_sum(array_column($blanks, 'points'));
+
+        return $this->state(fn (array $attributes) => [
+            'type' => QuestionType::FillInBlanks->value,
+            'points' => $totalPoints,
+            'questions' => [[
+                'text' => 'The capital of France is [blank] and Japan is [blank].',
+                'type' => QuestionType::FillInBlanks->value,
+                'points' => $totalPoints,
+                'blanks' => $blanks,
+            ]],
+        ]);
+    }
+
+    /**
+     * Sequencing question. Items are stored in their correct order; the
+     * student answer is a permutation of the original item indexes.
+     *
+     * @param  array<int, string>  $steps
+     */
+    public function sequencing(array $steps = [
+        'Evaporation',
+        'Condensation',
+        'Precipitation',
+        'Collection',
+    ], int $stepPoints = 1): static
+    {
+        $items = collect($steps)->map(fn (string $step) => [
+            'text' => $step,
+            'points' => $stepPoints,
+        ])->all();
+        $totalPoints = $stepPoints * count($steps);
+
+        return $this->state(fn (array $attributes) => [
+            'type' => QuestionType::Sequencing->value,
+            'points' => $totalPoints,
+            'questions' => [[
+                'text' => 'Arrange the water cycle steps in order.',
+                'type' => QuestionType::Sequencing->value,
+                'points' => $totalPoints,
+                'sequence_items' => $items,
             ]],
         ]);
     }
@@ -217,5 +274,21 @@ class ExamPartFactory extends Factory
     public function withQuestions(array $questions): static
     {
         return $this->state(fn (array $attributes) => ['questions' => $questions]);
+    }
+
+    /**
+     * Attach an uploaded image to the first question.
+     */
+    public function withImage(string $path = 'exam-questions/diagram.png'): static
+    {
+        return $this->state(function (array $attributes) use ($path) {
+            $questions = $attributes['questions'] ?? [];
+
+            if (isset($questions[0])) {
+                $questions[0]['image_path'] = $path;
+            }
+
+            return ['questions' => $questions];
+        });
     }
 }

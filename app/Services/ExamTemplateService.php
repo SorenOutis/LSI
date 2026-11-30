@@ -7,6 +7,7 @@ use App\Enums\QuestionType;
 use App\Models\Exam;
 use App\Models\ExamPart;
 use App\Models\ExamSet;
+use App\Support\QuestionGrader;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -108,7 +109,29 @@ class ExamTemplateService
         ]);
 
         fputcsv($handle, [
-            'Part VI - Essay',
+            'Part VI - Fill in the Blanks',
+            'Complete each sentence with the correct word.',
+            'The capital of France is [blank] and the capital of Japan is [blank].',
+            'fill_in_blanks',
+            '',
+            'Paris::1~paris|Tokyo::1~tokyo',
+            '2',
+            '',
+        ]);
+
+        fputcsv($handle, [
+            'Part VII - Sequencing',
+            'Arrange the steps in the correct order.',
+            'Arrange the steps of the water cycle in order.',
+            'sequencing',
+            '',
+            'Evaporation::1|Condensation::1|Precipitation::1|Collection::1',
+            '4',
+            '',
+        ]);
+
+        fputcsv($handle, [
+            'Part VIII - Essay',
             'Answer in complete sentences.',
             'Explain why photosynthesis is important to life on Earth.',
             'essay',
@@ -194,16 +217,82 @@ class ExamTemplateService
                 ];
 
                 if ($type->usesEnumerationAnswer()) {
-                    $questionData['enumeration_items'] = collect(explode('|', $correctInput))
-                        ->map(function (string $item): array {
-                            [$answer, $points] = array_pad(explode('::', trim($item), 2), 2, '1');
+                    $enumerationItems = [];
+                    $answerCount = null;
+
+                    foreach (explode('|', $correctInput) as $rawItem) {
+                        $rawItem = trim($rawItem);
+
+                        if ($rawItem === '') {
+                            continue;
+                        }
+
+                        // `count=2` asks the student for two answers while the
+                        // rest of the pipe-separated items form the bank of
+                        // answers that can fill those slots.
+                        if (preg_match('/^count\s*=\s*(\d+)$/i', $rawItem, $matches) === 1) {
+                            $answerCount = max(1, (int) $matches[1]);
+
+                            continue;
+                        }
+
+                        [$answer, $points] = array_pad(explode('::', $rawItem, 2), 2, '1');
+
+                        $enumerationItems[] = [
+                            'answer' => trim($answer),
+                            'points' => (float) ($points !== '' ? $points : 1),
+                        ];
+                    }
+
+                    $questionData['enumeration_items'] = array_values(array_filter(
+                        $enumerationItems,
+                        fn (array $item): bool => $item['answer'] !== '',
+                    ));
+
+                    if ($answerCount !== null) {
+                        $questionData['answer_count'] = $answerCount;
+                    }
+                } elseif ($type->usesBlankAnswer()) {
+                    $questionData['blanks'] = collect(explode('|', $correctInput))
+                        ->map(function (string $rawBlank): array {
+                            [$answerAndAlternatives, $points] = array_pad(explode('::', trim($rawBlank), 2), 2, '1');
+
+                            // Both `Answer~alternative::2` (the documented
+                            // form) and `Answer::2~alternative` (the form the
+                            // template/export has always emitted) must parse,
+                            // otherwise a round-trip silently drops accepted
+                            // alternatives.
+                            if (str_contains($points, '~')) {
+                                [$points, $alternatives] = explode('~', $points, 2);
+                                $answer = $answerAndAlternatives;
+                            } else {
+                                [$answer, $alternatives] = array_pad(explode('~', $answerAndAlternatives, 2), 2, '');
+                            }
 
                             return [
                                 'answer' => trim($answer),
+                                'accepted_answers' => collect(explode('~', $alternatives))
+                                    ->map(fn (string $alternative): string => trim($alternative))
+                                    ->filter()
+                                    ->values()
+                                    ->all(),
                                 'points' => (float) ($points !== '' ? $points : 1),
                             ];
                         })
-                        ->filter(fn (array $item): bool => $item['answer'] !== '')
+                        ->filter(fn (array $blank): bool => $blank['answer'] !== '')
+                        ->values()
+                        ->all();
+                } elseif ($type->usesSequenceAnswer()) {
+                    $questionData['sequence_items'] = collect(explode('|', $correctInput))
+                        ->map(function (string $rawStep): array {
+                            [$text, $points] = array_pad(explode('::', trim($rawStep), 2), 2, '1');
+
+                            return [
+                                'text' => trim($text),
+                                'points' => (float) ($points !== '' ? $points : 1),
+                            ];
+                        })
+                        ->filter(fn (array $step): bool => $step['text'] !== '')
                         ->values()
                         ->all();
                 } elseif ($type->usesMatchingAnswer()) {
@@ -375,12 +464,33 @@ class ExamTemplateService
             $correctOption = collect($options)
                 ->first(fn (mixed $option): bool => is_array($option) && (bool) ($option['is_correct'] ?? false));
             $correct = is_array($correctOption) ? (string) ($correctOption['text'] ?? '') : '';
-        } elseif ($type === QuestionType::Enumeration) {
-            $correct = collect($question['enumeration_items'] ?? [])
-                ->filter(fn (mixed $item): bool => is_array($item))
-                ->map(fn (array $item): string => trim((string) ($item['answer'] ?? '')).'::'.(string) ($item['points'] ?? 1))
+        } elseif ($type->usesEnumerationAnswer()) {
+            $items = QuestionGrader::enumerationItems($question);
+            $correct = collect($items)
+                ->map(fn (array $item): string => $item['answer'].'::'.(string) $item['points'])
                 ->implode('|');
-        } elseif ($type === QuestionType::Matching) {
+            $slots = QuestionGrader::enumerationSlots($question);
+
+            if ($slots > 0 && $slots < count($items)) {
+                $correct .= '|count='.$slots;
+            }
+        } elseif ($type->usesBlankAnswer()) {
+            $correct = collect(QuestionGrader::blanks($question))
+                ->map(function (array $blank): string {
+                    $value = $blank['answer'].'::'.(string) $blank['points'];
+
+                    if ($blank['accepted'] !== []) {
+                        $value .= '~'.implode('~', $blank['accepted']);
+                    }
+
+                    return $value;
+                })
+                ->implode('|');
+        } elseif ($type->usesSequenceAnswer()) {
+            $correct = collect(QuestionGrader::sequenceItems($question))
+                ->map(fn (array $item): string => $item['text'].'::'.(string) $item['points'])
+                ->implode('|');
+        } elseif ($type->usesMatchingAnswer()) {
             $correct = collect($question['matching_items'] ?? [])
                 ->filter(fn (mixed $item): bool => is_array($item))
                 ->map(fn (array $item): string => trim((string) ($item['prompt'] ?? '')).'=>'.trim((string) ($item['answer'] ?? '')).'::'.(string) ($item['points'] ?? 1))
@@ -398,15 +508,7 @@ class ExamTemplateService
             $correct = implode('|', $answers);
         }
 
-        $points = match (true) {
-            $type === QuestionType::Enumeration => collect($question['enumeration_items'] ?? [])
-                ->filter(fn (mixed $item): bool => is_array($item))
-                ->sum(fn (array $item): float => (float) ($item['points'] ?? 0)),
-            $type === QuestionType::Matching => collect($question['matching_items'] ?? [])
-                ->filter(fn (mixed $item): bool => is_array($item))
-                ->sum(fn (array $item): float => (float) ($item['points'] ?? 0)),
-            default => (int) ($question['points'] ?? $part->points ?? 1),
-        };
+        $points = QuestionGrader::maxPoints($question, (float) ($part->points ?? 1));
 
         $grading = $type === QuestionType::Essay
             ? (string) (($question['grading_method'] ?? '') ?: EssayGradingMethod::Ai->value)

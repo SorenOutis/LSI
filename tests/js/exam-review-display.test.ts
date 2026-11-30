@@ -7,9 +7,16 @@
  * NO "Review results" affordance, so the questions cannot be opened.
  */
 import { mount, flushPromises } from '@vue/test-utils';
+import axios from 'axios';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { defineComponent, h } from 'vue';
 import ExamPage from '@/pages/Exam.vue';
+
+vi.mock('axios', () => ({
+    default: { get: vi.fn() },
+}));
+
+let activeReviewExam: any = null;
 
 vi.mock('@inertiajs/vue3', () => ({
     Head: defineComponent({ render: () => null }),
@@ -116,13 +123,16 @@ const stubs = {
     DialogTitle: { render: () => null },
 };
 
-const mountExamPage = (exams: any[]) =>
-    mount(ExamPage, {
+const mountExamPage = (exams: any[]) => {
+    activeReviewExam = exams[0];
+
+    return mount(ExamPage, {
         props: {
             examsBySeason: [{ seasonName: 'Season 1', exams }],
         },
         global: { stubs },
     });
+};
 
 // The review renders a "Review Results" button on each exam card
 const closedExam = {
@@ -351,9 +361,104 @@ const closedExamWithEssay = {
     ],
 };
 
+// A closed exam using the newer objective types: a fill-in-the-blank with
+// an image, a sequencing item, and an enumeration with a larger answer bank
+// than the required slot count.
+const closedExamNewTypes = {
+    ...closedExam,
+    id: 11,
+    title: 'New Types Exam',
+    submissions: [
+        {
+            id: 3,
+            user_id: 2,
+            exam_id: 11,
+            exam_part_id: 104,
+            answers: [
+                {
+                    question_number: 1,
+                    answer: ['Paris'],
+                    question_type: 'fill_in_blanks',
+                    question_text: 'The capital of France is [blank].',
+                    points: 1,
+                },
+                {
+                    question_number: 2,
+                    answer: [0, 1],
+                    question_type: 'sequencing',
+                    question_text: 'Put these queue operations in order.',
+                    points: 2,
+                },
+                {
+                    question_number: 3,
+                    answer: ['Enqueue', 'Dequeue'],
+                    question_type: 'enumeration',
+                    question_text: 'List two queue operations.',
+                    points: 2,
+                },
+            ],
+            status: 'submitted',
+            score: '5.00',
+        },
+    ],
+    parts: [
+        {
+            id: 104,
+            title: 'Part IV',
+            instructions: null,
+            type: 'section',
+            points: 5,
+            questions: [
+                {
+                    text: 'The capital of France is [blank].',
+                    type: 'fill_in_blanks',
+                    points: 1,
+                    image_url:
+                        'https://luav6.test/storage/exam-questions/queue-diagram.png',
+                    blanks: [
+                        {
+                            index: 0,
+                            points: 1,
+                            answer: 'Paris',
+                            accepted_answers: [],
+                        },
+                    ],
+                },
+                {
+                    text: 'Put these queue operations in order.',
+                    type: 'sequencing',
+                    points: 2,
+                    sequence_items: [
+                        { index: 0, text: 'Enqueue an item', points: 1 },
+                        { index: 1, text: 'Dequeue an item', points: 1 },
+                    ],
+                },
+                {
+                    text: 'List two queue operations.',
+                    type: 'enumeration',
+                    points: 2,
+                    enumeration_answer_count: 2,
+                    enumeration_items: [
+                        { answer: 'Enqueue', points: 1 },
+                        { answer: 'Dequeue', points: 1 },
+                        { answer: 'Peek', points: 1 },
+                    ],
+                },
+            ],
+        },
+    ],
+};
 describe('Exam.vue review modal answer display', () => {
     beforeEach(() => {
         localStorage.clear();
+        activeReviewExam = null;
+        vi.mocked(axios.get).mockReset();
+        vi.mocked(axios.get).mockImplementation(async () => ({
+            data: {
+                exam: activeReviewExam,
+                submissions: activeReviewExam?.submissions ?? [],
+            },
+        }));
         if (!(Element.prototype as any).scrollTo) {
             (Element.prototype as any).scrollTo = () => {};
         }
@@ -534,5 +639,40 @@ describe('Exam.vue review modal answer display', () => {
                 value: previousInnerWidth,
             });
         }
+    });
+
+    it('shows images, blanks, sequences, and enumeration answer banks', async () => {
+        const wrapper = mountExamPage([closedExamNewTypes as any]);
+        await flushPromises();
+
+        const reviewBtn = wrapper
+            .findAll('button')
+            .find((b: any) => b.text().includes('Review results'));
+        expect(reviewBtn, 'Review results button should exist').toBeTruthy();
+        await reviewBtn!.trigger('click');
+        await flushPromises();
+        await new Promise((r) => setTimeout(r, 50));
+
+        const text = wrapper.text();
+
+        // The bank of accepted enumeration answers must not hide the
+        // student's two recorded slots.
+        expect(text).toContain('List two queue operations.');
+        expect(text).toContain('Enqueue');
+        expect(text).toContain('Dequeue');
+
+        // Blanks and sequencing render their submitted values, not a
+        // generic empty placeholder.
+        expect(text).toContain('The capital of France is [blank].');
+        expect(text).toContain('Paris');
+        expect(text).toContain('Enqueue an item');
+        expect(text).toContain('Dequeue an item');
+        expect(text).not.toContain('No answer');
+
+        // The per-question image is visible in review.
+        const image = wrapper.find(
+            'img[src="https://luav6.test/storage/exam-questions/queue-diagram.png"]',
+        );
+        expect(image.exists()).toBe(true);
     });
 });

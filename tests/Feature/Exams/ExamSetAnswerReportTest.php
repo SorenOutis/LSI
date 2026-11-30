@@ -96,7 +96,7 @@ it('scopes the answer key to the questions of one set', function () {
         ->and($report['exam']['set_count'])->toBe(2)
         // Only this set's questions count towards the report's totals.
         ->and($report['exam']['question_count'])->toBe(1)
-        ->and($report['exam']['total_points'])->toBe(2)
+        ->and($report['exam']['total_points'])->toBe(2.0)
         ->and($report['exam']['part_count'])->toBe(1);
 });
 
@@ -117,7 +117,7 @@ it('names the set of every part when the report covers all of them', function ()
         ->and($report['exam']['set_id'])->toBeNull()
         ->and($report['exam']['set_count'])->toBe(2)
         ->and($report['exam']['question_count'])->toBe(2)
-        ->and($report['exam']['total_points'])->toBe(4);
+        ->and($report['exam']['total_points'])->toBe(4.0);
 });
 
 it('only reports the students who were handed that set', function () {
@@ -143,7 +143,7 @@ it('only reports the students who were handed that set', function () {
         ->and($setOnly['students'][0]['parts'])->toHaveCount(1)
         ->and($setOnly['students'][0]['parts'][0]['part']['set'])->toBe('Set A')
         // Graded against Set A alone, so the totals are that set's totals.
-        ->and($setOnly['students'][0]['summary']['total_points'])->toBe(2)
+        ->and($setOnly['students'][0]['summary']['total_points'])->toBe(2.0)
         ->and($setOnly['students'][0]['summary']['score'])->toBe(2.0)
         ->and($setOnly['students'][0]['summary']['correct'])->toBe(1);
 

@@ -21,8 +21,7 @@ use App\Services\ExamSetAssignmentService;
 use App\Services\ExamXpAwardService;
 use App\Support\AiQueueWorker;
 use App\Support\ExamPartSerializer;
-use App\Support\IdentificationAnswerMatcher;
-use App\Support\MatchingAnswerMatcher;
+use App\Support\QuestionGrader;
 use Carbon\CarbonInterface as Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -579,31 +578,11 @@ class ExamController extends Controller
                 continue;
             }
 
-            if ($questionType === QuestionType::Enumeration) {
-                $score += $this->scoreEnumeration($question, $submittedAnswer);
-
-                continue;
-            }
-
-            if ($questionType === QuestionType::Matching) {
-                $score += MatchingAnswerMatcher::score($question, $submittedAnswer);
-
-                continue;
-            }
-
-            $isCorrect = false;
-            if ($questionType->usesChoiceAnswer()) {
-                $correctIndex = collect($question['options'] ?? [])->search(fn ($opt) => ($opt['is_correct'] ?? false) === true);
-                if ($correctIndex !== false && (int) $submittedAnswer === (int) $correctIndex) {
-                    $isCorrect = true;
-                }
-            } elseif ($questionType === QuestionType::Identification) {
-                $isCorrect = IdentificationAnswerMatcher::matches($submittedAnswer, $question);
-            }
-
-            if ($isCorrect) {
-                $score += $questionPoints;
-            }
+            // Every objective type (choice, identification, enumeration,
+            // matching, fill in the blanks, sequencing) is graded by the same
+            // authoritative grader, so the score shown here always matches the
+            // points reported by the builder and the answer report.
+            $score += QuestionGrader::score($question, $submittedAnswer);
         }
 
         // Single attempt per part, so this is always a create. The
@@ -774,88 +753,18 @@ class ExamController extends Controller
     }
 
     /**
-     * Return the maximum points for a question, including each Enumeration item.
+     * Return the maximum points for a question.
      *
      * @param  array<string, mixed>  $question
      */
     private function questionPoints(array $question, int $default): float
     {
-        $type = QuestionType::tryFromStored($question['type'] ?? null);
-
-        if ($type === QuestionType::Enumeration) {
-            return (float) collect($question['enumeration_items'] ?? [])
-                ->filter(fn ($item): bool => is_array($item))
-                ->sum(fn (array $item): float => (float) ($item['points'] ?? 0));
-        }
-
-        if ($type === QuestionType::Matching) {
-            return MatchingAnswerMatcher::maxPoints($question);
-        }
-
-        return (float) ($question['points'] ?? $default);
-    }
-
-    /**
-     * Score each submitted Enumeration item at most once, regardless of order.
-     *
-     * @param  array<string, mixed>  $question
-     */
-    private function scoreEnumeration(array $question, mixed $submittedAnswer): float
-    {
-        if (! is_array($submittedAnswer)) {
-            return 0.0;
-        }
-
-        $expectedItems = collect($question['enumeration_items'] ?? [])
-            ->filter(fn ($item): bool => is_array($item))
-            ->map(fn (array $item): array => [
-                'answer' => $this->normalizeEnumerationText((string) ($item['answer'] ?? '')),
-                'points' => (float) ($item['points'] ?? 0),
-            ])
-            ->filter(fn (array $item): bool => $item['answer'] !== '')
-            ->values();
-        $matchedIndexes = [];
-        $score = 0.0;
-
-        foreach ($submittedAnswer as $answer) {
-            $normalizedAnswer = $this->normalizeEnumerationText((string) $answer);
-            if ($normalizedAnswer === '') {
-                continue;
-            }
-
-            foreach ($expectedItems as $expectedIndex => $expectedItem) {
-                if (in_array($expectedIndex, $matchedIndexes, true)) {
-                    continue;
-                }
-
-                if ($normalizedAnswer === $expectedItem['answer']) {
-                    $score += $expectedItem['points'];
-                    $matchedIndexes[] = $expectedIndex;
-
-                    break;
-                }
-            }
-        }
-
-        return $score;
+        return QuestionGrader::maxPoints($question, (float) $default);
     }
 
     private function isBlankAnswer(mixed $answer): bool
     {
-        if (is_array($answer)) {
-            return count($answer) === 0 || collect($answer)->every(fn ($item): bool => $this->isBlankAnswer($item));
-        }
-
-        return $answer === null || (is_string($answer) && trim($answer) === '');
-    }
-
-    private function normalizeEnumerationText(string $text): string
-    {
-        $text = strtolower(trim($text));
-        $text = preg_replace('/\\s+/', ' ', $text) ?? '';
-        $text = preg_replace('/[^\\w\\s]/u', '', $text) ?? '';
-
-        return trim($text);
+        return QuestionGrader::isBlankAnswer($answer);
     }
 
     /**

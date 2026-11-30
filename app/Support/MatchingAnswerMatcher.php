@@ -30,7 +30,7 @@ final class MatchingAnswerMatcher
     {
         return collect(self::items($question))
             ->pluck('answer')
-            ->unique(fn (string $answer): string => self::normalize($answer))
+            ->unique(fn (string $answer): string => AnswerNormalizer::normalize($answer))
             ->values()
             ->all();
     }
@@ -63,8 +63,8 @@ final class MatchingAnswerMatcher
         return collect(self::items($question))
             ->map(function (array $item, int $index) use ($submitted, &$usedAnswers): array {
                 $answer = trim((string) ($submitted[$index] ?? ''));
-                $normalized = self::normalize($answer);
-                $expected = self::normalize($item['answer']);
+                $normalized = AnswerNormalizer::normalize($answer);
+                $expected = AnswerNormalizer::normalize($item['answer']);
                 $matched = $normalized !== ''
                     && $normalized === $expected
                     && ! isset($usedAnswers[$expected]);
@@ -96,18 +96,9 @@ final class MatchingAnswerMatcher
             return false;
         }
 
-        $normalized = self::normalize($answer);
+        $normalized = AnswerNormalizer::normalize($answer);
 
         return collect(self::options($question))
-            ->contains(fn (string $option): bool => self::normalize($option) === $normalized);
-    }
-
-    private static function normalize(string $text): string
-    {
-        $text = strtolower(trim($text));
-        $text = preg_replace('/\s+/', ' ', $text) ?? '';
-        $text = preg_replace('/[^\w\s]/u', '', $text) ?? '';
-
-        return trim($text);
+            ->contains(fn (string $option): bool => AnswerNormalizer::normalize($option) === $normalized);
     }
 }
