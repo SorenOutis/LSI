@@ -5348,9 +5348,24 @@ html[data-low-end] .rv-group.is-revealing .rv {
     font-weight: 600;
 }
 
-/* 360px-class phones have enough width for the greeting label, but not for
-   both progress icons beside their labels. Keep the labels intact. */
+/* Sub-375px phones do not have room for the long greeting label beside the
+   three action buttons, and they cannot fit both progress icons beside their
+   labels. */
 @media (max-width: 374px) {
+    /* Below 375px the long kicker steals width from the action buttons and
+       wraps to two lines; use the compact "My space" label instead. */
+    .mobile-dashboard-greeting__topline .mobile-dashboard-kicker {
+        display: none;
+    }
+
+    .mobile-dashboard-greeting__topline .mobile-dashboard-kicker--short {
+        display: inline;
+    }
+
+    .mobile-dashboard-greeting__actions {
+        margin-left: auto;
+    }
+
     .mobile-dashboard-progress-band {
         gap: 0.45rem;
         padding: 0.7rem 0.65rem;
@@ -5411,25 +5426,9 @@ html[data-low-end] .rv-group.is-revealing .rv {
     display: none;
 }
 
-/* The tightest phones need the greeting label out of the action row so the
-   name gets two readable lines instead of "samp...". */
+/* The tightest phones need the name to get two readable lines instead of
+   "samp..." and the fox to leave it enough room. */
 @media (max-width: 359px) {
-    .mobile-dashboard-greeting__topline {
-        justify-content: space-between;
-    }
-
-    .mobile-dashboard-greeting__topline .mobile-dashboard-kicker {
-        display: none;
-    }
-
-    .mobile-dashboard-greeting__topline .mobile-dashboard-kicker--short {
-        display: inline;
-    }
-
-    .mobile-dashboard-greeting__actions {
-        margin-left: auto;
-    }
-
     .mobile-dashboard-greeting__body {
         grid-template-columns: minmax(0, 1fr) 5.75rem;
         gap: 0.5rem;
