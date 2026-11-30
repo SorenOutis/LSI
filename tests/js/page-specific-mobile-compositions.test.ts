@@ -64,6 +64,33 @@ describe('page-specific mobile compositions', () => {
         expect(dashboard).not.toContain('mobile-dashboard-secondary-grid');
     });
 
+    it('keeps the XP progress block directly under the announcement', () => {
+        const dashboard = read(
+            'resources/js/components/dashboard/MobileDashboard.vue',
+        );
+        const announcement = dashboard.indexOf(
+            'class="mobile-dashboard-announcement"',
+        );
+        const rewardGrid = dashboard.indexOf(
+            'class="mobile-dashboard-reward-grid"',
+        );
+        const progressBand = dashboard.indexOf(
+            'class="mobile-dashboard-progress-band"',
+        );
+        const progressDetails = dashboard.indexOf(
+            'class="mobile-dashboard-progress-details"',
+        );
+        const podium = dashboard.indexOf(
+            'data-tour="dashboard-leaderboard-podium"',
+        );
+
+        expect(announcement).toBeGreaterThan(-1);
+        expect(rewardGrid).toBeGreaterThan(announcement);
+        expect(progressBand).toBeGreaterThan(rewardGrid);
+        expect(progressDetails).toBeGreaterThan(progressBand);
+        expect(progressDetails).toBeLessThan(podium);
+    });
+
     it('does not render a duplicate generic mobile header on custom pages', () => {
         const customPages = [
             'resources/js/pages/Calendar.vue',

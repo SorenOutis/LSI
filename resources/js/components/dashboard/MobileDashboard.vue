@@ -379,39 +379,6 @@ const seasonDateLabel = computed(() => {
             </button>
         </section>
 
-        <!-- Podium band: top 3 of the active section -->
-        <section
-            class="surface-card w-full min-w-0 p-3"
-            aria-label="Top 3 leaderboard"
-            data-tour="dashboard-leaderboard-podium"
-        >
-            <ImprovedLeaderboard
-                podium-only
-                compact
-                :section-leaderboards="sectionLeaderboards"
-                :active-season-name="activeSeason?.name"
-                :available-seasons="availableSeasons ?? []"
-                :active-section-id="leaderboardSectionId"
-                @update:active-section-id="
-                    emit('update:leaderboardSectionId', $event)
-                "
-            >
-                <template #band-action>
-                    <button
-                        type="button"
-                        class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[13px] font-semibold text-brand transition-colors hover:bg-brand/10"
-                        @click="emit('toggleLeaderboard')"
-                    >
-                        Full rankings
-                    </button>
-                </template>
-            </ImprovedLeaderboard>
-        </section>
-
-        <section class="mobile-dashboard-today" data-tour="dashboard-today">
-            <TodayPanel :tasks="todayTasks" compact />
-        </section>
-
         <section
             class="mobile-dashboard-reward-grid"
             aria-label="Daily reward and current streak"
@@ -505,6 +472,39 @@ const seasonDateLabel = computed(() => {
                 />
             </div>
         </details>
+
+        <!-- Podium band: top 3 of the active section -->
+        <section
+            class="surface-card w-full min-w-0 p-3"
+            aria-label="Top 3 leaderboard"
+            data-tour="dashboard-leaderboard-podium"
+        >
+            <ImprovedLeaderboard
+                podium-only
+                compact
+                :section-leaderboards="sectionLeaderboards"
+                :active-season-name="activeSeason?.name"
+                :available-seasons="availableSeasons ?? []"
+                :active-section-id="leaderboardSectionId"
+                @update:active-section-id="
+                    emit('update:leaderboardSectionId', $event)
+                "
+            >
+                <template #band-action>
+                    <button
+                        type="button"
+                        class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[13px] font-semibold text-brand transition-colors hover:bg-brand/10"
+                        @click="emit('toggleLeaderboard')"
+                    >
+                        Full rankings
+                    </button>
+                </template>
+            </ImprovedLeaderboard>
+        </section>
+
+        <section class="mobile-dashboard-today" data-tour="dashboard-today">
+            <TodayPanel :tasks="todayTasks" compact />
+        </section>
 
         <section
             class="mobile-dashboard-leaderboard"
