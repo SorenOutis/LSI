@@ -40,6 +40,7 @@ describe('mobile navigation', () => {
         expect(source).toContain('el?.$el instanceof HTMLElement');
         expect(source).toContain('const overflowItems');
         expect(source).toContain('slice(0, 4)');
+        expect(source).toContain('activePrimaryIndex.value === -1');
         expect(source).toContain('v-if="hasOverflow"');
         expect(source).toContain('More');
         expect(source).toContain('Ellipsis');
