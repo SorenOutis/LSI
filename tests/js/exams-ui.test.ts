@@ -158,7 +158,7 @@ describe('exams and parts student shell', () => {
         expect(normalized).toContain(
             "partMaxPoints(part) === 1 ? 'pt' : 'pts'",
         );
-        expect(normalized).toContain('@click.stop=" selectPart(part, index) "');
+        expect(normalized).toContain('@click.stop="selectPart(part, index)"');
         expect(parts).toContain('<button');
         expect(parts).toContain('focus-visible:outline-2');
         expect(parts).toContain('auto-saved to the server');
@@ -210,5 +210,34 @@ describe('exams and parts student shell', () => {
         expect(sticky).not.toContain('@click="submitPart"');
         expect(sticky).not.toContain('submit-celebration-btn');
         expect(page).toContain('data-testid="exam-tablet-submit"');
+    });
+
+    it('keeps scores and XP sealed until the exam window closes', () => {
+        const page = readFileSync(
+            join(process.cwd(), 'resources/js/pages/Exams/Show.vue'),
+            'utf8',
+        );
+
+        expect(page).toContain('const examHasEnded = computed');
+        expect(page).toContain('allPartsSubmitted && examHasEnded');
+        expect(page).toContain('xpAward.value && examHasEnded.value');
+        expect(page).toContain(': xpAward && examHasEnded');
+        expect(page).toContain('Your score and answer review unlock');
+        expect(page).toContain('when the exam closes.');
+    });
+
+    it('offers the next part and only warns on unload while a part is open', () => {
+        const page = readFileSync(
+            join(process.cwd(), 'resources/js/pages/Exams/Show.vue'),
+            'utf8',
+        );
+
+        expect(page).toContain('const nextPart = computed');
+        expect(page).toContain('const nextPartIndex = computed');
+        expect(page).toContain('@click="selectPart(nextPart, nextPartIndex)"');
+        expect(page).toContain(
+            'const isExamInProgress = selectedPart.value !== null;',
+        );
+        expect(page).toContain('answers autosave as you go');
     });
 });
