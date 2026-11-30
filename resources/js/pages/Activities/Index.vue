@@ -48,6 +48,7 @@ import ActivityRecordSheet from './Partials/ActivityRecordSheet.vue';
 const AssignmentsTab = defineAsyncComponent(
     () => import('./Partials/AssignmentsTab.vue'),
 );
+const StudyTab = defineAsyncComponent(() => import('./Partials/StudyTab.vue'));
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 interface ExamSubmission {
@@ -121,6 +122,20 @@ const props = defineProps<{
     activityScores?: ScoreGroup[];
     activityRecordEnabled?: boolean;
     assignments?: any[];
+    studySummary?: {
+        due: number;
+        new: number;
+        reviews_today: number;
+        xp_today: number;
+        practice_today: number;
+        decks: {
+            id: number;
+            title: string;
+            slug: string;
+            due: number;
+            new: number;
+        }[];
+    };
     initialTab?: string;
 }>();
 
@@ -134,6 +149,7 @@ const { stop: stopPoll, start: startPoll } = usePoll(
             'sectionTabs',
             'activityScores',
             'activityRecordEnabled',
+            'studySummary',
         ],
     },
     { autoStart: false },
@@ -146,6 +162,7 @@ const refreshHub = () =>
             'sectionTabs',
             'activityScores',
             'activityRecordEnabled',
+            'studySummary',
         ],
     });
 const handleVisibilityChange = () => {
@@ -312,10 +329,12 @@ let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 let followedDeepLinkUrl: string | null = null;
 
 // ─── Workspace Tabs ───────────────────────────────────────────────────────────
-type TabKey = 'exams' | 'assignments';
-const activeTab = ref<TabKey>(
-    props.initialTab === 'assignments' ? 'assignments' : 'exams',
-);
+type TabKey = 'exams' | 'assignments' | 'study';
+const initialTab: TabKey =
+    props.initialTab === 'assignments' || props.initialTab === 'study'
+        ? props.initialTab
+        : 'exams';
+const activeTab = ref<TabKey>(initialTab);
 
 const setTab = (tab: TabKey) => {
     activeTab.value = tab;
@@ -381,7 +400,11 @@ let stopDeepLinkListener: (() => void) | null = null;
 onMounted(() => {
     const urlParams = new URLSearchParams(window.location.search);
     const tabParam = urlParams.get('tab');
-    if (tabParam === 'assignments' || tabParam === 'exams') {
+    if (
+        tabParam === 'assignments' ||
+        tabParam === 'exams' ||
+        tabParam === 'study'
+    ) {
         activeTab.value = tabParam;
     } else if (tabParam === 'record') {
         showScoresDrawer.value = true;
@@ -1065,6 +1088,34 @@ const activitiesTourSteps: TourStep[] = [
                         {{ assignments.length }}
                     </span>
                 </button>
+
+                <button
+                    type="button"
+                    @click="setTab('study')"
+                    class="dash-btn inline-flex items-center gap-2 border px-4 py-2 text-sm font-semibold transition"
+                    :class="
+                        activeTab === 'study'
+                            ? 'border-transparent bg-brand text-white shadow-xs'
+                            : 'border-border/50 bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+                    "
+                >
+                    <Layers class="h-4 w-4" />
+                    <span>Study</span>
+                    <span
+                        v-if="
+                            studySummary &&
+                            studySummary.due + studySummary.new > 0
+                        "
+                        class="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold"
+                        :class="
+                            activeTab === 'study'
+                                ? 'bg-white/20 text-white'
+                                : 'bg-muted text-muted-foreground'
+                        "
+                    >
+                        {{ studySummary.due + studySummary.new }}
+                    </span>
+                </button>
             </div>
 
             <!-- ─── Content ──────────────────────────────────────────────────── -->
@@ -1467,6 +1518,11 @@ const activitiesTourSteps: TourStep[] = [
             <!-- Assignments tab -->
             <div v-if="activeTab === 'assignments'">
                 <AssignmentsTab :assignments="assignments" />
+            </div>
+
+            <!-- Study tab -->
+            <div v-if="activeTab === 'study'">
+                <StudyTab :summary="studySummary" />
             </div>
         </div>
 

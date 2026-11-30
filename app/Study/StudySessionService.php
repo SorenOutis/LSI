@@ -22,7 +22,10 @@ use Illuminate\Support\Facades\DB;
  */
 class StudySessionService
 {
-    public function __construct(private readonly StudyScheduler $scheduler) {}
+    public function __construct(
+        private readonly StudyScheduler $scheduler,
+        private readonly StudyXpService $xp,
+    ) {}
 
     /**
      * Resume the student's open session for this deck, or queue a fresh one.
@@ -157,6 +160,8 @@ class StudySessionService
                 'elapsed_ms' => $elapsedMs !== null ? max(0, min(3_600_000, $elapsedMs)) : null,
                 'reviewed_at' => $now,
             ]);
+
+            $this->xp->awardCardReview($session->user, $card->id, $now);
 
             if ($rating === StudyRating::Again) {
                 $item->forceFill([

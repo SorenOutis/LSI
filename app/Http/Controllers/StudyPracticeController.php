@@ -6,6 +6,7 @@ use App\Models\StudyDeck;
 use App\Models\StudySession;
 use App\Models\User;
 use App\Study\StudyPracticeService;
+use App\Study\StudyXpService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,7 +15,10 @@ use Inertia\Response;
 
 class StudyPracticeController extends Controller
 {
-    public function __construct(private readonly StudyPracticeService $practice) {}
+    public function __construct(
+        private readonly StudyPracticeService $practice,
+        private readonly StudyXpService $xp,
+    ) {}
 
     public function start(Request $request, StudyDeck $deck): RedirectResponse
     {
@@ -63,7 +67,9 @@ class StudyPracticeController extends Controller
             'answers.*' => ['nullable'],
         ]);
 
-        $this->practice->grade($session, $validated['answers'], CarbonImmutable::now());
+        $now = CarbonImmutable::now();
+        $this->practice->grade($session, $validated['answers'], $now);
+        $this->xp->awardPracticeCompletion($request->user(), $now);
 
         return redirect()->route('study.practice.show', $session);
     }

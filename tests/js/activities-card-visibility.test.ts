@@ -502,9 +502,10 @@ describe('activity hub — exam card visibility', () => {
         // `sectionTabs` describes the whole catalogue; if the poll skips it the
         // tab counts go stale the moment an exam is published or closed.
         // `activityScores` feeds the My Scores drawer, which must stay fresh
-        // when a teacher grades a submission while the hub is open.
+        // when a teacher grades a submission while the hub is open. The Study
+        // tab's badge and summary come from `studySummary`.
         expect(page).toMatch(
-            /only:\s*\[\s*'examsBySeason',\s*'hubStats',\s*'sectionTabs',\s*'activityScores',\s*'activityRecordEnabled',?\s*\]/,
+            /only:\s*\[\s*'examsBySeason',\s*'hubStats',\s*'sectionTabs',\s*'activityScores',\s*'activityRecordEnabled',\s*'studySummary',?\s*\]/,
         );
     });
 

@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\StudyCardType;
 use App\Enums\StudyRating;
+use App\Models\StudyCard;
 use App\Models\StudyDeck;
 use App\Models\StudyReviewLog;
 use App\Models\StudySession;
@@ -185,7 +187,7 @@ class StudyController extends Controller
                 'type' => $card->type->value,
                 'type_label' => $card->type->label(),
                 'front' => $card->front,
-                'back' => $card->back,
+                'back' => $this->reviewAnswer($card),
                 'explanation' => $card->explanation,
                 'position' => $progress['completed'] + 1,
             ],
@@ -271,6 +273,25 @@ class StudyController extends Controller
                 ])
                 ->all(),
         ];
+    }
+
+    private function reviewAnswer(StudyCard $card): string
+    {
+        if (filled($card->back)) {
+            return (string) $card->back;
+        }
+
+        if ($card->type === StudyCardType::Identification) {
+            return str_replace('|', ' or ', (string) $card->answer_text);
+        }
+
+        foreach ($card->options ?? [] as $option) {
+            if (($option['is_correct'] ?? false) === true) {
+                return (string) ($option['text'] ?? '');
+            }
+        }
+
+        return '';
     }
 
     private function cap(?int $value, string $configKey): int

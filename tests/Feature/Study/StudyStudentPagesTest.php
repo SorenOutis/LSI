@@ -122,6 +122,30 @@ it('starts a review session, plays the card and shows the summary', function () 
             ->where('summary.ratings.good', 1));
 });
 
+it('shows the correct option when a choice card has no back text', function () {
+    $deck = studyPageDeck();
+    studyPageCard($deck, [
+        'type' => 'multiple_choice',
+        'front' => 'What is the energy currency of the cell?',
+        'back' => null,
+        'options' => [
+            ['label' => 'A', 'text' => 'ATP', 'is_correct' => true],
+            ['label' => 'B', 'text' => 'DNA', 'is_correct' => false],
+        ],
+    ]);
+
+    $this->post(route('study.start', $deck))->assertRedirect();
+
+    $session = StudySession::query()->firstOrFail();
+
+    $this->get(route('study.session', $session))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Study/Session')
+            ->where('card.front', 'What is the energy currency of the cell?')
+            ->where('card.back', 'ATP'));
+});
+
 it('redirects back to the deck when nothing is due', function () {
     $deck = studyPageDeck();
     $card = studyPageCard($deck);
