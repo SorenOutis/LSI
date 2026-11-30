@@ -743,10 +743,11 @@ describe('ImprovedLeaderboard podium band (podiumOnly)', () => {
         },
     ];
 
-    const mountBand = () =>
+    const mountBand = (compact = false) =>
         mount(ImprovedLeaderboard, {
             props: {
                 podiumOnly: true,
+                compact,
                 sectionLeaderboards: [
                     {
                         sectionId: 1,
@@ -768,6 +769,18 @@ describe('ImprovedLeaderboard podium band (podiumOnly)', () => {
         expect(wrapper.find('h2').exists()).toBe(false);
         expect(wrapper.find('.lb-rank-row').exists()).toBe(false);
         expect(wrapper.find('.lb-row').exists()).toBe(false);
+    });
+
+    it('renders one compact row per rank when compact is enabled', () => {
+        const wrapper = mountBand(true);
+
+        expect(wrapper.findAll('.lb-podium-card')).toHaveLength(0);
+        const rows = wrapper.findAll('.lb-mobile-podium__row');
+        expect(rows).toHaveLength(3);
+        expect(rows[0].text()).toContain('1st');
+        expect(rows[0].text()).toContain('Ava');
+        expect(rows[0].text()).toContain('12,404');
+        expect(rows[2].text()).toContain('Kat');
     });
 
     it('uses rank order in the DOM and stages 2nd-1st-3rd only via CSS', () => {

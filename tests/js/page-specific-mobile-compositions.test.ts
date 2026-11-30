@@ -52,6 +52,7 @@ describe('page-specific mobile compositions', () => {
             'resources/js/components/dashboard/MobileDashboard.vue',
         );
         expect(dashboard).toContain('mobile-dashboard-reward-grid');
+        expect(dashboard).toMatch(/podium-only\s+compact/);
         // The reward tile hosts the real claim button (modal included) —
         // the static "+N XP" value was replaced by ClaimXpButton.
         expect(dashboard).toContain('<ClaimXpButton');
