@@ -91,6 +91,11 @@ interface Props {
      */
     podiumOnly?: boolean;
     /**
+     * Phone-friendly podium rows. Only the dashboard's mobile composition
+     * sets this; the desktop podium keeps its full card layout.
+     */
+    compact?: boolean;
+    /**
      * Hide the podium inside the full card (it is being shown by a separate
      * band instance). The rankings list then starts at rank 1.
      */
@@ -109,6 +114,7 @@ const props = withDefaults(defineProps<Props>(), {
     showViewButton: false,
     showJoinButton: false,
     podiumOnly: false,
+    compact: false,
     hidePodium: false,
     activeSectionId: null,
 });
@@ -691,12 +697,15 @@ const changeSeason = async (seasonId: number) => {
             <div class="flex min-w-0 items-center gap-2">
                 <Trophy class="h-4 w-4 shrink-0 text-brand" />
                 <p
-                    class="dash-title truncate text-[15px] text-foreground sm:text-base"
+                    class="lb-band-title dash-title truncate text-[15px] text-foreground sm:text-base"
                 >
-                    Top 3 — {{ currentSeasonName }}
+                    Top 3 —
+                    <span class="lb-band-season whitespace-nowrap">{{
+                        currentSeasonName
+                    }}</span>
                     <span
                         v-if="sectionName"
-                        class="font-normal text-muted-foreground"
+                        class="lb-band-section font-normal text-muted-foreground"
                         >· {{ sectionName }}</span
                     >
                 </p>
@@ -1001,8 +1010,121 @@ const changeSeason = async (seasonId: number) => {
 
             <template v-else>
                 <!-- ═══════ PODIUM ═══════ -->
+                <!-- Phone band: one compact row per rank instead of three tall
+                     podium cards. Desktop never opts into this variant. -->
                 <div
-                    v-if="!hidePodium"
+                    v-if="!hidePodium && compact"
+                    class="lb-mobile-podium min-w-0"
+                >
+                    <div
+                        v-for="{ group, origIdx } in podiumOrder"
+                        :key="group.rank"
+                        class="lb-mobile-podium__row"
+                        :class="{ 'is-you': group.hasCurrentUser }"
+                    >
+                        <span
+                            class="lb-mobile-podium__rank"
+                            :class="podiumDisplayMeta(group, origIdx)?.badge"
+                        >
+                            {{ podiumDisplayMeta(group, origIdx)?.label }}
+                        </span>
+
+                        <div class="lb-mobile-podium__avatars">
+                            <template v-if="group.users.length === 1">
+                                <Link
+                                    v-if="!group.users[0].blurred"
+                                    :href="`/u/${profileIdentifier(group.users[0])}`"
+                                    class="lb-mobile-podium__avatar"
+                                >
+                                    <img
+                                        v-if="group.users[0].avatar"
+                                        :src="group.users[0].avatar"
+                                        :alt="`${group.users[0].name} avatar`"
+                                        loading="lazy"
+                                        decoding="async"
+                                    />
+                                    <User v-else class="h-4 w-4" />
+                                </Link>
+                                <span
+                                    v-else
+                                    class="lb-mobile-podium__avatar"
+                                    aria-hidden="true"
+                                >
+                                    <User class="h-4 w-4" />
+                                </span>
+                            </template>
+                            <template v-else>
+                                <span
+                                    v-for="user in group.users.slice(0, 2)"
+                                    :key="user.id"
+                                    class="lb-mobile-podium__avatar"
+                                    :title="
+                                        user.blurred ? undefined : user.name
+                                    "
+                                >
+                                    <img
+                                        v-if="user.avatar && !user.blurred"
+                                        :src="user.avatar"
+                                        :alt="`${user.name} avatar`"
+                                        loading="lazy"
+                                        decoding="async"
+                                    />
+                                    <User v-else class="h-4 w-4" />
+                                </span>
+                            </template>
+                        </div>
+
+                        <div class="min-w-0">
+                            <p class="lb-mobile-podium__name">
+                                <template v-if="group.users.length === 1">
+                                    {{
+                                        group.users[0].blurred
+                                            ? BLURRED_NAME
+                                            : group.users[0].name
+                                    }}
+                                </template>
+                                <template v-else>
+                                    <template
+                                        v-for="(
+                                            user, userIdx
+                                        ) in group.users.slice(0, 2)"
+                                        :key="user.id"
+                                    >
+                                        <span v-if="userIdx > 0">, </span>
+                                        {{
+                                            user.blurred
+                                                ? BLURRED_NAME
+                                                : user.name
+                                        }}
+                                    </template>
+                                    <span v-if="group.users.length > 2">
+                                        +{{ group.users.length - 2 }}
+                                    </span>
+                                </template>
+                            </p>
+                            <p class="lb-mobile-podium__meta">
+                                <span
+                                    v-if="group.hasCurrentUser"
+                                    class="lb-mobile-podium__you"
+                                    >You</span
+                                >
+                                <span v-if="group.users.length > 1"
+                                    >{{ group.users.length }} tied</span
+                                >
+                                <span>{{ group.maxStreak }}d streak</span>
+                                <span>{{ group.xpProgress }}%</span>
+                            </p>
+                        </div>
+
+                        <span class="lb-mobile-podium__xp">
+                            {{ group.xp.toLocaleString() }}
+                            <small>XP</small>
+                        </span>
+                    </div>
+                </div>
+
+                <div
+                    v-if="!hidePodium && !compact"
                     class="lb-podium min-w-0"
                     :class="podiumOnly && 'lb-podium--band'"
                 >

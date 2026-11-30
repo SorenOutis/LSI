@@ -55,6 +55,8 @@ use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\SitemapController;
+use App\Http\Controllers\StudyController;
+use App\Http\Controllers\StudyPracticeController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\TermsController;
 use App\Http\Controllers\UserFollowController;
@@ -432,6 +434,32 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::get('library/{material}/file', [LibraryHubController::class, 'file'])
         ->middleware('student.page:library')
         ->name('library.file');
+
+    // Study — flashcard decks with spaced review sessions.
+    Route::get('study', [StudyController::class, 'index'])
+        ->middleware('student.page:study')
+        ->name('study.index');
+    Route::get('study/decks/{deck}', [StudyController::class, 'show'])
+        ->middleware('student.page:study')
+        ->name('study.show');
+    Route::post('study/decks/{deck}/sessions', [StudyController::class, 'start'])
+        ->middleware(['student.page:study', 'throttle:30,1'])
+        ->name('study.start');
+    Route::get('study/sessions/{session}', [StudyController::class, 'session'])
+        ->middleware('student.page:study')
+        ->name('study.session');
+    Route::post('study/sessions/{session}/answer', [StudyController::class, 'answer'])
+        ->middleware(['student.page:study', 'throttle:120,1'])
+        ->name('study.answer');
+    Route::post('study/decks/{deck}/practice', [StudyPracticeController::class, 'start'])
+        ->middleware(['student.page:study', 'throttle:30,1'])
+        ->name('study.practice.start');
+    Route::get('study/practice/{session}', [StudyPracticeController::class, 'show'])
+        ->middleware('student.page:study')
+        ->name('study.practice.show');
+    Route::post('study/practice/{session}/submit', [StudyPracticeController::class, 'submit'])
+        ->middleware(['student.page:study', 'throttle:120,1'])
+        ->name('study.practice.submit');
 
     Route::prefix('games/tower-defense')->name('games.tower-defense.')->group(function () {
         Route::get('/', [TowerDefenseController::class, 'index'])->middleware('student.page:games')->name('index');

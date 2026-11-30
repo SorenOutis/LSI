@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Enums;
+
+use Filament\Support\Contracts\HasLabel;
+
+/** How a study card asks its question and how the answer is judged. */
+enum StudyCardType: string implements HasLabel
+{
+    case Basic = 'basic';
+    case Cloze = 'cloze';
+    case MultipleChoice = 'multiple_choice';
+    case TrueFalse = 'true_false';
+    case Identification = 'identification';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Basic => 'Basic',
+            self::Cloze => 'Cloze',
+            self::MultipleChoice => 'Multiple choice',
+            self::TrueFalse => 'True / false',
+            self::Identification => 'Identification',
+        };
+    }
+
+    public function getLabel(): string
+    {
+        return $this->label();
+    }
+
+    /**
+     * Practice grades these server-side against a stored answer key, reusing
+     * the exam matchers. Basic and cloze cards are self-rated instead.
+     */
+    public function isAutoGraded(): bool
+    {
+        return in_array($this, [self::MultipleChoice, self::TrueFalse, self::Identification], true);
+    }
+}

@@ -77,6 +77,13 @@ trait BelongsToWorkspace
                 'ai_bot_team_messages',
                 'community_posts',
                 'community_stories',
+                // Study v2: these rows are student- or deck-owned. The tenant
+                // boundary is workspace_id alone; there is no admin author to
+                // record, so the trait must not inject an admin_id column.
+                'study_card_states',
+                'study_sessions',
+                'study_review_logs',
+                'study_daily_awards',
             ], true);
 
             // Importers and tests may provide only the legacy creator. Resolve

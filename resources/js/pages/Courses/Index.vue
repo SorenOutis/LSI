@@ -336,7 +336,7 @@ const filteredCourses = computed(() => {
         <!-- Skeleton Loading -->
         <template v-if="!isBooted">
             <div
-                class="mobile-ui-page relative flex h-full flex-1 flex-col gap-8 overflow-hidden bg-background p-4 md:p-10"
+                class="mobile-ui-page relative flex h-full flex-1 flex-col gap-5 overflow-hidden bg-background p-4 sm:gap-6 sm:p-6 md:gap-8 md:p-8"
             >
                 <PageSkeleton
                     :hero="true"
@@ -359,7 +359,7 @@ const filteredCourses = computed(() => {
         <!-- Real Content -->
         <template v-if="isBooted">
             <div
-                class="mobile-ui-page relative flex h-full flex-1 flex-col gap-8 overflow-hidden bg-background p-4 md:p-10"
+                class="mobile-ui-page relative flex h-full flex-1 flex-col gap-5 overflow-hidden bg-background p-4 sm:gap-6 sm:p-6 md:gap-8 md:p-8"
             >
                 <!-- Daily Tip -->
                 <Motion

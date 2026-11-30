@@ -217,7 +217,9 @@ describe('dashboard student shell', () => {
 
         expect(wrapper.classes()).toContain('mobile-streak-card');
         expect(wrapper.find('.mobile-streak-card__icon').exists()).toBe(true);
-        expect(wrapper.find('.mobile-streak-card__content').exists()).toBe(true);
+        expect(wrapper.find('.mobile-streak-card__content').exists()).toBe(
+            true,
+        );
         expect(wrapper.text()).toContain('Streak');
         expect(wrapper.text()).toContain('5');
         expect(wrapper.text()).toContain('days');
@@ -311,6 +313,36 @@ describe('dashboard student shell', () => {
         expect(identity).not.toContain('flex-direction: column');
     });
 
+    it('keeps the tightest phone header readable and the podium compact', () => {
+        const mobile = readFileSync(
+            join(
+                process.cwd(),
+                'resources/js/components/dashboard/MobileDashboard.vue',
+            ),
+            'utf8',
+        );
+        const css = readFileSync(
+            join(process.cwd(), 'resources/css/app.css'),
+            'utf8',
+        );
+
+        // The long kicker becomes "My space" under 360px, and the name may
+        // wrap to two lines instead of truncating to "samp...".
+        expect(mobile).toContain('mobile-dashboard-kicker--short');
+        expect(mobile).toContain('line-clamp-2 break-words');
+        expect(mobile).not.toContain('mobile-dashboard-title truncate');
+        expect(css).toContain(
+            '.mobile-dashboard-greeting__topline .mobile-dashboard-kicker--short',
+        );
+
+        // The dashboard phone band uses rows, not the three tall podium
+        // cards that remain on desktop.
+        expect(css).toContain('.lb-mobile-podium__row');
+        expect(css).toContain(
+            'grid-template-columns: auto auto minmax(0, 1fr) auto',
+        );
+    });
+
     it('puts the profile left and the fox right in the mobile header', () => {
         const css = readFileSync(
             join(process.cwd(), 'resources/css/app.css'),
@@ -342,7 +374,8 @@ describe('dashboard student shell', () => {
             join(process.cwd(), 'resources/css/app.css'),
             'utf8',
         );
-        const lowEndGuard = css.match(/html\[data-low-end\]\s*\*:not\(([^)]*)\)/s)?.[1] ?? '';
+        const lowEndGuard =
+            css.match(/html\[data-low-end\]\s*\*:not\(([^)]*)\)/s)?.[1] ?? '';
         expect(lowEndGuard).toContain('.animate-spin');
         expect(lowEndGuard).toContain("[class*='animate-spin']");
     });

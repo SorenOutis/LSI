@@ -15,6 +15,7 @@ import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue';
 import MobileDashboard from '@/components/dashboard/MobileDashboard.vue';
 import ProgressCard from '@/components/dashboard/ProgressCard.vue';
 import StreakCalendarModal from '@/components/dashboard/StreakCalendarModal.vue';
+import StudyTodayCard from '@/components/dashboard/StudyTodayCard.vue';
 import TodayPanel from '@/components/dashboard/TodayPanel.vue';
 import type { TodayTask } from '@/components/dashboard/TodayPanel.vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
@@ -456,6 +457,20 @@ const props = defineProps<{
         amount: number;
         nextClaimAt: string | null;
         lastClaimedAt?: string | null;
+    };
+    studyToday?: {
+        due: number;
+        new: number;
+        reviews_today: number;
+        xp_today: number;
+        practice_today: number;
+        decks: {
+            id: number;
+            title: string;
+            slug: string;
+            due: number;
+            new: number;
+        }[];
     };
     userStats: {
         totalXP: number;
@@ -1037,6 +1052,11 @@ const handleLogout = () => {
                     @claimed="manualRefresh"
                     @prompt-open="handleClaimPromptOpen"
                     @prompt-close="handleClaimPromptClose"
+                />
+
+                <StudyTodayCard
+                    v-if="props.studyToday"
+                    :study="props.studyToday"
                 />
 
                 <!-- Podium band: the top 3 of the active section, above the fold -->

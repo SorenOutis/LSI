@@ -52,6 +52,7 @@ describe('page-specific mobile compositions', () => {
             'resources/js/components/dashboard/MobileDashboard.vue',
         );
         expect(dashboard).toContain('mobile-dashboard-reward-grid');
+        expect(dashboard).toMatch(/podium-only\s+compact/);
         // The reward tile hosts the real claim button (modal included) —
         // the static "+N XP" value was replaced by ClaimXpButton.
         expect(dashboard).toContain('<ClaimXpButton');
@@ -61,6 +62,33 @@ describe('page-specific mobile compositions', () => {
         );
         expect(dashboard).toContain('XP history, claims, and details');
         expect(dashboard).not.toContain('mobile-dashboard-secondary-grid');
+    });
+
+    it('keeps the XP progress block directly under the announcement', () => {
+        const dashboard = read(
+            'resources/js/components/dashboard/MobileDashboard.vue',
+        );
+        const announcement = dashboard.indexOf(
+            'class="mobile-dashboard-announcement"',
+        );
+        const rewardGrid = dashboard.indexOf(
+            'class="mobile-dashboard-reward-grid"',
+        );
+        const progressBand = dashboard.indexOf(
+            'class="mobile-dashboard-progress-band"',
+        );
+        const progressDetails = dashboard.indexOf(
+            'class="mobile-dashboard-progress-details"',
+        );
+        const podium = dashboard.indexOf(
+            'data-tour="dashboard-leaderboard-podium"',
+        );
+
+        expect(announcement).toBeGreaterThan(-1);
+        expect(rewardGrid).toBeGreaterThan(announcement);
+        expect(progressBand).toBeGreaterThan(rewardGrid);
+        expect(progressDetails).toBeGreaterThan(progressBand);
+        expect(progressDetails).toBeLessThan(podium);
     });
 
     it('does not render a duplicate generic mobile header on custom pages', () => {
@@ -86,7 +114,7 @@ describe('page-specific mobile compositions', () => {
         expect(header).toContain('mobile-shell-header');
         expect(navigation).toContain('mobile-native-tabbar-surface');
         expect(navigation).toContain(
-            ':aria-current="activeIndex === index ? \'page\' : undefined"',
+            ':aria-current="activeSlot === index ? \'page\' : undefined"',
         );
     });
 });

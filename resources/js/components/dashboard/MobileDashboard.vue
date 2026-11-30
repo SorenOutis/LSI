@@ -253,6 +253,10 @@ const seasonDateLabel = computed(() => {
         <section class="mobile-dashboard-greeting" data-tour="dashboard-hero">
             <div class="mobile-dashboard-greeting__topline">
                 <span class="mobile-dashboard-kicker">Your learning space</span>
+                <span
+                    class="mobile-dashboard-kicker mobile-dashboard-kicker--short"
+                    >My space</span
+                >
                 <div class="mobile-dashboard-greeting__actions">
                     <button
                         v-if="!isCommunityDisabled"
@@ -306,16 +310,18 @@ const seasonDateLabel = computed(() => {
                         <p class="mobile-dashboard-eyebrow">
                             {{ timeBasedGreeting }}
                         </p>
-                        <h1 class="mobile-dashboard-title truncate">
+                        <h1
+                            class="mobile-dashboard-title line-clamp-2 break-words"
+                        >
                             {{ userName }}
                         </h1>
                         <span
-                            class="mt-1 inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-2 py-0.5 text-[12px] font-semibold text-brand"
+                            class="mobile-dashboard-level-pill mt-1 inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap text-brand"
                             :title="`Level ${userStats.level} · ${userStats.currentXP.toLocaleString()} / ${userStats.maxXPForLevel.toLocaleString()} XP`"
                         >
                             Lv {{ userStats.level }}
                             <span
-                                class="h-1 w-16 overflow-hidden rounded-full bg-brand/20"
+                                class="mobile-dashboard-level-track h-1 w-12 shrink-0 overflow-hidden rounded-full bg-brand/20"
                             >
                                 <span
                                     class="block h-full rounded-full bg-brand"
@@ -347,7 +353,9 @@ const seasonDateLabel = computed(() => {
                 <p class="mobile-dashboard-card-kicker">
                     {{ firstAnnouncement.sectionName || 'Announcement' }}
                 </p>
-                <h2 class="mobile-dashboard-card-title truncate">
+                <h2
+                    class="mobile-dashboard-card-title line-clamp-2 break-words"
+                >
                     {{ firstAnnouncement.title }}
                 </h2>
                 <p class="mobile-dashboard-card-copy line-clamp-2">
@@ -369,38 +377,6 @@ const seasonDateLabel = computed(() => {
             >
                 <X class="h-4 w-4" />
             </button>
-        </section>
-
-        <!-- Podium band: top 3 of the active section -->
-        <section
-            class="surface-card w-full min-w-0 p-3"
-            aria-label="Top 3 leaderboard"
-            data-tour="dashboard-leaderboard-podium"
-        >
-            <ImprovedLeaderboard
-                podium-only
-                :section-leaderboards="sectionLeaderboards"
-                :active-season-name="activeSeason?.name"
-                :available-seasons="availableSeasons ?? []"
-                :active-section-id="leaderboardSectionId"
-                @update:active-section-id="
-                    emit('update:leaderboardSectionId', $event)
-                "
-            >
-                <template #band-action>
-                    <button
-                        type="button"
-                        class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[13px] font-semibold text-brand transition-colors hover:bg-brand/10"
-                        @click="emit('toggleLeaderboard')"
-                    >
-                        Full rankings
-                    </button>
-                </template>
-            </ImprovedLeaderboard>
-        </section>
-
-        <section class="mobile-dashboard-today" data-tour="dashboard-today">
-            <TodayPanel :tasks="todayTasks" compact />
         </section>
 
         <section
@@ -496,6 +472,39 @@ const seasonDateLabel = computed(() => {
                 />
             </div>
         </details>
+
+        <!-- Podium band: top 3 of the active section -->
+        <section
+            class="surface-card w-full min-w-0 p-3"
+            aria-label="Top 3 leaderboard"
+            data-tour="dashboard-leaderboard-podium"
+        >
+            <ImprovedLeaderboard
+                podium-only
+                compact
+                :section-leaderboards="sectionLeaderboards"
+                :active-season-name="activeSeason?.name"
+                :available-seasons="availableSeasons ?? []"
+                :active-section-id="leaderboardSectionId"
+                @update:active-section-id="
+                    emit('update:leaderboardSectionId', $event)
+                "
+            >
+                <template #band-action>
+                    <button
+                        type="button"
+                        class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[13px] font-semibold text-brand transition-colors hover:bg-brand/10"
+                        @click="emit('toggleLeaderboard')"
+                    >
+                        Full rankings
+                    </button>
+                </template>
+            </ImprovedLeaderboard>
+        </section>
+
+        <section class="mobile-dashboard-today" data-tour="dashboard-today">
+            <TodayPanel :tasks="todayTasks" compact />
+        </section>
 
         <section
             class="mobile-dashboard-leaderboard"

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Ai\Providers\HeaderAwareOpenAiCompatibleProvider;
+use App\Contracts\StudyScheduler;
 use App\Events\AssignmentGraded;
 use App\Listeners\NotifyAdminsOnAssignmentGraded;
 use App\Listeners\NotifyAdminsOnUserLogin;
@@ -25,6 +26,7 @@ use App\Services\AiSdkProviderService;
 use App\Services\Documents\GotenbergPdfConverter;
 use App\Services\Documents\LibreOfficePdfConverter;
 use App\Services\Documents\PdfConverter;
+use App\Study\SpacedRepetitionScheduler;
 use App\Support\GamificationSyncContext;
 use App\Support\RequestCache;
 use App\Support\WorkspaceContext;
@@ -64,6 +66,15 @@ class AppServiceProvider extends ServiceProvider
         // Scoped lifetime gives each HTTP request / queue job fresh counters.
         $this->app->scoped(GamificationSyncContext::class);
         $this->app->scoped(WorkspaceContext::class);
+
+        // Pure scheduling algorithm behind a contract so the SM-2+ baseline can
+        // be swapped for FSRS without touching controllers or models.
+        $this->app->bind(
+            StudyScheduler::class,
+            fn (): SpacedRepetitionScheduler => new SpacedRepetitionScheduler(
+                (array) config('study.srs', []),
+            ),
+        );
 
         // PDF export runs on a Gotenberg sidecar when one is configured, which
         // keeps LibreOffice out of the web container. Deployments without a

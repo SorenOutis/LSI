@@ -17,7 +17,9 @@ use App\Models\User;
 use App\Services\ExamSetAssignmentService;
 use App\Services\GradingSheets\GradingFormulaEngine;
 use App\Services\StudentAssignmentService;
+use App\Study\StudyOverviewService;
 use App\Support\ExamPartSerializer;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,6 +35,7 @@ class ActivityHubController extends Controller
     public function __construct(
         protected ExamSetAssignmentService $examSets,
         protected GradingFormulaEngine $formulaEngine,
+        protected StudyOverviewService $studyOverview,
     ) {}
 
     public function index(Request $request, StudentAssignmentService $studentAssignments): Response
@@ -80,6 +83,7 @@ class ActivityHubController extends Controller
             'assignments' => $studentAssignments->forUser($user),
             'activityScores' => $activityScores,
             'activityRecordEnabled' => $activityRecordEnabled,
+            'studySummary' => $this->studyOverview->forUser($user, CarbonImmutable::now()),
             'initialTab' => $request->query('tab', 'exams'),
         ]);
     }

@@ -30,8 +30,14 @@ describe('TodayPanel tabs on mobile', () => {
         // 2×2 grid on phones (no horizontal scrolling to reach Done),
         // flex row again on sm+.
         const tablist = wrapper.find('[role="tablist"]');
+        expect(tablist.classes()).toContain('today-panel-tabs');
         expect(tablist.classes()).toContain('grid-cols-2');
         expect(tablist.classes()).toContain('sm:flex');
+
+        // Labels stay on one line inside each narrow cell.
+        expect(
+            wrapper.findAll('.today-panel-tab-label').map((l) => l.text()),
+        ).toEqual(['Due today', 'Overdue', 'Next 24h', 'Done']);
 
         // 44px tap targets that can shrink inside their cells.
         for (const tab of tabs) {

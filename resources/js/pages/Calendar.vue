@@ -221,7 +221,9 @@ const eventTooltip = (event: CalendarEvent) => {
     <Head title="Calendar" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mobile-ui-page w-full space-y-6 p-4 sm:p-6 lg:p-8">
+        <div
+            class="mobile-ui-page w-full space-y-5 p-4 sm:space-y-6 sm:p-6 lg:p-8"
+        >
             <section
                 class="mobile-calendar-agenda md:hidden"
                 aria-label="Upcoming agenda"

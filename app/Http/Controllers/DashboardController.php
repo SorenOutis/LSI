@@ -12,7 +12,9 @@ use App\Services\LeaderboardService;
 use App\Services\StreakRestoreService;
 use App\Services\StreakService;
 use App\Services\UpcomingExamsService;
+use App\Study\StudyOverviewService;
 use App\Support\PublicFileUrl;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
 /**
@@ -39,6 +41,7 @@ class DashboardController extends Controller
         protected BadgeAwardService $badgeAwardService,
         protected ClaimXpService $claimXpService,
         protected BonusXpService $bonusXpService,
+        protected StudyOverviewService $studyOverview,
     ) {}
 
     public function __invoke(Request $request)
@@ -325,6 +328,7 @@ class DashboardController extends Controller
                 'restoredDates' => $restoredDates,
                 'resetsAt' => now()->addMonthNoOverflow()->startOfMonth()->format('M j'),
             ],
+            'studyToday' => $this->studyOverview->forUser($user, CarbonImmutable::now()),
             'announcements' => $announcements,
             'courses' => $courses,
             'assignments' => $assignments,

@@ -9,6 +9,7 @@ import {
     MessageSquareText,
     CalendarDays,
     Library,
+    Layers,
 } from 'lucide-vue-next';
 import { computed, useSlots } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
@@ -75,6 +76,12 @@ const mainNavItems = computed<NavItem[]>(() =>
             href: '/library',
             icon: Library,
             studentPageKey: 'library',
+        },
+        {
+            title: 'Study',
+            href: '/study',
+            icon: Layers,
+            studentPageKey: 'study',
         },
         {
             title: 'Grades',

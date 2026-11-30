@@ -48,7 +48,7 @@ const blurMessage = computed(
 );
 const contentClass = computed(() =>
     [
-        'overflow-x-hidden pb-[4.25rem] md:pb-0',
+        'overflow-x-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0',
         props.hideSidebar ? 'w-full ml-0' : '',
     ]
         .filter(Boolean)

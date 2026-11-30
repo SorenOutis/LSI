@@ -266,7 +266,7 @@ const emptyCopy: Record<TabKey, { title: string; body: string }> = {
                 </div>
 
                 <div
-                    class="grid w-full grid-cols-2 gap-1 rounded-2xl border border-border/50 bg-muted/40 p-1 sm:flex sm:w-auto sm:items-center sm:gap-1 sm:overflow-x-auto sm:rounded-full sm:bg-background/60"
+                    class="today-panel-tabs grid w-full grid-cols-2 gap-1 rounded-2xl border border-border/50 bg-muted/40 p-1 sm:flex sm:w-auto sm:items-center sm:gap-1 sm:overflow-x-auto sm:rounded-full sm:bg-background/60"
                     role="tablist"
                     aria-label="Task filter"
                 >
@@ -287,7 +287,9 @@ const emptyCopy: Record<TabKey, { title: string; body: string }> = {
                         @click="activeTab = tab.key"
                     >
                         <component :is="tab.icon" class="h-3.5 w-3.5" />
-                        <span>{{ tab.label }}</span>
+                        <span class="today-panel-tab-label">{{
+                            tab.label
+                        }}</span>
                         <span
                             class="rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums"
                             :class="

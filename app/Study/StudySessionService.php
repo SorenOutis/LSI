@@ -1,0 +1,235 @@
+<?php
+
+namespace App\Study;
+
+use App\Contracts\StudyScheduler;
+use App\Enums\StudyRating;
+use App\Models\StudyCard;
+use App\Models\StudyCardState;
+use App\Models\StudyDeck;
+use App\Models\StudyReviewLog;
+use App\Models\StudySession;
+use App\Models\StudySessionItem;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Owns the lifecycle of a review session: building its queue, handing out the
+ * next card, applying a rating through the scheduler, and closing it out.
+ */
+class StudySessionService
+{
+    public function __construct(
+        private readonly StudyScheduler $scheduler,
+        private readonly StudyXpService $xp,
+    ) {}
+
+    /**
+     * Resume the student's open session for this deck, or queue a fresh one.
+     * Returns null when the deck has nothing due and no unseen cards.
+     */
+    public function open(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
+    {
+        $existing = StudySession::query()
+            ->where('user_id', $user->id)
+            ->where('study_deck_id', $deck->id)
+            ->where('mode', StudySession::MODE_REVIEW)
+            ->where('status', StudySession::STATUS_ACTIVE)
+            ->latest('id')
+            ->first();
+
+        if ($existing !== null) {
+            if ($this->nextItem($existing) !== null) {
+                return $existing;
+            }
+
+            $this->complete($existing, $now);
+        }
+
+        return $this->start($deck, $user, $now);
+    }
+
+    /** Queue due reviews first, then unseen cards, within the deck's daily caps. */
+    public function start(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
+    {
+        $cardIds = $this->queueCardIds($deck, $user, $now);
+
+        if ($cardIds->isEmpty()) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($deck, $user, $now, $cardIds): StudySession {
+            $session = StudySession::create([
+                'workspace_id' => $deck->workspace_id,
+                'user_id' => $user->id,
+                'study_deck_id' => $deck->id,
+                'mode' => StudySession::MODE_REVIEW,
+                'status' => StudySession::STATUS_ACTIVE,
+                'cards_total' => $cardIds->count(),
+                'cards_completed' => 0,
+                'cards_correct' => 0,
+                'started_at' => $now,
+                'last_activity_at' => $now,
+            ]);
+
+            $timestamp = $now->toDateTimeString();
+
+            StudySessionItem::query()->insert($cardIds->map(fn (int $cardId, int $index): array => [
+                'study_session_id' => $session->id,
+                'study_card_id' => $cardId,
+                'position' => $index,
+                'created_at' => $timestamp,
+                'updated_at' => $timestamp,
+            ])->all());
+
+            return $session;
+        });
+    }
+
+    public function nextItem(StudySession $session): ?StudySessionItem
+    {
+        return $session->items()
+            ->whereNull('answered_at')
+            ->orderBy('position')
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
+     * Apply one answer. "Again" sends the card back to the end of the queue and
+     * keeps the item open, so a session only completes on a passing rating.
+     */
+    public function answer(
+        StudySession $session,
+        StudySessionItem $item,
+        StudyRating $rating,
+        ?int $elapsedMs = null,
+        ?CarbonImmutable $now = null,
+    ): StudySession {
+        $now ??= CarbonImmutable::now();
+
+        return DB::transaction(function () use ($session, $item, $rating, $elapsedMs, $now): StudySession {
+            $card = $item->card;
+
+            /** @var StudyCardState|null $state */
+            $state = StudyCardState::query()
+                ->where('user_id', $session->user_id)
+                ->where('study_card_id', $card->id)
+                ->first();
+
+            $isNew = $state === null;
+            $snapshot = new CardStateSnapshot(
+                state: $state?->state ?? StudyCardState::STATE_NEW,
+                easeFactor: $state?->ease_factor ?? (float) config('study.srs.initial_ease', 2.5),
+                intervalDays: $state?->interval_days ?? 0,
+                repetitions: $state?->repetitions ?? 0,
+                lapses: $state?->lapses ?? 0,
+            );
+
+            $result = $this->scheduler->schedule($snapshot, $rating, $now);
+            $state ??= new StudyCardState([
+                'user_id' => $session->user_id,
+                'study_card_id' => $card->id,
+            ]);
+
+            $state->fill([
+                'workspace_id' => $session->workspace_id,
+                'state' => $result->state,
+                'ease_factor' => $result->easeFactor,
+                'interval_days' => $result->intervalDays,
+                'repetitions' => $result->repetitions,
+                'lapses' => $result->lapses,
+                'due_at' => $result->dueAt,
+                'last_reviewed_at' => $now,
+            ])->save();
+
+            StudyReviewLog::create([
+                'workspace_id' => $session->workspace_id,
+                'user_id' => $session->user_id,
+                'study_card_id' => $card->id,
+                'study_session_id' => $session->id,
+                'rating' => $rating,
+                'was_new_card' => $isNew,
+                'previous_interval_days' => $snapshot->intervalDays,
+                'next_interval_days' => $result->intervalDays,
+                'previous_ease' => $snapshot->easeFactor,
+                'next_ease' => $result->easeFactor,
+                'elapsed_ms' => $elapsedMs !== null ? max(0, min(3_600_000, $elapsedMs)) : null,
+                'reviewed_at' => $now,
+            ]);
+
+            $this->xp->awardCardReview($session->user, $card->id, $now);
+
+            if ($rating === StudyRating::Again) {
+                $item->forceFill([
+                    'answered_at' => null,
+                    'rating' => null,
+                    'is_correct' => null,
+                    'position' => ((int) $session->items()->max('position')) + 1,
+                ])->save();
+            } else {
+                $item->forceFill([
+                    'answered_at' => $now,
+                    'rating' => $rating,
+                    'is_correct' => $rating->passes(),
+                ])->save();
+
+                $session->cards_completed++;
+                $session->cards_correct++;
+            }
+
+            $session->last_activity_at = $now;
+            $session->save();
+
+            if ($this->nextItem($session) === null) {
+                $this->complete($session, $now);
+            }
+
+            return $session->refresh();
+        });
+    }
+
+    public function complete(StudySession $session, CarbonImmutable $now): void
+    {
+        $session->forceFill([
+            'status' => StudySession::STATUS_COMPLETED,
+            'completed_at' => $session->completed_at ?? $now,
+            'last_activity_at' => $now,
+        ])->save();
+    }
+
+    /**
+     * @return Collection<int, int>
+     */
+    private function queueCardIds(StudyDeck $deck, User $user, CarbonImmutable $now): Collection
+    {
+        $due = StudyCardState::query()
+            ->where('user_id', $user->id)
+            ->whereNotNull('due_at')
+            ->where('due_at', '<=', $now)
+            ->whereHas('card', fn (Builder $card) => $card->where('study_deck_id', $deck->id))
+            ->orderBy('due_at')
+            ->limit($this->cap($deck->reviews_per_day, 'reviews'))
+            ->pluck('study_card_id');
+
+        $new = StudyCard::query()
+            ->where('study_deck_id', $deck->id)
+            ->whereDoesntHave('states', fn (Builder $state) => $state->where('user_id', $user->id))
+            ->orderBy('position')
+            ->orderBy('id')
+            ->limit($this->cap($deck->new_cards_per_day, 'new_cards'))
+            ->pluck('id');
+
+        return $due->merge($new)->unique()->values();
+    }
+
+    private function cap(?int $value, string $configKey): int
+    {
+        $cap = $value ?? (int) config("study.daily.{$configKey}", 0);
+
+        return max(0, $cap);
+    }
+}
