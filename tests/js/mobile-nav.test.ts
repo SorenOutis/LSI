@@ -2,12 +2,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+const mobileNavSource = (): string =>
+    readFileSync(
+        join(process.cwd(), 'resources/js/components/MobileNav.vue'),
+        'utf8',
+    );
+
 describe('mobile navigation', () => {
-    it('exposes exactly Home, Exams, Calendar, Assignments, Library, Study, Grades, and Chats', () => {
-        const source = readFileSync(
-            join(process.cwd(), 'resources/js/components/MobileNav.vue'),
-            'utf8',
-        );
+    it('keeps every student destination available', () => {
+        const source = mobileNavSource();
 
         const labels = [...source.matchAll(/label: '([^']+)'/g)].map(
             (match) => match[1],
@@ -15,24 +18,48 @@ describe('mobile navigation', () => {
 
         expect(labels).toEqual([
             'Home',
-            'Exams',
+            'Activity Hub',
+            'Study',
+            'Chats',
             'Calendar',
             'Assignments',
+            'Courses',
             'Library',
-            'Study',
             'Grades',
-            'Chats',
+            'Games',
         ]);
-        expect(source).not.toContain("label: 'More'");
-        expect(source).not.toContain("label: 'Courses'");
-        expect(source).not.toContain("label: 'Games'");
+
+        expect(source).toContain("href: '/activities'");
+        expect(source).toContain("studentPageKey: 'exams'");
+    });
+
+    it('shows four primary destinations plus a More button', () => {
+        const source = mobileNavSource();
+
+        expect(source).toContain('const primaryItems');
+        expect(source).toContain('el?.$el instanceof HTMLElement');
+        expect(source).toContain('const overflowItems');
+        expect(source).toContain('slice(0, 4)');
+        expect(source).toContain('v-if="hasOverflow"');
+        expect(source).toContain('More');
+        expect(source).toContain('Ellipsis');
+    });
+
+    it('opens every page in a sheet and closes it on navigation', () => {
+        const source = mobileNavSource();
+
+        expect(source).toContain('v-model:open="showMore"');
+        expect(source).toContain('side="bottom"');
+        expect(source).toContain('aria-controls="mobile-more-navigation"');
+        expect(source).toContain(':aria-expanded="showMore"');
+        expect(source).toContain('v-for="item in navItems"');
+        expect(source).toContain('watch(');
+        expect(source).toContain('() => page.url');
+        expect(source).toContain('showMore.value = false');
     });
 
     it('keeps long labels inside their slot so items never overlap', () => {
-        const source = readFileSync(
-            join(process.cwd(), 'resources/js/components/MobileNav.vue'),
-            'utf8',
-        );
+        const source = mobileNavSource();
 
         // Equal slots + a hard truncation guard: no label can paint outside
         // its share of the bar, however many items are enabled.
@@ -46,6 +73,28 @@ describe('mobile navigation', () => {
 
         // Full names stay available to screen readers and tooltips.
         expect(source).toContain(':aria-label="item.label"');
+    });
+
+    it('respects page controls while letting admins see every destination', () => {
+        const source = mobileNavSource();
+
+        expect(source).toContain('studentPageControls');
+        expect(source).toContain("mode !== 'disabled'");
+        expect(source).toContain('is_admin');
+        expect(source).toContain('is_super_admin');
+    });
+
+    it('reserves room for the fixed bar plus the device safe area', () => {
+        const source = readFileSync(
+            join(
+                process.cwd(),
+                'resources/js/layouts/app/AppSidebarLayout.vue',
+            ),
+            'utf8',
+        );
+
+        expect(source).toContain('safe-area-inset-bottom');
+        expect(source).toContain('md:pb-0');
     });
 
     it('keeps the chats workspace compact on small screens', () => {

@@ -86,7 +86,7 @@ describe('page-specific mobile compositions', () => {
         expect(header).toContain('mobile-shell-header');
         expect(navigation).toContain('mobile-native-tabbar-surface');
         expect(navigation).toContain(
-            ':aria-current="activeIndex === index ? \'page\' : undefined"',
+            ':aria-current="activeSlot === index ? \'page\' : undefined"',
         );
     });
 });

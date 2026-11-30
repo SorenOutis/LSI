@@ -170,226 +170,234 @@ const summaryRatingLabels: Record<string, string> = {
     <Head :title="'Study · ' + props.session.deck_title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-8">
-            <template v-if="props.summary">
-                <section
-                    class="flex flex-col items-center gap-4 rounded-2xl border border-border/60 bg-card px-6 py-10 text-center"
-                >
-                    <span
-                        class="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-500"
-                    >
-                        <Trophy class="h-8 w-8" />
-                    </span>
-                    <div>
-                        <p
-                            class="text-[10px] font-black tracking-[0.3em] text-primary/60 uppercase"
-                        >
-                            Session complete
-                        </p>
-                        <h1 class="mt-1 text-2xl font-black tracking-tight">
-                            {{ props.session.deck_title }}
-                        </h1>
-                    </div>
-
-                    <div class="grid w-full max-w-md grid-cols-3 gap-3">
-                        <div class="rounded-xl bg-muted/60 px-3 py-3">
-                            <p class="text-xl font-black">
-                                {{ props.summary.completed }}
-                            </p>
-                            <p
-                                class="text-[11px] font-semibold text-muted-foreground"
-                            >
-                                Cards reviewed
-                            </p>
-                        </div>
-                        <div class="rounded-xl bg-muted/60 px-3 py-3">
-                            <p class="text-xl font-black">
-                                {{ props.summary.accuracy }}%
-                            </p>
-                            <p
-                                class="text-[11px] font-semibold text-muted-foreground"
-                            >
-                                Recall rate
-                            </p>
-                        </div>
-                        <div class="rounded-xl bg-muted/60 px-3 py-3">
-                            <p class="text-xl font-black">
-                                {{ props.summary.minutes }}m
-                            </p>
-                            <p
-                                class="text-[11px] font-semibold text-muted-foreground"
-                            >
-                                Time spent
-                            </p>
-                        </div>
-                    </div>
-
-                    <div
-                        class="flex flex-wrap items-center justify-center gap-2"
+        <div
+            class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
+        >
+            <div class="mx-auto w-full max-w-3xl">
+                <template v-if="props.summary">
+                    <section
+                        class="surface-card flex flex-col items-center gap-4 px-4 py-8 text-center sm:px-6 sm:py-10"
                     >
                         <span
-                            v-for="(count, key) in props.summary.ratings"
-                            :key="key"
-                            class="rounded-full bg-muted px-3 py-1 text-xs font-bold text-muted-foreground"
+                            class="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-500"
                         >
-                            {{ summaryRatingLabels[key] ?? key }} · {{ count }}
+                            <Trophy class="h-8 w-8" />
                         </span>
-                    </div>
+                        <div>
+                            <p
+                                class="text-[10px] font-black tracking-[0.3em] text-primary/60 uppercase"
+                            >
+                                Session complete
+                            </p>
+                            <h1
+                                class="mt-1 text-xl font-black tracking-tight sm:text-2xl"
+                            >
+                                {{ props.session.deck_title }}
+                            </h1>
+                        </div>
 
-                    <div
-                        class="mt-2 flex flex-wrap items-center justify-center gap-2"
-                    >
+                        <div class="grid w-full max-w-md grid-cols-3 gap-3">
+                            <div class="rounded-xl bg-muted/60 px-3 py-3">
+                                <p class="text-xl font-black">
+                                    {{ props.summary.completed }}
+                                </p>
+                                <p
+                                    class="text-[11px] font-semibold text-muted-foreground"
+                                >
+                                    Cards reviewed
+                                </p>
+                            </div>
+                            <div class="rounded-xl bg-muted/60 px-3 py-3">
+                                <p class="text-xl font-black">
+                                    {{ props.summary.accuracy }}%
+                                </p>
+                                <p
+                                    class="text-[11px] font-semibold text-muted-foreground"
+                                >
+                                    Recall rate
+                                </p>
+                            </div>
+                            <div class="rounded-xl bg-muted/60 px-3 py-3">
+                                <p class="text-xl font-black">
+                                    {{ props.summary.minutes }}m
+                                </p>
+                                <p
+                                    class="text-[11px] font-semibold text-muted-foreground"
+                                >
+                                    Time spent
+                                </p>
+                            </div>
+                        </div>
+
+                        <div
+                            class="flex flex-wrap items-center justify-center gap-2"
+                        >
+                            <span
+                                v-for="(count, key) in props.summary.ratings"
+                                :key="key"
+                                class="rounded-full bg-muted px-3 py-1 text-xs font-bold text-muted-foreground"
+                            >
+                                {{ summaryRatingLabels[key] ?? key }} ·
+                                {{ count }}
+                            </span>
+                        </div>
+
+                        <div
+                            class="mt-2 flex flex-wrap items-center justify-center gap-2"
+                        >
+                            <Link
+                                :href="studyShow(props.session.deck_id).url"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                            >
+                                Back to deck
+                            </Link>
+                            <Link
+                                :href="studyIndex().url"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-4 text-sm font-bold hover:bg-muted"
+                            >
+                                <LayoutGrid class="h-4 w-4" />
+                                Study hub
+                            </Link>
+                        </div>
+                    </section>
+                </template>
+
+                <template v-else-if="props.card">
+                    <div class="flex items-center justify-between gap-3">
                         <Link
                             :href="studyShow(props.session.deck_id).url"
-                            class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                            class="-ml-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-semibold text-muted-foreground hover:text-foreground"
                         >
-                            Back to deck
+                            <ArrowLeft class="h-4 w-4" />
+                            {{ props.session.deck_title }}
                         </Link>
-                        <Link
-                            :href="studyIndex().url"
-                            class="inline-flex items-center gap-1.5 rounded-xl border border-border px-4 py-2.5 text-sm font-bold hover:bg-muted"
-                        >
-                            <LayoutGrid class="h-4 w-4" />
-                            Study hub
-                        </Link>
-                    </div>
-                </section>
-            </template>
-
-            <template v-else-if="props.card">
-                <div class="flex items-center justify-between gap-3">
-                    <Link
-                        :href="studyShow(props.session.deck_id).url"
-                        class="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
-                    >
-                        <ArrowLeft class="h-4 w-4" />
-                        {{ props.session.deck_title }}
-                    </Link>
-                    <p class="text-xs font-bold text-muted-foreground">
-                        {{ props.session.progress.completed }} /
-                        {{ props.session.progress.total }}
-                    </p>
-                </div>
-
-                <div
-                    class="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
-                >
-                    <div
-                        class="h-full rounded-full bg-primary transition-all duration-300"
-                        :style="{ width: progressPercent() + '%' }"
-                    ></div>
-                </div>
-
-                <section
-                    class="mt-5 flex min-h-[20rem] flex-col rounded-2xl border border-border/60 bg-card p-6 md:p-8"
-                >
-                    <div class="flex items-center justify-between gap-3">
-                        <span
-                            class="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary"
-                        >
-                            {{ props.card.type_label }}
-                        </span>
-                        <span
-                            class="text-[11px] font-semibold text-muted-foreground"
-                        >
-                            Card {{ props.session.progress.completed + 1 }}
-                        </span>
-                    </div>
-
-                    <div
-                        class="mt-6 flex flex-1 flex-col items-center justify-center text-center"
-                    >
-                        <p
-                            class="max-w-xl text-xl leading-relaxed font-bold whitespace-pre-line"
-                        >
-                            {{ props.card.front }}
+                        <p class="text-xs font-bold text-muted-foreground">
+                            {{ props.session.progress.completed }} /
+                            {{ props.session.progress.total }}
                         </p>
-
-                        <div
-                            v-if="revealed"
-                            class="mt-6 w-full max-w-xl border-t border-border/60 pt-6"
-                            aria-live="polite"
-                        >
-                            <p
-                                class="text-[10px] font-black tracking-[0.25em] text-muted-foreground/70 uppercase"
-                            >
-                                Answer
-                            </p>
-                            <p
-                                class="mt-2 text-lg leading-relaxed whitespace-pre-line"
-                            >
-                                {{
-                                    props.card.back ||
-                                    'No answer saved for this card.'
-                                }}
-                            </p>
-                            <p
-                                v-if="props.card.explanation"
-                                class="mt-3 rounded-xl bg-muted/60 px-3 py-2 text-left text-sm leading-relaxed text-muted-foreground"
-                            >
-                                {{ props.card.explanation }}
-                            </p>
-                        </div>
                     </div>
 
-                    <div class="mt-6">
-                        <button
-                            v-if="!revealed"
-                            type="button"
-                            class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground hover:bg-primary/90"
-                            @click="reveal"
-                        >
-                            <Eye class="h-4 w-4" />
-                            Show answer
-                            <span class="text-[11px] font-semibold opacity-70"
-                                >Space</span
+                    <div
+                        class="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
+                    >
+                        <div
+                            class="h-full rounded-full bg-primary transition-all duration-300"
+                            :style="{ width: progressPercent() + '%' }"
+                        ></div>
+                    </div>
+
+                    <section
+                        class="surface-card mt-3 flex min-h-[16rem] flex-col p-4 sm:mt-5 sm:min-h-[20rem] sm:p-6 md:p-8"
+                    >
+                        <div class="flex items-center justify-between gap-3">
+                            <span
+                                class="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary"
                             >
-                        </button>
+                                {{ props.card.type_label }}
+                            </span>
+                            <span
+                                class="text-[11px] font-semibold text-muted-foreground"
+                            >
+                                Card {{ props.session.progress.completed + 1 }}
+                            </span>
+                        </div>
 
                         <div
-                            v-else
-                            class="grid grid-cols-2 gap-2 sm:grid-cols-4"
+                            class="mt-6 flex flex-1 flex-col items-center justify-center text-center"
                         >
-                            <button
-                                v-for="option in ratingOptions"
-                                :key="option.value"
-                                type="button"
-                                :disabled="submitting"
-                                :class="[
-                                    'flex flex-col items-center justify-center rounded-xl border px-3 py-3 text-sm font-bold transition disabled:opacity-50',
-                                    ratingClasses[option.tone],
-                                ]"
-                                @click="rate(option.value)"
+                            <p
+                                class="max-w-xl text-lg leading-relaxed font-bold whitespace-pre-line sm:text-xl"
                             >
-                                <span class="flex items-center gap-1.5">
-                                    <Check
-                                        v-if="option.value === 'good'"
-                                        class="h-4 w-4"
-                                    />
-                                    <Sparkles
-                                        v-else-if="option.value === 'easy'"
-                                        class="h-4 w-4"
-                                    />
-                                    <RotateCcw
-                                        v-else-if="option.value === 'again'"
-                                        class="h-4 w-4"
-                                    />
-                                    {{ option.label }}
-                                </span>
-                                <span
-                                    class="mt-0.5 text-[10px] font-semibold opacity-60"
+                                {{ props.card.front }}
+                            </p>
+
+                            <div
+                                v-if="revealed"
+                                class="mt-6 w-full max-w-xl border-t border-border/60 pt-6"
+                                aria-live="polite"
+                            >
+                                <p
+                                    class="text-[10px] font-black tracking-[0.25em] text-muted-foreground/70 uppercase"
                                 >
-                                    {{ option.hint }}
-                                </span>
-                            </button>
+                                    Answer
+                                </p>
+                                <p
+                                    class="mt-2 text-lg leading-relaxed whitespace-pre-line"
+                                >
+                                    {{
+                                        props.card.back ||
+                                        'No answer saved for this card.'
+                                    }}
+                                </p>
+                                <p
+                                    v-if="props.card.explanation"
+                                    class="mt-3 rounded-xl bg-muted/60 px-3 py-2 text-left text-sm leading-relaxed text-muted-foreground"
+                                >
+                                    {{ props.card.explanation }}
+                                </p>
+                            </div>
                         </div>
-                    </div>
-                </section>
 
-                <p class="mt-3 text-center text-xs text-muted-foreground">
-                    Rate your recall honestly — the schedule adapts to you.
-                </p>
-            </template>
+                        <div class="mt-6">
+                            <button
+                                v-if="!revealed"
+                                type="button"
+                                class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                @click="reveal"
+                            >
+                                <Eye class="h-4 w-4" />
+                                Show answer
+                                <span
+                                    class="text-[11px] font-semibold opacity-70"
+                                    >Space</span
+                                >
+                            </button>
+
+                            <div
+                                v-else
+                                class="grid grid-cols-2 gap-2 sm:grid-cols-4"
+                            >
+                                <button
+                                    v-for="option in ratingOptions"
+                                    :key="option.value"
+                                    type="button"
+                                    :disabled="submitting"
+                                    :class="[
+                                        'flex min-h-14 flex-col items-center justify-center rounded-xl border px-3 py-3 text-sm font-bold transition disabled:opacity-50',
+                                        ratingClasses[option.tone],
+                                    ]"
+                                    @click="rate(option.value)"
+                                >
+                                    <span class="flex items-center gap-1.5">
+                                        <Check
+                                            v-if="option.value === 'good'"
+                                            class="h-4 w-4"
+                                        />
+                                        <Sparkles
+                                            v-else-if="option.value === 'easy'"
+                                            class="h-4 w-4"
+                                        />
+                                        <RotateCcw
+                                            v-else-if="option.value === 'again'"
+                                            class="h-4 w-4"
+                                        />
+                                        {{ option.label }}
+                                    </span>
+                                    <span
+                                        class="mt-0.5 text-[10px] font-semibold opacity-60"
+                                    >
+                                        {{ option.hint }}
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <p class="mt-3 text-center text-xs text-muted-foreground">
+                        Rate your recall honestly — the schedule adapts to you.
+                    </p>
+                </template>
+            </div>
         </div>
     </AppLayout>
 </template>

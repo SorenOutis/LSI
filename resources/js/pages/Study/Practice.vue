@@ -125,7 +125,6 @@ const submit = (): void => {
         studyPracticeSubmit(props.session.id).url,
         { answers: { ...answers.value } },
         {
-            preserveScroll: true,
             onFinish: () => {
                 submitting.value = false;
             },
@@ -154,303 +153,323 @@ watch(
     <Head :title="`Practice · ${props.session.deck.title}`" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-8">
-            <Link
-                v-if="props.session.deck.id"
-                :href="studyShow(props.session.deck.id).url"
-                class="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
-            >
-                <ArrowLeft class="h-4 w-4" />
-                {{ props.session.deck.title }}
-            </Link>
-
-            <template v-if="props.results">
-                <section
-                    class="mt-4 flex flex-col items-center rounded-2xl border border-border/60 bg-card px-5 py-8 text-center"
+        <div
+            class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
+        >
+            <div class="mx-auto w-full max-w-3xl">
+                <Link
+                    v-if="props.session.deck.id"
+                    :href="studyShow(props.session.deck.id).url"
+                    class="-ml-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-semibold text-muted-foreground hover:text-foreground"
                 >
-                    <span
-                        class="flex h-14 w-14 items-center justify-center rounded-2xl"
-                        :class="
-                            props.results.accuracy >= 70
-                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                                : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                        "
-                    >
-                        <GraduationCap class="h-7 w-7" />
-                    </span>
-                    <p
-                        class="mt-4 text-xs font-bold tracking-widest text-muted-foreground uppercase"
-                    >
-                        Practice complete
-                    </p>
-                    <h1 class="mt-1 text-2xl font-black tracking-tight">
-                        {{ props.session.deck.title }}
-                    </h1>
-                    <div
-                        class="mt-5 grid w-full max-w-md grid-cols-3 gap-2 text-sm"
-                    >
-                        <div class="rounded-xl bg-muted/60 px-3 py-3">
-                            <p class="text-xl leading-none font-black">
-                                {{ props.results.correct }}/{{
-                                    props.results.total
-                                }}
-                            </p>
-                            <p
-                                class="mt-1 text-[11px] font-semibold text-muted-foreground"
-                            >
-                                Correct
-                            </p>
-                        </div>
-                        <div class="rounded-xl bg-muted/60 px-3 py-3">
-                            <p class="text-xl leading-none font-black">
-                                {{ props.results.accuracy }}%
-                            </p>
-                            <p
-                                class="mt-1 text-[11px] font-semibold text-muted-foreground"
-                            >
-                                Score
-                            </p>
-                        </div>
-                        <div class="rounded-xl bg-muted/60 px-3 py-3">
-                            <p class="text-xl leading-none font-black">
-                                {{ props.session.total }}
-                            </p>
-                            <p
-                                class="mt-1 text-[11px] font-semibold text-muted-foreground"
-                            >
-                                Questions
-                            </p>
-                        </div>
-                    </div>
-                </section>
+                    <ArrowLeft class="h-4 w-4" />
+                    {{ props.session.deck.title }}
+                </Link>
 
-                <section class="mt-5 space-y-3">
-                    <article
-                        v-for="item in props.results.items"
-                        :key="item.id"
-                        class="rounded-2xl border p-4"
-                        :class="
-                            item.is_correct
-                                ? 'border-emerald-500/30 bg-emerald-500/5'
-                                : 'border-rose-500/30 bg-rose-500/5'
-                        "
+                <template v-if="props.results">
+                    <section
+                        class="surface-card mt-4 flex flex-col items-center px-4 py-8 text-center sm:px-5"
                     >
-                        <div class="flex items-start gap-3">
-                            <component
-                                :is="item.is_correct ? CheckCircle2 : XCircle"
-                                class="mt-0.5 h-5 w-5 shrink-0"
-                                :class="
-                                    item.is_correct
-                                        ? 'text-emerald-600 dark:text-emerald-400'
-                                        : 'text-rose-600 dark:text-rose-400'
-                                "
-                            />
-                            <div class="min-w-0">
-                                <p class="text-sm font-bold">
-                                    {{ item.front }}
-                                </p>
-                                <p class="mt-1 text-xs text-muted-foreground">
-                                    Your answer:
-                                    <span class="font-semibold text-foreground">
-                                        {{ item.your_answer }}
-                                    </span>
+                        <span
+                            class="flex h-14 w-14 items-center justify-center rounded-2xl"
+                            :class="
+                                props.results.accuracy >= 70
+                                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                    : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                            "
+                        >
+                            <GraduationCap class="h-7 w-7" />
+                        </span>
+                        <p
+                            class="mt-4 text-xs font-bold tracking-widest text-muted-foreground uppercase"
+                        >
+                            Practice complete
+                        </p>
+                        <h1
+                            class="mt-1 text-xl font-black tracking-tight sm:text-2xl"
+                        >
+                            {{ props.session.deck.title }}
+                        </h1>
+                        <div
+                            class="mt-5 grid w-full max-w-md grid-cols-3 gap-2 text-sm"
+                        >
+                            <div class="rounded-xl bg-muted/60 px-3 py-3">
+                                <p class="text-xl leading-none font-black">
+                                    {{ props.results.correct }}/{{
+                                        props.results.total
+                                    }}
                                 </p>
                                 <p
-                                    v-if="!item.is_correct"
-                                    class="mt-0.5 text-xs text-muted-foreground"
+                                    class="mt-1 text-[11px] font-semibold text-muted-foreground"
                                 >
-                                    Correct answer:
-                                    <span class="font-semibold text-foreground">
-                                        {{ item.correct_answer }}
-                                    </span>
+                                    Correct
+                                </p>
+                            </div>
+                            <div class="rounded-xl bg-muted/60 px-3 py-3">
+                                <p class="text-xl leading-none font-black">
+                                    {{ props.results.accuracy }}%
                                 </p>
                                 <p
-                                    v-if="item.explanation"
-                                    class="mt-2 text-xs leading-relaxed text-muted-foreground"
+                                    class="mt-1 text-[11px] font-semibold text-muted-foreground"
                                 >
-                                    {{ item.explanation }}
+                                    Score
+                                </p>
+                            </div>
+                            <div class="rounded-xl bg-muted/60 px-3 py-3">
+                                <p class="text-xl leading-none font-black">
+                                    {{ props.session.total }}
+                                </p>
+                                <p
+                                    class="mt-1 text-[11px] font-semibold text-muted-foreground"
+                                >
+                                    Questions
                                 </p>
                             </div>
                         </div>
-                    </article>
-                </section>
+                    </section>
 
-                <div class="mt-6 flex flex-wrap items-center gap-2">
-                    <button
-                        type="button"
-                        class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
-                        @click="practiceAgain"
-                    >
-                        <RotateCcw class="h-4 w-4" />
-                        Practice again
-                    </button>
-                    <Link
-                        v-if="props.session.deck.id"
-                        :href="studyShow(props.session.deck.id).url"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-border px-4 py-2.5 text-sm font-bold hover:bg-muted"
-                    >
-                        Back to deck
-                    </Link>
-                    <Link
-                        :href="studyIndex().url"
-                        class="inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold text-muted-foreground hover:text-foreground"
-                    >
-                        Study hub
-                    </Link>
-                </div>
-            </template>
+                    <section class="mt-5 space-y-3">
+                        <article
+                            v-for="item in props.results.items"
+                            :key="item.id"
+                            class="rounded-2xl border p-4"
+                            :class="
+                                item.is_correct
+                                    ? 'border-emerald-500/30 bg-emerald-500/5'
+                                    : 'border-rose-500/30 bg-rose-500/5'
+                            "
+                        >
+                            <div class="flex items-start gap-3">
+                                <component
+                                    :is="
+                                        item.is_correct ? CheckCircle2 : XCircle
+                                    "
+                                    class="mt-0.5 h-5 w-5 shrink-0"
+                                    :class="
+                                        item.is_correct
+                                            ? 'text-emerald-600 dark:text-emerald-400'
+                                            : 'text-rose-600 dark:text-rose-400'
+                                    "
+                                />
+                                <div class="min-w-0">
+                                    <p class="text-sm font-bold">
+                                        {{ item.front }}
+                                    </p>
+                                    <p
+                                        class="mt-1 text-xs text-muted-foreground"
+                                    >
+                                        Your answer:
+                                        <span
+                                            class="font-semibold text-foreground"
+                                        >
+                                            {{ item.your_answer }}
+                                        </span>
+                                    </p>
+                                    <p
+                                        v-if="!item.is_correct"
+                                        class="mt-0.5 text-xs text-muted-foreground"
+                                    >
+                                        Correct answer:
+                                        <span
+                                            class="font-semibold text-foreground"
+                                        >
+                                            {{ item.correct_answer }}
+                                        </span>
+                                    </p>
+                                    <p
+                                        v-if="item.explanation"
+                                        class="mt-2 text-xs leading-relaxed text-muted-foreground"
+                                    >
+                                        {{ item.explanation }}
+                                    </p>
+                                </div>
+                            </div>
+                        </article>
+                    </section>
 
-            <template v-else-if="props.questions.length === 0">
-                <section
-                    class="mt-5 rounded-2xl border border-border/60 bg-card px-5 py-8 text-center"
-                >
-                    <p class="text-sm font-bold">
-                        This attempt has no questions
-                    </p>
-                    <p class="mt-1 text-xs text-muted-foreground">
-                        The deck's cards may have been removed.
-                    </p>
-                </section>
-            </template>
+                    <div class="mt-6 flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                            @click="practiceAgain"
+                        >
+                            <RotateCcw class="h-4 w-4" />
+                            Practice again
+                        </button>
+                        <Link
+                            v-if="props.session.deck.id"
+                            :href="studyShow(props.session.deck.id).url"
+                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-4 text-sm font-bold hover:bg-muted"
+                        >
+                            Back to deck
+                        </Link>
+                        <Link
+                            :href="studyIndex().url"
+                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 text-sm font-bold text-muted-foreground hover:text-foreground"
+                        >
+                            Study hub
+                        </Link>
+                    </div>
+                </template>
 
-            <template v-else>
-                <header class="mt-4">
-                    <p
-                        class="text-xs font-bold tracking-widest text-muted-foreground uppercase"
+                <template v-else-if="props.questions.length === 0">
+                    <section class="surface-card mt-5 px-5 py-8 text-center">
+                        <p class="text-sm font-bold">
+                            This attempt has no questions
+                        </p>
+                        <p class="mt-1 text-xs text-muted-foreground">
+                            The deck's cards may have been removed.
+                        </p>
+                    </section>
+                </template>
+
+                <template v-else>
+                    <header class="mt-4">
+                        <p
+                            class="text-xs font-bold tracking-widest text-muted-foreground uppercase"
+                        >
+                            Practice
+                        </p>
+                        <h1 class="mt-1 text-xl font-black tracking-tight">
+                            {{ props.session.deck.title }}
+                        </h1>
+                        <div class="mt-3 flex items-center gap-3">
+                            <div class="h-1.5 flex-1 rounded-full bg-muted">
+                                <div
+                                    class="h-1.5 rounded-full bg-emerald-500 transition-all"
+                                    :style="{ width: `${progress}%` }"
+                                />
+                            </div>
+                            <p
+                                class="shrink-0 text-xs font-semibold text-muted-foreground"
+                            >
+                                {{ answeredCount }}/{{ props.questions.length }}
+                            </p>
+                        </div>
+                    </header>
+
+                    <section
+                        v-if="current"
+                        :key="current.id"
+                        class="surface-card mt-4 p-4 sm:p-5"
                     >
-                        Practice
-                    </p>
-                    <h1 class="mt-1 text-xl font-black tracking-tight">
-                        {{ props.session.deck.title }}
-                    </h1>
-                    <div class="mt-3 flex items-center gap-3">
-                        <div class="h-1.5 flex-1 rounded-full bg-muted">
-                            <div
-                                class="h-1.5 rounded-full bg-emerald-500 transition-all"
-                                :style="{ width: `${progress}%` }"
+                        <div class="flex items-center justify-between gap-3">
+                            <span
+                                class="rounded-full bg-muted px-2.5 py-1 text-[10px] font-bold tracking-wide text-muted-foreground uppercase"
+                            >
+                                {{ current.type_label }}
+                            </span>
+                            <p
+                                class="text-xs font-semibold text-muted-foreground"
+                            >
+                                Question {{ index + 1 }} of
+                                {{ props.questions.length }}
+                            </p>
+                        </div>
+
+                        <p
+                            class="mt-4 text-base leading-snug font-bold sm:text-lg"
+                        >
+                            {{ current.front }}
+                        </p>
+
+                        <div
+                            v-if="current.options && current.options.length"
+                            class="mt-4 space-y-2"
+                        >
+                            <label
+                                v-for="(option, optionIndex) in current.options"
+                                :key="optionIndex"
+                                class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold transition-colors"
+                                :class="
+                                    answers[current.id] === optionIndex
+                                        ? 'border-emerald-500/60 bg-emerald-500/10'
+                                        : 'border-border/70 hover:bg-muted/60'
+                                "
+                            >
+                                <input
+                                    type="radio"
+                                    class="h-4 w-4 accent-emerald-600"
+                                    :name="`question-${current.id}`"
+                                    :checked="
+                                        answers[current.id] === optionIndex
+                                    "
+                                    @change="select(current.id, optionIndex)"
+                                />
+                                <span>{{ option.text }}</span>
+                            </label>
+                        </div>
+
+                        <div
+                            v-else-if="current.type === 'identification'"
+                            class="mt-4"
+                        >
+                            <label
+                                class="text-xs font-semibold text-muted-foreground"
+                                :for="`answer-${current.id}`"
+                            >
+                                Your answer
+                            </label>
+                            <input
+                                :id="`answer-${current.id}`"
+                                type="text"
+                                autocomplete="off"
+                                class="mt-1 min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm font-semibold outline-none focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/20"
+                                :value="answers[current.id] ?? ''"
+                                @input="
+                                    select(
+                                        current.id,
+                                        ($event.target as HTMLInputElement)
+                                            .value,
+                                    )
+                                "
                             />
                         </div>
-                        <p
-                            class="shrink-0 text-xs font-semibold text-muted-foreground"
-                        >
-                            {{ answeredCount }}/{{ props.questions.length }}
-                        </p>
-                    </div>
-                </header>
+                    </section>
 
-                <section
-                    v-if="current"
-                    :key="current.id"
-                    class="mt-4 rounded-2xl border border-border/60 bg-card p-5"
-                >
-                    <div class="flex items-center justify-between gap-3">
-                        <span
-                            class="rounded-full bg-muted px-2.5 py-1 text-[10px] font-bold tracking-wide text-muted-foreground uppercase"
+                    <div class="mt-5 flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-4 text-sm font-bold disabled:opacity-40"
+                            :disabled="index === 0"
+                            @click="previous"
                         >
-                            {{ current.type_label }}
-                        </span>
-                        <p class="text-xs font-semibold text-muted-foreground">
-                            Question {{ index + 1 }} of
-                            {{ props.questions.length }}
-                        </p>
+                            <ArrowLeft class="h-4 w-4" />
+                            Back
+                        </button>
+
+                        <button
+                            v-if="!isLast"
+                            type="button"
+                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
+                            :disabled="answers[current?.id ?? -1] === undefined"
+                            @click="next"
+                        >
+                            Next
+                            <ArrowRight class="h-4 w-4" />
+                        </button>
+
+                        <button
+                            v-else
+                            type="button"
+                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-40"
+                            :disabled="!allAnswered || submitting"
+                            @click="submit"
+                        >
+                            <CheckCircle2 class="h-4 w-4" />
+                            {{ submitting ? 'Grading…' : 'Submit practice' }}
+                        </button>
                     </div>
 
-                    <p class="mt-4 text-lg leading-snug font-bold">
-                        {{ current.front }}
+                    <p
+                        v-if="!allAnswered && isLast"
+                        class="mt-2 text-right text-xs text-muted-foreground"
+                    >
+                        Answer all questions to submit. Use Back to fill the
+                        rest.
                     </p>
-
-                    <div
-                        v-if="current.options && current.options.length"
-                        class="mt-4 space-y-2"
-                    >
-                        <label
-                            v-for="(option, optionIndex) in current.options"
-                            :key="optionIndex"
-                            class="flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold transition-colors"
-                            :class="
-                                answers[current.id] === optionIndex
-                                    ? 'border-emerald-500/60 bg-emerald-500/10'
-                                    : 'border-border/70 hover:bg-muted/60'
-                            "
-                        >
-                            <input
-                                type="radio"
-                                class="h-4 w-4 accent-emerald-600"
-                                :name="`question-${current.id}`"
-                                :checked="answers[current.id] === optionIndex"
-                                @change="select(current.id, optionIndex)"
-                            />
-                            <span>{{ option.text }}</span>
-                        </label>
-                    </div>
-
-                    <div
-                        v-else-if="current.type === 'identification'"
-                        class="mt-4"
-                    >
-                        <label
-                            class="text-xs font-semibold text-muted-foreground"
-                            :for="`answer-${current.id}`"
-                        >
-                            Your answer
-                        </label>
-                        <input
-                            :id="`answer-${current.id}`"
-                            type="text"
-                            autocomplete="off"
-                            class="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm font-semibold outline-none focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/20"
-                            :value="answers[current.id] ?? ''"
-                            @input="
-                                select(
-                                    current.id,
-                                    ($event.target as HTMLInputElement).value,
-                                )
-                            "
-                        />
-                    </div>
-                </section>
-
-                <div class="mt-5 flex items-center justify-between gap-2">
-                    <button
-                        type="button"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-border px-4 py-2.5 text-sm font-bold disabled:opacity-40"
-                        :disabled="index === 0"
-                        @click="previous"
-                    >
-                        <ArrowLeft class="h-4 w-4" />
-                        Back
-                    </button>
-
-                    <button
-                        v-if="!isLast"
-                        type="button"
-                        class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
-                        :disabled="answers[current?.id ?? -1] === undefined"
-                        @click="next"
-                    >
-                        Next
-                        <ArrowRight class="h-4 w-4" />
-                    </button>
-
-                    <button
-                        v-else
-                        type="button"
-                        class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-40"
-                        :disabled="!allAnswered || submitting"
-                        @click="submit"
-                    >
-                        <CheckCircle2 class="h-4 w-4" />
-                        {{ submitting ? 'Grading…' : 'Submit practice' }}
-                    </button>
-                </div>
-
-                <p
-                    v-if="!allAnswered && isLast"
-                    class="mt-2 text-right text-xs text-muted-foreground"
-                >
-                    Answer all questions to submit. Use Back to fill the rest.
-                </p>
-            </template>
+                </template>
+            </div>
         </div>
     </AppLayout>
 </template>
