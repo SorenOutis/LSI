@@ -34,6 +34,9 @@ it('passes visible exams to the activity hub card props', function () {
             ->where('examsBySeason.0.exams.0.id', $exam->id)
             ->where('examsBySeason.0.exams.0.title', 'Visible activity')
             ->where('examsBySeason.0.exams.0.total_parts', 1)
+            // The hub strips question payloads, so the card's "score / max"
+            // chip relies on this server-computed total.
+            ->where('examsBySeason.0.exams.0.max_points', 2)
             ->where('hubStats.exams.total', 1)
             ->where('sectionTabs.0.key', 'all'));
 });
