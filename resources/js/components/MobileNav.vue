@@ -10,6 +10,7 @@ import {
     MessageSquareText,
     CalendarDays,
     Library,
+    Layers,
 } from 'lucide-vue-next';
 import { computed, ref, onMounted, watch, nextTick } from 'vue';
 import { dashboard, grades } from '@/routes';
@@ -54,6 +55,13 @@ const navItems = computed(() =>
             href: '/library',
             icon: Library,
             studentPageKey: 'library',
+        },
+        {
+            label: 'Study',
+            shortLabel: 'Study',
+            href: '/study',
+            icon: Layers,
+            studentPageKey: 'study',
         },
         {
             label: 'Grades',

@@ -77,6 +77,11 @@ class StudentPageRegistry
                 'path' => '/library',
                 'description' => 'Free PDF learning materials and resources per section.',
             ],
+            'study' => [
+                'label' => 'Study',
+                'path' => '/study',
+                'description' => 'Flashcard decks with spaced review sessions and practice.',
+            ],
             'profile' => [
                 'label' => 'Profile & Settings',
                 'path' => '/settings',

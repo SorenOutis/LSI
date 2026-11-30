@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\StudyDeck;
+use App\Models\StudySession;
+use App\Models\User;
+use App\Study\StudyPracticeService;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class StudyPracticeController extends Controller
+{
+    public function __construct(private readonly StudyPracticeService $practice) {}
+
+    public function start(Request $request, StudyDeck $deck): RedirectResponse
+    {
+        $user = $request->user();
+        $this->ensureDeckIsVisible($deck, $user);
+
+        $session = $this->practice->start($deck, $user, CarbonImmutable::now());
+
+        if ($session === null) {
+            return redirect()->route('study.show', ['deck' => $deck, 'practice' => 'empty']);
+        }
+
+        return redirect()->route('study.practice.show', $session);
+    }
+
+    public function show(Request $request, StudySession $session): Response
+    {
+        $this->ensurePracticeBelongsTo($session, $request->user());
+        $session->loadMissing('deck:id,title,slug');
+
+        return Inertia::render('Study/Practice', [
+            'session' => [
+                'id' => $session->id,
+                'status' => $session->status,
+                'deck' => [
+                    'id' => $session->deck?->id,
+                    'title' => $session->deck?->title ?? 'Study deck',
+                ],
+                'total' => $session->cards_total,
+            ],
+            'questions' => $session->isComplete() ? [] : $this->practice->questions($session),
+            'results' => $session->isComplete() ? $this->practice->results($session) : null,
+        ]);
+    }
+
+    public function submit(Request $request, StudySession $session): RedirectResponse
+    {
+        $this->ensurePracticeBelongsTo($session, $request->user());
+
+        if ($session->isComplete()) {
+            return redirect()->route('study.practice.show', $session);
+        }
+
+        $validated = $request->validate([
+            'answers' => ['present', 'array'],
+            'answers.*' => ['nullable'],
+        ]);
+
+        $this->practice->grade($session, $validated['answers'], CarbonImmutable::now());
+
+        return redirect()->route('study.practice.show', $session);
+    }
+
+    private function ensureDeckIsVisible(StudyDeck $deck, User $user): void
+    {
+        abort_unless($deck->isVisibleTo($user), 403, 'This deck is not available to you.');
+    }
+
+    private function ensurePracticeBelongsTo(StudySession $session, User $user): void
+    {
+        abort_unless((int) $session->user_id === (int) $user->id, 403);
+        abort_unless($session->mode === StudySession::MODE_PRACTICE, 404);
+    }
+}

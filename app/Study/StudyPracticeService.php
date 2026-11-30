@@ -1,0 +1,312 @@
+<?php
+
+namespace App\Study;
+
+use App\Enums\StudyCardType;
+use App\Models\StudyCard;
+use App\Models\StudyDeck;
+use App\Models\StudySession;
+use App\Models\StudySessionItem;
+use App\Models\User;
+use App\Support\AnswerNormalizer;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Practice drills: a one-shot quiz over a deck's auto-graded cards. Unlike
+ * review sessions, practice never touches spaced-repetition state, so a wrong
+ * guess costs nothing in the student's schedule.
+ */
+class StudyPracticeService
+{
+    public const MAX_QUESTIONS = 30;
+
+    /**
+     * Start a practice attempt over every gradable card in the deck.
+     * Returns null when the deck has no multiple-choice, true/false or
+     * identification cards to quiz.
+     */
+    public function start(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
+    {
+        $cardIds = StudyCard::query()
+            ->where('study_deck_id', $deck->id)
+            ->whereIn('type', $this->gradableTypes())
+            ->orderBy('position')
+            ->orderBy('id')
+            ->limit(self::MAX_QUESTIONS)
+            ->pluck('id');
+
+        if ($cardIds->isEmpty()) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($deck, $user, $now, $cardIds): StudySession {
+            $session = StudySession::create([
+                'workspace_id' => $deck->workspace_id,
+                'user_id' => $user->id,
+                'study_deck_id' => $deck->id,
+                'mode' => StudySession::MODE_PRACTICE,
+                'status' => StudySession::STATUS_ACTIVE,
+                'cards_total' => $cardIds->count(),
+                'cards_completed' => 0,
+                'cards_correct' => 0,
+                'started_at' => $now,
+                'last_activity_at' => $now,
+            ]);
+
+            $timestamp = $now->toDateTimeString();
+
+            StudySessionItem::query()->insert($cardIds->map(fn (int $cardId, int $index): array => [
+                'study_session_id' => $session->id,
+                'study_card_id' => $cardId,
+                'position' => $index,
+                'created_at' => $timestamp,
+                'updated_at' => $timestamp,
+            ])->all());
+
+            return $session;
+        });
+    }
+
+    /**
+     * Quiz payload: prompts and options only. Correct answers, explanations and
+     * the card back are withheld until the attempt is submitted.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function questions(StudySession $session): array
+    {
+        return $this->items($session)
+            ->map(function (StudySessionItem $item): array {
+                $card = $item->card;
+
+                return [
+                    'id' => $item->id,
+                    'type' => $card->type->value,
+                    'type_label' => $card->type->label(),
+                    'front' => $card->front,
+                    'options' => $this->optionTexts($card),
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Grade a submitted attempt. Every question is graded server-side inside one
+     * transaction; an unanswered question counts as incorrect.
+     *
+     * @param  array<int|string, mixed>  $answers
+     */
+    public function grade(StudySession $session, array $answers, CarbonImmutable $now): void
+    {
+        DB::transaction(function () use ($session, $answers, $now): void {
+            $items = $this->items($session);
+            $correct = 0;
+
+            foreach ($items as $item) {
+                $value = $answers[$item->id] ?? null;
+                $isCorrect = $this->isCorrect($item->card, $value);
+                $correct += $isCorrect ? 1 : 0;
+
+                $item->forceFill([
+                    'answered_at' => $now,
+                    'is_correct' => $isCorrect,
+                    'response' => ['value' => is_scalar($value) ? $value : null],
+                ])->save();
+            }
+
+            $session->forceFill([
+                'status' => StudySession::STATUS_COMPLETED,
+                'cards_completed' => $items->count(),
+                'cards_correct' => $correct,
+                'completed_at' => $now,
+                'last_activity_at' => $now,
+            ])->save();
+        });
+    }
+
+    /**
+     * Result payload shown only after submit: each question with the student's
+     * answer, the correct answer and the explanation.
+     *
+     * @return array{correct: int, total: int, accuracy: int, items: array<int, array<string, mixed>>}
+     */
+    public function results(StudySession $session): array
+    {
+        $items = $this->items($session);
+
+        return [
+            'correct' => $session->cards_correct,
+            'total' => $items->count(),
+            'accuracy' => $items->isNotEmpty()
+                ? (int) round(($session->cards_correct / $items->count()) * 100)
+                : 0,
+            'items' => $items->map(function (StudySessionItem $item): array {
+                $card = $item->card;
+                $submitted = is_array($item->response) ? ($item->response['value'] ?? null) : null;
+
+                return [
+                    'id' => $item->id,
+                    'type' => $card->type->value,
+                    'type_label' => $card->type->label(),
+                    'front' => $card->front,
+                    'is_correct' => (bool) $item->is_correct,
+                    'your_answer' => $this->displayAnswer($card, $submitted),
+                    'correct_answer' => $this->correctAnswer($card),
+                    'explanation' => $card->explanation,
+                ];
+            })->values()->all(),
+        ];
+    }
+
+    /**
+     * @return Collection<int, StudySessionItem>
+     */
+    private function items(StudySession $session): Collection
+    {
+        return $session->items()->with('card')->orderBy('position')->get();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function gradableTypes(): array
+    {
+        return collect(StudyCardType::cases())
+            ->filter(fn (StudyCardType $type): bool => $type->isAutoGraded())
+            ->map(fn (StudyCardType $type): string => $type->value)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, array{text: string}>|null
+     */
+    private function optionTexts(StudyCard $card): ?array
+    {
+        if (! in_array($card->type, [StudyCardType::MultipleChoice, StudyCardType::TrueFalse], true)) {
+            return null;
+        }
+
+        $options = collect($card->options ?? [])
+            ->map(fn (array $option): array => ['text' => (string) ($option['text'] ?? '')])
+            ->values()
+            ->all();
+
+        if ($options === [] && $card->type === StudyCardType::TrueFalse) {
+            return [['text' => 'True'], ['text' => 'False']];
+        }
+
+        return $options;
+    }
+
+    private function isCorrect(StudyCard $card, mixed $value): bool
+    {
+        return match ($card->type) {
+            StudyCardType::MultipleChoice => $this->optionIsCorrect($card, $value),
+            StudyCardType::TrueFalse => $this->trueFalseIsCorrect($card, $value),
+            StudyCardType::Identification => $this->identificationIsCorrect($card, $value),
+            default => false,
+        };
+    }
+
+    private function optionIsCorrect(StudyCard $card, mixed $value): bool
+    {
+        if (! is_int($value) && ! (is_string($value) && ctype_digit($value))) {
+            return false;
+        }
+
+        $options = $card->options ?? [];
+        $index = (int) $value;
+
+        return (bool) ($options[$index]['is_correct'] ?? false);
+    }
+
+    /**
+     * True / false cards may store the key as options or, when authored with
+     * only an accepted answer, as answer_text.
+     */
+    private function trueFalseIsCorrect(StudyCard $card, mixed $value): bool
+    {
+        if (! is_int($value) && ! (is_string($value) && ctype_digit($value))) {
+            return false;
+        }
+
+        if (($card->options ?? []) !== []) {
+            return (bool) ($card->options[(int) $value]['is_correct'] ?? false);
+        }
+
+        $accepted = collect(explode('|', (string) $card->answer_text))
+            ->map(fn (string $answer): string => mb_strtolower(trim($answer)))
+            ->filter()
+            ->values()
+            ->all();
+
+        $label = (int) $value === 0 ? 'true' : 'false';
+
+        return $accepted === [] ? $label === 'true' : in_array($label, $accepted, true);
+    }
+
+    private function identificationIsCorrect(StudyCard $card, mixed $value): bool
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return false;
+        }
+
+        $accepted = collect(explode('|', (string) $card->answer_text))
+            ->map(fn (string $answer): string => trim($answer))
+            ->filter()
+            ->values()
+            ->all();
+
+        return $accepted !== [] && AnswerNormalizer::matchesAny($value, $accepted);
+    }
+
+    private function correctAnswer(StudyCard $card): string
+    {
+        return match ($card->type) {
+            StudyCardType::MultipleChoice, StudyCardType::TrueFalse => $this->correctOptionText($card),
+            StudyCardType::Identification => str_replace('|', ' or ', (string) $card->answer_text),
+            default => (string) $card->back,
+        };
+    }
+
+    private function correctOptionText(StudyCard $card): string
+    {
+        foreach ($card->options ?? [] as $option) {
+            if (($option['is_correct'] ?? false) === true) {
+                return (string) ($option['text'] ?? 'Correct option');
+            }
+        }
+
+        if ($card->type === StudyCardType::TrueFalse) {
+            $accepted = trim(explode('|', (string) $card->answer_text)[0] ?? '');
+
+            return $accepted !== '' ? ucfirst(mb_strtolower($accepted)) : 'True';
+        }
+
+        return (string) ($card->back ?? 'No answer key set');
+    }
+
+    private function displayAnswer(StudyCard $card, mixed $value): string
+    {
+        if (in_array($card->type, [StudyCardType::MultipleChoice, StudyCardType::TrueFalse], true)) {
+            $options = $card->options ?? [];
+            $hasIndex = is_int($value) || (is_string($value) && ctype_digit($value));
+
+            if ($options === [] && $card->type === StudyCardType::TrueFalse && $hasIndex) {
+                return (int) $value === 0 ? 'True' : 'False';
+            }
+
+            if ($hasIndex && isset($options[(int) $value])) {
+                return (string) ($options[(int) $value]['text'] ?? '');
+            }
+
+            return 'No answer';
+        }
+
+        return is_string($value) && trim($value) !== '' ? $value : 'No answer';
+    }
+}

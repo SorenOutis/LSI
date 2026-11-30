@@ -37,6 +37,7 @@ use App\Filament\Resources\ProfileMusicTracks\ProfileMusicTrackResource;
 use App\Filament\Resources\Rewards\RewardResource;
 use App\Filament\Resources\Seasons\SeasonResource;
 use App\Filament\Resources\Sections\SectionResource;
+use App\Filament\Resources\StudyDecks\StudyDeckResource;
 use App\Filament\Resources\SupportTickets\SupportTicketResource;
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Resources\Workspaces\WorkspaceResource;
@@ -81,6 +82,7 @@ it('assigns non-colliding groups and sort positions across every admin sidebar i
             CourseResource::class => 1,
             LearningMaterialResource::class => 2,
             LearningMaterialCategoryResource::class => 3,
+            StudyDeckResource::class => 4,
         ],
         'Assessments & Grading' => [
             ExamResource::class => 1,

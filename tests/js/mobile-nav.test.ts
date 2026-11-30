@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 describe('mobile navigation', () => {
-    it('exposes exactly Home, Exams, Calendar, Assignments, Library, Grades, and Chats', () => {
+    it('exposes exactly Home, Exams, Calendar, Assignments, Library, Study, Grades, and Chats', () => {
         const source = readFileSync(
             join(process.cwd(), 'resources/js/components/MobileNav.vue'),
             'utf8',
@@ -19,6 +19,7 @@ describe('mobile navigation', () => {
             'Calendar',
             'Assignments',
             'Library',
+            'Study',
             'Grades',
             'Chats',
         ]);
