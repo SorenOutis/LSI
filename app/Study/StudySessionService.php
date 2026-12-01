@@ -244,6 +244,10 @@ class StudySessionService
             'last_activity_at' => $now,
             'expires_at' => null,
         ])->save();
+
+        if ($session->study_deck_id) {
+            StudyDeckAnalytics::forget((int) $session->study_deck_id);
+        }
     }
 
     public function expireIfStale(StudySession $session, CarbonImmutable $now): bool
@@ -272,6 +276,10 @@ class StudySessionService
             'last_activity_at' => $now,
             'expires_at' => null,
         ])->save();
+
+        if ($session->study_deck_id) {
+            StudyDeckAnalytics::forget((int) $session->study_deck_id);
+        }
     }
 
     /**

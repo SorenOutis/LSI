@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\StudyCardType;
 use App\Study\ClozeText;
+use App\Study\StudyDeckAnalytics;
 use Database\Factories\StudyCardFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -35,6 +36,21 @@ class StudyCard extends Model
             'tags' => 'array',
             'position' => 'integer',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(function (StudyCard $card): void {
+            if ($card->study_deck_id) {
+                StudyDeckAnalytics::forget((int) $card->study_deck_id);
+            }
+        });
+
+        static::deleted(function (StudyCard $card): void {
+            if ($card->study_deck_id) {
+                StudyDeckAnalytics::forget((int) $card->study_deck_id);
+            }
+        });
     }
 
     public function deck(): BelongsTo

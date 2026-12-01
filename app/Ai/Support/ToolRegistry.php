@@ -19,6 +19,7 @@ use App\Ai\Tools\CreateDocumentTool;
 use App\Ai\Tools\CreateExamTool;
 use App\Ai\Tools\CreateLearningMaterialTool;
 use App\Ai\Tools\CreateSectionTool;
+use App\Ai\Tools\CreateStudyDeckTool;
 use App\Ai\Tools\CreateUserTool;
 use App\Ai\Tools\DailyReportTool;
 use App\Ai\Tools\DeleteActivityTaskTool;
@@ -29,6 +30,7 @@ use App\Ai\Tools\DeleteExamTool;
 use App\Ai\Tools\DeleteGradeTool;
 use App\Ai\Tools\DeleteLearningMaterialTool;
 use App\Ai\Tools\DeleteSectionTool;
+use App\Ai\Tools\DeleteStudyDeckTool;
 use App\Ai\Tools\DeleteUserTool;
 use App\Ai\Tools\ExamsAdminTool;
 use App\Ai\Tools\ExportReportTool;
@@ -57,6 +59,7 @@ use App\Ai\Tools\SectionPerformanceTool;
 use App\Ai\Tools\SectionsAdminTool;
 use App\Ai\Tools\SendNotificationTool;
 use App\Ai\Tools\StudentsTool;
+use App\Ai\Tools\StudyDecksAdminTool;
 use App\Ai\Tools\SubmissionsToGradeTool;
 use App\Ai\Tools\SupportTicketsTool;
 use App\Ai\Tools\UpdateActivityTaskTool;
@@ -67,6 +70,7 @@ use App\Ai\Tools\UpdateExamTool;
 use App\Ai\Tools\UpdateGradeTool;
 use App\Ai\Tools\UpdateLearningMaterialTool;
 use App\Ai\Tools\UpdateSectionTool;
+use App\Ai\Tools\UpdateStudyDeckTool;
 use App\Ai\Tools\UpdateUserTool;
 use App\Ai\Tools\UserActivityTool;
 use App\Ai\Tools\WorkspaceOverviewTool;
@@ -102,6 +106,7 @@ final class ToolRegistry
         'assignments_admin' => ['class' => AssignmentsAdminTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'announcements_admin' => ['class' => AnnouncementsAdminTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'materials_admin' => ['class' => LearningMaterialsAdminTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
+        'study_decks_admin' => ['class' => StudyDecksAdminTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'research_topic' => ['class' => ResearchTopicTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'read_url' => ['class' => ReadUrlTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'activity_tasks_admin' => ['class' => ActivityTasksAdminTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
@@ -153,6 +158,9 @@ final class ToolRegistry
         'reply_support_ticket' => ['class' => ReplySupportTicketTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::SUPPORT]],
         'manage_lesson' => ['class' => ManageLessonTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::LESSONS]],
         'manage_lesson_quiz' => ['class' => ManageLessonQuizTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::LESSONS]],
+        'create_study_deck' => ['class' => CreateStudyDeckTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::STUDY, AdminAssistantIntent::LESSONS, AdminAssistantIntent::EXAMS]],
+        'update_study_deck' => ['class' => UpdateStudyDeckTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::STUDY]],
+        'delete_study_deck' => ['class' => DeleteStudyDeckTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::STUDY]],
         // Bot-only capability: Echo has no bot identity, so it must never mount this.
         'remember_bot_memory' => ['class' => RememberBotMemory::class, 'write' => true, 'intents' => []],
     ];

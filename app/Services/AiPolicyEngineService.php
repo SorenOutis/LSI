@@ -345,7 +345,7 @@ class AiPolicyEngineService
         }
 
         // 7. Destructive Deletion Impact Assessment
-        if (in_array($type, ['delete_section', 'delete_course', 'delete_user', 'delete_exam', 'delete_assignment'], true)) {
+        if (in_array($type, ['delete_section', 'delete_course', 'delete_user', 'delete_exam', 'delete_assignment', 'delete_study_deck'], true)) {
             $checks[] = [
                 'label' => 'Destructive Deletion Impact Assessment',
                 'passed' => true,

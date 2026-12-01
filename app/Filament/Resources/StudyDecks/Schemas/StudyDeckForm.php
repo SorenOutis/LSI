@@ -43,6 +43,20 @@ class StudyDeckForm
                             ->searchable()
                             ->helperText('Students in these sections can study the deck. Leave empty to make it available to every student in this workspace.')
                             ->columnSpanFull(),
+                        Select::make('source_lesson_id')
+                            ->relationship('sourceLesson', 'title')
+                            ->label('Linked lesson')
+                            ->searchable()
+                            ->preload()
+                            ->placeholder('None')
+                            ->helperText('Optional lesson students can open from this deck.'),
+                        Select::make('source_material_id')
+                            ->relationship('sourceMaterial', 'title')
+                            ->label('Linked library material')
+                            ->searchable()
+                            ->preload()
+                            ->placeholder('None')
+                            ->helperText('Optional library material linked to this deck.'),
                     ]),
                 Section::make('Study settings')
                     ->columns(3)

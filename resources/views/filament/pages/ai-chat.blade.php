@@ -464,6 +464,24 @@
                         </button>
                     </template>
 
+                    <template x-if="latestStudyDeckAction">
+                        <button
+                            type="button"
+                            @click="toggleStudyDeckPreview()"
+                            data-ai-study-deck-preview-toggle
+                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition"
+                            :class="studyDeckPreviewOpen
+                                ? 'border-amber-500/45 bg-amber-500/12 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-200'
+                                : 'border-zinc-200/80 bg-white/80 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'"
+                        >
+                            <svg class="h-3.5 w-3.5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                            </svg>
+                            <span>Deck Preview</span>
+                            <span class="rounded-full bg-zinc-200/80 px-1.5 py-px font-mono text-[10px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" x-text="latestStudyDeckAction.studyDeckDraft?.cardCount || 0"></span>
+                        </button>
+                    </template>
+
                     <template x-if="activeSessionId || activeSessionUuid">
                         <button
                             type="button"
@@ -525,6 +543,20 @@
                         class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-200"
                     >
                         <span x-text="examPreviewOpen ? 'Back to chat' : 'Open Exam Preview'"></span>
+                    </button>
+                </div>
+                <div
+                    x-show="latestStudyDeckAction && !latestExamAction"
+                    x-cloak
+                    class="flex h-10 shrink-0 items-center justify-between border-b border-zinc-200/70 bg-[#fafafa]/90 px-3 text-xs dark:border-zinc-800/70 dark:bg-zinc-950/90"
+                >
+                    <span class="truncate font-medium text-zinc-700 dark:text-zinc-300" x-text="latestStudyDeckAction?.studyDeckDraft?.title || 'Draft Study Deck'"></span>
+                    <button
+                        type="button"
+                        @click="toggleStudyDeckPreview()"
+                        class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-200"
+                    >
+                        <span x-text="studyDeckPreviewOpen ? 'Back to chat' : 'Open Deck Preview'"></span>
                     </button>
                 </div>
             @endif
@@ -1149,6 +1181,46 @@
                                                             </div>
                                                         </div>
                                                     </template>
+
+                                                     {{-- Interactive Study Deck Draft Banner --}}
+                                                     <template x-if="action.studyDeckDraft">
+                                                         <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/6 px-3.5 py-2.5 dark:border-amber-400/20 dark:bg-amber-400/8" data-ai-study-deck-artifact-card>
+                                                             <div class="flex min-w-0 items-center gap-2.5">
+                                                                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300">
+                                                                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                                                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                                                                     </svg>
+                                                                 </span>
+                                                                 <div class="min-w-0">
+                                                                     <div class="flex items-center gap-1.5">
+                                                                         <p class="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100" x-text="action.studyDeckDraft.title"></p>
+                                                                         <span x-show="(action.studyDeckDraft.revision || 1) > 1" class="rounded-full bg-zinc-200/80 px-1.5 py-px font-mono text-[10px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300" x-text="'v' + action.studyDeckDraft.revision"></span>
+                                                                     </div>
+                                                                     <p class="text-[11px] text-zinc-500 dark:text-zinc-400" x-text="action.studyDeckDraft.cardCount + ' cards · ' + action.studyDeckDraft.practiceCardCount + ' practice-ready · ' + (action.studyDeckDraft.subject || 'General')"></p>
+                                                                 </div>
+                                                             </div>
+                                                             <div class="flex shrink-0 items-center gap-1.5">
+                                                                 <button
+                                                                     type="button"
+                                                                     @click="openStudyDeckPreview(action)"
+                                                                     class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+                                                                 >
+                                                                     <span x-text="studyDeckPreviewOpen && studyDeckPreviewActionId === action.id ? 'Preview Open' : (action.status === 'pending' ? 'Preview & Edit Deck' : 'View Deck Preview')"></span>
+                                                                     <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                                                                     </svg>
+                                                                 </button>
+                                                                 <a
+                                                                     x-show="action.status === 'executed' && action.studyDeckDraft.editorUrl"
+                                                                     :href="action.studyDeckDraft.editorUrl"
+                                                                     target="_top"
+                                                                     class="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                                                                 >
+                                                                     <span>Open Editor</span>
+                                                                 </a>
+                                                             </div>
+                                                         </div>
+                                                     </template>
 
                                                      {{-- Interactive Non-Exam Artifact Banner (Announcements, Assignments, Reports) --}}
                                                      <template x-if="action.artifactDraft">
@@ -1777,6 +1849,7 @@
         </main>
 
         @include('filament.pages.ai-chat-exam-preview', ['embedded' => $embedded])
+        @include('filament.pages.ai-chat-study-deck-preview', ['embedded' => $embedded])
         @include('filament.pages.ai-chat-artifact-preview', ['embedded' => $embedded])
     </div>
 

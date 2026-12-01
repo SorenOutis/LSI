@@ -39,6 +39,8 @@ final class AdminAssistantIntent
 
     public const LESSONS = 'lessons';
 
+    public const STUDY = 'study';
+
     public const PLATFORM = 'platform';
 
     public const EXPORT = 'export';
@@ -104,10 +106,13 @@ final class AdminAssistantIntent
         if (preg_match('/\b(lesson|lessons|module quiz|lesson plan)\b/u', $m)) {
             $groups[] = self::LESSONS;
         }
+        if (preg_match('/\b(study deck|study decks|flashcard|flashcards|flash card|flash cards|spaced repetition|spaced review|cloze|review cards|practice cards|deck insights|study cards|study hub)\b/u', $m)) {
+            $groups[] = self::STUDY;
+        }
         if (preg_match('/\b(maintenance|platform|all workspaces|every workspace|failed job|queue|system)\b/u', $m)) {
             $groups[] = self::PLATFORM;
         }
-        if (preg_match('/\b(export|download|csv|xlsx|docx|pdf|excel|spreadsheet|document|word|powerpoint|pptx?|slides?|slide deck|deck|presentation|worksheet|handout|tracker|lesson plan|module pack|rubric|exam paper|study guide|syllabus|cheat sheet|grade ?book|grade ?sheet|reports?|backup)\b/u', $m)) {
+        if (preg_match('/\b(export|download|csv|xlsx|docx|pdf|excel|spreadsheet|document|word|powerpoint|pptx?|slides?|slide deck|(?<!study )(?<!flashcard )(?<!flash card )deck|presentation|worksheet|handout|tracker|lesson plan|module pack|rubric|exam paper|study guide|syllabus|cheat sheet|grade ?book|grade ?sheet|reports?|backup)\b/u', $m)) {
             $groups[] = self::EXPORT;
         }
 
@@ -143,7 +148,7 @@ final class AdminAssistantIntent
         }
 
         // Never fast-path messages mentioning workspace domain concepts.
-        if (preg_match('/\b(exam|quiz|test|student|user|grade|score|section|class|course|assign|announc|material|task|xp|badge|season|ticket|submission|workspace|report|export|maintenance|job|queue|lesson)\b/u', $m)) {
+        if (preg_match('/\b(exam|quiz|test|student|user|grade|score|section|class|course|assign|announc|material|task|xp|badge|season|ticket|submission|workspace|report|export|maintenance|job|queue|lesson|study|flashcard|cloze|deck)\b/u', $m)) {
             return false;
         }
 

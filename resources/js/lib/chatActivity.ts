@@ -39,6 +39,10 @@ const TOOL_DESCRIPTIONS: Record<string, ToolMeta> = {
         label: 'Checking your level, XP & streak',
     },
     LessonsTool: { icon: 'book', label: 'Checking your course lessons' },
+    StudyTool: {
+        icon: 'book',
+        label: 'Checking your study decks & due cards',
+    },
     AnnouncementsTool: {
         icon: 'megaphone',
         label: 'Reading school announcements',
@@ -65,11 +69,30 @@ const TOOL_DESCRIPTIONS: Record<string, ToolMeta> = {
         icon: 'megaphone',
         label: 'Reading school announcements',
     },
+    study_decks_admin: {
+        icon: 'book',
+        label: 'Checking workspace study decks',
+    },
     research_topic: { icon: 'globe', label: 'Researching the topic' },
     read_url: { icon: 'globe', label: 'Reading the page' },
     create_exam: {
         icon: 'pen',
         label: 'Preparing the exam draft',
+        write: true,
+    },
+    create_study_deck: {
+        icon: 'pen',
+        label: 'Preparing study deck draft',
+        write: true,
+    },
+    update_study_deck: {
+        icon: 'pen',
+        label: 'Preparing study deck updates',
+        write: true,
+    },
+    delete_study_deck: {
+        icon: 'shield',
+        label: 'Preparing study deck removal',
         write: true,
     },
     create_assignment: {

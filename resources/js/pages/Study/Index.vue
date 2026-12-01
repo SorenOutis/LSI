@@ -310,7 +310,7 @@ const barHeight = (count: number): string => {
                                     class="flex h-20 w-full items-end overflow-hidden rounded-lg bg-muted/50"
                                 >
                                     <div
-                                        class="w-full rounded-lg bg-primary/70 transition-[height]"
+                                        class="w-full rounded-lg bg-primary/70 transition-[height] motion-reduce:transition-none"
                                         :style="{
                                             height: barHeight(day.count),
                                         }"
@@ -357,7 +357,7 @@ const barHeight = (count: number): string => {
                                 class="mt-3 h-2.5 overflow-hidden rounded-full bg-muted"
                             >
                                 <div
-                                    class="h-full rounded-full bg-primary transition-[width]"
+                                    class="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none"
                                     :style="{
                                         width: `${props.mastery.percent}%`,
                                     }"

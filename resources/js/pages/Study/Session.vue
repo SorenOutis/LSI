@@ -135,6 +135,13 @@ const onKeydown = (event: KeyboardEvent): void => {
         return;
     }
 
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        endSession();
+
+        return;
+    }
+
     if (event.key === ' ' && !revealed.value) {
         event.preventDefault();
         reveal();
@@ -208,6 +215,12 @@ const summaryRatingLabels: Record<string, string> = {
     hard: 'Hard',
     good: 'Good',
     easy: 'Easy',
+};
+
+const explainHref = (front: string, answer: string): string => {
+    const prompt = `Please explain this study card step by step so I understand why the answer is correct:\n\nQuestion: ${front}\nAnswer: ${answer}`;
+
+    return `/chats?prompt=${encodeURIComponent(prompt)}`;
 };
 </script>
 
@@ -356,9 +369,14 @@ const summaryRatingLabels: Record<string, string> = {
 
                     <div
                         class="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
+                        role="progressbar"
+                        :aria-valuenow="progressPercent()"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-label="Review session progress"
                     >
                         <div
-                            class="h-full rounded-full bg-primary transition-all duration-300"
+                            class="h-full rounded-full bg-primary transition-all duration-300 motion-reduce:transition-none"
                             :style="{ width: progressPercent() + '%' }"
                         ></div>
                     </div>
@@ -430,6 +448,24 @@ const summaryRatingLabels: Record<string, string> = {
                                 >
                                     {{ props.card.explanation }}
                                 </p>
+                                <div class="mt-4 flex justify-center">
+                                    <a
+                                        :href="
+                                            explainHref(
+                                                props.card.front,
+                                                props.card.back || '',
+                                            )
+                                        "
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    >
+                                        <Sparkles
+                                            class="h-3.5 w-3.5 text-primary"
+                                        />
+                                        Explain with Echo
+                                    </a>
+                                </div>
                             </div>
                         </div>
 
