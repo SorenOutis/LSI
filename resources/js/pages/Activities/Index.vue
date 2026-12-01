@@ -13,6 +13,7 @@ import {
     ChevronLeft,
     ChevronRight,
     XCircle,
+    CircleDashed,
     Zap,
     X,
     Layers,
@@ -41,6 +42,7 @@ import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { getLenis } from '@/composables/useLenis';
 import { useMobile } from '@/composables/useMobile';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { hasReviewAnswer } from '@/lib/examReview';
 import type { TourStep } from '@/lib/onboarding';
 import { hasPageMountedBefore } from '@/lib/page-mount-state';
 import { show as examsShow } from '@/routes/exams';
@@ -753,23 +755,6 @@ const reviewFilterOptions: { value: ReviewFilter; label: string }[] = [
     { value: 'unanswered', label: 'Unanswered' },
 ];
 
-const isReviewAnswered = (
-    question: any,
-    submittedAnswer: any,
-    answerObject: any,
-): boolean => {
-    if (answerObject && Object.keys(answerObject).length > 0) return true;
-    if (question.type === 'essay') {
-        return normalizeReviewText(submittedAnswer) !== '';
-    }
-    if (Array.isArray(submittedAnswer)) {
-        return submittedAnswer.some(
-            (value) => normalizeReviewText(value) !== '',
-        );
-    }
-    return normalizeReviewText(submittedAnswer) !== '';
-};
-
 const reviewRowsForPart = (part: ExamPart) => {
     const exam = selectedExamForReview.value;
     const answers = exam
@@ -779,7 +764,7 @@ const reviewRowsForPart = (part: ExamPart) => {
     return (part.questions ?? []).map((question, qIndex) => {
         const answer = getAnswerForQuestion(answers, qIndex + 1);
         const answerObject = getAnswerObjectForQuestion(answers, qIndex + 1);
-        const answered = isReviewAnswered(question, answer, answerObject);
+        const answered = hasReviewAnswer(answer);
 
         return {
             question,
@@ -2168,7 +2153,7 @@ const activitiesTourSteps: TourStep[] = [
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <Motion
                             v-for="(
-                                { question, qIndex }, fIndex
+                                { question, qIndex, answered, correct }, fIndex
                             ) in filteredReviewRows(part)"
                             :key="qIndex"
                             v-show="
@@ -2185,25 +2170,11 @@ const activitiesTourSteps: TourStep[] = [
                             :class="
                                 !answersRevealed
                                     ? 'border-border/50 bg-card/40'
-                                    : isAnswerCorrect(
-                                            question,
-                                            getAnswerForQuestion(
-                                                getSubmissionForPart(
-                                                    selectedExamForReview,
-                                                    part.id,
-                                                )?.answers,
-                                                qIndex + 1,
-                                            ),
-                                            getAnswerObjectForQuestion(
-                                                getSubmissionForPart(
-                                                    selectedExamForReview,
-                                                    part.id,
-                                                )?.answers,
-                                                qIndex + 1,
-                                            ),
-                                        )
-                                      ? 'border-[#4D9375]/30 bg-[#4D9375]/[0.02]'
-                                      : 'border-[#CB7676]/30 bg-[#CB7676]/[0.02]'
+                                    : !answered
+                                      ? 'border-border/60 bg-muted/20'
+                                      : correct
+                                        ? 'border-[#4D9375]/30 bg-[#4D9375]/[0.02]'
+                                        : 'border-[#CB7676]/30 bg-[#CB7676]/[0.02]'
                             "
                         >
                             <div class="question-reveal-content space-y-3">
@@ -2226,74 +2197,39 @@ const activitiesTourSteps: TourStep[] = [
                                     >
                                         <template v-if="answersRevealed">
                                             <CheckCircle2
-                                                v-if="
-                                                    isAnswerCorrect(
-                                                        question,
-                                                        getAnswerForQuestion(
-                                                            getSubmissionForPart(
-                                                                selectedExamForReview,
-                                                                part.id,
-                                                            )?.answers,
-                                                            qIndex + 1,
-                                                        ),
-                                                        getAnswerObjectForQuestion(
-                                                            getSubmissionForPart(
-                                                                selectedExamForReview,
-                                                                part.id,
-                                                            )?.answers,
-                                                            qIndex + 1,
-                                                        ),
-                                                    )
-                                                "
+                                                v-if="answered && correct"
                                                 class="h-3.5 w-3.5 text-[#4D9375]"
+                                            /><CircleDashed
+                                                v-else-if="!answered"
+                                                class="h-3.5 w-3.5 text-muted-foreground"
+                                            /><CheckCircle2
+                                                v-else-if="
+                                                    question.type === 'essay'
+                                                "
+                                                class="h-3.5 w-3.5 text-muted-foreground"
                                             /><XCircle
                                                 v-else
                                                 class="h-3.5 w-3.5 text-[#CB7676]"
                                             />
                                             <span
                                                 :class="
-                                                    isAnswerCorrect(
-                                                        question,
-                                                        getAnswerForQuestion(
-                                                            getSubmissionForPart(
-                                                                selectedExamForReview,
-                                                                part.id,
-                                                            )?.answers,
-                                                            qIndex + 1,
-                                                        ),
-                                                        getAnswerObjectForQuestion(
-                                                            getSubmissionForPart(
-                                                                selectedExamForReview,
-                                                                part.id,
-                                                            )?.answers,
-                                                            qIndex + 1,
-                                                        ),
-                                                    )
-                                                        ? 'text-[#4D9375]'
-                                                        : 'text-[#CB7676]'
+                                                    !answered ||
+                                                    question.type === 'essay'
+                                                        ? 'text-muted-foreground'
+                                                        : correct
+                                                          ? 'text-[#4D9375]'
+                                                          : 'text-[#CB7676]'
                                                 "
                                                 >{{
                                                     question.type === 'essay'
-                                                        ? 'Reviewed'
-                                                        : isAnswerCorrect(
-                                                                question,
-                                                                getAnswerForQuestion(
-                                                                    getSubmissionForPart(
-                                                                        selectedExamForReview,
-                                                                        part.id,
-                                                                    )?.answers,
-                                                                    qIndex + 1,
-                                                                ),
-                                                                getAnswerObjectForQuestion(
-                                                                    getSubmissionForPart(
-                                                                        selectedExamForReview,
-                                                                        part.id,
-                                                                    )?.answers,
-                                                                    qIndex + 1,
-                                                                ),
-                                                            )
-                                                          ? 'Correct'
-                                                          : 'Incorrect'
+                                                        ? answered
+                                                            ? 'Reviewed'
+                                                            : 'Unanswered'
+                                                        : !answered
+                                                          ? 'Unanswered'
+                                                          : correct
+                                                            ? 'Correct'
+                                                            : 'Incorrect'
                                                 }}</span
                                             >
                                         </template>
