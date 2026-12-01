@@ -78,6 +78,34 @@ describe('activity hub', () => {
         expect(page).toContain('@update:open="showScoresDrawer = $event"');
     });
 
+    it('adds an exam overview and a resume card above the exam grid', () => {
+        expect(page).toContain('data-test="exam-overview-stats"');
+        expect(page).toContain('data-test="exam-continue-card"');
+        expect(page).toContain('props.hubStats.exams.total');
+        expect(page).toContain('props.hubStats.exams.pending');
+        expect(page).toContain('props.hubStats.exams.completed');
+        expect(page).toContain('const nextExam = computed<Exam | null>');
+        expect(page).toContain('getPartSegments(');
+        expect(page).toContain('getExamActionLabel(nextExam)');
+        // The hub payload omits questions, so the card score must come from
+        // the server-computed max rather than a client-side sum.
+        expect(page).toContain('exam.max_points');
+        expect(page).toContain('examScoreLabel(exam)');
+    });
+
+    it('summarizes and filters exam review answers into distinct buckets', () => {
+        expect(page).toContain(
+            "type ReviewFilter = 'all' | 'correct' | 'incorrect' | 'unanswered'",
+        );
+        expect(page).toContain('const filteredReviewRows = (part: ExamPart)');
+        expect(page).toContain('reviewFilterCount(option.value)');
+        expect(page).toContain(':aria-pressed="reviewFilter === option.value"');
+        expect(page).toContain('No questions match this filter');
+        expect(page).toContain('{{ reviewSummary.correct }}');
+        expect(page).toContain('{{ reviewSummary.incorrect }}');
+        expect(page).toContain('{{ reviewSummary.unanswered }}');
+    });
+
     it('omits the overview stat cards from the activity hub', () => {
         expect(page).not.toContain('activities-mobile-stats');
     });

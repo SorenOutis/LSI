@@ -884,7 +884,7 @@ class ActivityHubController extends Controller
                 'section.season',
                 'sets',
                 'parts' => fn ($query) => $query
-                    ->select(['id', 'exam_id', 'exam_set_id', 'title', 'instructions', 'type', 'sort_order', 'points'])
+                    ->select(['id', 'exam_id', 'exam_set_id', 'title', 'instructions', 'type', 'sort_order', 'points', 'questions'])
                     ->orderBy('sort_order'),
             ])
             ->latest('created_at')
@@ -916,6 +916,12 @@ class ActivityHubController extends Controller
 
             return array_merge($exam->withoutRelations()->toArray(), [
                 'parts' => ExamPartSerializer::many($parts, false, false),
+                // The card shows "score / max points" but the payload above
+                // deliberately omits the questions that carry the points, so
+                // the total has to be computed here, before they are dropped.
+                'max_points' => round((float) $parts->sum(
+                    fn (ExamPart $part): float => $part->totalPoints(),
+                ), 2),
                 'submitted_parts_count' => $submittedPartsCount,
                 'total_parts' => $parts->count(),
                 'set' => $set !== null ? ['id' => $set->id, 'title' => $set->title] : null,
