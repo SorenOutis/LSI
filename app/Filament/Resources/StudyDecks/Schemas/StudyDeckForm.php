@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\StudyDecks\Schemas;
 
 use App\Enums\StudyDeckStatus;
+use App\Models\StudyDeck;
+use Closure;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -27,13 +29,19 @@ class StudyDeckForm
                         Textarea::make('description')
                             ->rows(3)
                             ->columnSpanFull(),
+                        TextInput::make('subject')
+                            ->label('Subject')
+                            ->maxLength(80)
+                            ->placeholder('Biology, Algebra, Law…')
+                            ->helperText('Optional grouping shown on the student hub.')
+                            ->columnSpanFull(),
                         Select::make('sections')
                             ->relationship('sections', 'name')
                             ->label('Visible to sections')
                             ->multiple()
                             ->preload()
                             ->searchable()
-                            ->helperText('Students in these sections can study the deck. Leave empty to keep it authoring-only.')
+                            ->helperText('Students in these sections can study the deck. Leave empty to make it available to every student in this workspace.')
                             ->columnSpanFull(),
                     ]),
                 Section::make('Study settings')
@@ -43,7 +51,14 @@ class StudyDeckForm
                         Select::make('status')
                             ->options(StudyDeckStatus::class)
                             ->required()
-                            ->default(StudyDeckStatus::Draft->value),
+                            ->default(StudyDeckStatus::Draft->value)
+                            ->rule(fn (?StudyDeck $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                                if ($value !== StudyDeckStatus::Published->value || $record?->cards()->exists()) {
+                                    return;
+                                }
+
+                                $fail('Add at least one card before publishing this deck.');
+                            }),
                         TextInput::make('new_cards_per_day')
                             ->label('New cards / day')
                             ->numeric()

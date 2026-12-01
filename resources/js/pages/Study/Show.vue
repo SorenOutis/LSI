@@ -25,21 +25,35 @@ interface Deck {
     title: string;
     slug: string;
     description: string | null;
+    subject: string | null;
     cards_count: number;
     sections: { id: number; name: string }[];
 }
 
 const props = defineProps<{
     deck: Deck;
-    counts: { new: number; due: number; total_new: number; total_due: number };
+    counts: {
+        new: number;
+        due: number;
+        total_new: number;
+        total_due: number;
+        new_remaining: number;
+        reviews_remaining: number;
+        daily_limit_reached: boolean;
+    };
     active_session_id: number | null;
     practice_count: number;
+    expired: boolean;
+    empty: boolean;
 }>();
 
 const page = usePage();
-const emptyNotice = computed(() => page.url.includes('empty=1'));
+const emptyNotice = computed(() => props.empty || page.url.includes('empty=1'));
 const emptyPracticeNotice = computed(() => page.url.includes('practice=empty'));
 const queueSize = computed(() => props.counts.new + props.counts.due);
+const limitReached = computed(
+    () => queueSize.value === 0 && props.counts.daily_limit_reached,
+);
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
@@ -72,8 +86,38 @@ const startPractice = (): void => {
                     All decks
                 </Link>
 
+                <section class="mt-1 md:hidden">
+                    <p class="mobile-dashboard-kicker">Study deck</p>
+                    <h1 class="mobile-dashboard-title">
+                        {{ props.deck.title }}
+                    </h1>
+                    <p
+                        class="mt-1 text-xs leading-tight font-semibold text-muted-foreground"
+                    >
+                        {{ props.deck.cards_count }} cards
+                        <template v-if="props.deck.subject">
+                            · {{ props.deck.subject }}
+                        </template>
+                        <template v-if="props.deck.sections.length">
+                            ·
+                            {{
+                                props.deck.sections
+                                    .map((s) => s.name)
+                                    .join(' · ')
+                            }}
+                        </template>
+                        <template v-else> · Open to everyone</template>
+                    </p>
+                    <p
+                        v-if="props.deck.description"
+                        class="mt-1.5 text-sm leading-6 text-muted-foreground"
+                    >
+                        {{ props.deck.description }}
+                    </p>
+                </section>
+
                 <header
-                    class="surface-card mt-3 flex flex-col gap-3 p-4 sm:mt-4 sm:p-6"
+                    class="surface-card mt-3 hidden flex-col gap-3 p-4 sm:mt-4 sm:p-6 md:flex"
                 >
                     <div class="flex items-center gap-3">
                         <span
@@ -91,6 +135,9 @@ const startPractice = (): void => {
                                 class="text-[11px] leading-tight font-semibold text-muted-foreground sm:text-xs"
                             >
                                 {{ props.deck.cards_count }} cards
+                                <template v-if="props.deck.subject">
+                                    · {{ props.deck.subject }}
+                                </template>
                                 <template v-if="props.deck.sections.length">
                                     ·
                                     {{
@@ -112,10 +159,24 @@ const startPractice = (): void => {
                 </header>
 
                 <section
+                    v-if="props.expired"
+                    class="mt-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700 sm:mt-5 dark:text-amber-300"
+                >
+                    Your previous review session expired to keep your queue
+                    fresh. Start a new one below.
+                </section>
+
+                <section
                     v-if="emptyNotice"
                     class="mt-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700 sm:mt-5 dark:text-amber-300"
                 >
-                    Nothing is due in this deck right now. Come back later.
+                    <template v-if="limitReached">
+                        You have reached today's review limit for this deck.
+                        Come back tomorrow for the next batch.
+                    </template>
+                    <template v-else>
+                        Nothing is due in this deck right now. Come back later.
+                    </template>
                 </section>
 
                 <section
@@ -126,7 +187,9 @@ const startPractice = (): void => {
                     identification card.
                 </section>
 
-                <section class="mt-3 grid grid-cols-3 gap-2 sm:mt-5 sm:gap-3">
+                <section
+                    class="mt-3 hidden grid-cols-3 gap-2 sm:mt-5 sm:gap-3 md:grid"
+                >
                     <div
                         class="surface-card min-w-0 px-3 py-3 sm:px-4 sm:py-3.5"
                     >
@@ -179,7 +242,9 @@ const startPractice = (): void => {
                                 {{
                                     queueSize > 0
                                         ? 'Ready to review'
-                                        : 'You are all caught up'
+                                        : limitReached
+                                          ? 'Daily limit reached'
+                                          : 'You are all caught up'
                                 }}
                             </p>
                             <p class="text-xs text-muted-foreground">
@@ -187,6 +252,20 @@ const startPractice = (): void => {
                                     {{ props.counts.due }} due and
                                     {{ props.counts.new }} new cards in this
                                     queue.
+                                </template>
+                                <template v-else-if="limitReached">
+                                    You reviewed
+                                    {{
+                                        props.counts.reviews_remaining === 0
+                                            ? 'your daily review limit'
+                                            : 'today’s available cards'
+                                    }}
+                                    and introduced
+                                    {{
+                                        props.counts.new_remaining === 0
+                                            ? 'your daily new-card limit'
+                                            : 'today’s new cards'
+                                    }}. Come back tomorrow.
                                 </template>
                                 <template v-else>
                                     No cards are due today. New cards reset with
@@ -198,6 +277,10 @@ const startPractice = (): void => {
 
                     <div
                         class="flex w-full shrink-0 items-center gap-2 sm:w-auto"
+                        :class="{
+                            'max-sm:hidden':
+                                queueSize === 0 && !props.active_session_id,
+                        }"
                     >
                         <Link
                             v-if="props.active_session_id"
@@ -221,12 +304,13 @@ const startPractice = (): void => {
                             class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-muted px-4 text-sm font-bold text-muted-foreground sm:w-auto"
                         >
                             <CheckCircle2 class="h-4 w-4" />
-                            Nothing due
+                            {{ limitReached ? 'Limit reached' : 'Nothing due' }}
                         </span>
                     </div>
                 </section>
 
                 <section
+                    v-if="props.practice_count > 0"
                     class="surface-card mt-3 flex flex-col gap-4 p-4 sm:mt-5 sm:flex-row sm:items-center sm:justify-between sm:p-5"
                 >
                     <div class="flex items-start gap-3">
@@ -238,23 +322,16 @@ const startPractice = (): void => {
                         <div>
                             <p class="text-sm font-bold">Practice</p>
                             <p class="text-xs text-muted-foreground">
-                                <template v-if="props.practice_count > 0">
-                                    {{ props.practice_count }} questions graded
-                                    instantly. Practice does not change your
-                                    review schedule.
-                                </template>
-                                <template v-else>
-                                    Add multiple-choice, true / false or
-                                    identification cards to unlock practice.
-                                </template>
+                                {{ props.practice_count }} questions graded
+                                instantly. Practice does not change your review
+                                schedule.
                             </p>
                         </div>
                     </div>
 
                     <button
-                        v-if="props.practice_count > 0"
                         type="button"
-                        class="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-emerald-600/30 bg-emerald-500/10 px-4 text-sm font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                        class="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border border-emerald-600/30 bg-emerald-500/10 px-4 text-sm font-bold text-emerald-700 hover:bg-emerald-500/20 sm:w-auto dark:text-emerald-300"
                         @click="startPractice"
                     >
                         <GraduationCap class="h-4 w-4" />
@@ -262,7 +339,9 @@ const startPractice = (): void => {
                     </button>
                 </section>
 
-                <section class="surface-card mt-3 p-4 sm:mt-5 sm:p-5">
+                <section
+                    class="surface-card mt-3 hidden p-4 sm:mt-5 sm:p-5 md:block"
+                >
                     <h2 class="text-sm font-bold">How review works</h2>
                     <ul class="mt-2 space-y-1.5 text-sm text-muted-foreground">
                         <li>

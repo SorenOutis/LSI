@@ -63,7 +63,7 @@ it('summarises due, new and award totals for the dashboard', function () {
     expect($summary['due'])->toBe(1)
         ->and($summary['new'])->toBe(1)
         ->and($summary['reviews_today'])->toBe(2)
-        ->and($summary['xp_today'])->toBe(2)
+        ->and($summary['xp_today'])->toBe(12)
         ->and($summary['practice_today'])->toBe(1)
         ->and($summary['decks'][0]['id'])->toBe($deck->id)
         ->and($summary['decks'][0]['due'])->toBe(1)

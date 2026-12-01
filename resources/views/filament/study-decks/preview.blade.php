@@ -7,9 +7,11 @@
                     <span>#{{ $card->position + 1 }}</span>
                 </div>
 
-                <p style="margin: 0; font-weight: 600;">{{ $card->front }}</p>
+                <p style="margin: 0; font-weight: 600;">{{ $card->promptText() }}</p>
 
-                @if (filled($card->back))
+                @if ($card->type->value === 'cloze')
+                    <p style="margin: 0; font-size: 0.9rem; opacity: 0.85;">Answer: {{ $card->answerText() }}</p>
+                @elseif (filled($card->back))
                     <p style="margin: 0; font-size: 0.9rem; opacity: 0.85;">{{ $card->back }}</p>
                 @endif
 

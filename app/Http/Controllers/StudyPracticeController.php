@@ -34,9 +34,22 @@ class StudyPracticeController extends Controller
         return redirect()->route('study.practice.show', $session);
     }
 
-    public function show(Request $request, StudySession $session): Response
+    public function show(Request $request, StudySession $session): Response|RedirectResponse
     {
         $this->ensurePracticeBelongsTo($session, $request->user());
+
+        if ($session->status === StudySession::STATUS_ACTIVE
+            && $session->expires_at !== null
+            && $session->expires_at->lessThanOrEqualTo(CarbonImmutable::now())) {
+            $session->forceFill([
+                'status' => StudySession::STATUS_EXPIRED,
+                'completed_at' => CarbonImmutable::now(),
+                'expires_at' => null,
+            ])->save();
+
+            return redirect()->route('study.show', ['deck' => $session->study_deck_id, 'expired' => 1]);
+        }
+
         $session->loadMissing('deck:id,title,slug');
 
         return Inertia::render('Study/Practice', [
@@ -63,15 +76,30 @@ class StudyPracticeController extends Controller
         }
 
         $validated = $request->validate([
-            'answers' => ['present', 'array'],
+            'answers' => ['required', 'array', 'min:1'],
             'answers.*' => ['nullable'],
         ]);
 
         $now = CarbonImmutable::now();
-        $this->practice->grade($session, $validated['answers'], $now);
-        $this->xp->awardPracticeCompletion($request->user(), $now);
+
+        if ($this->practice->grade($session, $validated['answers'], $now)) {
+            $this->xp->awardPracticeCompletion($request->user(), $now);
+        }
 
         return redirect()->route('study.practice.show', $session);
+    }
+
+    public function retry(Request $request, StudySession $session): RedirectResponse
+    {
+        $this->ensurePracticeBelongsTo($session, $request->user());
+
+        $retry = $this->practice->retry($session, $request->user(), CarbonImmutable::now());
+
+        if ($retry === null) {
+            return redirect()->route('study.practice.show', $session);
+        }
+
+        return redirect()->route('study.practice.show', $retry);
     }
 
     private function ensureDeckIsVisible(StudyDeck $deck, User $user): void

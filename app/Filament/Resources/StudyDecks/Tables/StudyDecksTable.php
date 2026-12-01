@@ -4,9 +4,13 @@ namespace App\Filament\Resources\StudyDecks\Tables;
 
 use App\Enums\StudyDeckStatus;
 use App\Filament\Support\WorkspaceTable;
+use App\Models\StudyDeck;
+use App\Study\StudyDeckDuplicator;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -22,6 +26,11 @@ class StudyDecksTable
                 TextColumn::make('title')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('subject')
+                    ->label('Subject')
+                    ->badge()
+                    ->placeholder('—')
+                    ->searchable(),
                 TextColumn::make('cards_count')
                     ->counts('cards')
                     ->label('Cards')
@@ -29,7 +38,12 @@ class StudyDecksTable
                     ->sortable(),
                 TextColumn::make('sections_count')
                     ->counts('sections')
-                    ->label('Sections'),
+                    ->label('Audience')
+                    ->badge()
+                    ->formatStateUsing(fn (int $state): string => $state > 0
+                        ? $state.' '.($state === 1 ? 'section' : 'sections')
+                        : 'Everyone')
+                    ->color(fn (int $state): string => $state > 0 ? 'info' : 'warning'),
                 TextColumn::make('status')
                     ->badge()
                     ->sortable(),
@@ -41,9 +55,75 @@ class StudyDecksTable
                 WorkspaceTable::filter(),
                 SelectFilter::make('status')
                     ->options(StudyDeckStatus::class),
+                SelectFilter::make('subject')
+                    ->options(fn (): array => StudyDeck::query()
+                        ->whereNotNull('subject')
+                        ->distinct()
+                        ->orderBy('subject')
+                        ->pluck('subject', 'subject')
+                        ->all()),
             ])
             ->recordActions([
                 EditAction::make(),
+                Action::make('duplicate')
+                    ->label('Duplicate')
+                    ->icon('heroicon-o-document-duplicate')
+                    ->color('gray')
+                    ->requiresConfirmation()
+                    ->modalHeading('Duplicate this deck?')
+                    ->modalDescription('Copies the deck settings and every card into a new draft. Student review progress is not copied.')
+                    ->modalSubmitActionLabel('Duplicate deck')
+                    ->action(function (StudyDeck $record): void {
+                        $result = app(StudyDeckDuplicator::class)->duplicate($record, auth()->user());
+
+                        Notification::make()
+                            ->title('Deck duplicated')
+                            ->body($result['created'].' '.($result['created'] === 1 ? 'card' : 'cards').' copied into a new draft.')
+                            ->success()
+                            ->send();
+                    }),
+                Action::make('publish')
+                    ->label('Publish')
+                    ->icon('heroicon-o-check-circle')
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->modalHeading('Publish this deck?')
+                    ->modalDescription('Published decks appear in the student Study hub for their audience.')
+                    ->visible(fn (StudyDeck $record): bool => $record->status !== StudyDeckStatus::Published)
+                    ->disabled(fn (StudyDeck $record): bool => ! $record->cards()->exists())
+                    ->tooltip(fn (StudyDeck $record): ?string => $record->cards()->exists()
+                        ? null
+                        : 'Add at least one card before publishing.')
+                    ->action(function (StudyDeck $record): void {
+                        $record->forceFill([
+                            'status' => StudyDeckStatus::Published,
+                            'published_at' => now(),
+                        ])->save();
+
+                        Notification::make()
+                            ->title('Deck published')
+                            ->success()
+                            ->send();
+                    }),
+                Action::make('unpublish')
+                    ->label('Unpublish')
+                    ->icon('heroicon-o-arrow-uturn-left')
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->modalHeading('Move this deck back to draft?')
+                    ->modalDescription('Students will lose access immediately. Existing sessions stay readable.')
+                    ->visible(fn (StudyDeck $record): bool => $record->status === StudyDeckStatus::Published)
+                    ->action(function (StudyDeck $record): void {
+                        $record->forceFill([
+                            'status' => StudyDeckStatus::Draft,
+                            'published_at' => null,
+                        ])->save();
+
+                        Notification::make()
+                            ->title('Deck moved to draft')
+                            ->success()
+                            ->send();
+                    }),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

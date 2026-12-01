@@ -14,14 +14,17 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final class StudyOverviewService
 {
+    public function __construct(private readonly StudyDailyLimits $dailyLimits) {}
+
     /**
      * @return array{
      *     due: int,
      *     new: int,
+     *     limited: bool,
      *     reviews_today: int,
      *     xp_today: int,
      *     practice_today: int,
-     *     decks: array<int, array{id: int, title: string, slug: string, due: int, new: int}>
+     *     decks: array<int, array{id: int, title: string, slug: string, due: int, new: int, total_due: int, total_new: int}>
      * }
      */
     public function forUser(User $user, CarbonImmutable $now): array
@@ -44,16 +47,25 @@ final class StudyOverviewService
             ->orderBy('title')
             ->get();
 
-        $rows = $decks->map(fn (StudyDeck $deck): array => [
-            'id' => $deck->id,
-            'title' => $deck->title,
-            'slug' => $deck->slug,
-            'due' => min((int) $deck->due_cards_count, $this->cap($deck->reviews_per_day, 'reviews')),
-            'new' => min((int) $deck->new_cards_count, $this->cap($deck->new_cards_per_day, 'new_cards')),
-        ])->values();
+        $remaining = $this->dailyLimits->forDecks($decks, $user, $now);
+
+        $rows = $decks->map(function (StudyDeck $deck) use ($remaining): array {
+            $deckRemaining = $remaining[$deck->id] ?? ['new' => 0, 'reviews' => 0];
+            $totalDue = (int) $deck->due_cards_count;
+            $totalNew = (int) $deck->new_cards_count;
+
+            return [
+                'id' => $deck->id,
+                'title' => $deck->title,
+                'slug' => $deck->slug,
+                'due' => min($totalDue, $deckRemaining['reviews']),
+                'new' => min($totalNew, $deckRemaining['new']),
+                'total_due' => $totalDue,
+                'total_new' => $totalNew,
+            ];
+        })->values();
 
         $award = StudyDailyAward::query()
-            ->withoutGlobalScope('workspace')
             ->where('user_id', $user->id)
             ->whereDate('awarded_on', $now->toDateString())
             ->first();
@@ -61,15 +73,13 @@ final class StudyOverviewService
         return [
             'due' => (int) $rows->sum('due'),
             'new' => (int) $rows->sum('new'),
+            'limited' => $rows->contains(fn (array $deck): bool => $deck['due'] === 0
+                && $deck['new'] === 0
+                && ($deck['total_due'] > 0 || $deck['total_new'] > 0)),
             'reviews_today' => (int) ($award?->cards_reviewed ?? 0),
-            'xp_today' => (int) ($award?->xp_awarded ?? 0),
+            'xp_today' => (int) ($award?->xp_awarded ?? 0) + (int) ($award?->practice_xp ?? 0),
             'practice_today' => (int) ($award?->practice_completed ?? 0),
             'decks' => $rows->all(),
         ];
-    }
-
-    private function cap(?int $value, string $configKey): int
-    {
-        return max(0, $value ?? (int) config("study.daily.{$configKey}", 0));
     }
 }

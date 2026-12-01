@@ -24,6 +24,7 @@ class StudyDeck extends Model
         'title',
         'slug',
         'description',
+        'subject',
         'status',
         'source_type',
         'source_exam_id',

@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     Check,
     Eye,
     LayoutGrid,
+    LogOut,
     RotateCcw,
     Sparkles,
     Trophy,
 } from 'lucide-vue-next';
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dashboard } from '@/routes';
 import {
+    abandon as studyAbandon,
     answer as studyAnswer,
     index as studyIndex,
     show as studyShow,
@@ -21,16 +23,19 @@ import type { BreadcrumbItem } from '@/types';
 
 interface StudyCard {
     id: number;
+    item_id: number;
     type: string;
     type_label: string;
     front: string;
     back: string | null;
     explanation: string | null;
     position: number;
+    intervals: { again: string; hard: string; good: string; easy: string };
 }
 
 interface Summary {
     completed: number;
+    reviewed: number;
     correct: number;
     accuracy: number;
     minutes: number;
@@ -49,9 +54,11 @@ const props = defineProps<{
     summary: Summary | null;
 }>();
 
+const page = usePage();
 const revealed = ref(false);
 const submitting = ref(false);
 const shownAt = ref(Date.now());
+const studyError = computed(() => page.props.errors?.study ?? null);
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
@@ -88,7 +95,11 @@ const rate = (rating: string): void => {
     submitting.value = true;
     router.post(
         studyAnswer(props.session.id).url,
-        { rating, elapsed_ms: Date.now() - shownAt.value },
+        {
+            item_id: props.card.item_id,
+            rating,
+            elapsed_ms: Date.now() - shownAt.value,
+        },
         {
             preserveScroll: true,
             onFinish: () => {
@@ -96,6 +107,18 @@ const rate = (rating: string): void => {
             },
         },
     );
+};
+
+const endSession = (): void => {
+    if (
+        !window.confirm(
+            'End this session? Cards you already answered stay scheduled; the rest go back in the queue.',
+        )
+    ) {
+        return;
+    }
+
+    router.post(studyAbandon(props.session.id).url);
 };
 
 const onKeydown = (event: KeyboardEvent): void => {
@@ -144,7 +167,26 @@ watch(
 onMounted(() => window.addEventListener('keydown', onKeydown));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 
-const ratingOptions = [
+type RatingKey = 'again' | 'hard' | 'good' | 'easy';
+
+interface RatingOption {
+    value: RatingKey;
+    label: string;
+    hint: string;
+    tone: string;
+}
+
+const intervals = computed<Record<RatingKey, string>>(
+    () =>
+        props.card?.intervals ?? {
+            again: '—',
+            hard: '—',
+            good: '—',
+            easy: '—',
+        },
+);
+
+const ratingOptions: RatingOption[] = [
     { value: 'again', label: 'Again', hint: '1', tone: 'again' },
     { value: 'hard', label: 'Hard', hint: '2', tone: 'hard' },
     { value: 'good', label: 'Good', hint: '3', tone: 'good' },
@@ -199,7 +241,7 @@ const summaryRatingLabels: Record<string, string> = {
                         <div class="grid w-full max-w-md grid-cols-3 gap-3">
                             <div class="rounded-xl bg-muted/60 px-3 py-3">
                                 <p class="text-xl font-black">
-                                    {{ props.summary.completed }}
+                                    {{ props.summary.reviewed }}
                                 </p>
                                 <p
                                     class="text-[11px] font-semibold text-muted-foreground"
@@ -271,11 +313,29 @@ const summaryRatingLabels: Record<string, string> = {
                             <ArrowLeft class="h-4 w-4" />
                             {{ props.session.deck_title }}
                         </Link>
-                        <p class="text-xs font-bold text-muted-foreground">
-                            {{ props.session.progress.completed }} /
-                            {{ props.session.progress.total }}
-                        </p>
+                        <div class="flex items-center gap-2">
+                            <p class="text-xs font-bold text-muted-foreground">
+                                {{ props.session.progress.completed }} /
+                                {{ props.session.progress.total }}
+                            </p>
+                            <button
+                                type="button"
+                                class="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border px-2 text-[11px] font-bold text-muted-foreground hover:bg-muted hover:text-foreground"
+                                @click="endSession"
+                            >
+                                <LogOut class="h-3.5 w-3.5" />
+                                End
+                            </button>
+                        </div>
                     </div>
+
+                    <section
+                        v-if="studyError"
+                        class="mt-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-700 dark:text-rose-300"
+                        role="alert"
+                    >
+                        {{ studyError }}
+                    </section>
 
                     <div
                         class="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
@@ -386,7 +446,8 @@ const summaryRatingLabels: Record<string, string> = {
                                     <span
                                         class="mt-0.5 text-[10px] font-semibold opacity-60"
                                     >
-                                        {{ option.hint }}
+                                        {{ option.hint }} ·
+                                        {{ intervals[option.value] }}
                                     </span>
                                 </button>
                             </div>
@@ -396,6 +457,26 @@ const summaryRatingLabels: Record<string, string> = {
                     <p class="mt-3 text-center text-xs text-muted-foreground">
                         Rate your recall honestly — the schedule adapts to you.
                     </p>
+                </template>
+
+                <template v-else>
+                    <section
+                        class="surface-card flex flex-col items-center gap-3 px-4 py-10 text-center"
+                    >
+                        <p class="text-base font-bold">
+                            This session is closed
+                        </p>
+                        <p class="max-w-sm text-sm text-muted-foreground">
+                            It either expired or was ended. Start a fresh review
+                            from the deck whenever you are ready.
+                        </p>
+                        <Link
+                            :href="studyShow(props.session.deck_id).url"
+                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                        >
+                            Back to deck
+                        </Link>
+                    </section>
                 </template>
             </div>
         </div>

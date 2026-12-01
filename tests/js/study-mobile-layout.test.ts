@@ -26,13 +26,49 @@ describe('study mobile layout', () => {
         }
     });
 
-    it('keeps the hub and deck stats in one compact row on phones', () => {
-        for (const page of ['Index', 'Show']) {
-            const source = studyPage(page);
+    it('uses the shared mobile heading and hides repeated stats on phones', () => {
+        const index = studyPage('Index');
+        const show = studyPage('Show');
 
-            expect(source).toContain('grid grid-cols-3');
-            expect(source).toContain('text-[11px]');
+        for (const source of [index, show]) {
+            expect(source).toContain('mobile-dashboard-kicker');
+            expect(source).toContain('mobile-dashboard-title');
+            expect(source).toContain('md:hidden');
         }
+
+        expect(index).toContain('hidden grid-cols-2');
+        expect(index).toContain('lg:grid-cols-4');
+        expect(show).toContain('hidden grid-cols-3');
+        expect(show).toContain('v-if="props.practice_count > 0"');
+        expect(index).toContain('hidden flex-col justify-between');
+        expect(index).toContain('mascot="library"');
+        expect(index).toContain('flex min-w-0 flex-1 items-center gap-2');
+    });
+
+    it('shows the study fox in both headings and aligns deck actions right', () => {
+        const index = studyPage('Index');
+
+        expect(index.match(/mascot="library"/g)).toHaveLength(2);
+        expect(index).toContain(
+            'mt-auto flex flex-wrap items-center justify-end gap-2 pt-1',
+        );
+    });
+
+    it('keeps practice results compact on phones', () => {
+        const practice = studyPage('Practice');
+
+        expect(practice).not.toContain('grid w-full max-w-md grid-cols-3');
+        expect(practice).toContain('grid grid-cols-2 gap-2 sm:flex');
+        expect(practice).toContain('aria-label="Practice navigation"');
+        expect(practice).toContain('min-h-11 w-full');
+    });
+
+    it('drops the inactive deck action on small phones', () => {
+        const show = studyPage('Show');
+
+        expect(show).toContain("'max-sm:hidden':");
+        expect(show).toContain('queueSize === 0 && !props.active_session_id');
+        expect(show).toContain('min-h-11 w-full');
     });
 
     it('opens a fresh review or practice at the top of the page', () => {

@@ -72,29 +72,29 @@ final class StudyXpService
         int $practiceCap = 0,
     ): int {
         return DB::transaction(function () use ($user, $now, $cards, $xp, $xpCap, $reason, $description, $practiceCap): int {
-            $lookup = ['user_id' => $user->id, 'awarded_on' => $now->startOfDay()];
+            $workspaceId = app(WorkspaceContext::class)->id() ?? $user->current_workspace_id;
+            $lookup = [
+                'workspace_id' => $workspaceId,
+                'user_id' => $user->id,
+                'awarded_on' => $now->startOfDay(),
+            ];
 
             try {
-                $row = StudyDailyAward::query()
-                    ->withoutGlobalScope('workspace')
-                    ->firstOrCreate($lookup, [
-                        'workspace_id' => app(WorkspaceContext::class)->id() ?? $user->current_workspace_id,
-                        'cards_reviewed' => 0,
-                        'xp_awarded' => 0,
-                        'practice_completed' => 0,
-                        'practice_xp' => 0,
-                    ]);
+                $row = StudyDailyAward::query()->firstOrCreate($lookup, [
+                    'cards_reviewed' => 0,
+                    'xp_awarded' => 0,
+                    'practice_completed' => 0,
+                    'practice_xp' => 0,
+                ]);
             } catch (UniqueConstraintViolationException) {
                 // A concurrent request created today's ledger row first.
                 $row = StudyDailyAward::query()
-                    ->withoutGlobalScope('workspace')
                     ->where($lookup)
                     ->firstOrFail();
             }
 
             /** @var StudyDailyAward $row */
             $row = StudyDailyAward::query()
-                ->withoutGlobalScope('workspace')
                 ->whereKey($row->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -144,8 +144,12 @@ final class StudyXpService
     private function mirrorIntoProgress(User $user, int $amount): void
     {
         $context = app(GamificationSyncContext::class);
+        $workspaceId = app(WorkspaceContext::class)->id();
+        $sections = $user->sections()
+            ->when($workspaceId !== null, fn ($query) => $query->where('sections.workspace_id', $workspaceId))
+            ->get(['sections.id']);
 
-        foreach ($user->sections()->get(['sections.id']) as $section) {
+        foreach ($sections as $section) {
             $progress = $user->activeSectionProgress($section->id);
 
             $context->withoutSectionPropagation(function () use ($progress, $amount): void {

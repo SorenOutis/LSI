@@ -3448,22 +3448,6 @@ html[data-low-end] .rv-group.is-revealing .rv {
         font-weight: 800;
     }
 
-    .mobile-dashboard-progress-track {
-        height: 0.5rem;
-        margin-top: 0.7rem;
-        overflow: hidden;
-        border-radius: 999px;
-        background: var(--color-muted);
-    }
-
-    .mobile-dashboard-progress-track > span {
-        display: block;
-        height: 100%;
-        border-radius: inherit;
-        background: var(--color-primary);
-        transition: width 250ms ease;
-    }
-
     .mobile-dashboard-progress-card {
         margin-top: 0.75rem;
         overflow: hidden;
@@ -4984,8 +4968,9 @@ html[data-low-end] .rv-group.is-revealing .rv {
     }
 }
 
-/* Compact mobile dashboard band: reward + streak, then level + season. */
+/* Compact mobile dashboard band: optional reward, then streak + season. */
 .mobile-dashboard-reward-grid {
+    grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
     gap: 0.75rem;
 }
@@ -5076,6 +5061,19 @@ html[data-low-end] .rv-group.is-revealing .rv {
     min-width: 0;
 }
 
+.mobile-dashboard-progress-band__streak {
+    min-height: 0;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.mobile-dashboard-progress-band__streak.mobile-streak-card {
+    gap: 0.6rem;
+}
+
 .mobile-dashboard-progress-band {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 0.9fr);
@@ -5090,7 +5088,6 @@ html[data-low-end] .rv-group.is-revealing .rv {
         0 12px 28px -22px rgb(0 0 0 / 0.28);
 }
 
-.mobile-dashboard-progress-band__level,
 .mobile-dashboard-progress-band__season {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -5143,12 +5140,6 @@ html[data-low-end] .rv-group.is-revealing .rv {
     width: 1px;
     align-self: stretch;
     background: var(--color-border);
-}
-
-.mobile-dashboard-progress-band .mobile-dashboard-progress-track {
-    grid-column: 2;
-    height: 0.35rem;
-    margin-top: 0.45rem;
 }
 
 .mobile-dashboard-progress-details {
@@ -5371,13 +5362,14 @@ html[data-low-end] .rv-group.is-revealing .rv {
         padding: 0.7rem 0.65rem;
     }
 
-    .mobile-dashboard-progress-band__level,
-    .mobile-dashboard-progress-band__season {
+    .mobile-dashboard-progress-band__season,
+    .mobile-dashboard-progress-band .mobile-dashboard-progress-band__streak {
         grid-template-columns: minmax(0, 1fr);
         gap: 0;
     }
 
-    .mobile-dashboard-progress-band__icon {
+    .mobile-dashboard-progress-band__icon,
+    .mobile-dashboard-progress-band__streak .mobile-streak-card__icon {
         display: none;
     }
 

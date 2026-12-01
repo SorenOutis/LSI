@@ -451,6 +451,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::post('study/sessions/{session}/answer', [StudyController::class, 'answer'])
         ->middleware(['student.page:study', 'throttle:120,1'])
         ->name('study.answer');
+    Route::post('study/sessions/{session}/abandon', [StudyController::class, 'abandon'])
+        ->middleware(['student.page:study', 'throttle:30,1'])
+        ->name('study.abandon');
     Route::post('study/decks/{deck}/practice', [StudyPracticeController::class, 'start'])
         ->middleware(['student.page:study', 'throttle:30,1'])
         ->name('study.practice.start');
@@ -460,6 +463,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::post('study/practice/{session}/submit', [StudyPracticeController::class, 'submit'])
         ->middleware(['student.page:study', 'throttle:120,1'])
         ->name('study.practice.submit');
+    Route::post('study/practice/{session}/retry', [StudyPracticeController::class, 'retry'])
+        ->middleware(['student.page:study', 'throttle:30,1'])
+        ->name('study.practice.retry');
 
     Route::prefix('games/tower-defense')->name('games.tower-defense.')->group(function () {
         Route::get('/', [TowerDefenseController::class, 'index'])->middleware('student.page:games')->name('index');
