@@ -7,7 +7,6 @@ import {
     RefreshCw,
     Sparkles,
     Trophy,
-    TrendingUp,
     Users,
     X,
 } from 'lucide-vue-next';
@@ -17,6 +16,7 @@ import CurtainWipeOverlay from '@/components/common/CurtainWipeOverlay.vue';
 import ClaimXpButton from '@/components/dashboard/ClaimXpButton.vue';
 import LevelProgressCard from '@/components/dashboard/LevelProgressCard.vue';
 import StreakCard from '@/components/dashboard/StreakCard.vue';
+import StudyTodayCard from '@/components/dashboard/StudyTodayCard.vue';
 import TodayPanel from '@/components/dashboard/TodayPanel.vue';
 import type { TodayTask } from '@/components/dashboard/TodayPanel.vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
@@ -101,6 +101,21 @@ const props = withDefaults(
         greetingTheme: string;
         isRefreshing: boolean;
         todayTasks: TodayTask[];
+        studyToday?: {
+            due: number;
+            new: number;
+            limited: boolean;
+            reviews_today: number;
+            xp_today: number;
+            practice_today: number;
+            decks: {
+                id: number;
+                title: string;
+                slug: string;
+                due: number;
+                new: number;
+            }[];
+        };
         claimXp: ClaimXp;
         bonusXp?: ClaimXp;
         statsBreakdown?: {
@@ -142,6 +157,7 @@ const props = withDefaults(
         userAvatar: undefined,
         profileHref: undefined,
         bonusXp: undefined,
+        studyToday: undefined,
         statsBreakdown: undefined,
         xpHistory: undefined,
         loginDates: () => [],
@@ -379,9 +395,16 @@ const seasonDateLabel = computed(() => {
             </button>
         </section>
 
+        <StudyTodayCard
+            v-if="studyToday"
+            class="mobile-dashboard-study"
+            :study="studyToday"
+        />
+
         <section
+            v-if="claimXp.canClaim"
             class="mobile-dashboard-reward-grid"
-            aria-label="Daily reward and current streak"
+            aria-label="Daily reward"
         >
             <div
                 class="mobile-dashboard-reward"
@@ -398,8 +421,14 @@ const seasonDateLabel = computed(() => {
                     @claimed="emit('claimed')"
                 />
             </div>
+        </section>
+
+        <section
+            class="mobile-dashboard-progress-band"
+            aria-label="Streak and season progress"
+        >
             <StreakCard
-                class="mobile-dashboard-streak-summary"
+                class="mobile-dashboard-streak-summary mobile-dashboard-progress-band__streak"
                 data-tour="dashboard-streak-card"
                 :current-streak="userStats.streak"
                 :longest-streak="userStats.longestStreak"
@@ -408,33 +437,6 @@ const seasonDateLabel = computed(() => {
                 :restore="streakRestore ?? null"
                 compact
             />
-        </section>
-
-        <section
-            class="mobile-dashboard-progress-band"
-            aria-label="Level and season progress"
-        >
-            <div class="mobile-dashboard-progress-band__level">
-                <div class="mobile-dashboard-progress-band__icon">
-                    <TrendingUp class="h-4 w-4" />
-                </div>
-                <div class="mobile-dashboard-progress-band__content">
-                    <span class="mobile-dashboard-card-kicker"
-                        >Level progress</span
-                    >
-                    <strong>Level {{ userStats.level }}</strong>
-                    <span
-                        >{{ userStats.currentXP.toLocaleString() }} /
-                        {{ userStats.maxXPForLevel.toLocaleString() }} XP</span
-                    >
-                    <div
-                        class="mobile-dashboard-progress-track"
-                        aria-hidden="true"
-                    >
-                        <span :style="{ width: `${xpProgress}%` }" />
-                    </div>
-                </div>
-            </div>
             <span class="mobile-dashboard-progress-band__divider" />
             <div class="mobile-dashboard-progress-band__season">
                 <div class="mobile-dashboard-progress-band__icon">

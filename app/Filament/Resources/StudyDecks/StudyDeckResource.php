@@ -6,6 +6,7 @@ use App\Filament\Resources\StudyDecks\Pages\CreateStudyDeck;
 use App\Filament\Resources\StudyDecks\Pages\EditStudyDeck;
 use App\Filament\Resources\StudyDecks\Pages\ListStudyDecks;
 use App\Filament\Resources\StudyDecks\Pages\PreviewStudyDeck;
+use App\Filament\Resources\StudyDecks\Pages\StudyDeckInsights;
 use App\Filament\Resources\StudyDecks\RelationManagers\CardsRelationManager;
 use App\Filament\Resources\StudyDecks\Schemas\StudyDeckForm;
 use App\Filament\Resources\StudyDecks\Tables\StudyDecksTable;
@@ -57,6 +58,7 @@ class StudyDeckResource extends Resource
             'create' => CreateStudyDeck::route('/create'),
             'edit' => EditStudyDeck::route('/{record}/edit'),
             'preview' => PreviewStudyDeck::route('/{record}/preview'),
+            'insights' => StudyDeckInsights::route('/{record}/insights'),
         ];
     }
 }

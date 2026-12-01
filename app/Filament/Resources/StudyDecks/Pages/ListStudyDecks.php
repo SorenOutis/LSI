@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\StudyDecks\Pages;
 
+use App\Filament\Resources\StudyDecks\Actions\BuildDeckFromExamAction;
 use App\Filament\Resources\StudyDecks\StudyDeckResource;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -13,6 +14,7 @@ class ListStudyDecks extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            BuildDeckFromExamAction::make('buildFromExam'),
             CreateAction::make(),
         ];
     }

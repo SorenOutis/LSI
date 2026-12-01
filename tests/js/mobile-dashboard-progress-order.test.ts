@@ -43,11 +43,15 @@ const baseProps = {
     leaderboardExpanded: false,
 };
 
-const mountDashboard = (announcements: any[]) =>
+const mountDashboard = (
+    announcements: any[],
+    overrides: Record<string, unknown> = {},
+) =>
     mount(MobileDashboard, {
         props: {
             ...baseProps,
             announcements,
+            ...overrides,
         } as any,
         global: {
             stubs: {
@@ -91,14 +95,12 @@ describe('mobile dashboard progress placement', () => {
         );
 
         expect(announcementIndex).toBeGreaterThan(-1);
-        expect(indexOfClass(wrapper, 'mobile-dashboard-reward-grid')).toBe(
+        expect(indexOfClass(wrapper, 'mobile-dashboard-reward-grid')).toBe(-1);
+        expect(indexOfClass(wrapper, 'mobile-dashboard-progress-band')).toBe(
             announcementIndex + 1,
         );
-        expect(indexOfClass(wrapper, 'mobile-dashboard-progress-band')).toBe(
-            announcementIndex + 2,
-        );
         expect(indexOfClass(wrapper, 'mobile-dashboard-progress-details')).toBe(
-            announcementIndex + 3,
+            announcementIndex + 2,
         );
     });
 
@@ -114,10 +116,41 @@ describe('mobile dashboard progress placement', () => {
 
         expect(indexOfClass(wrapper, 'mobile-dashboard-announcement')).toBe(-1);
         expect(indexOfClass(wrapper, 'mobile-dashboard-greeting')).toBe(0);
-        expect(indexOfClass(wrapper, 'mobile-dashboard-reward-grid')).toBe(1);
-        expect(indexOfClass(wrapper, 'mobile-dashboard-progress-band')).toBe(2);
+        expect(indexOfClass(wrapper, 'mobile-dashboard-reward-grid')).toBe(-1);
+        expect(indexOfClass(wrapper, 'mobile-dashboard-progress-band')).toBe(1);
         expect(indexOfClass(wrapper, 'mobile-dashboard-progress-details')).toBe(
-            3,
+            2,
         );
+    });
+
+    it('keeps the claim card in the band only while a reward is available', () => {
+        const claimed = mountDashboard([]);
+        expect(claimed.find('.mobile-dashboard-reward-grid').exists()).toBe(
+            false,
+        );
+
+        const available = mountDashboard([], {
+            claimXp: { ...baseProps.claimXp, canClaim: true },
+        });
+        expect(available.find('.mobile-dashboard-reward-grid').exists()).toBe(
+            true,
+        );
+    });
+
+    it('shows streak beside season and drops the duplicated level band', () => {
+        const wrapper = mountDashboard([]);
+        const band = wrapper.find('.mobile-dashboard-progress-band');
+
+        expect(
+            band.find('.mobile-dashboard-progress-band__streak').exists(),
+        ).toBe(true);
+        expect(
+            band.find('.mobile-dashboard-progress-band__season').exists(),
+        ).toBe(true);
+        expect(
+            band.find('.mobile-dashboard-progress-band__level').exists(),
+        ).toBe(false);
+        expect(wrapper.text()).not.toContain('Level progress');
+        expect(wrapper.text()).toContain('Season progress');
     });
 });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     ArrowRight,
@@ -8,11 +8,12 @@ import {
     RotateCcw,
     XCircle,
 } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dashboard } from '@/routes';
 import { index as studyIndex, show as studyShow } from '@/routes/study';
 import {
+    retry as studyPracticeRetry,
     start as studyPracticeStart,
     submit as studyPracticeSubmit,
 } from '@/routes/study/practice';
@@ -55,9 +56,59 @@ const props = defineProps<{
     results: Results | null;
 }>();
 
+const page = usePage();
 const index = ref(0);
 const answers = ref<Record<number, string | number>>({});
 const submitting = ref(false);
+const studyError = computed(() => page.props.errors?.study ?? null);
+
+const storageKey = computed(() => `study-practice-${props.session.id}`);
+
+const missedCount = computed(
+    () => props.results?.items.filter((item) => !item.is_correct).length ?? 0,
+);
+
+function saveDraft(): void {
+    if (typeof window === 'undefined' || props.results) {
+        return;
+    }
+
+    try {
+        window.sessionStorage.setItem(
+            storageKey.value,
+            JSON.stringify(answers.value),
+        );
+    } catch {
+        // Private browsing or a full storage quota; answers still work in memory.
+    }
+}
+
+function loadDraft(): void {
+    if (typeof window === 'undefined' || props.results) {
+        return;
+    }
+
+    try {
+        const raw = window.sessionStorage.getItem(storageKey.value);
+
+        if (!raw) {
+            return;
+        }
+
+        const parsed = JSON.parse(raw) as Record<string, string | number>;
+        const restored: Record<number, string | number> = {};
+
+        for (const question of props.questions) {
+            if (parsed[question.id] !== undefined) {
+                restored[question.id] = parsed[question.id];
+            }
+        }
+
+        answers.value = restored;
+    } catch {
+        window.sessionStorage.removeItem(storageKey.value);
+    }
+}
 
 const current = computed<Question | null>(
     () => props.questions[index.value] ?? null,
@@ -140,13 +191,45 @@ const practiceAgain = (): void => {
     router.post(studyPracticeStart(props.session.deck.id).url);
 };
 
+const retryMissed = (): void => {
+    if (submitting.value || missedCount.value === 0) {
+        return;
+    }
+
+    submitting.value = true;
+
+    router.post(
+        studyPracticeRetry(props.session.id).url,
+        {},
+        {
+            onFinish: () => {
+                submitting.value = false;
+            },
+        },
+    );
+};
+
 watch(
     () => props.session.id,
     () => {
         index.value = 0;
         answers.value = {};
+        loadDraft();
     },
 );
+
+watch(answers, saveDraft, { deep: true });
+
+watch(
+    () => props.results,
+    (results) => {
+        if (results && typeof window !== 'undefined') {
+            window.sessionStorage.removeItem(storageKey.value);
+        }
+    },
+);
+
+onMounted(loadDraft);
 </script>
 
 <template>
@@ -166,64 +249,75 @@ watch(
                     {{ props.session.deck.title }}
                 </Link>
 
+                <section
+                    v-if="studyError"
+                    class="mt-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-700 dark:text-rose-300"
+                    role="alert"
+                >
+                    {{ studyError }}
+                </section>
+
                 <template v-if="props.results">
-                    <section
-                        class="surface-card mt-4 flex flex-col items-center px-4 py-8 text-center sm:px-5"
-                    >
-                        <span
-                            class="flex h-14 w-14 items-center justify-center rounded-2xl"
-                            :class="
-                                props.results.accuracy >= 70
-                                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                                    : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                            "
-                        >
-                            <GraduationCap class="h-7 w-7" />
-                        </span>
-                        <p
-                            class="mt-4 text-xs font-bold tracking-widest text-muted-foreground uppercase"
-                        >
-                            Practice complete
-                        </p>
-                        <h1
-                            class="mt-1 text-xl font-black tracking-tight sm:text-2xl"
-                        >
-                            {{ props.session.deck.title }}
-                        </h1>
-                        <div
-                            class="mt-5 grid w-full max-w-md grid-cols-3 gap-2 text-sm"
-                        >
-                            <div class="rounded-xl bg-muted/60 px-3 py-3">
-                                <p class="text-xl leading-none font-black">
-                                    {{ props.results.correct }}/{{
-                                        props.results.total
-                                    }}
-                                </p>
+                    <section class="surface-card mt-3 p-4 sm:mt-4 sm:p-5">
+                        <div class="flex items-start gap-3">
+                            <span
+                                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                                :class="
+                                    props.results.accuracy >= 70
+                                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                        : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                                "
+                            >
+                                <GraduationCap class="h-5 w-5" />
+                            </span>
+                            <div class="min-w-0 flex-1">
                                 <p
-                                    class="mt-1 text-[11px] font-semibold text-muted-foreground"
+                                    class="text-[10px] font-bold tracking-widest text-muted-foreground uppercase"
                                 >
-                                    Correct
+                                    Practice complete
                                 </p>
-                            </div>
-                            <div class="rounded-xl bg-muted/60 px-3 py-3">
-                                <p class="text-xl leading-none font-black">
-                                    {{ props.results.accuracy }}%
-                                </p>
-                                <p
-                                    class="mt-1 text-[11px] font-semibold text-muted-foreground"
+                                <h1
+                                    class="mt-0.5 text-base font-black tracking-tight sm:text-xl"
                                 >
-                                    Score
-                                </p>
-                            </div>
-                            <div class="rounded-xl bg-muted/60 px-3 py-3">
-                                <p class="text-xl leading-none font-black">
-                                    {{ props.session.total }}
-                                </p>
-                                <p
-                                    class="mt-1 text-[11px] font-semibold text-muted-foreground"
+                                    {{ props.session.deck.title }}
+                                </h1>
+                                <div
+                                    class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
                                 >
-                                    Questions
-                                </p>
+                                    <span>
+                                        <strong
+                                            class="font-black text-foreground"
+                                            >{{ props.results.correct }}/{{
+                                                props.results.total
+                                            }}</strong
+                                        >
+                                        correct
+                                    </span>
+                                    <span
+                                        class="h-1 w-1 rounded-full bg-border"
+                                        aria-hidden="true"
+                                    ></span>
+                                    <span>
+                                        <strong
+                                            class="font-black text-foreground"
+                                            >{{
+                                                props.results.accuracy
+                                            }}%</strong
+                                        >
+                                        score
+                                    </span>
+                                    <span
+                                        class="h-1 w-1 rounded-full bg-border"
+                                        aria-hidden="true"
+                                    ></span>
+                                    <span>
+                                        <strong
+                                            class="font-black text-foreground"
+                                            >{{ props.session.total }}</strong
+                                        >
+                                        questions
+                                    </span>
+                                </div>
                             </div>
                         </div>
                     </section>
@@ -232,7 +326,7 @@ watch(
                         <article
                             v-for="item in props.results.items"
                             :key="item.id"
-                            class="rounded-2xl border p-4"
+                            class="rounded-2xl border p-3 sm:p-4"
                             :class="
                                 item.is_correct
                                     ? 'border-emerald-500/30 bg-emerald-500/5'
@@ -287,29 +381,58 @@ watch(
                         </article>
                     </section>
 
-                    <div class="mt-6 flex flex-wrap items-center gap-2">
+                    <div
+                        class="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+                    >
+                        <button
+                            v-if="missedCount > 0"
+                            type="button"
+                            :disabled="submitting"
+                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 sm:w-auto"
+                            @click="retryMissed"
+                        >
+                            <RotateCcw class="h-4 w-4" />
+                            Retry missed ({{ missedCount }})
+                        </button>
                         <button
                             type="button"
-                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                            :class="[
+                                missedCount > 0
+                                    ? 'border border-border bg-card hover:bg-muted'
+                                    : 'bg-primary text-primary-foreground hover:bg-primary/90',
+                                missedCount === 0 ? 'col-span-2' : '',
+                            ]"
+                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold sm:w-auto"
                             @click="practiceAgain"
                         >
                             <RotateCcw class="h-4 w-4" />
                             Practice again
                         </button>
+                    </div>
+
+                    <nav
+                        class="mt-3 flex items-center justify-center gap-3 sm:justify-start"
+                        aria-label="Practice navigation"
+                    >
                         <Link
                             v-if="props.session.deck.id"
                             :href="studyShow(props.session.deck.id).url"
-                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-4 text-sm font-bold hover:bg-muted"
+                            class="inline-flex min-h-11 items-center text-sm font-bold text-muted-foreground hover:text-foreground"
                         >
                             Back to deck
                         </Link>
+                        <span
+                            v-if="props.session.deck.id"
+                            class="h-3 w-px bg-border"
+                            aria-hidden="true"
+                        ></span>
                         <Link
                             :href="studyIndex().url"
-                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 text-sm font-bold text-muted-foreground hover:text-foreground"
+                            class="inline-flex min-h-11 items-center text-sm font-bold text-muted-foreground hover:text-foreground"
                         >
                             Study hub
                         </Link>
-                    </div>
+                    </nav>
                 </template>
 
                 <template v-else-if="props.questions.length === 0">
@@ -346,6 +469,10 @@ watch(
                                 {{ answeredCount }}/{{ props.questions.length }}
                             </p>
                         </div>
+                        <p class="mt-2 text-[11px] text-muted-foreground">
+                            Answers save automatically on this device, so a
+                            refresh will not lose your progress.
+                        </p>
                     </header>
 
                     <section

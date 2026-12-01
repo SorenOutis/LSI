@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\StudyDecks\RelationManagers;
 
 use App\Enums\StudyCardType;
+use App\Models\StudyCard;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -42,6 +43,7 @@ class CardsRelationManager extends RelationManager
                     ->label('Front / prompt')
                     ->rows(2)
                     ->required()
+                    ->helperText('Cloze cards use {{c1::answer}} or {{c1::answer::hint}}. The blank is hidden until reveal.')
                     ->columnSpanFull(),
                 Textarea::make('back')
                     ->label('Back / answer')
@@ -79,6 +81,7 @@ class CardsRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('front')
                     ->label('Prompt')
+                    ->formatStateUsing(fn (StudyCard $record): string => $record->promptText())
                     ->limit(70)
                     ->searchable(),
                 TextColumn::make('type')

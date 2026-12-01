@@ -461,6 +461,7 @@ const props = defineProps<{
     studyToday?: {
         due: number;
         new: number;
+        limited: boolean;
         reviews_today: number;
         xp_today: number;
         practice_today: number;
@@ -998,6 +999,7 @@ const handleLogout = () => {
                 :greeting-theme="greetingTheme"
                 :is-refreshing="isRefreshing"
                 :today-tasks="todayTasks"
+                :study-today="props.studyToday"
                 :claim-xp="claimXpForPrompt"
                 :bonus-xp="props.bonusXp"
                 :stats-breakdown="props.statsBreakdown"

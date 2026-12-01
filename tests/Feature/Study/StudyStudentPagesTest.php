@@ -109,8 +109,13 @@ it('starts a review session, plays the card and shows the summary', function () 
             ->where('session.progress.total', 1)
             ->where('session.progress.completed', 0));
 
-    $this->post(route('study.answer', $session), ['rating' => 'good', 'elapsed_ms' => 3000])
-        ->assertRedirect(route('study.session', $session));
+    $item = $session->items()->firstOrFail();
+
+    $this->post(route('study.answer', $session), [
+        'item_id' => $item->id,
+        'rating' => 'good',
+        'elapsed_ms' => 3000,
+    ])->assertRedirect(route('study.session', $session));
 
     $this->get(route('study.session', $session))
         ->assertOk()
@@ -118,6 +123,7 @@ it('starts a review session, plays the card and shows the summary', function () 
             ->component('Study/Session')
             ->where('card', null)
             ->where('summary.completed', 1)
+            ->where('summary.reviewed', 1)
             ->where('summary.accuracy', 100)
             ->where('summary.ratings.good', 1));
 });

@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\StudyCardType;
 use App\Enums\StudyRating;
 use App\Models\StudyCard;
+use App\Models\StudyCardState;
 use App\Models\StudyDeck;
 use App\Models\StudyReviewLog;
 use App\Models\StudySession;
+use App\Models\StudySessionItem;
 use App\Models\User;
+use App\Study\StudyDailyLimits;
 use App\Study\StudyPracticeService;
 use App\Study\StudySessionService;
 use Carbon\CarbonImmutable;
+use DomainException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -20,13 +24,27 @@ use Inertia\Response;
 
 class StudyController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, StudyDailyLimits $dailyLimits): Response
     {
         $user = $request->user();
         $now = CarbonImmutable::now();
         $sectionIds = $user->sections()->pluck('sections.id')->all();
 
-        $decks = StudyDeck::query()
+        $search = trim((string) $request->query('search', ''));
+        $subject = trim((string) $request->query('subject', ''));
+
+        $base = StudyDeck::query()
+            ->published()
+            ->visibleToSections($sectionIds);
+
+        $subjects = (clone $base)
+            ->whereNotNull('subject')
+            ->distinct()
+            ->orderBy('subject')
+            ->pluck('subject')
+            ->values();
+
+        $decks = $base
             ->with('sections:id,name')
             ->withCount([
                 'cards',
@@ -38,22 +56,35 @@ class StudyController extends Controller
                         ->whereNotNull('due_at')
                         ->where('due_at', '<=', $now)),
             ])
-            ->published()
-            ->visibleToSections($sectionIds)
+            ->when($search !== '', fn (Builder $query) => $query->where(
+                fn (Builder $inner) => $inner
+                    ->where('title', 'like', '%'.$search.'%')
+                    ->orWhere('description', 'like', '%'.$search.'%')
+                    ->orWhere('subject', 'like', '%'.$search.'%'),
+            ))
+            ->when($subject !== '', fn (Builder $query) => $query->where('subject', $subject))
             ->orderBy('title')
             ->get();
+
+        $remaining = $dailyLimits->forDecks($decks, $user, $now);
 
         $activeSessions = StudySession::query()
             ->where('user_id', $user->id)
             ->where('mode', StudySession::MODE_REVIEW)
             ->where('status', StudySession::STATUS_ACTIVE)
+            ->where(fn (Builder $query) => $query
+                ->whereNull('expires_at')
+                ->orWhere('expires_at', '>', $now))
             ->whereIn('study_deck_id', $decks->pluck('id'))
             ->get()
             ->keyBy('study_deck_id');
 
-        $payload = $decks->map(function (StudyDeck $deck) use ($activeSessions): array {
-            $newCount = min((int) $deck->new_cards_count, $this->cap($deck->new_cards_per_day, 'new_cards'));
-            $dueCount = min((int) $deck->due_cards_count, $this->cap($deck->reviews_per_day, 'reviews'));
+        $payload = $decks->map(function (StudyDeck $deck) use ($activeSessions, $remaining): array {
+            $deckRemaining = $remaining[$deck->id] ?? ['new' => 0, 'reviews' => 0];
+            $totalNew = (int) $deck->new_cards_count;
+            $totalDue = (int) $deck->due_cards_count;
+            $newCount = min($totalNew, $deckRemaining['new']);
+            $dueCount = min($totalDue, $deckRemaining['reviews']);
             $session = $activeSessions->get($deck->id);
 
             return [
@@ -61,10 +92,16 @@ class StudyController extends Controller
                 'title' => $deck->title,
                 'slug' => $deck->slug,
                 'description' => $deck->description,
+                'subject' => $deck->subject,
                 'cards_count' => (int) $deck->cards_count,
                 'new_count' => $newCount,
                 'due_count' => $dueCount,
+                'total_new' => $totalNew,
+                'total_due' => $totalDue,
+                'new_remaining' => $deckRemaining['new'],
+                'reviews_remaining' => $deckRemaining['reviews'],
                 'available_count' => $newCount + $dueCount,
+                'daily_limit_reached' => $newCount === 0 && $dueCount === 0 && ($totalNew > 0 || $totalDue > 0),
                 'sections' => $deck->sections->map(fn ($section): array => [
                     'id' => $section->id,
                     'name' => $section->name,
@@ -73,38 +110,56 @@ class StudyController extends Controller
             ];
         })->values();
 
+        $deckIds = $decks->pluck('id')->all();
+
         return Inertia::render('Study/Index', [
             'decks' => $payload,
+            'subjects' => $subjects,
+            'filters' => [
+                'search' => $search,
+                'subject' => $subject,
+            ],
             'totals' => [
                 'decks' => $payload->count(),
                 'due' => $payload->sum('due_count'),
                 'new' => $payload->sum('new_count'),
+                'limited' => $payload->contains(fn (array $deck): bool => $deck['daily_limit_reached']),
             ],
+            'forecast' => $this->forecast($deckIds, $user, $now),
+            'mastery' => $this->mastery($deckIds, $user),
+            'streak' => $this->streak($user, $now),
         ]);
     }
 
-    public function show(Request $request, StudyDeck $deck): Response
+    public function show(Request $request, StudyDeck $deck, StudyDailyLimits $dailyLimits): Response
     {
         $user = $request->user();
         $this->ensureDeckIsVisible($deck, $user);
 
         $now = CarbonImmutable::now();
 
-        $newCount = $deck->cards()
+        $totalNew = $deck->cards()
             ->whereDoesntHave('states', fn (Builder $states) => $states->where('user_id', $user->id))
             ->count();
-        $dueCount = $deck->cards()
+        $totalDue = $deck->cards()
             ->whereHas('states', fn (Builder $states) => $states
                 ->where('user_id', $user->id)
                 ->whereNotNull('due_at')
                 ->where('due_at', '<=', $now))
             ->count();
 
+        $remaining = $dailyLimits->forDeck($deck, $user, $now);
+        $newCount = min($totalNew, $remaining['new']);
+        $dueCount = min($totalDue, $remaining['reviews']);
+
         $activeSession = StudySession::query()
             ->where('user_id', $user->id)
             ->where('study_deck_id', $deck->id)
             ->where('mode', StudySession::MODE_REVIEW)
             ->where('status', StudySession::STATUS_ACTIVE)
+            ->where(fn (Builder $query) => $query
+                ->whereNull('expires_at')
+                ->orWhere('expires_at', '>', $now))
             ->latest('id')
             ->first();
 
@@ -121,19 +176,25 @@ class StudyController extends Controller
                 'title' => $deck->title,
                 'slug' => $deck->slug,
                 'description' => $deck->description,
+                'subject' => $deck->subject,
                 'cards_count' => $deck->cards()->count(),
                 'sections' => $deck->sections()->get(['sections.id', 'sections.name'])
                     ->map(fn ($section): array => ['id' => $section->id, 'name' => $section->name])
                     ->values(),
             ],
             'counts' => [
-                'new' => min($newCount, $this->cap($deck->new_cards_per_day, 'new_cards')),
-                'due' => min($dueCount, $this->cap($deck->reviews_per_day, 'reviews')),
-                'total_new' => $newCount,
-                'total_due' => $dueCount,
+                'new' => $newCount,
+                'due' => $dueCount,
+                'total_new' => $totalNew,
+                'total_due' => $totalDue,
+                'new_remaining' => $remaining['new'],
+                'reviews_remaining' => $remaining['reviews'],
+                'daily_limit_reached' => $newCount === 0 && $dueCount === 0 && ($totalNew > 0 || $totalDue > 0),
             ],
             'active_session_id' => $activeSession?->id,
             'practice_count' => $practiceCount,
+            'expired' => $request->boolean('expired'),
+            'empty' => $request->boolean('empty'),
         ]);
     }
 
@@ -151,9 +212,22 @@ class StudyController extends Controller
         return redirect()->route('study.session', $session);
     }
 
-    public function session(Request $request, StudySession $session, StudySessionService $sessions): Response
+    public function session(Request $request, StudySession $session, StudySessionService $sessions): Response|RedirectResponse
     {
         $this->ensureSessionBelongsTo($session, $request->user());
+        $now = CarbonImmutable::now();
+
+        if ($sessions->expireIfStale($session, $now)) {
+            return redirect()->route('study.show', [
+                'deck' => $session->study_deck_id,
+                'expired' => 1,
+            ]);
+        }
+
+        if (! in_array($session->status, [StudySession::STATUS_ACTIVE, StudySession::STATUS_COMPLETED], true)) {
+            return redirect()->route('study.show', ['deck' => $session->study_deck_id]);
+        }
+
         $session->loadMissing('deck:id,title,slug');
 
         $progress = [
@@ -173,7 +247,7 @@ class StudyController extends Controller
         $item = $sessions->nextItem($session);
 
         if ($item === null) {
-            $sessions->complete($session, CarbonImmutable::now());
+            $sessions->complete($session, $now);
 
             return redirect()->route('study.session', $session);
         }
@@ -183,13 +257,15 @@ class StudyController extends Controller
         return Inertia::render('Study/Session', [
             'session' => $this->serializeSession($session, $progress),
             'card' => [
+                'item_id' => $item->id,
                 'id' => $card->id,
                 'type' => $card->type->value,
                 'type_label' => $card->type->label(),
-                'front' => $card->front,
-                'back' => $this->reviewAnswer($card),
+                'front' => $card->promptText(),
+                'back' => $card->answerText(),
                 'explanation' => $card->explanation,
                 'position' => $progress['completed'] + 1,
+                'intervals' => $sessions->previewIntervals($card, $request->user(), $now),
             ],
             'summary' => null,
         ]);
@@ -200,22 +276,37 @@ class StudyController extends Controller
         $this->ensureSessionBelongsTo($session, $request->user());
 
         $validated = $request->validate([
+            'item_id' => ['required', 'integer'],
             'rating' => ['required', Rule::enum(StudyRating::class)],
             'elapsed_ms' => ['nullable', 'integer', 'min:0', 'max:3600000'],
         ]);
 
-        $item = $sessions->nextItem($session);
+        $item = StudySessionItem::query()
+            ->whereKey($validated['item_id'])
+            ->where('study_session_id', $session->id)
+            ->firstOrFail();
 
-        abort_if($item === null, 409, 'This session has no cards left to answer.');
-
-        $sessions->answer(
-            $session,
-            $item,
-            StudyRating::from($validated['rating']),
-            isset($validated['elapsed_ms']) ? (int) $validated['elapsed_ms'] : null,
-        );
+        try {
+            $sessions->answer(
+                $session,
+                $item,
+                StudyRating::from($validated['rating']),
+                isset($validated['elapsed_ms']) ? (int) $validated['elapsed_ms'] : null,
+            );
+        } catch (DomainException $exception) {
+            return back()->withErrors(['study' => $exception->getMessage()]);
+        }
 
         return redirect()->route('study.session', $session);
+    }
+
+    public function abandon(Request $request, StudySession $session, StudySessionService $sessions): RedirectResponse
+    {
+        $this->ensureSessionBelongsTo($session, $request->user());
+
+        $sessions->abandon($session, CarbonImmutable::now());
+
+        return redirect()->route('study.show', ['deck' => $session->study_deck_id]);
     }
 
     private function ensureDeckIsVisible(StudyDeck $deck, User $user): void
@@ -242,60 +333,128 @@ class StudyController extends Controller
             'progress' => $progress,
             'started_at' => $session->started_at?->toIso8601String(),
             'completed_at' => $session->completed_at?->toIso8601String(),
+            'expires_at' => $session->expires_at?->toIso8601String(),
         ];
     }
 
     /**
-     * @return array{completed: int, correct: int, accuracy: int, minutes: int, ratings: array<string, int>}
+     * @return array{completed: int, reviewed: int, correct: int, accuracy: int, minutes: int, ratings: array<string, int>}
      */
     private function summary(StudySession $session): array
     {
-        $ratings = StudyReviewLog::query()
+        $logs = StudyReviewLog::query()
             ->where('study_session_id', $session->id)
-            ->selectRaw('rating, count(*) as total')
-            ->groupBy('rating')
-            ->pluck('total', 'rating')
-            ->all();
+            ->get(['study_card_id', 'rating', 'elapsed_ms']);
 
-        $completed = $session->cards_completed;
-        $minutes = $session->started_at && $session->completed_at
-            ? max(1, (int) $session->started_at->diffInMinutes($session->completed_at))
-            : 0;
+        $totalRatings = $logs->count();
+        $again = $logs->where('rating', StudyRating::Again)->count();
+        $correct = $totalRatings - $again;
+        $elapsedMs = (int) $logs->sum('elapsed_ms');
 
         return [
-            'completed' => $completed,
-            'correct' => $session->cards_correct,
-            'accuracy' => $completed > 0 ? (int) round(($session->cards_correct / $completed) * 100) : 0,
-            'minutes' => $minutes,
+            'completed' => $session->cards_completed,
+            'reviewed' => $logs->pluck('study_card_id')->unique()->count(),
+            'correct' => $correct,
+            'accuracy' => $totalRatings > 0 ? (int) round(($correct / $totalRatings) * 100) : 0,
+            'minutes' => $elapsedMs > 0 ? max(1, (int) ceil($elapsedMs / 60_000)) : 0,
             'ratings' => collect(StudyRating::cases())
                 ->mapWithKeys(fn (StudyRating $rating): array => [
-                    $rating->value => (int) ($ratings[$rating->value] ?? 0),
+                    $rating->value => $logs->where('rating', $rating)->count(),
                 ])
                 ->all(),
         ];
     }
 
-    private function reviewAnswer(StudyCard $card): string
+    /**
+     * @param  array<int, int>  $deckIds
+     * @return array<int, array{label: string, date: string, count: int}>
+     */
+    private function forecast(array $deckIds, User $user, CarbonImmutable $now): array
     {
-        if (filled($card->back)) {
-            return (string) $card->back;
-        }
+        $start = $now->startOfDay();
+        $counts = array_fill(0, 7, 0);
 
-        if ($card->type === StudyCardType::Identification) {
-            return str_replace('|', ' or ', (string) $card->answer_text);
-        }
+        if ($deckIds !== []) {
+            $states = StudyCardState::query()
+                ->where('user_id', $user->id)
+                ->whereHas('card', fn (Builder $card) => $card->whereIn('study_deck_id', $deckIds))
+                ->whereNotNull('due_at')
+                ->where('due_at', '<', $start->addDays(7))
+                ->get(['due_at']);
 
-        foreach ($card->options ?? [] as $option) {
-            if (($option['is_correct'] ?? false) === true) {
-                return (string) ($option['text'] ?? '');
+            foreach ($states as $state) {
+                $day = (int) $start->diffInDays($state->due_at->startOfDay(), false);
+                $counts[max(0, min(6, $day))]++;
             }
         }
 
-        return '';
+        $forecast = [];
+
+        for ($offset = 0; $offset < 7; $offset++) {
+            $date = $start->addDays($offset);
+            $forecast[] = [
+                'label' => match ($offset) {
+                    0 => 'Today',
+                    1 => 'Tomorrow',
+                    default => $date->format('D'),
+                },
+                'date' => $date->toDateString(),
+                'count' => $counts[$offset],
+            ];
+        }
+
+        return $forecast;
     }
 
-    private function cap(?int $value, string $configKey): int
+    /**
+     * @param  array<int, int>  $deckIds
+     * @return array{total: int, seen: int, mastered: int, percent: int}
+     */
+    private function mastery(array $deckIds, User $user): array
     {
-        return max(0, $value ?? (int) config("study.daily.{$configKey}", 0));
+        if ($deckIds === []) {
+            return ['total' => 0, 'seen' => 0, 'mastered' => 0, 'percent' => 0];
+        }
+
+        $total = StudyCard::query()->whereIn('study_deck_id', $deckIds)->count();
+        $threshold = (int) config('study.srs.mastery_interval_days', 21);
+        $states = StudyCardState::query()
+            ->where('user_id', $user->id)
+            ->whereHas('card', fn (Builder $card) => $card->whereIn('study_deck_id', $deckIds))
+            ->get(['interval_days']);
+
+        $mastered = $states->filter(fn (StudyCardState $state): bool => $state->interval_days >= $threshold)->count();
+
+        return [
+            'total' => $total,
+            'seen' => $states->count(),
+            'mastered' => $mastered,
+            'percent' => $total > 0 ? (int) round(($mastered / $total) * 100) : 0,
+        ];
+    }
+
+    private function streak(User $user, CarbonImmutable $now): int
+    {
+        $dates = StudyReviewLog::query()
+            ->where('user_id', $user->id)
+            ->where('reviewed_at', '>=', $now->subDays(365))
+            ->pluck('reviewed_at')
+            ->map(fn ($date): string => CarbonImmutable::parse($date)->toDateString())
+            ->unique();
+
+        $cursor = $now->startOfDay();
+
+        if (! $dates->contains($cursor->toDateString())) {
+            $cursor = $cursor->subDay();
+        }
+
+        $streak = 0;
+
+        while ($dates->contains($cursor->toDateString())) {
+            $streak++;
+            $cursor = $cursor->subDay();
+        }
+
+        return $streak;
     }
 }

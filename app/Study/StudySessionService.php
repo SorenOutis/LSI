@@ -12,6 +12,7 @@ use App\Models\StudySession;
 use App\Models\StudySessionItem;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -25,11 +26,12 @@ class StudySessionService
     public function __construct(
         private readonly StudyScheduler $scheduler,
         private readonly StudyXpService $xp,
+        private readonly StudyDailyLimits $dailyLimits,
     ) {}
 
     /**
      * Resume the student's open session for this deck, or queue a fresh one.
-     * Returns null when the deck has nothing due and no unseen cards.
+     * Expired sessions are abandoned so they cannot block today's queue.
      */
     public function open(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
     {
@@ -42,17 +44,19 @@ class StudySessionService
             ->first();
 
         if ($existing !== null) {
-            if ($this->nextItem($existing) !== null) {
+            if ($this->isExpired($existing, $now)) {
+                $this->abandon($existing, $now, StudySession::STATUS_EXPIRED);
+            } elseif ($this->nextItem($existing) !== null) {
                 return $existing;
+            } else {
+                $this->complete($existing, $now);
             }
-
-            $this->complete($existing, $now);
         }
 
         return $this->start($deck, $user, $now);
     }
 
-    /** Queue due reviews first, then unseen cards, within the deck's daily caps. */
+    /** Queue due reviews first, then unseen cards, within the remaining daily allowance. */
     public function start(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
     {
         $cardIds = $this->queueCardIds($deck, $user, $now);
@@ -73,6 +77,7 @@ class StudySessionService
                 'cards_correct' => 0,
                 'started_at' => $now,
                 'last_activity_at' => $now,
+                'expires_at' => $now->addHours($this->sessionTtlHours()),
             ]);
 
             $timestamp = $now->toDateTimeString();
@@ -101,6 +106,9 @@ class StudySessionService
     /**
      * Apply one answer. "Again" sends the card back to the end of the queue and
      * keeps the item open, so a session only completes on a passing rating.
+     *
+     * The session and item are locked so a double-submit (two tabs, retry, or
+     * fast double click) can only consume the card once.
      */
     public function answer(
         StudySession $session,
@@ -112,23 +120,36 @@ class StudySessionService
         $now ??= CarbonImmutable::now();
 
         return DB::transaction(function () use ($session, $item, $rating, $elapsedMs, $now): StudySession {
-            $card = $item->card;
+            $session = StudySession::query()
+                ->whereKey($session->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            /** @var StudyCardState|null $state */
-            $state = StudyCardState::query()
-                ->where('user_id', $session->user_id)
-                ->where('study_card_id', $card->id)
+            if ($session->status !== StudySession::STATUS_ACTIVE) {
+                throw new DomainException('This study session is no longer active.');
+            }
+
+            $item = StudySessionItem::query()
+                ->whereKey($item->id)
+                ->where('study_session_id', $session->id)
+                ->lockForUpdate()
                 ->first();
 
-            $isNew = $state === null;
-            $snapshot = new CardStateSnapshot(
-                state: $state?->state ?? StudyCardState::STATE_NEW,
-                easeFactor: $state?->ease_factor ?? (float) config('study.srs.initial_ease', 2.5),
-                intervalDays: $state?->interval_days ?? 0,
-                repetitions: $state?->repetitions ?? 0,
-                lapses: $state?->lapses ?? 0,
-            );
+            if ($item === null || $item->isAnswered()) {
+                throw new DomainException('This card was already answered. Reloading the next card.');
+            }
 
+            $next = $this->nextItem($session);
+
+            if ($next === null || $next->id !== $item->id) {
+                throw new DomainException('This card is no longer the next card. Reloading the queue.');
+            }
+
+            $card = $item->card;
+
+            [$state, $snapshot] = $this->stateSnapshot($session->user_id, $card);
+
+            $isNew = $state === null;
             $result = $this->scheduler->schedule($snapshot, $rating, $now);
             $state ??= new StudyCardState([
                 'user_id' => $session->user_id,
@@ -182,6 +203,7 @@ class StudySessionService
             }
 
             $session->last_activity_at = $now;
+            $session->expires_at = $now->addHours($this->sessionTtlHours());
             $session->save();
 
             if ($this->nextItem($session) === null) {
@@ -192,12 +214,61 @@ class StudySessionService
         });
     }
 
+    /**
+     * Preview the next interval for every rating without changing SRS state.
+     *
+     * @return array{again: string, hard: string, good: string, easy: string}
+     */
+    public function previewIntervals(StudyCard $card, User $user, CarbonImmutable $now): array
+    {
+        [, $snapshot] = $this->stateSnapshot($user->id, $card);
+
+        $intervals = [];
+
+        foreach (StudyRating::cases() as $rating) {
+            $result = $this->scheduler->schedule($snapshot, $rating, $now);
+            $intervals[$rating->value] = $this->formatInterval($result->dueAt, $now);
+        }
+
+        /** @var array{again: string, hard: string, good: string, easy: string} $intervals */
+        return $intervals;
+    }
+
     public function complete(StudySession $session, CarbonImmutable $now): void
     {
         $session->forceFill([
             'status' => StudySession::STATUS_COMPLETED,
             'completed_at' => $session->completed_at ?? $now,
             'last_activity_at' => $now,
+            'expires_at' => null,
+        ])->save();
+    }
+
+    public function expireIfStale(StudySession $session, CarbonImmutable $now): bool
+    {
+        if ($session->status !== StudySession::STATUS_ACTIVE || ! $this->isExpired($session, $now)) {
+            return false;
+        }
+
+        $this->abandon($session, $now, StudySession::STATUS_EXPIRED);
+
+        return true;
+    }
+
+    public function abandon(
+        StudySession $session,
+        CarbonImmutable $now,
+        string $status = StudySession::STATUS_ABANDONED,
+    ): void {
+        if ($session->status !== StudySession::STATUS_ACTIVE) {
+            return;
+        }
+
+        $session->forceFill([
+            'status' => $status,
+            'completed_at' => $now,
+            'last_activity_at' => $now,
+            'expires_at' => null,
         ])->save();
     }
 
@@ -206,13 +277,15 @@ class StudySessionService
      */
     private function queueCardIds(StudyDeck $deck, User $user, CarbonImmutable $now): Collection
     {
+        $remaining = $this->dailyLimits->forDeck($deck, $user, $now);
+
         $due = StudyCardState::query()
             ->where('user_id', $user->id)
             ->whereNotNull('due_at')
             ->where('due_at', '<=', $now)
             ->whereHas('card', fn (Builder $card) => $card->where('study_deck_id', $deck->id))
             ->orderBy('due_at')
-            ->limit($this->cap($deck->reviews_per_day, 'reviews'))
+            ->limit($remaining['reviews'])
             ->pluck('study_card_id');
 
         $new = StudyCard::query()
@@ -220,16 +293,57 @@ class StudySessionService
             ->whereDoesntHave('states', fn (Builder $state) => $state->where('user_id', $user->id))
             ->orderBy('position')
             ->orderBy('id')
-            ->limit($this->cap($deck->new_cards_per_day, 'new_cards'))
+            ->limit($remaining['new'])
             ->pluck('id');
 
         return $due->merge($new)->unique()->values();
     }
 
-    private function cap(?int $value, string $configKey): int
+    /**
+     * @return array{0: StudyCardState|null, 1: CardStateSnapshot}
+     */
+    private function stateSnapshot(int $userId, StudyCard $card): array
     {
-        $cap = $value ?? (int) config("study.daily.{$configKey}", 0);
+        /** @var StudyCardState|null $state */
+        $state = StudyCardState::query()
+            ->where('user_id', $userId)
+            ->where('study_card_id', $card->id)
+            ->first();
 
-        return max(0, $cap);
+        return [
+            $state,
+            new CardStateSnapshot(
+                state: $state?->state ?? StudyCardState::STATE_NEW,
+                easeFactor: $state?->ease_factor ?? (float) config('study.srs.initial_ease', 2.5),
+                intervalDays: $state?->interval_days ?? 0,
+                repetitions: $state?->repetitions ?? 0,
+                lapses: $state?->lapses ?? 0,
+            ),
+        ];
+    }
+
+    private function isExpired(StudySession $session, CarbonImmutable $now): bool
+    {
+        return $session->expires_at !== null && $session->expires_at->lessThanOrEqualTo($now);
+    }
+
+    private function sessionTtlHours(): int
+    {
+        return max(1, (int) config('study.session_ttl_hours', 24));
+    }
+
+    private function formatInterval(CarbonImmutable $dueAt, CarbonImmutable $now): string
+    {
+        $minutes = max(1, (int) ceil($now->diffInMinutes($dueAt)));
+
+        if ($minutes < 60) {
+            return $minutes.'m';
+        }
+
+        if ($minutes < 1440) {
+            return max(1, (int) round($minutes / 60)).'h';
+        }
+
+        return max(1, (int) round($minutes / 1440)).'d';
     }
 }

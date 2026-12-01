@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { ArrowRight, Layers, Sparkles } from 'lucide-vue-next';
+import { ArrowRight, Layers, Sparkles, X } from 'lucide-vue-next';
+import { ref } from 'vue';
 
 defineProps<{
     study: {
         due: number;
         new: number;
+        limited: boolean;
         reviews_today: number;
         xp_today: number;
         practice_today: number;
@@ -18,15 +20,20 @@ defineProps<{
         }[];
     };
 }>();
+
+const dismissed = ref(false);
 </script>
 
 <template>
     <section
-        class="surface-card w-full min-w-0 p-3 sm:p-4"
+        v-if="!dismissed"
+        class="surface-card relative w-full min-w-0 p-3 sm:p-4"
         data-tour="dashboard-study"
     >
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex min-w-0 items-center gap-2">
+            <div
+                class="flex w-full min-w-0 items-center gap-2 max-md:pr-10 md:w-auto"
+            >
                 <span
                     class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand"
                 >
@@ -40,7 +47,11 @@ defineProps<{
                     </h2>
                     <p class="text-[12px] text-muted-foreground">
                         <template v-if="study.due + study.new > 0">
-                            {{ study.due }} due · {{ study.new }} new cards
+                            {{ study.due }} due · {{ study.new }} new
+                            {{ study.new === 1 ? 'card' : 'cards' }}
+                        </template>
+                        <template v-else-if="study.limited">
+                            Daily limit reached — come back tomorrow.
                         </template>
                         <template v-else>
                             You're all caught up — no cards due right now.
@@ -68,6 +79,16 @@ defineProps<{
                     <ArrowRight class="h-3.5 w-3.5" />
                 </Link>
             </div>
+
+            <button
+                type="button"
+                class="absolute top-2 right-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border/60 bg-card/60 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand md:static md:-mr-1 md:h-8 md:w-8"
+                aria-label="Dismiss today's review"
+                title="Dismiss today's review"
+                @click="dismissed = true"
+            >
+                <X class="h-4 w-4" />
+            </button>
         </div>
 
         <ul

@@ -22,6 +22,10 @@ class StudySession extends Model
 
     public const STATUS_COMPLETED = 'completed';
 
+    public const STATUS_EXPIRED = 'expired';
+
+    public const STATUS_ABANDONED = 'abandoned';
+
     protected $fillable = [
         'workspace_id',
         'user_id',
@@ -34,6 +38,7 @@ class StudySession extends Model
         'started_at',
         'completed_at',
         'last_activity_at',
+        'expires_at',
     ];
 
     protected function casts(): array
@@ -45,6 +50,7 @@ class StudySession extends Model
             'started_at' => 'immutable_datetime',
             'completed_at' => 'immutable_datetime',
             'last_activity_at' => 'immutable_datetime',
+            'expires_at' => 'immutable_datetime',
         ];
     }
 

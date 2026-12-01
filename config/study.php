@@ -46,6 +46,10 @@ return [
         'practice_daily_cap' => 2,
     ],
 
+    'session_ttl_hours' => (int) env('STUDY_SESSION_TTL_HOURS', 24),
+
+    'retention_days' => (int) env('STUDY_RETENTION_DAYS', 365),
+
     'rate_limit_per_minute' => 120,
 
 ];

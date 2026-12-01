@@ -23,15 +23,20 @@ class StudyPracticeService
     public const MAX_QUESTIONS = 30;
 
     /**
-     * Start a practice attempt over every gradable card in the deck.
-     * Returns null when the deck has no multiple-choice, true/false or
-     * identification cards to quiz.
+     * Start a practice attempt, weakest cards first. The ordering uses the
+     * student's lapse count so repeated practice focuses on trouble spots
+     * instead of always replaying the first cards in authoring order.
      */
     public function start(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
     {
         $cardIds = StudyCard::query()
             ->where('study_deck_id', $deck->id)
             ->whereIn('type', $this->gradableTypes())
+            ->withSum(
+                ['states as lapses_sum' => fn ($query) => $query->where('user_id', $user->id)],
+                'lapses',
+            )
+            ->orderByDesc('lapses_sum')
             ->orderBy('position')
             ->orderBy('id')
             ->limit(self::MAX_QUESTIONS)
@@ -41,7 +46,34 @@ class StudyPracticeService
             return null;
         }
 
-        return DB::transaction(function () use ($deck, $user, $now, $cardIds): StudySession {
+        return $this->createSession($deck, $user, $cardIds, $now);
+    }
+
+    /** Start a drill containing only the cards missed in a completed attempt. */
+    public function retry(StudySession $source, User $user, CarbonImmutable $now): ?StudySession
+    {
+        if (! $source->isComplete()) {
+            return null;
+        }
+
+        $cardIds = $source->items()
+            ->where('is_correct', false)
+            ->orderBy('position')
+            ->pluck('study_card_id');
+
+        if ($cardIds->isEmpty() || $source->deck === null) {
+            return null;
+        }
+
+        return $this->createSession($source->deck, $user, $cardIds, $now);
+    }
+
+    /**
+     * @param  Collection<int, int>  $cardIds
+     */
+    private function createSession(StudyDeck $deck, User $user, Collection $cardIds, CarbonImmutable $now): StudySession
+    {
+        return DB::transaction(function () use ($deck, $user, $cardIds, $now): StudySession {
             $session = StudySession::create([
                 'workspace_id' => $deck->workspace_id,
                 'user_id' => $user->id,
@@ -53,11 +85,12 @@ class StudyPracticeService
                 'cards_correct' => 0,
                 'started_at' => $now,
                 'last_activity_at' => $now,
+                'expires_at' => $now->addHours(max(1, (int) config('study.session_ttl_hours', 24))),
             ]);
 
             $timestamp = $now->toDateTimeString();
 
-            StudySessionItem::query()->insert($cardIds->map(fn (int $cardId, int $index): array => [
+            StudySessionItem::query()->insert($cardIds->values()->map(fn (int $cardId, int $index): array => [
                 'study_session_id' => $session->id,
                 'study_card_id' => $cardId,
                 'position' => $index,
@@ -95,13 +128,23 @@ class StudyPracticeService
 
     /**
      * Grade a submitted attempt. Every question is graded server-side inside one
-     * transaction; an unanswered question counts as incorrect.
+     * transaction; an unanswered question counts as incorrect. Returns false if
+     * another request already completed the attempt.
      *
      * @param  array<int|string, mixed>  $answers
      */
-    public function grade(StudySession $session, array $answers, CarbonImmutable $now): void
+    public function grade(StudySession $session, array $answers, CarbonImmutable $now): bool
     {
-        DB::transaction(function () use ($session, $answers, $now): void {
+        return DB::transaction(function () use ($session, $answers, $now): bool {
+            $session = StudySession::query()
+                ->whereKey($session->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($session->status !== StudySession::STATUS_ACTIVE) {
+                return false;
+            }
+
             $items = $this->items($session);
             $correct = 0;
 
@@ -123,7 +166,10 @@ class StudyPracticeService
                 'cards_correct' => $correct,
                 'completed_at' => $now,
                 'last_activity_at' => $now,
+                'expires_at' => null,
             ])->save();
+
+            return true;
         });
     }
 
