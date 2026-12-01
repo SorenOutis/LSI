@@ -8,6 +8,7 @@ use App\Models\Workspace;
 use App\Services\AiProviderConfigurator;
 use App\Services\AiSdkProviderService;
 use App\Services\GeminiAIService;
+use App\Support\AdPolicy;
 use App\Support\PublicFileUrl;
 use App\Support\SeasonalTheme;
 use App\Support\StudentPageRegistry;
@@ -82,6 +83,13 @@ class HandleInertiaRequests extends Middleware
                 'siteUrl' => config('app.url'),
                 'ogImage' => config('seo.og_image'),
                 'locale' => config('seo.locale'),
+            ],
+            // AdSense gate, mirroring App\Support\AdPolicy so an in-page slot
+            // only renders where the loader script itself was allowed to load.
+            'ads' => fn (): array => [
+                'enabled' => AdPolicy::forPath($request->path()) !== null,
+                'client' => AdPolicy::client(),
+                'slot' => (string) config('adsense.slot', ''),
             ],
             'notifications' => fn () => $request->user() ? [
                 'unreadCount' => $request->user()->unreadNotifications()->count(),
