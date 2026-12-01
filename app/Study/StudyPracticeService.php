@@ -4,6 +4,7 @@ namespace App\Study;
 
 use App\Enums\StudyCardType;
 use App\Models\StudyCard;
+use App\Models\StudyDailyAward;
 use App\Models\StudyDeck;
 use App\Models\StudySession;
 use App\Models\StudySessionItem;
@@ -83,6 +84,7 @@ class StudyPracticeService
                 'cards_total' => $cardIds->count(),
                 'cards_completed' => 0,
                 'cards_correct' => 0,
+                'xp_awarded' => 0,
                 'started_at' => $now,
                 'last_activity_at' => $now,
                 'expires_at' => $now->addHours(max(1, (int) config('study.session_ttl_hours', 24))),
@@ -177,11 +179,18 @@ class StudyPracticeService
      * Result payload shown only after submit: each question with the student's
      * answer, the correct answer and the explanation.
      *
-     * @return array{correct: int, total: int, accuracy: int, items: array<int, array<string, mixed>>}
+     * @return array{correct: int, total: int, accuracy: int, xp_earned: int, xp_cap_reached: bool, items: array<int, array<string, mixed>>}
      */
     public function results(StudySession $session): array
     {
         $items = $this->items($session);
+        $xpEarned = (int) $session->xp_awarded;
+        $practiceCap = max(0, (int) config('study.daily.practice_daily_cap', 2));
+        $awardDate = ($session->completed_at ?? CarbonImmutable::now())->toDateString();
+        $practiceToday = (int) (StudyDailyAward::query()
+            ->where('user_id', $session->user_id)
+            ->whereDate('awarded_on', $awardDate)
+            ->value('practice_completed') ?? 0);
 
         return [
             'correct' => $session->cards_correct,
@@ -189,6 +198,8 @@ class StudyPracticeService
             'accuracy' => $items->isNotEmpty()
                 ? (int) round(($session->cards_correct / $items->count()) * 100)
                 : 0,
+            'xp_earned' => $xpEarned,
+            'xp_cap_reached' => $xpEarned === 0 && $practiceCap > 0 && $practiceToday >= $practiceCap,
             'items' => $items->map(function (StudySessionItem $item): array {
                 $card = $item->card;
                 $submitted = is_array($item->response) ? ($item->response['value'] ?? null) : null;
@@ -220,11 +231,7 @@ class StudyPracticeService
      */
     public function gradableTypes(): array
     {
-        return collect(StudyCardType::cases())
-            ->filter(fn (StudyCardType $type): bool => $type->isAutoGraded())
-            ->map(fn (StudyCardType $type): string => $type->value)
-            ->values()
-            ->all();
+        return StudyCardType::autoGradedValues();
     }
 
     /**

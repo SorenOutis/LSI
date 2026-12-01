@@ -27,6 +27,7 @@ interface StudyCard {
     type: string;
     type_label: string;
     front: string;
+    options: { label: string; text: string }[] | null;
     back: string | null;
     explanation: string | null;
     position: number;
@@ -39,6 +40,8 @@ interface Summary {
     correct: number;
     accuracy: number;
     minutes: number;
+    xp_earned: number;
+    xp_cap_reached: boolean;
     ratings: Record<string, number>;
 }
 
@@ -238,6 +241,20 @@ const summaryRatingLabels: Record<string, string> = {
                             </h1>
                         </div>
 
+                        <div
+                            v-if="props.summary.xp_earned > 0"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300"
+                        >
+                            <Sparkles class="h-3.5 w-3.5" />
+                            +{{ props.summary.xp_earned }} XP earned
+                        </div>
+                        <div
+                            v-else-if="props.summary.xp_cap_reached"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground"
+                        >
+                            Daily review XP cap reached
+                        </div>
+
                         <div class="grid w-full max-w-md grid-cols-3 gap-3">
                             <div class="rounded-xl bg-muted/60 px-3 py-3">
                                 <p class="text-xl font-black">
@@ -370,6 +387,24 @@ const summaryRatingLabels: Record<string, string> = {
                             >
                                 {{ props.card.front }}
                             </p>
+
+                            <ul
+                                v-if="props.card.options?.length"
+                                class="mt-4 grid w-full max-w-xl gap-2 text-left text-sm"
+                            >
+                                <li
+                                    v-for="option in props.card.options"
+                                    :key="`${option.label}-${option.text}`"
+                                    class="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/30 px-3.5 py-2.5"
+                                >
+                                    <span class="font-black text-primary"
+                                        >{{ option.label }}.</span
+                                    >
+                                    <span class="font-medium text-foreground">{{
+                                        option.text
+                                    }}</span>
+                                </li>
+                            </ul>
 
                             <div
                                 v-if="revealed"

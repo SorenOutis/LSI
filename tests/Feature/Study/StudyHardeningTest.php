@@ -307,6 +307,31 @@ it('awards practice XP once per completed attempt', function () {
 
     expect($award->practice_completed)->toBe(1)
         ->and($award->practice_xp)->toBe(10);
+
+    $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('results.xp_earned', 10)
+            ->where('results.xp_cap_reached', false));
+
+    // Exhaust the remaining daily practice cap (cap = 2) and verify the 3rd attempt reports cap reached.
+    foreach ([1, 2] as $attempt) {
+        $this->post(route('study.practice.start', $deck));
+        $nextSession = StudySession::query()->latest('id')->firstOrFail();
+        $nextItem = $nextSession->items()->firstOrFail();
+
+        $this->post(route('study.practice.submit', $nextSession), [
+            'answers' => [$nextItem->id => 'ATP'],
+        ]);
+
+        if ($attempt === 2) {
+            $this->get(route('study.practice.show', $nextSession))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('results.xp_earned', 0)
+                    ->where('results.xp_cap_reached', true));
+        }
+    }
 });
 
 it('shares the seven-day forecast, mastery and streak with the hub', function () {

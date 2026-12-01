@@ -60,6 +60,42 @@ class StudyCard extends Model
         return $this->type === StudyCardType::Cloze ? ClozeText::mask($front) : $front;
     }
 
+    /**
+     * Un-keyed choices shown on the front of multiple-choice review cards so
+     * "which of the following" prompts make sense before flipping.
+     *
+     * @return array<int, array{label: string, text: string}>|null
+     */
+    public function reviewOptions(): ?array
+    {
+        if ($this->type !== StudyCardType::MultipleChoice) {
+            return null;
+        }
+
+        $labels = range('A', 'Z');
+        $options = [];
+
+        foreach (array_values($this->options ?? []) as $index => $option) {
+            if (! is_array($option)) {
+                continue;
+            }
+
+            $text = trim((string) ($option['text'] ?? ''));
+
+            if ($text === '') {
+                continue;
+            }
+
+            $label = trim((string) ($option['label'] ?? ''));
+            $options[] = [
+                'label' => $label !== '' ? $label : ($labels[$index] ?? (string) ($index + 1)),
+                'text' => $text,
+            ];
+        }
+
+        return $options !== [] ? $options : null;
+    }
+
     /** Answer shown after reveal for every card type. */
     public function answerText(): string
     {

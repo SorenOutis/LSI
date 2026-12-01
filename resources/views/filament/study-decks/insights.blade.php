@@ -59,7 +59,7 @@
     </div>
 
     <div class="mt-4">
-        <x-filament::section heading="Cards students miss most" description="Sorted by review count; Again and lapse counts show where students need help.">
+        <x-filament::section heading="Cards students miss most" description="Ranked by Again ratings and lapses first so trouble spots surface immediately.">
             @if ($analytics['cards'] === [])
                 <p class="text-sm text-gray-500 dark:text-gray-400">No cards yet.</p>
             @else

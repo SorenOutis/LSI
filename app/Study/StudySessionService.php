@@ -75,6 +75,7 @@ class StudySessionService
                 'cards_total' => $cardIds->count(),
                 'cards_completed' => 0,
                 'cards_correct' => 0,
+                'xp_awarded' => 0,
                 'started_at' => $now,
                 'last_activity_at' => $now,
                 'expires_at' => $now->addHours($this->sessionTtlHours()),
@@ -182,7 +183,8 @@ class StudySessionService
                 'reviewed_at' => $now,
             ]);
 
-            $this->xp->awardCardReview($session->user, $card->id, $now);
+            $awardedXp = $this->xp->awardCardReview($session->user, $card->id, $now);
+            $session->xp_awarded = ((int) $session->xp_awarded) + $awardedXp;
 
             if ($rating === StudyRating::Again) {
                 $item->forceFill([

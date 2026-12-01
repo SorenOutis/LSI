@@ -37,4 +37,17 @@ enum StudyCardType: string implements HasLabel
     {
         return in_array($this, [self::MultipleChoice, self::TrueFalse, self::Identification], true);
     }
+
+    /**
+     * Backed values of the auto-graded types, ready for a whereIn() clause.
+     *
+     * @return array<int, string>
+     */
+    public static function autoGradedValues(): array
+    {
+        return array_values(array_map(
+            static fn (self $type): string => $type->value,
+            array_filter(self::cases(), static fn (self $type): bool => $type->isAutoGraded()),
+        ));
+    }
 }
