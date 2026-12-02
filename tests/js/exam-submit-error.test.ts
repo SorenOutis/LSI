@@ -4,9 +4,12 @@
  * students re-answer whole parts ("answers not recorded, answer again").
  */
 import { mount, flushPromises } from '@vue/test-utils';
+import { gsap } from 'gsap';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { defineComponent, h } from 'vue';
 import Show from '@/pages/Exams/Show.vue';
+
+gsap.config({ nullTargetWarn: false });
 
 const postMock = vi.fn();
 
@@ -142,5 +145,8 @@ describe('Exams/Show.vue failed submission', () => {
         expect(wrapper.text()).toContain(
             'You have already submitted this part.',
         );
+
+        wrapper.unmount();
+        gsap.globalTimeline.clear();
     });
 });

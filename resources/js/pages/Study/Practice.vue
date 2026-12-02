@@ -64,6 +64,9 @@ const index = ref(0);
 const answers = ref<Record<number, string | number>>({});
 const submitting = ref(false);
 const studyError = computed(() => page.props.errors?.study ?? null);
+const canExplainWithEcho = computed(
+    () => page.props.studentPageControls?.pages?.chats?.mode !== 'disabled',
+);
 
 const storageKey = computed(() => `study-practice-${props.session.id}`);
 
@@ -399,6 +402,7 @@ const explainHref = (front: string, answer: string): string => {
                                         {{ item.explanation }}
                                     </p>
                                     <a
+                                        v-if="canExplainWithEcho"
                                         :href="
                                             explainHref(
                                                 item.front,

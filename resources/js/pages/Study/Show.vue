@@ -10,8 +10,11 @@ import {
     Play,
     RotateCcw,
 } from 'lucide-vue-next';
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import OnboardingTour from '@/components/OnboardingTour.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { resetTourStatus } from '@/lib/onboarding';
+import type { TourStep } from '@/lib/onboarding';
 import { dashboard } from '@/routes';
 import {
     index as studyIndex,
@@ -77,6 +80,51 @@ const startReview = (): void => {
 const startPractice = (): void => {
     router.post(studyPracticeStart(props.deck.id).url);
 };
+
+const studyDeckTourRef = ref<InstanceType<typeof OnboardingTour> | null>(null);
+
+const studyDeckTourSteps: TourStep[] = [
+    {
+        id: 'deck-review',
+        target: 'study-deck-review',
+        title: 'Spaced-Repetition Review',
+        body: 'Flip through flashcards and rate Again, Hard, Good, or Easy. The scheduler brings back tough cards sooner and earns +1 XP per card.',
+        visual: {
+            kind: 'review-flip',
+            badge: 'SM-2+ Review',
+        },
+    },
+    {
+        id: 'deck-practice',
+        target: 'study-deck-practice',
+        title: 'Zero-Risk Practice Drill',
+        body: 'Test yourself with auto-graded quiz questions ordered weakest-first. Wrong answers never hurt your review schedule, and you can retry missed items in 1 click.',
+        visual: {
+            kind: 'practice-drill',
+            badge: 'Schedule-safe',
+        },
+    },
+];
+
+onMounted(() => {
+    if (
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('tour') === 'replay'
+    ) {
+        const params = new URLSearchParams(window.location.search);
+        params.delete('tour');
+        const query = params.toString();
+        window.history.replaceState(
+            null,
+            '',
+            `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+        );
+        resetTourStatus('study-deck', page.props.auth.user?.public_id ?? '');
+        window.setTimeout(() => {
+            studyDeckTourRef.value?.begin();
+        }, 350);
+    }
+});
 </script>
 
 <template>
@@ -300,6 +348,7 @@ const startPractice = (): void => {
                 </section>
 
                 <section
+                    data-tour="study-deck-review"
                     class="surface-card mt-3 flex flex-col gap-4 p-4 sm:mt-5 sm:flex-row sm:items-center sm:justify-between sm:p-5"
                 >
                     <div class="flex items-start gap-3">
@@ -382,6 +431,7 @@ const startPractice = (): void => {
 
                 <section
                     v-if="props.practice_count > 0"
+                    data-tour="study-deck-practice"
                     class="surface-card mt-3 flex flex-col gap-4 p-4 sm:mt-5 sm:flex-row sm:items-center sm:justify-between sm:p-5"
                 >
                     <div class="flex items-start gap-3">
@@ -431,5 +481,11 @@ const startPractice = (): void => {
                 </section>
             </div>
         </div>
+
+        <OnboardingTour
+            ref="studyDeckTourRef"
+            tour-id="study-deck"
+            :steps="studyDeckTourSteps"
+        />
     </AppLayout>
 </template>
