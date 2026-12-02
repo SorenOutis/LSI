@@ -1,18 +1,27 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     ArrowRight,
     BookOpenCheck,
     CalendarClock,
+    Compass,
     Flame,
     Layers,
     Search,
     Sparkles,
     Target,
 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
+import StudentV2WelcomeModal from '@/components/onboarding/StudentV2WelcomeModal.vue';
+import OnboardingTour from '@/components/OnboardingTour.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import {
+    getTourStatus,
+    resetTourStatus,
+    setTourStatus,
+} from '@/lib/onboarding';
+import type { TourStep } from '@/lib/onboarding';
 import { dashboard } from '@/routes';
 import {
     index as studyIndex,
@@ -68,8 +77,120 @@ const props = defineProps<{
     streak: number;
 }>();
 
+const page = usePage();
 const search = ref(props.filters.search);
 const subject = ref(props.filters.subject);
+const showWelcomeShowcase = ref(false);
+const studyTourRef = ref<InstanceType<typeof OnboardingTour> | null>(null);
+
+const studyTourSteps: TourStep[] = [
+    {
+        id: 'study-welcome',
+        title: '1. Start in Study Hub',
+        body: 'Review flashcards a few minutes a day so knowledge sticks before exams. Pick any assigned deck to begin.',
+        visual: {
+            kind: 'study-hub',
+            image: '/images/onboarding/study-hub.png',
+        },
+    },
+    {
+        id: 'study-stats',
+        target: 'study-stats',
+        mobileTarget: 'study-mobile-header',
+        title: '2. Open a deck & pick your mode',
+        body: 'See cards due now, your Study Streak, and mastery %. Inside each deck you can choose Spaced Review or Practice Mode.',
+        visual: {
+            kind: 'study-hub',
+            image: '/images/onboarding/study-deck.png',
+        },
+    },
+    {
+        id: 'study-forecast',
+        target: 'study-forecast',
+        title: '3. Flip & rate recall in Spaced Review',
+        body: 'Reveal each answer and rate Again, Hard, Good, or Easy. Your 7-day forecast adjusts automatically as you master cards.',
+        visual: {
+            kind: 'review-flip',
+            image: '/images/onboarding/study-session.png',
+        },
+    },
+    {
+        id: 'study-decks',
+        target: 'study-decks',
+        title: '4. Drill weak spots in Practice Mode',
+        body: 'Take auto-graded Practice quizzes ordered weakest-cards-first with one-click retry on missed items and zero schedule risk.',
+        visual: {
+            kind: 'practice-drill',
+            image: '/images/onboarding/study-practice.png',
+        },
+    },
+];
+
+const tourReplayInit =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('tour') === 'replay';
+const studyWelcomeReplayInit =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('welcome') === 'replay';
+
+const studyWelcomePending = ref(
+    typeof window !== 'undefined' &&
+        !tourReplayInit &&
+        (studyWelcomeReplayInit ||
+            getTourStatus(
+                'study-welcome',
+                page.props.auth.user?.public_id ?? '',
+                page.props.onboarding,
+            ) === null),
+);
+
+const resolveStudyWelcome = (status: 'done' | 'skipped'): void => {
+    showWelcomeShowcase.value = false;
+    studyWelcomePending.value = false;
+    setTourStatus(
+        'study-welcome',
+        status,
+        page.props.auth.user?.public_id ?? '',
+    );
+};
+
+const replayStudyTour = (): void => {
+    resetTourStatus('study', page.props.auth.user?.public_id ?? '');
+    studyTourRef.value?.begin();
+};
+
+onMounted(() => {
+    if (typeof window === 'undefined') return;
+
+    if (tourReplayInit) {
+        const params = new URLSearchParams(window.location.search);
+        params.delete('tour');
+        const query = params.toString();
+        window.history.replaceState(
+            null,
+            '',
+            `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+        );
+        replayStudyTour();
+        return;
+    }
+
+    if (studyWelcomeReplayInit) {
+        const params = new URLSearchParams(window.location.search);
+        params.delete('welcome');
+        const query = params.toString();
+        window.history.replaceState(
+            null,
+            '',
+            `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+        );
+        resetTourStatus('study-welcome', page.props.auth.user?.public_id ?? '');
+    }
+
+    if (studyWelcomePending.value) {
+        showWelcomeShowcase.value = true;
+    }
+});
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
@@ -118,7 +239,7 @@ const barHeight = (count: number): string => {
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
             <div class="mx-auto w-full max-w-6xl">
-                <section class="md:hidden">
+                <section data-tour="study-mobile-header" class="md:hidden">
                     <FoxCompanion
                         class="min-w-0 flex-1"
                         mascot="library"
@@ -137,6 +258,25 @@ const barHeight = (count: number): string => {
                         Review a few cards a day. Cards you find hard come back
                         sooner, cards you know wait longer.
                     </p>
+                    <div class="mt-2.5 flex items-center gap-2">
+                        <button
+                            type="button"
+                            data-testid="study-mobile-open-whats-new"
+                            class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 ease-out hover:bg-muted active:scale-[0.97]"
+                            @click="showWelcomeShowcase = true"
+                        >
+                            How it works
+                        </button>
+                        <button
+                            type="button"
+                            data-testid="study-mobile-replay-tour"
+                            class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 ease-out hover:bg-muted hover:text-foreground active:scale-[0.97]"
+                            @click="replayStudyTour"
+                        >
+                            <Compass class="h-3.5 w-3.5" />
+                            Tour
+                        </button>
+                    </div>
                 </section>
 
                 <header
@@ -146,45 +286,70 @@ const barHeight = (count: number): string => {
                         class="pointer-events-none absolute -top-24 -right-16 h-48 w-48 rounded-full bg-primary/10 blur-3xl"
                     ></div>
                     <div class="relative flex flex-col gap-3">
-                        <FoxCompanion
-                            class="min-w-0"
-                            mascot="library"
-                            :size="120"
-                            message="Small steps, stronger recall."
-                            label="Show study fox message"
-                            compact
-                            :initially-open="false"
+                        <div
+                            class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
                         >
-                            <div class="min-w-0">
-                                <div class="flex items-center gap-3">
-                                    <span
-                                        class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                            <FoxCompanion
+                                class="min-w-0"
+                                mascot="library"
+                                :size="120"
+                                message="Small steps, stronger recall."
+                                label="Show study fox message"
+                                compact
+                                :initially-open="false"
+                            >
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-3">
+                                        <span
+                                            class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                                        >
+                                            <Layers class="h-5 w-5" />
+                                        </span>
+                                        <span
+                                            class="text-[10px] font-black tracking-[0.3em] text-primary/60 uppercase"
+                                            >Spaced review</span
+                                        >
+                                    </div>
+                                    <h1
+                                        class="text-xl font-black tracking-tight sm:text-2xl md:text-3xl"
                                     >
-                                        <Layers class="h-5 w-5" />
-                                    </span>
-                                    <span
-                                        class="text-[10px] font-black tracking-[0.3em] text-primary/60 uppercase"
-                                        >Spaced review</span
+                                        Study
+                                    </h1>
+                                    <p
+                                        class="max-w-2xl text-sm leading-relaxed text-muted-foreground"
                                     >
+                                        Review a few cards a day. Cards you find
+                                        hard come back sooner, cards you know
+                                        wait longer.
+                                    </p>
                                 </div>
-                                <h1
-                                    class="text-xl font-black tracking-tight sm:text-2xl md:text-3xl"
+                            </FoxCompanion>
+
+                            <div class="flex shrink-0 items-center gap-2">
+                                <button
+                                    type="button"
+                                    data-testid="study-open-whats-new"
+                                    class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 ease-out hover:bg-muted active:scale-[0.97]"
+                                    @click="showWelcomeShowcase = true"
                                 >
-                                    Study
-                                </h1>
-                                <p
-                                    class="max-w-2xl text-sm leading-relaxed text-muted-foreground"
+                                    How it works
+                                </button>
+                                <button
+                                    type="button"
+                                    data-testid="study-replay-tour"
+                                    class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 ease-out hover:bg-muted hover:text-foreground active:scale-[0.97]"
+                                    @click="replayStudyTour"
                                 >
-                                    Review a few cards a day. Cards you find
-                                    hard come back sooner, cards you know wait
-                                    longer.
-                                </p>
+                                    <Compass class="h-3.5 w-3.5" />
+                                    Tour
+                                </button>
                             </div>
-                        </FoxCompanion>
+                        </div>
                     </div>
                 </header>
 
                 <section
+                    data-tour="study-stats"
                     class="mt-3 hidden grid-cols-2 gap-2 sm:mt-5 sm:gap-3 md:grid lg:grid-cols-4"
                 >
                     <div
@@ -274,6 +439,7 @@ const barHeight = (count: number): string => {
                 </section>
 
                 <section
+                    data-tour="study-forecast"
                     class="mt-3 grid gap-3 sm:mt-5 lg:grid-cols-[1.6fr_1fr]"
                 >
                     <div class="surface-card p-4 sm:p-5">
@@ -457,6 +623,7 @@ const barHeight = (count: number): string => {
 
                 <section
                     v-else
+                    data-tour="study-decks"
                     class="mt-4 grid grid-cols-1 gap-3 sm:mt-5 sm:gap-4 md:grid-cols-2"
                 >
                     <article
@@ -567,5 +734,20 @@ const barHeight = (count: number): string => {
                 </section>
             </div>
         </div>
+
+        <StudentV2WelcomeModal
+            mode="study"
+            :open="showWelcomeShowcase"
+            :user-name="page.props.auth.user?.name"
+            @finish="resolveStudyWelcome('done')"
+            @skip="resolveStudyWelcome('skipped')"
+        />
+
+        <OnboardingTour
+            ref="studyTourRef"
+            tour-id="study"
+            :steps="studyTourSteps"
+            :can-start="!showWelcomeShowcase && !studyWelcomePending"
+        />
     </AppLayout>
 </template>

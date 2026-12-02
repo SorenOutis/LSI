@@ -62,6 +62,9 @@ const revealed = ref(false);
 const submitting = ref(false);
 const shownAt = ref(Date.now());
 const studyError = computed(() => page.props.errors?.study ?? null);
+const canExplainWithEcho = computed(
+    () => page.props.studentPageControls?.pages?.chats?.mode !== 'disabled',
+);
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
@@ -448,7 +451,10 @@ const explainHref = (front: string, answer: string): string => {
                                 >
                                     {{ props.card.explanation }}
                                 </p>
-                                <div class="mt-4 flex justify-center">
+                                <div
+                                    v-if="canExplainWithEcho"
+                                    class="mt-4 flex justify-center"
+                                >
                                     <a
                                         :href="
                                             explainHref(

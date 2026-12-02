@@ -397,6 +397,7 @@ const seasonDateLabel = computed(() => {
 
         <StudyTodayCard
             v-if="studyToday"
+            data-tour="dashboard-study"
             class="mobile-dashboard-study"
             :study="studyToday"
         />
