@@ -1,4 +1,5 @@
 import type { OnboardingProps } from '@/lib/onboarding';
+import type { AdSettings } from '@/types/ads';
 import type { AiChatSettings } from '@/types/aiChat';
 import type { Auth } from '@/types/auth';
 import type { SchoolBranding } from '@/types/branding';
@@ -27,6 +28,7 @@ declare module '@inertiajs/core' {
             seasonalTheme: SeasonalTheme;
             aiChat: AiChatSettings;
             studentPageControls: StudentPageControls;
+            ads: AdSettings;
             onboarding: OnboardingProps;
             sidebarOpen: boolean;
             appVersion: string;

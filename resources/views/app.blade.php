@@ -221,6 +221,26 @@
         --}}
         <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700,900" rel="stylesheet" />
 
+        {{--
+            AdSense loads only where App\Support\AdPolicy allows it — the public
+            marketing pages. Every student surface (exams, study, lessons,
+            assignments, library, AI chats) emits no loader at all, so an ad
+            unit can never land in the middle of the work the student is doing.
+            The <meta> below makes that decision visible in view-source.
+        --}}
+        @php
+            $adsense = \App\Support\AdPolicy::forPath(request()->path());
+        @endphp
+
+        @if ($adsense !== null)
+            <meta name="ads-eligible" content="yes">
+            <script async crossorigin="anonymous"
+                    src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ urlencode($adsense['client']) }}"
+                    nonce="{{ Vite::cspNonce() }}"></script>
+        @else
+            <meta name="ads-eligible" content="no">
+        @endif
+
         @vite(['resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])
         @inertiaHead
     </head>
