@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\StudyDeckStatus;
 use App\Models\Concerns\BelongsToWorkspace;
+use App\Study\StudyDeckAnalytics;
 use Database\Factories\StudyDeckFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -28,10 +29,14 @@ class StudyDeck extends Model
         'status',
         'source_type',
         'source_exam_id',
+        'source_lesson_id',
+        'source_material_id',
         'new_cards_per_day',
         'reviews_per_day',
         'practice_mode',
         'published_at',
+        'generation_status',
+        'generation_error',
     ];
 
     protected function casts(): array
@@ -48,6 +53,14 @@ class StudyDeck extends Model
     {
         static::creating(function (StudyDeck $deck): void {
             $deck->slug ??= static::uniqueSlug($deck);
+        });
+
+        static::saved(function (StudyDeck $deck): void {
+            StudyDeckAnalytics::forget((int) $deck->id);
+        });
+
+        static::deleted(function (StudyDeck $deck): void {
+            StudyDeckAnalytics::forget((int) $deck->id);
         });
     }
 
@@ -69,6 +82,16 @@ class StudyDeck extends Model
     public function sourceExam(): BelongsTo
     {
         return $this->belongsTo(Exam::class, 'source_exam_id');
+    }
+
+    public function sourceLesson(): BelongsTo
+    {
+        return $this->belongsTo(Lesson::class, 'source_lesson_id');
+    }
+
+    public function sourceMaterial(): BelongsTo
+    {
+        return $this->belongsTo(LearningMaterial::class, 'source_material_id');
     }
 
     public function isPublished(): bool

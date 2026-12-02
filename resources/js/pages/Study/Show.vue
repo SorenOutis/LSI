@@ -2,7 +2,9 @@
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     ArrowLeft,
+    BookOpen,
     CheckCircle2,
+    ExternalLink,
     GraduationCap,
     Layers,
     Play,
@@ -20,12 +22,19 @@ import {
 import { start as studyPracticeStart } from '@/routes/study/practice';
 import type { BreadcrumbItem } from '@/types';
 
+interface DeckSource {
+    kind: string;
+    label: string;
+    url: string | null;
+}
+
 interface Deck {
     id: number;
     title: string;
     slug: string;
     description: string | null;
     subject: string | null;
+    source: DeckSource | null;
     cards_count: number;
     sections: { id: number; name: string }[];
 }
@@ -114,6 +123,37 @@ const startPractice = (): void => {
                     >
                         {{ props.deck.description }}
                     </p>
+                    <div v-if="props.deck.source" class="mt-2">
+                        <Link
+                            v-if="
+                                props.deck.source.url &&
+                                props.deck.source.kind === 'lesson'
+                            "
+                            :href="props.deck.source.url"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/15"
+                        >
+                            <BookOpen class="h-3.5 w-3.5" />
+                            {{ props.deck.source.label }}
+                        </Link>
+                        <a
+                            v-else-if="props.deck.source.url"
+                            :href="props.deck.source.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/15"
+                        >
+                            <BookOpen class="h-3.5 w-3.5" />
+                            {{ props.deck.source.label }}
+                            <ExternalLink class="h-3 w-3" />
+                        </a>
+                        <span
+                            v-else
+                            class="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground"
+                        >
+                            <BookOpen class="h-3.5 w-3.5" />
+                            {{ props.deck.source.label }}
+                        </span>
+                    </div>
                 </section>
 
                 <header
@@ -156,6 +196,37 @@ const startPractice = (): void => {
                     >
                         {{ props.deck.description }}
                     </p>
+                    <div v-if="props.deck.source">
+                        <Link
+                            v-if="
+                                props.deck.source.url &&
+                                props.deck.source.kind === 'lesson'
+                            "
+                            :href="props.deck.source.url"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/15"
+                        >
+                            <BookOpen class="h-3.5 w-3.5" />
+                            {{ props.deck.source.label }}
+                        </Link>
+                        <a
+                            v-else-if="props.deck.source.url"
+                            :href="props.deck.source.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/15"
+                        >
+                            <BookOpen class="h-3.5 w-3.5" />
+                            {{ props.deck.source.label }}
+                            <ExternalLink class="h-3 w-3" />
+                        </a>
+                        <span
+                            v-else
+                            class="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground"
+                        >
+                            <BookOpen class="h-3.5 w-3.5" />
+                            {{ props.deck.source.label }}
+                        </span>
+                    </div>
                 </header>
 
                 <section

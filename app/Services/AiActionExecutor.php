@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Ai\Support\ExamDraftPresenter;
+use App\Ai\Support\StudyDeckDraftPresenter;
 use App\Enums\QuestionType;
+use App\Enums\StudyDeckStatus;
 use App\Exceptions\PendingAiActionException;
 use App\Models\ActivityTask;
 use App\Models\ActivityTaskScore;
@@ -27,12 +29,15 @@ use App\Models\Reward;
 use App\Models\Season;
 use App\Models\Section;
 use App\Models\Setting;
+use App\Models\StudyCard;
+use App\Models\StudyDeck;
 use App\Models\SupportTicket;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Notifications\StudentActivityNotification;
 use App\Services\Documents\DocumentExportService;
 use App\Services\Documents\PdfConversionException;
+use App\Study\StudyDeckAnalytics;
 use App\Support\GamificationSyncContext;
 use App\Support\PlatformMaintenance;
 use Carbon\Carbon;
@@ -94,6 +99,9 @@ class AiActionExecutor
             'manage_badges_rewards' => $this->prepareManageBadgesRewards($action),
             'manage_lesson' => $this->prepareManageLesson($action),
             'manage_lesson_quiz' => $this->prepareManageLessonQuiz($action),
+            'create_study_deck' => $this->prepareCreateStudyDeck($action),
+            'update_study_deck' => $this->prepareUpdateStudyDeck($action),
+            'delete_study_deck' => $this->prepareDeleteStudyDeck($action),
             'generate_exam_questions' => $this->prepareGenerateExamQuestions($action),
             'manage_maintenance' => $this->prepareManageMaintenance($action),
             'export_report' => $this->prepareExportReport($action),
@@ -1794,6 +1802,201 @@ class AiActionExecutor
             $quiz->save();
 
             return 'Quiz for lesson "'.$lesson->title."\" (ID {$lesson->id}) saved with ".count($payload['questions']).' question(s).';
+        };
+    }
+
+    /** @return Closure(): string */
+    private function prepareCreateStudyDeck(PendingAiAction $action): Closure
+    {
+        $payload = $action->payload;
+
+        return function () use ($action, $payload): string {
+            $cards = StudyDeckDraftPresenter::normalizeCards((array) ($payload['cards'] ?? []), 100);
+            if ($cards === []) {
+                throw new PendingAiActionException('Cannot create a study deck without at least 1 valid flashcard.', 422);
+            }
+
+            $statusValue = in_array($payload['status'] ?? null, ['draft', 'published', 'archived'], true)
+                ? (string) $payload['status']
+                : 'draft';
+            $status = StudyDeckStatus::from($statusValue);
+
+            $deck = StudyDeck::create([
+                'workspace_id' => $action->workspace_id,
+                'admin_id' => $action->user_id,
+                'title' => (string) ($payload['title'] ?? 'Untitled Study Deck'),
+                'subject' => isset($payload['subject']) && trim((string) $payload['subject']) !== ''
+                    ? trim((string) $payload['subject'])
+                    : null,
+                'description' => isset($payload['description']) && trim((string) $payload['description']) !== ''
+                    ? trim((string) $payload['description'])
+                    : null,
+                'status' => $status,
+                'source_type' => (string) ($payload['source_type'] ?? 'manual'),
+                'source_exam_id' => isset($payload['source_exam_id']) && (int) $payload['source_exam_id'] > 0 ? (int) $payload['source_exam_id'] : null,
+                'source_lesson_id' => isset($payload['source_lesson_id']) && (int) $payload['source_lesson_id'] > 0 ? (int) $payload['source_lesson_id'] : null,
+                'source_material_id' => isset($payload['source_material_id']) && (int) $payload['source_material_id'] > 0 ? (int) $payload['source_material_id'] : null,
+                'new_cards_per_day' => min(200, max(1, (int) ($payload['new_cards_per_day'] ?? 20))),
+                'reviews_per_day' => min(500, max(5, (int) ($payload['reviews_per_day'] ?? 100))),
+                'published_at' => $status === StudyDeckStatus::Published ? now() : null,
+            ]);
+
+            $sectionIds = collect((array) ($payload['section_ids'] ?? []))
+                ->map(static fn ($id): int => (int) $id)
+                ->filter(static fn (int $id): bool => $id > 0)
+                ->unique()
+                ->values()
+                ->all();
+
+            if ($sectionIds !== []) {
+                $validSectionIds = Section::query()
+                    ->withoutGlobalScope('workspace')
+                    ->where('workspace_id', $action->workspace_id)
+                    ->whereIn('id', $sectionIds)
+                    ->pluck('id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->values()
+                    ->all();
+                $deck->sections()->sync($validSectionIds);
+            }
+
+            foreach (array_values($cards) as $position => $cardData) {
+                $deck->cards()->create([
+                    'type' => (string) $cardData['type'],
+                    'front' => (string) $cardData['front'],
+                    'back' => $cardData['back'] ?? null,
+                    'options' => $cardData['options'] ?? null,
+                    'answer_text' => $cardData['answer_text'] ?? null,
+                    'explanation' => $cardData['explanation'] ?? null,
+                    'tags' => ! empty($cardData['tags']) ? $cardData['tags'] : null,
+                    'position' => $position,
+                ]);
+            }
+
+            StudyDeckAnalytics::forget((int) $deck->id);
+
+            return "Created study deck \"{$deck->title}\" (ID {$deck->id}) with ".count($cards).' flashcard(s).';
+        };
+    }
+
+    /** @return Closure(): string */
+    private function prepareUpdateStudyDeck(PendingAiAction $action): Closure
+    {
+        $payload = $action->payload;
+
+        return function () use ($action, $payload): string {
+            /** @var StudyDeck $deck */
+            $deck = $this->lockWorkspaceRecord(
+                StudyDeck::class,
+                (int) ($payload['deck_id'] ?? 0),
+                $action,
+                'The study deck no longer exists in this workspace.',
+            );
+
+            $this->assertUnchanged($deck, $payload['expected_updated_at'] ?? null);
+
+            $changes = is_array($payload['changes'] ?? null) ? $payload['changes'] : [];
+
+            if (array_key_exists('title', $changes)) {
+                $deck->title = (string) $changes['title'];
+            }
+            if (array_key_exists('subject', $changes)) {
+                $deck->subject = $changes['subject'];
+            }
+            if (array_key_exists('description', $changes)) {
+                $deck->description = $changes['description'];
+            }
+            if (array_key_exists('status', $changes) && in_array($changes['status'], ['draft', 'published', 'archived'], true)) {
+                $deck->status = StudyDeckStatus::from((string) $changes['status']);
+                if ($deck->status === StudyDeckStatus::Published && $deck->published_at === null) {
+                    $deck->published_at = now();
+                }
+            }
+            if (array_key_exists('new_cards_per_day', $changes)) {
+                $deck->new_cards_per_day = min(200, max(1, (int) $changes['new_cards_per_day']));
+            }
+            if (array_key_exists('reviews_per_day', $changes)) {
+                $deck->reviews_per_day = min(500, max(5, (int) $changes['reviews_per_day']));
+            }
+
+            $deck->save();
+
+            if (array_key_exists('section_ids', $changes) && is_array($changes['section_ids'])) {
+                $validSectionIds = Section::query()
+                    ->withoutGlobalScope('workspace')
+                    ->where('workspace_id', $action->workspace_id)
+                    ->whereIn('id', array_map('intval', $changes['section_ids']))
+                    ->pluck('id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->values()
+                    ->all();
+                $deck->sections()->sync($validSectionIds);
+            }
+
+            if (array_key_exists('cards', $changes) && is_array($changes['cards'])) {
+                $normalizedCards = StudyDeckDraftPresenter::normalizeCards($changes['cards'], 100);
+                if ($normalizedCards === []) {
+                    throw new PendingAiActionException('A study deck must include at least 1 valid flashcard.', 422);
+                }
+
+                $existingById = $deck->cards()->get()->keyBy('id');
+                $keptIds = [];
+
+                foreach (array_values($normalizedCards) as $position => $cardData) {
+                    $cardId = isset($cardData['id']) ? (int) $cardData['id'] : 0;
+                    $attributes = [
+                        'type' => (string) $cardData['type'],
+                        'front' => (string) $cardData['front'],
+                        'back' => $cardData['back'] ?? null,
+                        'options' => $cardData['options'] ?? null,
+                        'answer_text' => $cardData['answer_text'] ?? null,
+                        'explanation' => $cardData['explanation'] ?? null,
+                        'tags' => ! empty($cardData['tags']) ? $cardData['tags'] : null,
+                        'position' => $position,
+                    ];
+
+                    if ($cardId > 0 && $existingById->has($cardId)) {
+                        /** @var StudyCard $existing */
+                        $existing = $existingById->get($cardId);
+                        $existing->fill($attributes)->save();
+                        $keptIds[] = $existing->id;
+                    } else {
+                        $created = $deck->cards()->create($attributes);
+                        $keptIds[] = $created->id;
+                    }
+                }
+
+                $deck->cards()->whereNotIn('id', $keptIds)->delete();
+            }
+
+            StudyDeckAnalytics::forget((int) $deck->id);
+
+            return "Updated study deck \"{$deck->title}\" (ID {$deck->id}).";
+        };
+    }
+
+    /** @return Closure(): string */
+    private function prepareDeleteStudyDeck(PendingAiAction $action): Closure
+    {
+        $payload = $action->payload;
+
+        return function () use ($action, $payload): string {
+            /** @var StudyDeck $deck */
+            $deck = $this->lockWorkspaceRecord(
+                StudyDeck::class,
+                (int) ($payload['deck_id'] ?? 0),
+                $action,
+                'The study deck no longer exists in this workspace.',
+            );
+
+            $this->assertUnchanged($deck, $payload['expected_updated_at'] ?? null);
+
+            $title = $deck->title;
+            $deckId = (int) $deck->id;
+            $deck->delete();
+            StudyDeckAnalytics::forget($deckId);
+
+            return "Deleted study deck \"{$title}\" (ID {$deckId}).";
         };
     }
 }

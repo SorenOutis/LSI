@@ -348,6 +348,7 @@
         assignments_admin: { icon: 'file-text', label: 'Checking workspace assignments', write: false },
         announcements_admin: { icon: 'megaphone', label: 'Reading school announcements', write: false },
         materials_admin: { icon: 'book', label: 'Reading learning materials', write: false },
+        study_decks_admin: { icon: 'book', label: 'Checking workspace study decks', write: false },
         research_topic: { icon: 'globe', label: 'Researching the topic', write: false },
         activity_tasks_admin: { icon: 'file-text', label: 'Checking activity tasks', write: false },
         submissions_to_grade: { icon: 'file-text', label: 'Reviewing submissions to grade', write: false },
@@ -395,6 +396,9 @@
         reply_support_ticket: { icon: 'pen', label: 'Drafting support ticket reply', write: true },
         manage_lesson: { icon: 'book', label: 'Preparing lesson updates', write: true },
         manage_lesson_quiz: { icon: 'pen', label: 'Preparing lesson quiz updates', write: true },
+        create_study_deck: { icon: 'pen', label: 'Preparing study deck draft', write: true },
+        update_study_deck: { icon: 'pen', label: 'Preparing study deck updates', write: true },
+        delete_study_deck: { icon: 'shield', label: 'Preparing study deck removal', write: true },
         manage_maintenance: { icon: 'shield', label: 'Preparing maintenance mode review', write: true },
         export_report: { icon: 'file-text', label: 'Preparing downloadable report', write: true },
         create_document: { icon: 'file-text', label: 'Drafting document', write: true },
@@ -490,6 +494,17 @@
                     code: row.section ? truncate(row.section, 14) : null,
                     label: truncate(row.title, 32),
                     tag: row.status ? String(row.status) : null,
+                }));
+        }
+
+        if (toolName === 'study_decks_admin' && decoded && Array.isArray(decoded.decks)) {
+            return decoded.decks.slice(0, 2)
+                .filter((row) => row && row.title)
+                .map((row) => ({
+                    dot: 'amber',
+                    code: 'DECK',
+                    label: truncate(row.title, 32),
+                    tag: typeof row.cards_count === 'number' ? `${row.cards_count} cards` : (row.status || null),
                 }));
         }
 

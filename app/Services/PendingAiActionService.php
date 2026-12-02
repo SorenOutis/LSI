@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Ai\Support\ArtifactDraftPresenter;
 use App\Ai\Support\ExamDraftPresenter;
+use App\Ai\Support\StudyDeckDraftPresenter;
+use App\Enums\StudyDeckStatus;
 use App\Exceptions\PendingAiActionException;
 use App\Models\Announcement;
 use App\Models\Assignment;
@@ -11,8 +13,11 @@ use App\Models\ChatSession;
 use App\Models\Exam;
 use App\Models\PendingAiAction;
 use App\Models\Section;
+use App\Models\StudyCard;
+use App\Models\StudyDeck;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Study\StudyDeckAnalytics;
 use App\Support\WorkspaceContext;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
@@ -68,6 +73,9 @@ class PendingAiActionService
         'manage_badges_rewards',
         'manage_lesson',
         'manage_lesson_quiz',
+        'create_study_deck',
+        'update_study_deck',
+        'delete_study_deck',
         'generate_exam_questions',
         'manage_maintenance',
         'export_report',
@@ -211,6 +219,78 @@ class PendingAiActionService
                 ->where('workspace_id', $workspaceId)
                 ->where('user_id', $user->id)
                 ->where('action_type', 'create_exam')
+                ->where('status', PendingAiAction::STATUS_PENDING)
+                ->whereKeyNot($newAction->id)
+                ->when($chatSessionId, fn ($q) => $q->where('chat_session_id', $chatSessionId))
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->filter(function (PendingAiAction $candidate) use ($replacesActionPublicId, $normalizedTitle): bool {
+                    if ($replacesActionPublicId !== null && $replacesActionPublicId !== '' && $candidate->public_id === $replacesActionPublicId) {
+                        return true;
+                    }
+
+                    $candidateTitle = mb_strtolower(trim((string) ($candidate->payload['title'] ?? '')));
+
+                    return $normalizedTitle !== '' && $candidateTitle === $normalizedTitle;
+                });
+
+            if ($candidates->isEmpty()) {
+                return;
+            }
+
+            $maxPrevRevision = 1;
+            foreach ($candidates as $prior) {
+                $maxPrevRevision = max($maxPrevRevision, max(1, (int) ($prior->preview['revision'] ?? 1)));
+                $prior->forceFill([
+                    'status' => PendingAiAction::STATUS_REJECTED,
+                    'rejected_at' => now(),
+                ])->save();
+                $this->audit($prior, 'superseded_by_revision', [
+                    'superseded_by' => $newAction->public_id,
+                ]);
+            }
+
+            $lockedNew = PendingAiAction::query()->lockForUpdate()->find($newAction->id);
+            if (! $lockedNew || $lockedNew->status !== PendingAiAction::STATUS_PENDING) {
+                return;
+            }
+
+            $preview = is_array($lockedNew->preview) ? $lockedNew->preview : [];
+            $preview['revision'] = $maxPrevRevision + 1;
+            $payload = is_array($lockedNew->payload) ? $lockedNew->payload : [];
+            $newHash = $this->payloadHash($payload, $preview);
+
+            $lockedNew->forceFill([
+                'preview' => $preview,
+                'payload_hash' => $newHash,
+            ])->save();
+        });
+    }
+
+    /**
+     * Mark older pending `create_study_deck` actions superseded when Echo revises a staged draft
+     * in chat, carrying forward the incremented preview revision number.
+     */
+    public function supersedePendingStudyDeckDraft(
+        ?int $chatSessionId,
+        int $workspaceId,
+        User $user,
+        PendingAiAction $newAction,
+        ?string $replacesActionPublicId,
+        string $title,
+    ): void {
+        if ($newAction->action_type !== 'create_study_deck' || $workspaceId <= 0) {
+            return;
+        }
+
+        $normalizedTitle = mb_strtolower(trim($title));
+
+        DB::transaction(function () use ($chatSessionId, $workspaceId, $user, $newAction, $replacesActionPublicId, $normalizedTitle): void {
+            $candidates = PendingAiAction::query()
+                ->where('workspace_id', $workspaceId)
+                ->where('user_id', $user->id)
+                ->where('action_type', 'create_study_deck')
                 ->where('status', PendingAiAction::STATUS_PENDING)
                 ->whereKeyNot($newAction->id)
                 ->when($chatSessionId, fn ($q) => $q->where('chat_session_id', $chatSessionId))
@@ -1084,6 +1164,333 @@ class PendingAiActionService
         return PendingAiAction::query()->with('workspace:id,public_id,name')->findOrFail($action->id);
     }
 
+    /**
+     * Apply inline teacher edits to a staged study deck draft or its created workspace StudyDeck.
+     *
+     * @param  array<string, mixed>  $draft
+     * @param  array<string, mixed>  $auditMetadata
+     */
+    public function updateStudyDeckDraft(
+        PendingAiAction $action,
+        User $user,
+        ?string $nonce,
+        array $draft,
+        array $auditMetadata = [],
+    ): PendingAiAction {
+        $this->assertActor($action, $user);
+        $this->assertWorkspaceAccess($user, (int) $action->workspace_id);
+
+        if (! in_array($action->action_type, ['create_study_deck', 'update_study_deck'], true)) {
+            throw new PendingAiActionException('Only study deck drafts can be edited inline.', 422);
+        }
+
+        if ($action->status === PendingAiAction::STATUS_PENDING) {
+            if (! is_string($nonce) || $nonce === '') {
+                throw new PendingAiActionException('The approval token is invalid. Refresh the action and try again.', 403);
+            }
+            $this->assertIntegrity($action, $nonce);
+        } elseif ($action->status !== PendingAiAction::STATUS_EXECUTED) {
+            throw new PendingAiActionException("This action is already {$action->status}.", 409);
+        }
+
+        $existingPayload = is_array($action->payload) ? $action->payload : [];
+        $targetDeck = null;
+
+        if ($action->action_type === 'update_study_deck') {
+            $targetDeckId = (int) ($existingPayload['deck_id'] ?? 0);
+            $targetDeck = StudyDeck::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $action->workspace_id)
+                ->find($targetDeckId);
+
+            if (! $targetDeck) {
+                throw new PendingAiActionException('The target study deck no longer exists in this workspace.', 404);
+            }
+
+            $hydrated = StudyDeckDraftPresenter::hydrateFromLiveDeck($targetDeck, $existingPayload);
+            if ($action->status === PendingAiAction::STATUS_PENDING && is_array($existingPayload['changes'] ?? null)) {
+                $hydrated = array_merge($hydrated, $existingPayload['changes']);
+            }
+            $existingPayload = $hydrated;
+        } elseif ($action->status === PendingAiAction::STATUS_EXECUTED && is_string($action->result)) {
+            if (preg_match('/\(ID\s+(\d+)\)/i', $action->result, $matches) === 1) {
+                $targetDeck = StudyDeck::query()
+                    ->withoutGlobalScope('workspace')
+                    ->where('workspace_id', $action->workspace_id)
+                    ->find((int) $matches[1]);
+            }
+        }
+
+        $title = Str::limit(trim((string) ($draft['title'] ?? $existingPayload['title'] ?? '')), 160, '');
+        if ($title === '') {
+            throw new PendingAiActionException('Study deck title is required.', 422);
+        }
+
+        $subjectRaw = array_key_exists('subject', $draft)
+            ? trim((string) ($draft['subject'] ?? ''))
+            : trim((string) ($existingPayload['subject'] ?? ''));
+        $subject = $subjectRaw !== '' ? Str::limit($subjectRaw, 100, '') : null;
+
+        $descriptionRaw = array_key_exists('description', $draft)
+            ? trim((string) ($draft['description'] ?? ''))
+            : trim((string) ($existingPayload['description'] ?? ''));
+        $description = $descriptionRaw !== '' ? Str::limit($descriptionRaw, 5000, '') : null;
+
+        $deckStatus = array_key_exists('status', $draft)
+            ? (trim((string) ($draft['status'] ?? '')) ?: 'draft')
+            : (string) ($existingPayload['status'] ?? 'draft');
+        if (! in_array($deckStatus, ['draft', 'published', 'archived'], true)) {
+            $deckStatus = 'draft';
+        }
+
+        $newCardsPerDay = array_key_exists('new_cards_per_day', $draft)
+            ? min(200, max(1, (int) $draft['new_cards_per_day']))
+            : min(200, max(1, (int) ($existingPayload['new_cards_per_day'] ?? 20)));
+
+        $reviewsPerDay = array_key_exists('reviews_per_day', $draft)
+            ? min(500, max(5, (int) $draft['reviews_per_day']))
+            : min(500, max(5, (int) ($existingPayload['reviews_per_day'] ?? 100)));
+
+        $sectionIds = collect((array) ($existingPayload['section_ids'] ?? []))
+            ->map(static fn ($id): int => (int) $id)
+            ->filter(static fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if (array_key_exists('section_ids', $draft) && is_array($draft['section_ids'])) {
+            $requestedIds = collect($draft['section_ids'])
+                ->map(static fn ($id): int => (int) $id)
+                ->filter(static fn (int $id): bool => $id > 0)
+                ->unique()
+                ->values()
+                ->all();
+
+            if ($requestedIds === []) {
+                $sectionIds = [];
+            } else {
+                $validIds = Section::query()
+                    ->withoutGlobalScope('workspace')
+                    ->where('workspace_id', $action->workspace_id)
+                    ->whereIn('id', $requestedIds)
+                    ->pluck('id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->values()
+                    ->all();
+
+                if (count($validIds) !== count($requestedIds)) {
+                    throw new PendingAiActionException('One or more selected sections do not exist in this workspace.', 422);
+                }
+
+                $sectionIds = $validIds;
+            }
+        }
+
+        $cards = StudyDeckDraftPresenter::normalizeCards(
+            is_array($draft['cards'] ?? null) ? $draft['cards'] : (array) ($existingPayload['cards'] ?? []),
+            100,
+        );
+
+        if ($cards === []) {
+            throw new PendingAiActionException('A study deck must include at least 1 valid flashcard.', 422);
+        }
+
+        $newPayload = [
+            'title' => $title,
+            'subject' => $subject,
+            'description' => $description,
+            'status' => $deckStatus,
+            'section_ids' => $sectionIds,
+            'new_cards_per_day' => $newCardsPerDay,
+            'reviews_per_day' => $reviewsPerDay,
+            'source_type' => (string) ($existingPayload['source_type'] ?? 'manual'),
+            'source_exam_id' => $existingPayload['source_exam_id'] ?? null,
+            'source_lesson_id' => $existingPayload['source_lesson_id'] ?? null,
+            'source_material_id' => $existingPayload['source_material_id'] ?? null,
+            'cards' => $cards,
+        ];
+
+        $policyEvaluation = ($this->policyEngine ?? app(AiPolicyEngineService::class))->evaluateAction(
+            'create_study_deck',
+            $newPayload,
+            $user,
+            (int) $action->workspace_id,
+        );
+
+        if (! $policyEvaluation->allowed) {
+            throw new PendingAiActionException(
+                $policyEvaluation->reason ?: 'The proposed study deck draft violates platform safety policies.',
+                422,
+            );
+        }
+
+        $action->loadMissing('workspace:id,name');
+        $workspaceName = $action->workspace?->name ?? 'Active Workspace';
+        $sectionsLabel = StudyDeckDraftPresenter::resolveSectionsLabel($sectionIds, (int) $action->workspace_id);
+        $newChanges = StudyDeckDraftPresenter::buildChangesPreview($newPayload, $sectionsLabel, $workspaceName);
+
+        $expired = DB::transaction(function () use (
+            $action,
+            $user,
+            $nonce,
+            $newPayload,
+            $newChanges,
+            $policyEvaluation,
+            $targetDeck,
+            $auditMetadata,
+        ): bool {
+            $locked = PendingAiAction::query()->lockForUpdate()->findOrFail($action->id);
+            $this->assertActor($locked, $user);
+
+            if ($locked->status === PendingAiAction::STATUS_PENDING) {
+                $this->assertIntegrity($locked, (string) $nonce);
+
+                if ($locked->expires_at->isPast()) {
+                    $locked->forceFill(['status' => PendingAiAction::STATUS_EXPIRED])->save();
+                    $this->audit($locked, 'expired', $auditMetadata);
+
+                    return true;
+                }
+
+                $preview = is_array($locked->preview) ? $locked->preview : [];
+                $preview['revision'] = max(1, (int) ($preview['revision'] ?? 1)) + 1;
+                $preview['changes'] = $newChanges;
+                $preview['policy'] = $policyEvaluation->policyCode;
+                $preview['policy_checks'] = $policyEvaluation->checks;
+
+                $storedPayload = $locked->action_type === 'update_study_deck'
+                    ? [
+                        'deck_id' => (int) ($locked->payload['deck_id'] ?? $targetDeck?->id ?? 0),
+                        'expected_updated_at' => $locked->payload['expected_updated_at'] ?? null,
+                        'changes' => $newPayload,
+                    ]
+                    : $newPayload;
+
+                $newNonce = Str::random(64);
+                $locked->forceFill([
+                    'title' => ($locked->action_type === 'update_study_deck' ? 'Update study deck: ' : 'Create study deck: ').$newPayload['title'],
+                    'summary' => sprintf(
+                        '%s %s study deck "%s" (%d flashcard%s).',
+                        $locked->action_type === 'update_study_deck' ? 'Update' : 'Create',
+                        $newPayload['status'],
+                        $newPayload['title'],
+                        count($newPayload['cards']),
+                        count($newPayload['cards']) === 1 ? '' : 's',
+                    ),
+                    'payload' => $storedPayload,
+                    'preview' => $preview,
+                    'payload_hash' => $this->payloadHash($storedPayload, $preview),
+                    'nonce_ciphertext' => Crypt::encryptString($newNonce),
+                    'expires_at' => now()->addMinutes(self::EXPIRATION_MINUTES),
+                ])->save();
+
+                $this->audit($locked, 'study_deck_draft_edited', array_merge($auditMetadata, [
+                    'revision' => $preview['revision'],
+                    'cards' => count($newPayload['cards']),
+                ]));
+
+                return false;
+            }
+
+            if ($locked->status !== PendingAiAction::STATUS_EXECUTED) {
+                throw new PendingAiActionException("This action is already {$locked->status}.", 409);
+            }
+
+            if (! $targetDeck) {
+                throw new PendingAiActionException('The created study deck could not be found in this workspace.', 404);
+            }
+
+            $lockedDeck = StudyDeck::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $locked->workspace_id)
+                ->lockForUpdate()
+                ->find($targetDeck->id);
+
+            if (! $lockedDeck) {
+                throw new PendingAiActionException('The created study deck no longer exists.', 404);
+            }
+
+            $lockedDeck->title = $newPayload['title'];
+            $lockedDeck->subject = $newPayload['subject'];
+            $lockedDeck->description = $newPayload['description'];
+            $lockedDeck->status = StudyDeckStatus::from($newPayload['status']);
+            $lockedDeck->new_cards_per_day = $newPayload['new_cards_per_day'];
+            $lockedDeck->reviews_per_day = $newPayload['reviews_per_day'];
+            if ($lockedDeck->status === StudyDeckStatus::Published && $lockedDeck->published_at === null) {
+                $lockedDeck->published_at = now();
+            }
+            $lockedDeck->save();
+
+            $lockedDeck->sections()->sync($newPayload['section_ids']);
+            $this->syncStudyDeckCards($lockedDeck, $newPayload['cards']);
+            StudyDeckAnalytics::forget((int) $lockedDeck->id);
+
+            $preview = is_array($locked->preview) ? $locked->preview : [];
+            $preview['revision'] = max(1, (int) ($preview['revision'] ?? 1)) + 1;
+            $preview['changes'] = $newChanges;
+
+            $locked->forceFill([
+                'title' => ($locked->action_type === 'update_study_deck' ? 'Update study deck: ' : 'Create study deck: ').$newPayload['title'],
+                'payload' => $locked->action_type === 'update_study_deck'
+                    ? ['deck_id' => $lockedDeck->id, 'changes' => $newPayload]
+                    : $newPayload,
+                'preview' => $preview,
+            ])->save();
+
+            $this->audit($locked, 'created_study_deck_edited_from_canvas', array_merge($auditMetadata, [
+                'deck_id' => $lockedDeck->id,
+                'revision' => $preview['revision'],
+                'cards' => count($newPayload['cards']),
+            ]));
+
+            return false;
+        });
+
+        if ($expired) {
+            throw new PendingAiActionException('This approval request expired. Ask Echo to prepare it again.', 410);
+        }
+
+        return PendingAiAction::query()->with('workspace:id,public_id,name')->findOrFail($action->id);
+    }
+
+    /**
+     * Sync StudyCard rows in-place so existing student review states are preserved
+     * when cards are edited or reordered from the Study Deck Preview canvas.
+     *
+     * @param  list<array<string, mixed>>  $cards
+     */
+    private function syncStudyDeckCards(StudyDeck $deck, array $cards): void
+    {
+        $existingById = $deck->cards()->get()->keyBy('id');
+        $keptIds = [];
+
+        foreach (array_values($cards) as $position => $cardData) {
+            $cardId = isset($cardData['id']) ? (int) $cardData['id'] : 0;
+            $attributes = [
+                'type' => (string) $cardData['type'],
+                'front' => (string) $cardData['front'],
+                'back' => $cardData['back'] ?? null,
+                'options' => $cardData['options'] ?? null,
+                'answer_text' => $cardData['answer_text'] ?? null,
+                'explanation' => $cardData['explanation'] ?? null,
+                'tags' => ! empty($cardData['tags']) ? $cardData['tags'] : null,
+                'position' => $position,
+            ];
+
+            if ($cardId > 0 && $existingById->has($cardId)) {
+                /** @var StudyCard $existing */
+                $existing = $existingById->get($cardId);
+                $existing->fill($attributes)->save();
+                $keptIds[] = $existing->id;
+            } else {
+                $created = $deck->cards()->create($attributes);
+                $keptIds[] = $created->id;
+            }
+        }
+
+        $deck->cards()->whereNotIn('id', $keptIds)->delete();
+    }
+
     /** @return array<string, mixed> */
     public function present(PendingAiAction $action): array
     {
@@ -1120,6 +1527,7 @@ class PendingAiActionService
             ] : null,
             'changes' => $action->preview['changes'] ?? [],
             'examDraft' => ExamDraftPresenter::present($action),
+            'studyDeckDraft' => StudyDeckDraftPresenter::present($action),
             'artifactDraft' => ArtifactDraftPresenter::present($action),
             'createdAt' => $action->created_at?->toIso8601String(),
             'expiresAt' => $action->expires_at?->toIso8601String(),

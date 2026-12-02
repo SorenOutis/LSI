@@ -94,6 +94,18 @@
                 advancedExamSettingsOpen: false,
                 blockedStudentSearch: '',
 
+                studyDeckPreviewOpen: false,
+                studyDeckPreviewActionId: null,
+                studyDeckPreviewTab: 'key',
+                studyDeckPreviewIndex: 0,
+                studyDeckPreviewFlipped: false,
+                studyDeckEditor: null,
+                studyDeckDraftDirty: false,
+                studyDeckSaving: false,
+                studyDeckSaveMessage: null,
+                studyDeckSaveError: null,
+                seenStudyDeckActionIds: [],
+
                 isEmbedded: new URLSearchParams(window.location.search).has('embed'),
 
                 autoApprove: false,
@@ -112,6 +124,7 @@
                 _mentionTimer: null,
                 slashCommands: [
                     { key: 'quiz', command: '/quiz', label: 'Draft Quiz', description: 'Create a draft quiz with questions', template: 'Create a 20-minute draft quiz for [section] with 5 multiple-choice questions.' },
+                    { key: 'flashcards', command: '/flashcards', label: 'Draft Study Deck', description: 'Create a spaced-repetition flashcard deck', template: 'Create a study deck titled [title] for [subject] with 6 mixed flashcards (multiple choice, cloze, true/false, and identification).' },
                     { key: 'announcement', command: '/announcement', label: 'Post Announcement', description: 'Draft a student announcement', template: 'Draft an announcement for students about [topic].' },
                     { key: 'assignment', command: '/assignment', label: 'Create Assignment', description: 'Stage a new assignment', template: 'Create an assignment titled [title] worth [points] points due [due date].' },
                     { key: 'overview', command: '/overview', label: 'Workspace Pulse', description: 'Students, sections & exams summary', template: 'Give me a quick overview of students, active sections, exams, and pending grading.' },
@@ -492,6 +505,7 @@
                     this.messages = [];
                     this.aiActions = [];
                     this.resetExamPreviewState();
+                    this.resetStudyDeckPreviewState();
                     this.resetArtifactPreviewState();
                     this.cancelEditMessage();
                     this.closeComposerMenu();
@@ -552,6 +566,7 @@
                     this.messages = [];
                     this.aiActions = [];
                     this.resetExamPreviewState();
+                    this.resetStudyDeckPreviewState();
                     this.resetArtifactPreviewState();
                     this.cancelEditMessage();
                     this.closeComposerMenu();
@@ -704,6 +719,7 @@
                                 };
                             });
                             this.syncExamPreviewAfterActionsLoaded();
+                            this.syncStudyDeckPreviewAfterActionsLoaded();
                             this.syncArtifactPreviewAfterActionsLoaded();
                         }
                     } catch (e) {
@@ -1081,7 +1097,8 @@
                         'award_student_xp', 'record_grade', 'update_grade', 'delete_grade',
                         'grade_submission', 'record_activity_task_score',
                         'generate_exam_questions', 'manage_maintenance', 'export_report',
-                        'create_document'
+                        'create_document',
+                        'create_study_deck', 'update_study_deck', 'delete_study_deck'
                     ].includes(toolName);
 
                     if (isStagingTool) {
@@ -1137,10 +1154,15 @@
                                 inList.status = data.data.status;
                                 inList.result = data.data.result;
                                 inList.examDraft = data.data.examDraft || inList.examDraft;
+                                inList.studyDeckDraft = data.data.studyDeckDraft || inList.studyDeckDraft;
                             }
                             action.examDraft = data.data.examDraft || action.examDraft;
+                            action.studyDeckDraft = data.data.studyDeckDraft || action.studyDeckDraft;
                             if (this.examPreviewActionId === action.id) {
                                 this.syncExamEditorFromAction(action, true);
+                            }
+                            if (this.studyDeckPreviewActionId === action.id) {
+                                this.syncStudyDeckEditorFromAction(action, true);
                             }
                             this.handleActionApproved(action);
                         } else {
@@ -1282,10 +1304,15 @@
                             if (inList) {
                                 inList.status = data.data.status;
                                 inList.examDraft = data.data.examDraft || inList.examDraft;
+                                inList.studyDeckDraft = data.data.studyDeckDraft || inList.studyDeckDraft;
                             }
                             action.examDraft = data.data.examDraft || action.examDraft;
+                            action.studyDeckDraft = data.data.studyDeckDraft || action.studyDeckDraft;
                             if (this.examPreviewActionId === action.id) {
                                 this.syncExamEditorFromAction(action, true);
+                            }
+                            if (this.studyDeckPreviewActionId === action.id) {
+                                this.syncStudyDeckEditorFromAction(action, true);
                             }
                         } else {
                             action.error = res.status === 409
@@ -2309,6 +2336,7 @@
                     const target = action && action.examDraft ? action : this.latestExamAction;
                     if (!target || !target.examDraft) return;
                     this.artifactPreviewOpen = false;
+                    this.studyDeckPreviewOpen = false;
                     this.syncExamEditorFromAction(target, false);
                     this.examPreviewOpen = true;
                     if (typeof window !== 'undefined' && window.innerWidth < 1360) {
@@ -3132,7 +3160,7 @@
 
                     document.addEventListener('keydown', (event) => {
                         if (event.key === 'Escape') {
-                            if (this.composerMenuOpen || this.artifactPreviewOpen || this.examPreviewOpen || this.advancedExamSettingsOpen) {
+                            if (this.composerMenuOpen || this.artifactPreviewOpen || this.examPreviewOpen || this.studyDeckPreviewOpen || this.advancedExamSettingsOpen) {
                                 return;
                             }
 
@@ -3196,6 +3224,7 @@
                     const artifact = this.getMessageArtifact(msg);
                     if (!artifact) return;
                     this.examPreviewOpen = false;
+                    this.studyDeckPreviewOpen = false;
                     this.artifactPreviewActionId = null;
                     this.activeMessageArtifact = artifact;
                     this.artifactEditor = { ...artifact, revision: 1 };
@@ -3249,7 +3278,7 @@
                         }
                     });
 
-                    if (unseenPending && !this.examPreviewOpen) {
+                    if (unseenPending && !this.examPreviewOpen && !this.studyDeckPreviewOpen) {
                         this.openArtifactPreview(unseenPending);
                     }
                 },
@@ -3258,6 +3287,7 @@
                     const target = action && action.artifactDraft ? action : this.latestArtifactAction;
                     if (!target || !target.artifactDraft) return;
                     this.examPreviewOpen = false;
+                    this.studyDeckPreviewOpen = false;
                     this.activeMessageArtifact = null;
                     this.artifactPreviewActionId = target.id;
                     this.artifactEditor = { ...target.artifactDraft };
@@ -3377,6 +3407,455 @@
                     a.click();
                     document.body.removeChild(a);
                     URL.revokeObjectURL(url);
+                },
+
+                // Study Deck Draft Canvas & Inline Editor -----------------------
+                get latestStudyDeckAction() {
+                    return (this.aiActions || []).find((a) => Boolean(a && a.studyDeckDraft)) || null;
+                },
+
+                get activeStudyDeckAction() {
+                    if (this.studyDeckPreviewActionId) {
+                        const match = (this.aiActions || []).find((a) => a && a.id === this.studyDeckPreviewActionId && a.studyDeckDraft);
+                        if (match) return match;
+                    }
+                    return this.latestStudyDeckAction;
+                },
+
+                get canEditStudyDeckDraft() {
+                    const action = this.activeStudyDeckAction;
+                    if (!action) return false;
+                    if (action.status === 'pending') return Boolean(action.nonce);
+                    return action.status === 'executed' && Boolean(action.studyDeckDraft?.createdDeckId || action.studyDeckDraft?.targetDeckId);
+                },
+
+                get activePreviewStudyCard() {
+                    const cards = Array.isArray(this.studyDeckEditor?.cards) ? this.studyDeckEditor.cards : [];
+                    if (cards.length === 0) return null;
+                    const idx = Math.max(0, Math.min(this.studyDeckPreviewIndex, cards.length - 1));
+                    return cards[idx] || null;
+                },
+
+                resetStudyDeckPreviewState() {
+                    this.studyDeckPreviewOpen = false;
+                    this.studyDeckPreviewActionId = null;
+                    this.studyDeckPreviewTab = 'key';
+                    this.studyDeckPreviewIndex = 0;
+                    this.studyDeckPreviewFlipped = false;
+                    this.studyDeckEditor = null;
+                    this.studyDeckDraftDirty = false;
+                    this.studyDeckSaving = false;
+                    this.studyDeckSaveMessage = null;
+                    this.studyDeckSaveError = null;
+                    this.seenStudyDeckActionIds = [];
+                },
+
+                cloneStudyDeckDraft(draft) {
+                    if (!draft) return null;
+                    const cards = (Array.isArray(draft.cards) ? draft.cards : []).map((c, idx) => ({
+                        _uid: 'sd_' + idx + '_' + Math.random().toString(36).slice(2, 7),
+                        id: c.id || null,
+                        type: c.type || 'basic',
+                        front: c.front || '',
+                        back: c.back || '',
+                        answer_text: c.answer_text || '',
+                        explanation: c.explanation || '',
+                        tags: Array.isArray(c.tags) ? [...c.tags] : [],
+                        options: Array.isArray(c.options)
+                            ? c.options.map((o) => ({
+                                label: o.label || '',
+                                text: o.text || '',
+                                is_correct: Boolean(o.is_correct),
+                            }))
+                            : [],
+                    }));
+
+                    return {
+                        ...draft,
+                        title: draft.title || '',
+                        subject: draft.subject || '',
+                        description: draft.description || '',
+                        deckStatus: draft.deckStatus || 'draft',
+                        sectionIds: Array.isArray(draft.sectionIds) ? draft.sectionIds.map((id) => Number(id)) : [],
+                        newCardsPerDay: Math.max(1, parseInt(draft.newCardsPerDay, 10) || 20),
+                        reviewsPerDay: Math.max(5, parseInt(draft.reviewsPerDay, 10) || 100),
+                        cards,
+                    };
+                },
+
+                syncStudyDeckEditorFromAction(action, force = false) {
+                    if (!action || !action.studyDeckDraft) return;
+                    const sameAction = this.studyDeckPreviewActionId === action.id;
+                    const sameRev = this.studyDeckEditor
+                        && this.studyDeckEditor.revision === action.studyDeckDraft.revision
+                        && this.studyDeckEditor.status === action.status;
+                    if (!force && sameAction && sameRev && this.studyDeckDraftDirty) {
+                        return;
+                    }
+                    this.studyDeckPreviewActionId = action.id;
+                    this.studyDeckEditor = this.cloneStudyDeckDraft(action.studyDeckDraft);
+                    this.studyDeckDraftDirty = false;
+                    this.studyDeckSaveError = null;
+                    if (this.studyDeckPreviewIndex >= (this.studyDeckEditor?.cards?.length || 1)) {
+                        this.studyDeckPreviewIndex = 0;
+                    }
+                    this.studyDeckPreviewFlipped = false;
+                },
+
+                syncStudyDeckPreviewAfterActionsLoaded() {
+                    const deckActions = (this.aiActions || []).filter((a) => a && a.studyDeckDraft);
+                    if (deckActions.length === 0) return;
+
+                    const hadSeenAny = this.seenStudyDeckActionIds.length > 0;
+                    const unseenPending = deckActions.find(
+                        (a) => a.status === 'pending' && !this.seenStudyDeckActionIds.includes(a.id)
+                    );
+                    const unseenUpdated = deckActions.find(
+                        (a) => a.status !== 'rejected' && !this.seenStudyDeckActionIds.includes(a.id)
+                    );
+
+                    deckActions.forEach((a) => {
+                        if (!this.seenStudyDeckActionIds.includes(a.id)) {
+                            this.seenStudyDeckActionIds.push(a.id);
+                        }
+                    });
+
+                    if (unseenPending) {
+                        this.openStudyDeckPreview(unseenPending);
+                        return;
+                    }
+
+                    if (hadSeenAny && unseenUpdated) {
+                        this.openStudyDeckPreview(unseenUpdated);
+                        return;
+                    }
+
+                    if (this.studyDeckPreviewActionId) {
+                        const current = deckActions.find((a) => a.id === this.studyDeckPreviewActionId);
+                        if (current) {
+                            this.syncStudyDeckEditorFromAction(current, false);
+                        }
+                    }
+                },
+
+                openStudyDeckPreview(action) {
+                    const target = action && action.studyDeckDraft ? action : this.latestStudyDeckAction;
+                    if (!target || !target.studyDeckDraft) return;
+                    this.examPreviewOpen = false;
+                    this.artifactPreviewOpen = false;
+                    this.syncStudyDeckEditorFromAction(target, false);
+                    this.studyDeckPreviewOpen = true;
+                    if (typeof window !== 'undefined' && window.innerWidth < 1360) {
+                        this.sidebarOpen = false;
+                    }
+                },
+
+                closeStudyDeckPreview() {
+                    this.studyDeckPreviewOpen = false;
+                },
+
+                toggleStudyDeckPreview() {
+                    if (this.studyDeckPreviewOpen) {
+                        this.closeStudyDeckPreview();
+                    } else {
+                        this.openStudyDeckPreview(this.activeStudyDeckAction);
+                    }
+                },
+
+                markStudyDeckDirty() {
+                    this.studyDeckDraftDirty = true;
+                    this.studyDeckSaveMessage = null;
+                    this.studyDeckSaveError = null;
+                },
+
+                resetStudyDeckEditor() {
+                    const action = this.activeStudyDeckAction;
+                    if (!action) return;
+                    this.syncStudyDeckEditorFromAction(action, true);
+                    this.studyDeckSaveMessage = null;
+                    this.studyDeckSaveError = null;
+                },
+
+                toggleStudyDeckSection(sectionId) {
+                    if (!this.studyDeckEditor || !this.canEditStudyDeckDraft) return;
+                    const id = Number(sectionId);
+                    const current = Array.isArray(this.studyDeckEditor.sectionIds) ? [...this.studyDeckEditor.sectionIds] : [];
+                    const idx = current.indexOf(id);
+                    if (idx >= 0) {
+                        current.splice(idx, 1);
+                    } else {
+                        current.push(id);
+                    }
+                    this.studyDeckEditor.sectionIds = current;
+                    this.markStudyDeckDirty();
+                },
+
+                computedStudyDeckPracticeCount() {
+                    const cards = Array.isArray(this.studyDeckEditor?.cards) ? this.studyDeckEditor.cards : [];
+                    return cards.filter((c) => ['multiple_choice', 'true_false', 'identification'].includes(c.type)).length;
+                },
+
+                addStudyDeckCard(type = 'basic') {
+                    if (!this.studyDeckEditor || !this.canEditStudyDeckDraft) return;
+                    const item = {
+                        _uid: 'sd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                        id: null,
+                        type,
+                        front: type === 'cloze' ? 'HTTP runs on port {' + '{c1::80}} by default.' : '',
+                        back: type === 'true_false' ? 'True' : '',
+                        answer_text: type === 'true_false' ? 'True' : '',
+                        explanation: '',
+                        tags: [],
+                        options: type === 'multiple_choice'
+                            ? [
+                                { label: 'A', text: '', is_correct: true },
+                                { label: 'B', text: '', is_correct: false },
+                                { label: 'C', text: '', is_correct: false },
+                                { label: 'D', text: '', is_correct: false },
+                            ]
+                            : (type === 'true_false'
+                                ? [
+                                    { label: 'A', text: 'True', is_correct: true },
+                                    { label: 'B', text: 'False', is_correct: false },
+                                ]
+                                : []),
+                    };
+                    this.studyDeckEditor.cards.push(item);
+                    this.markStudyDeckDirty();
+                },
+
+                changeStudyDeckCardType(index, newType) {
+                    const card = this.studyDeckEditor?.cards?.[index];
+                    if (!card || !this.canEditStudyDeckDraft) return;
+                    card.type = newType;
+                    if (newType === 'multiple_choice' && (!Array.isArray(card.options) || card.options.length < 2)) {
+                        card.options = [
+                            { label: 'A', text: card.back || '', is_correct: true },
+                            { label: 'B', text: '', is_correct: false },
+                            { label: 'C', text: '', is_correct: false },
+                            { label: 'D', text: '', is_correct: false },
+                        ];
+                    } else if (newType === 'true_false') {
+                        const isFalse = String(card.answer_text || '').toLowerCase() === 'false';
+                        card.options = [
+                            { label: 'A', text: 'True', is_correct: !isFalse },
+                            { label: 'B', text: 'False', is_correct: isFalse },
+                        ];
+                        card.answer_text = isFalse ? 'False' : 'True';
+                        card.back = card.answer_text;
+                    }
+                    this.markStudyDeckDirty();
+                },
+
+                moveStudyDeckCard(index, delta) {
+                    const cards = this.studyDeckEditor?.cards;
+                    if (!Array.isArray(cards) || !this.canEditStudyDeckDraft) return;
+                    const nextIndex = index + delta;
+                    if (nextIndex < 0 || nextIndex >= cards.length) return;
+                    const [moved] = cards.splice(index, 1);
+                    cards.splice(nextIndex, 0, moved);
+                    this.markStudyDeckDirty();
+                },
+
+                removeStudyDeckCard(index) {
+                    const cards = this.studyDeckEditor?.cards;
+                    if (!Array.isArray(cards) || !this.canEditStudyDeckDraft || cards.length <= 1) return;
+                    cards.splice(index, 1);
+                    if (this.studyDeckPreviewIndex >= cards.length) {
+                        this.studyDeckPreviewIndex = Math.max(0, cards.length - 1);
+                    }
+                    this.markStudyDeckDirty();
+                },
+
+                addStudyDeckOption(cardIndex) {
+                    const card = this.studyDeckEditor?.cards?.[cardIndex];
+                    if (!card || !this.canEditStudyDeckDraft) return;
+                    card.options = Array.isArray(card.options) ? card.options : [];
+                    if (card.options.length >= 6) return;
+                    const label = String.fromCharCode(65 + card.options.length);
+                    card.options.push({ label, text: '', is_correct: false });
+                    this.markStudyDeckDirty();
+                },
+
+                removeStudyDeckOption(cardIndex, optIndex) {
+                    const card = this.studyDeckEditor?.cards?.[cardIndex];
+                    if (!card || !Array.isArray(card.options) || card.options.length <= 2) return;
+                    const wasCorrect = Boolean(card.options[optIndex]?.is_correct);
+                    card.options.splice(optIndex, 1);
+                    if (wasCorrect && card.options.length > 0) {
+                        card.options[0].is_correct = true;
+                    }
+                    this.markStudyDeckDirty();
+                },
+
+                setStudyDeckCorrectOption(cardIndex, optIndex) {
+                    const card = this.studyDeckEditor?.cards?.[cardIndex];
+                    if (!card || !Array.isArray(card.options) || !this.canEditStudyDeckDraft) return;
+                    card.options.forEach((opt, i) => {
+                        opt.is_correct = i === optIndex;
+                    });
+                    const chosen = card.options[optIndex];
+                    if (chosen) {
+                        card.answer_text = String.fromCharCode(65 + optIndex);
+                        card.back = chosen.text || '';
+                    }
+                    this.markStudyDeckDirty();
+                },
+
+                setStudyDeckTrueFalse(cardIndex, isTrue) {
+                    const card = this.studyDeckEditor?.cards?.[cardIndex];
+                    if (!card || !this.canEditStudyDeckDraft) return;
+                    card.options = [
+                        { label: 'A', text: 'True', is_correct: Boolean(isTrue) },
+                        { label: 'B', text: 'False', is_correct: !isTrue },
+                    ];
+                    card.answer_text = isTrue ? 'True' : 'False';
+                    card.back = card.answer_text;
+                    this.markStudyDeckDirty();
+                },
+
+                maskStudyDeckCloze(raw) {
+                    return String(raw || '')
+                        .replace(/\{\{c\d+::(.*?)(?:::(.*?))?\}\}/gs, (_m, _ans, hint) => `[${(hint || '').trim() || '...'}]`)
+                        .replace(/\{\{(?!c\d+::)([^{}]+?)\}\}/g, '[...]');
+                },
+
+                revealStudyDeckCloze(raw) {
+                    return String(raw || '')
+                        .replace(/\{\{c\d+::(.*?)(?:::(.*?))?\}\}/gs, '$1')
+                        .replace(/\{\{(?!c\d+::)([^{}]+?)\}\}/g, '$1');
+                },
+
+                studyDeckPreviewCardPrompt(card) {
+                    if (!card) return '';
+                    return card.type === 'cloze' ? this.maskStudyDeckCloze(card.front) : (card.front || '');
+                },
+
+                studyDeckPreviewCardAnswer(card) {
+                    if (!card) return '';
+                    if (card.type === 'cloze') {
+                        const revealed = this.revealStudyDeckCloze(card.front);
+                        return card.back ? (revealed + '\n\n' + card.back) : revealed;
+                    }
+                    if (card.type === 'multiple_choice' || card.type === 'true_false') {
+                        const correct = (card.options || []).find((o) => o && o.is_correct);
+                        if (correct && correct.text) return correct.text;
+                    }
+                    if (card.type === 'identification' && card.answer_text) {
+                        return String(card.answer_text).replace(/\|/g, ' or ');
+                    }
+                    return card.back || card.answer_text || '';
+                },
+
+                stepStudyDeckPreview(delta) {
+                    const total = (this.studyDeckEditor?.cards || []).length;
+                    if (total === 0) return;
+                    const next = Math.max(0, Math.min(total - 1, this.studyDeckPreviewIndex + delta));
+                    this.studyDeckPreviewIndex = next;
+                    this.studyDeckPreviewFlipped = false;
+                },
+
+                async saveStudyDeckDraft() {
+                    const action = this.activeStudyDeckAction;
+                    if (!action || !this.canEditStudyDeckDraft || !this.studyDeckEditor) return false;
+                    const title = (this.studyDeckEditor.title || '').trim();
+                    if (!title) {
+                        this.studyDeckSaveError = 'Deck title cannot be empty.';
+                        return false;
+                    }
+
+                    const cards = (this.studyDeckEditor.cards || [])
+                        .filter((c) => c && String(c.front || '').trim() !== '')
+                        .map((c) => {
+                            const entry = {
+                                type: c.type || 'basic',
+                                front: String(c.front || '').trim(),
+                                back: String(c.back || '').trim() || null,
+                                answer_text: String(c.answer_text || '').trim() || null,
+                                explanation: String(c.explanation || '').trim() || null,
+                                tags: Array.isArray(c.tags) ? c.tags : [],
+                            };
+                            if (c.id) {
+                                entry.id = Number(c.id);
+                            }
+                            if (c.type === 'multiple_choice' || c.type === 'true_false') {
+                                entry.options = (c.options || [])
+                                    .filter((o) => o && String(o.text || '').trim() !== '')
+                                    .map((o) => ({
+                                        text: String(o.text || '').trim(),
+                                        is_correct: Boolean(o.is_correct),
+                                    }));
+                            }
+                            return entry;
+                        });
+
+                    if (cards.length === 0) {
+                        this.studyDeckSaveError = 'Add at least 1 flashcard with a prompt before saving.';
+                        return false;
+                    }
+
+                    this.studyDeckSaving = true;
+                    this.studyDeckSaveError = null;
+                    this.studyDeckSaveMessage = null;
+
+                    try {
+                        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || this.csrfToken;
+                        const payload = {
+                            nonce: action.nonce || null,
+                            title,
+                            subject: String(this.studyDeckEditor.subject || '').trim() || null,
+                            description: String(this.studyDeckEditor.description || '').trim() || null,
+                            status: this.studyDeckEditor.deckStatus || 'draft',
+                            section_ids: Array.isArray(this.studyDeckEditor.sectionIds) ? this.studyDeckEditor.sectionIds : [],
+                            new_cards_per_day: Math.max(1, parseInt(this.studyDeckEditor.newCardsPerDay, 10) || 20),
+                            reviews_per_day: Math.max(5, parseInt(this.studyDeckEditor.reviewsPerDay, 10) || 100),
+                            cards,
+                        };
+
+                        const res = await fetch(`/api/ai-actions/${action.id}/study-deck-draft`, {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': token,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            body: JSON.stringify(payload),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || !data.data) {
+                            this.studyDeckSaveError = data.message || ('Could not save draft (HTTP ' + res.status + ').');
+                            return false;
+                        }
+
+                        const updated = data.data;
+                        const idx = (this.aiActions || []).findIndex((a) => a.id === updated.id);
+                        if (idx >= 0) {
+                            this.aiActions[idx] = { ...this.aiActions[idx], ...updated };
+                        }
+                        if (updated.studyDeckDraft) {
+                            this.syncStudyDeckEditorFromAction(updated, true);
+                        }
+                        this.studyDeckDraftDirty = false;
+                        this.studyDeckSaveMessage = updated.status === 'executed' ? 'Study deck updated.' : 'Draft saved.';
+                        return true;
+                    } catch (e) {
+                        this.studyDeckSaveError = e.message || 'Network error while saving draft.';
+                        return false;
+                    } finally {
+                        this.studyDeckSaving = false;
+                    }
+                },
+
+                async approveStudyDeckFromPreview() {
+                    const action = this.activeStudyDeckAction;
+                    if (!action) return;
+                    if (this.studyDeckDraftDirty) {
+                        const saved = await this.saveStudyDeckDraft();
+                        if (!saved) return;
+                    }
+                    const latest = (this.aiActions || []).find((a) => a.id === action.id) || action;
+                    await this.approveAction(latest);
                 },
 
                 // Rendering lives in /js/ai-chat-format.js (window.EchoChat) so

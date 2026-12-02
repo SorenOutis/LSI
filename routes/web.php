@@ -355,6 +355,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::patch('api/ai-actions/{action:public_id}/artifact-draft', [PendingAiActionController::class, 'updateArtifactDraft'])
         ->middleware('throttle:ai-actions')
         ->name('ai-actions.update-artifact-draft');
+    Route::patch('api/ai-actions/{action:public_id}/study-deck-draft', [PendingAiActionController::class, 'updateStudyDeckDraft'])
+        ->middleware('throttle:ai-actions')
+        ->name('ai-actions.update-study-deck-draft');
 
     Route::get('ai-reports/{workspace}/{filename}', AiReportDownloadController::class)
         ->middleware('signed')

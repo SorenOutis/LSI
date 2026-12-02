@@ -172,6 +172,13 @@ class StudyController extends Controller
             StudyPracticeService::MAX_QUESTIONS,
         );
 
+        $deck->loadMissing([
+            'sourceExam:id,title',
+            'sourceLesson:id,course_module_id,title',
+            'sourceLesson.module:id,course_id,title',
+            'sourceMaterial',
+        ]);
+
         return Inertia::render('Study/Show', [
             'deck' => [
                 'id' => $deck->id,
@@ -179,6 +186,7 @@ class StudyController extends Controller
                 'slug' => $deck->slug,
                 'description' => $deck->description,
                 'subject' => $deck->subject,
+                'source' => $this->deckSource($deck, $user),
                 'cards_count' => $deck->cards()->count(),
                 'sections' => $deck->sections()->get(['sections.id', 'sections.name'])
                     ->map(fn ($section): array => ['id' => $section->id, 'name' => $section->name])
@@ -317,6 +325,44 @@ class StudyController extends Controller
     private function ensureDeckIsVisible(StudyDeck $deck, User $user): void
     {
         abort_unless($deck->isVisibleTo($user), 403, 'This deck is not available to you.');
+    }
+
+    /**
+     * @return array{kind: string, label: string, url: string|null}|null
+     */
+    private function deckSource(StudyDeck $deck, User $user): ?array
+    {
+        if ($deck->sourceLesson !== null) {
+            $courseId = $deck->sourceLesson->module?->course_id;
+
+            return [
+                'kind' => 'lesson',
+                'label' => 'Lesson: '.$deck->sourceLesson->title,
+                'url' => $courseId !== null
+                    ? route('courses.lesson', ['course' => $courseId, 'lesson' => $deck->sourceLesson->id])
+                    : null,
+            ];
+        }
+
+        if ($deck->sourceMaterial !== null) {
+            return [
+                'kind' => 'material',
+                'label' => 'Material: '.$deck->sourceMaterial->title,
+                'url' => $deck->sourceMaterial->isVisibleTo($user)
+                    ? route('library.file', $deck->sourceMaterial)
+                    : null,
+            ];
+        }
+
+        if ($deck->sourceExam !== null) {
+            return [
+                'kind' => 'exam',
+                'label' => 'From exam: '.$deck->sourceExam->title,
+                'url' => null,
+            ];
+        }
+
+        return null;
     }
 
     private function ensureSessionBelongsTo(StudySession $session, User $user): void

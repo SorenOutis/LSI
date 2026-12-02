@@ -89,4 +89,17 @@ describe('study mobile layout', () => {
         expect(practice).toContain('min-h-12');
         expect(practice).toContain('min-h-11');
     });
+
+    it('gates Explain with Echo behind reveal/results and preserves a11y attributes', () => {
+        const session = studyPage('Session');
+        const practice = studyPage('Practice');
+
+        expect(session).toContain('Explain with Echo');
+        expect(session).toContain("event.key === 'Escape'");
+        expect(session).toContain('role="progressbar"');
+        expect(session).toContain('motion-reduce:transition-none');
+        expect(practice).toContain('Explain with Echo');
+        expect(practice).toContain('role="progressbar"');
+        expect(practice).toContain('motion-reduce:transition-none');
+    });
 });

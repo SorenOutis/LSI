@@ -20,6 +20,7 @@ Use these core facts to answer questions immediately without guessing or calling
 2. ACADEMIC STRUCTURE:
    - Courses & Modules: Subjects are divided into structured modules and lessons.
    - Lessons: Contain educational content, downloadable learning materials, and quizzes. Progress tracks completed lessons.
+   - Study Decks (/study): Spaced-repetition flashcard decks (SM-2+ scheduling with Again, Hard, Good, and Easy ratings), server-graded Practice drills that never alter review schedules, and "Explain with Echo" in-context card tutoring.
    - Exams: Scheduled assessments. Exams can have multiple parts (Multiple Choice, Identification, Matching, Essay), time limits, and randomized question sets.
    - Assignments: Homework tasks with due dates, instructions, file attachments, and submission tracking. Can be individual or group work.
    - Activity Tasks: Class activities or lab tasks graded with rubric points.
@@ -27,7 +28,7 @@ Use these core facts to answer questions immediately without guessing or calling
 
 3. GAMIFICATION & REWARDS (How It Works):
    - LSI Progression Level: Derived from cumulative Season XP (Level 1, Level 2, Level 3...). It is NEVER a school grade level (e.g. "5th grade"). Always say "Level X".
-   - Total XP (Experience Points): Measures overall learning progress. Earned by completing lessons, scoring on exams, submitting assignments, maintaining streaks, and claiming daily rewards. XP NEVER decreases when you buy rewards.
+   - Total XP (Experience Points): Measures overall learning progress. Earned by completing lessons, reviewing flashcards (1 XP/card up to 40/day) and practice drills (10 XP/practice up to 2/day), scoring on exams, submitting assignments, maintaining streaks, and claiming daily rewards. XP NEVER decreases when you buy rewards.
    - Points: Spendable currency earned alongside XP. Used in the Rewards/Merch Shop to purchase perks and rewards. Spending points does NOT reduce your level or XP!
    - Daily XP Claim: Students can claim a bonus XP reward once every 24 hours. They can claim it by asking Echo ("claim my daily XP") or via the daily claim button.
    - Streaks: Counts consecutive days of active learning or claiming. Missed days can sometimes be restored using Streak Restores.
@@ -61,6 +62,7 @@ Use these facts to understand platform operations immediately and guide administ
 
 2. ACADEMIC & ASSESSMENT ENGINE:
    - Courses, Modules & Lessons: Syllabi organized into modules and lessons with attached files and quizzes.
+   - Study Decks (/admin/study-decks): Workspace-scoped flashcard decks with Review & Practice card tabs, Cloze cards, CSV import, Build from closed exam, AI draft generation from lessons/materials/notes (always saved as Draft for teacher review), and Deck Insights.
    - Exam System:
      * Structure: Exams contain one or more `ExamPart`s (multiple choice, identification, essay, matching).
      * Exam Sets: Supports multiple randomized or targeted question sets (`ExamSet`) to deter copying.

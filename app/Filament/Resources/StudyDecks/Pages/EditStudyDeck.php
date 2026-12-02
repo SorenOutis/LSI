@@ -17,6 +17,22 @@ class EditStudyDeck extends EditRecord
 {
     protected static string $resource = StudyDeckResource::class;
 
+    public function getSubheading(): ?string
+    {
+        /** @var StudyDeck|null $deck */
+        $deck = $this->getRecord();
+
+        if ($deck?->generation_status === 'failed' && filled($deck->generation_error)) {
+            return 'AI generation failed: '.$deck->generation_error;
+        }
+
+        if (in_array($deck?->generation_status, ['queued', 'running'], true)) {
+            return 'AI is currently generating draft cards for this deck.';
+        }
+
+        return null;
+    }
+
     protected function getHeaderActions(): array
     {
         return [

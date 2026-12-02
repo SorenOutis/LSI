@@ -184,6 +184,49 @@ class PendingAiActionController extends Controller
         }
     }
 
+    public function updateStudyDeckDraft(Request $request, PendingAiAction $action): JsonResponse
+    {
+        $validated = $request->validate([
+            'nonce' => ['nullable', 'string', 'size:64'],
+            'title' => ['required', 'string', 'max:160'],
+            'subject' => ['nullable', 'string', 'max:100'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'status' => ['nullable', 'string', 'in:draft,published,archived'],
+            'section_ids' => ['nullable', 'array', 'max:100'],
+            'section_ids.*' => ['integer', 'min:1'],
+            'new_cards_per_day' => ['nullable', 'integer', 'min:1', 'max:200'],
+            'reviews_per_day' => ['nullable', 'integer', 'min:5', 'max:500'],
+            'cards' => ['required', 'array', 'min:1', 'max:100'],
+            'cards.*.id' => ['nullable', 'integer', 'min:1'],
+            'cards.*.type' => ['required', 'string', 'in:basic,cloze,multiple_choice,true_false,identification'],
+            'cards.*.front' => ['required', 'string', 'max:2000'],
+            'cards.*.back' => ['nullable', 'string', 'max:2000'],
+            'cards.*.answer_text' => ['nullable', 'string', 'max:500'],
+            'cards.*.explanation' => ['nullable', 'string', 'max:2000'],
+            'cards.*.options' => ['nullable', 'array', 'max:6'],
+            'cards.*.options.*.text' => ['required_with:cards.*.options', 'string', 'max:500'],
+            'cards.*.options.*.is_correct' => ['nullable', 'boolean'],
+            'cards.*.tags' => ['nullable', 'array', 'max:10'],
+            'cards.*.tags.*' => ['string', 'max:40'],
+        ]);
+
+        try {
+            $action = $this->actions->updateStudyDeckDraft(
+                $action,
+                $request->user(),
+                $validated['nonce'] ?? null,
+                $validated,
+                $this->auditMetadata($request),
+            );
+
+            return response()->json([
+                'data' => $this->actions->present($action),
+            ]);
+        } catch (PendingAiActionException $exception) {
+            return $this->error($exception, $action);
+        }
+    }
+
     /** @return array<string, mixed> */
     private function auditMetadata(Request $request): array
     {

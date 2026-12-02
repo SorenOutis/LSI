@@ -2,7 +2,7 @@
 
 ### Codebase analysis + implementation plan
 
-> **Status: Phases 1–5 implemented; Phases 6–8 planned.**
+> **Status: Phases 1–8 implemented.**
 > **Goal:** turn LSI from an assess-only product into a **learn → practice → assess → react** loop, starting with spaced-repetition flashcards and server-graded practice.
 > **Scope guard:** this is a new pillar *inside* the existing Laravel + Inertia app, **not a rewrite**. The exam engine, XP economy, workspaces, and page-gating system are reused as-is.
 
@@ -498,7 +498,9 @@ Commands: `php artisan test --compact --filter=Study`, then `vendor/bin/pint --d
 | 3. Student pillar | **Done** | Student page key `study` (sidebar + mobile dock), `/study` hub, deck page, one-pass review session with SM-2+ scheduling, Again re-queues to the end of the session, keyboard shortcuts, session summary. `StudySessionService` owns queueing/answering; 12 feature tests + 13 scheduler unit tests. |
 | 4. Practice | **Done** | Practice pool = auto-graded cards only (multiple choice, true / false, identification). Server-side grading reuses `AnswerNormalizer`, never mutates SRS state, stores per-item correctness on the session, and only ships the answer key after submit. True / false cards fall back to a True / False pair when authored without options. Practice sessions are rejected by the review player (404) and never offered as "Continue"; the deck CTA shows the practice question count, capped at 30. 11 feature tests cover grading, leakage, privacy, mode isolation and idempotent resubmit. Practice XP wiring lands with Phase 5. |
 | 5. Gamification | **Done** | Daily ledger (`study_daily_awards`), 1 XP per first review/card/day capped at 40, 10 XP per practice capped at 2/day, section and season mirrors, one history row per award. Dashboard "Today's review" card and Activity Hub Study tab share `StudyOverviewService`. |
-| 6–8 | Not started | Analytics, content scale / AI, hardening. |
+| 6. Analytics | **Done** | 7-day forecast, long-term mastery, study streak on `/study`, and teacher Deck Insights ranked by `Again` ratings and lapses first. |
+| 7. Content at scale | **Done** | Build from closed exam (with Exam Sets + Fill-in-the-Blanks), Lesson & Library Material linking, AI draft deck generation (`GenerateStudyDeckJob` + `GenerateAiDeckAction`), Echo `StudyTool` + `PlatformKnowledge`, and "Explain with Echo" in-context tutoring. |
+| 8. Hardening | **Done** | Scheduled `study:prune-sessions` command (with optional `--prune-logs`), 10-minute `StudyDeckAnalytics` caching with automatic invalidation, page-gate kill switch, rate limiters, `Escape` shortcut, ARIA progressbars, and reduced-motion polish. |
 
 ---
 

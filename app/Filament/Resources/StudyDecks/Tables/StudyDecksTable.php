@@ -47,6 +47,35 @@ class StudyDecksTable
                 TextColumn::make('status')
                     ->badge()
                     ->sortable(),
+                TextColumn::make('source_type')
+                    ->label('Source')
+                    ->badge()
+                    ->formatStateUsing(function (?string $state, StudyDeck $record): string {
+                        $label = match ($state) {
+                            'exam' => 'Exam',
+                            'lesson' => 'Lesson',
+                            'material' => 'Material',
+                            'ai' => 'AI',
+                            default => 'Manual',
+                        };
+
+                        if (in_array($record->generation_status, ['queued', 'running'], true)) {
+                            return $label.' · Generating';
+                        }
+
+                        if ($record->generation_status === 'failed') {
+                            return $label.' · Failed';
+                        }
+
+                        return $label;
+                    })
+                    ->color(fn (?string $state, StudyDeck $record): string => match (true) {
+                        $record->generation_status === 'failed' => 'danger',
+                        in_array($record->generation_status, ['queued', 'running'], true) => 'warning',
+                        $state === 'ai' => 'primary',
+                        $state === 'exam' => 'info',
+                        default => 'gray',
+                    }),
                 TextColumn::make('updated_at')
                     ->since()
                     ->sortable(),

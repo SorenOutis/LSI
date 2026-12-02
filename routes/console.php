@@ -4,6 +4,7 @@ use App\Console\Commands\DispatchAiBotChitchat;
 use App\Console\Commands\DispatchAiBotRoutines;
 use App\Console\Commands\DispatchAiBotWatchers;
 use App\Console\Commands\DispatchAiDailyReport;
+use App\Console\Commands\PruneStudySessions;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -37,6 +38,14 @@ Schedule::command(DispatchAiBotWatchers::class, ['--no-interaction'])
 // Office chitchat runs periodically on its own cheap/free failover pool.
 Schedule::command(DispatchAiBotChitchat::class, ['--no-interaction'])
     ->everyFiveMinutes()
+    ->timezone(config('app.timezone'))
+    ->withoutOverlapping(5)
+    ->onOneServer();
+
+// Mark expired study sessions hourly so Deck Insights reflects stale sessions
+// even if a learner never reopens them.
+Schedule::command(PruneStudySessions::class, ['--no-interaction'])
+    ->hourly()
     ->timezone(config('app.timezone'))
     ->withoutOverlapping(5)
     ->onOneServer();

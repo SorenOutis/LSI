@@ -233,6 +233,12 @@ watch(
 );
 
 onMounted(loadDraft);
+
+const explainHref = (front: string, answer: string): string => {
+    const prompt = `Please explain this study card step by step so I understand why the answer is correct:\n\nQuestion: ${front}\nAnswer: ${answer}`;
+
+    return `/chats?prompt=${encodeURIComponent(prompt)}`;
+};
 </script>
 
 <template>
@@ -392,6 +398,22 @@ onMounted(loadDraft);
                                     >
                                         {{ item.explanation }}
                                     </p>
+                                    <a
+                                        :href="
+                                            explainHref(
+                                                item.front,
+                                                item.correct_answer,
+                                            )
+                                        "
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    >
+                                        <Sparkles
+                                            class="h-3 w-3 text-primary"
+                                        />
+                                        Explain with Echo
+                                    </a>
                                 </div>
                             </div>
                         </article>
@@ -473,9 +495,16 @@ onMounted(loadDraft);
                             {{ props.session.deck.title }}
                         </h1>
                         <div class="mt-3 flex items-center gap-3">
-                            <div class="h-1.5 flex-1 rounded-full bg-muted">
+                            <div
+                                class="h-1.5 flex-1 rounded-full bg-muted"
+                                role="progressbar"
+                                :aria-valuenow="progress"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                                aria-label="Practice progress"
+                            >
                                 <div
-                                    class="h-1.5 rounded-full bg-emerald-500 transition-all"
+                                    class="h-1.5 rounded-full bg-emerald-500 transition-all motion-reduce:transition-none"
                                     :style="{ width: `${progress}%` }"
                                 />
                             </div>
