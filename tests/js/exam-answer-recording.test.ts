@@ -4,9 +4,14 @@
  * and asserts the exact payload that reaches the server.
  */
 import { mount, flushPromises } from '@vue/test-utils';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { gsap } from 'gsap';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { defineComponent, h } from 'vue';
 import Show from '@/pages/Exams/Show.vue';
+
+gsap.config({ nullTargetWarn: false });
+
+const mountedWrappers: Array<{ unmount: () => void }> = [];
 
 const postMock = vi.fn();
 
@@ -204,6 +209,7 @@ const mountShow = async (
     // wait for boot
     await flushPromises();
     await new Promise((r) => setTimeout(r, 50));
+    mountedWrappers.push(wrapper);
     return wrapper;
 };
 
@@ -222,6 +228,13 @@ describe('Exams/Show.vue answer recording', () => {
         postMock.mockClear();
         const axiosMod = await import('axios');
         (vi.mocked(axiosMod.default.post) as any).mockClear();
+    });
+
+    afterEach(() => {
+        while (mountedWrappers.length > 0) {
+            mountedWrappers.pop()?.unmount();
+        }
+        gsap.globalTimeline.clear();
     });
 
     it('records MC / true-false / identification answers in the submit payload', async () => {
