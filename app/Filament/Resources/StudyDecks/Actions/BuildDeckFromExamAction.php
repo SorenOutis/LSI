@@ -4,6 +4,7 @@ namespace App\Filament\Resources\StudyDecks\Actions;
 
 use App\Models\Exam;
 use App\Models\ExamPart;
+use App\Models\ExamSet;
 use App\Study\ExamDeckBuilder;
 use DomainException;
 use Filament\Actions\Action;
@@ -43,14 +44,51 @@ class BuildDeckFromExamAction extends Action
                     ->searchable()
                     ->required()
                     ->live()
+                    ->afterStateUpdated(function (Set $set): void {
+                        $set('exam_set_id', null);
+                        $set('exam_part_id', null);
+                    }),
+                Select::make('exam_set_id')
+                    ->label('Set (optional)')
+                    ->options(fn (Get $get): array => ExamSet::query()
+                        ->where('exam_id', $get('exam_id'))
+                        ->orderBy('sort_order')
+                        ->orderBy('id')
+                        ->pluck('title', 'id')
+                        ->all())
+                    ->visible(fn (Get $get): bool => filled($get('exam_id'))
+                        && ExamSet::query()->where('exam_id', $get('exam_id'))->count() > 1)
+                    ->placeholder('All sets')
+                    ->helperText('Choose one set when sets contain parallel versions of the same questions.')
+                    ->live()
                     ->afterStateUpdated(fn (Set $set) => $set('exam_part_id', null)),
                 Select::make('exam_part_id')
                     ->label('Part (optional)')
-                    ->options(fn (Get $get): array => ExamPart::query()
-                        ->where('exam_id', $get('exam_id'))
-                        ->orderBy('sort_order')
-                        ->pluck('title', 'id')
-                        ->all())
+                    ->options(function (Get $get): array {
+                        $examId = $get('exam_id');
+
+                        if (blank($examId)) {
+                            return [];
+                        }
+
+                        $setId = $get('exam_set_id');
+                        $multiSet = blank($setId)
+                            && ExamSet::query()->where('exam_id', $examId)->count() > 1;
+
+                        return ExamPart::query()
+                            ->with('examSet:id,title')
+                            ->where('exam_id', $examId)
+                            ->when(filled($setId), fn ($query) => $query->where('exam_set_id', $setId))
+                            ->orderBy('exam_set_id')
+                            ->orderBy('sort_order')
+                            ->get()
+                            ->mapWithKeys(fn (ExamPart $part): array => [
+                                $part->id => $multiSet && $part->examSet
+                                    ? "{$part->examSet->title} — {$part->title}"
+                                    : $part->title,
+                            ])
+                            ->all();
+                    })
                     ->placeholder('All parts'),
                 TextInput::make('title')
                     ->label('Deck title (optional)')
@@ -69,9 +107,10 @@ class BuildDeckFromExamAction extends Action
                 try {
                     $result = app(ExamDeckBuilder::class)->build(
                         $exam,
-                        isset($data['exam_part_id']) ? (int) $data['exam_part_id'] : null,
+                        isset($data['exam_part_id']) && $data['exam_part_id'] !== '' ? (int) $data['exam_part_id'] : null,
                         auth()->user(),
                         trim((string) ($data['title'] ?? '')) ?: null,
+                        isset($data['exam_set_id']) && $data['exam_set_id'] !== '' ? (int) $data['exam_set_id'] : null,
                     );
                 } catch (DomainException $exception) {
                     Notification::make()

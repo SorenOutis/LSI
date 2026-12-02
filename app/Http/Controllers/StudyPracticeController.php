@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\StudyDeck;
 use App\Models\StudySession;
 use App\Models\User;
+use App\Services\StreakService;
 use App\Study\StudyPracticeService;
 use App\Study\StudyXpService;
 use Carbon\CarbonImmutable;
@@ -83,7 +84,13 @@ class StudyPracticeController extends Controller
         $now = CarbonImmutable::now();
 
         if ($this->practice->grade($session, $validated['answers'], $now)) {
-            $this->xp->awardPracticeCompletion($request->user(), $now);
+            $xp = $this->xp->awardPracticeCompletion($request->user(), $now);
+
+            if ($xp > 0) {
+                $session->forceFill(['xp_awarded' => $xp])->save();
+            }
+
+            app(StreakService::class)->touch($request->user());
         }
 
         return redirect()->route('study.practice.show', $session);

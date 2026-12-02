@@ -81,11 +81,6 @@ const stubs = {
         template:
             '<div data-test="stubbed-assignments-tab">Assignments Tab Content</div>',
     },
-    StudyTab: {
-        props: ['summary'],
-        template:
-            '<div data-test="stubbed-study-tab">{{ summary?.due ?? 0 }} due</div>',
-    },
     ActivityRecordSheet: {
         props: ['open', 'groups'],
         template:
@@ -144,22 +139,6 @@ const mountHub = (propsOverrides: Record<string, any> = {}) =>
                 },
             ],
             activityRecordEnabled: true,
-            studySummary: {
-                due: 2,
-                new: 1,
-                reviews_today: 3,
-                xp_today: 3,
-                practice_today: 0,
-                decks: [
-                    {
-                        id: 7,
-                        title: 'Cell Biology',
-                        slug: 'cell-biology',
-                        due: 2,
-                        new: 1,
-                    },
-                ],
-            },
             ...propsOverrides,
         },
         global: { stubs },
@@ -174,7 +153,7 @@ describe('Activity Hub workspace tabs', () => {
         window.history.replaceState({}, '', '/activities');
     });
 
-    it('renders workspace tabs for Exams, Assignments and Study', async () => {
+    it('renders workspace tabs for Exams and Assignments only', async () => {
         const wrapper = mountHub();
         await flushPromises();
 
@@ -183,7 +162,7 @@ describe('Activity Hub workspace tabs', () => {
 
         expect(tabTexts.some((txt) => txt.includes('Exams'))).toBe(true);
         expect(tabTexts.some((txt) => txt.includes('Assignments'))).toBe(true);
-        expect(tabTexts.some((txt) => txt.includes('Study'))).toBe(true);
+        expect(tabTexts.some((txt) => txt.includes('Study'))).toBe(false);
         expect(tabTexts.some((txt) => txt.includes('Activity Record'))).toBe(
             false,
         );
@@ -218,28 +197,6 @@ describe('Activity Hub workspace tabs', () => {
         expect(window.location.search).toContain('tab=assignments');
     });
 
-    it('switches to the study tab, shows the summary and updates url query', async () => {
-        const wrapper = mountHub();
-        await flushPromises();
-
-        const studyTabBtn = wrapper
-            .findAll('button')
-            .find((b) => b.text().includes('Study'));
-        expect(studyTabBtn).toBeTruthy();
-
-        await studyTabBtn!.trigger('click');
-        await nextTick();
-        await flushPromises();
-
-        expect(wrapper.find('[data-test="stubbed-study-tab"]').exists()).toBe(
-            true,
-        );
-        expect(
-            wrapper.find('[data-test="stubbed-study-tab"]').text(),
-        ).toContain('2 due');
-        expect(window.location.search).toContain('tab=study');
-    });
-
     it('opens the activity record sheet when header button is clicked', async () => {
         const wrapper = mountHub();
         await flushPromises();
@@ -266,13 +223,16 @@ describe('Activity Hub workspace tabs', () => {
         ).toBe('true');
     });
 
-    it('honours a study deep link as the initial tab', async () => {
+    it('ignores a study deep link and falls back to exams', async () => {
         const wrapper = mountHub({ initialTab: 'study' });
         await flushPromises();
 
-        expect(wrapper.find('[data-test="stubbed-study-tab"]').exists()).toBe(
-            true,
-        );
+        expect(wrapper.find('.exam-card').exists()).toBe(true);
+        expect(
+            wrapper
+                .findAll('.dash-btn')
+                .some((tab) => tab.text().includes('Study')),
+        ).toBe(false);
     });
 
     it('removes tab query parameter when switching back to exams', async () => {

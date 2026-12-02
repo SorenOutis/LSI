@@ -92,14 +92,12 @@ it('passes the summary to the dashboard page', function () {
             ->where('studyToday.decks.0.title', 'Cell Biology'));
 });
 
-it('passes the summary to the activity hub study tab', function () {
+it('does not pass a study summary to the activity hub', function () {
     overviewDeck($this->student);
 
     $this->get(route('activities.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Activities/Index')
-            ->where('studySummary.due', 1)
-            ->where('studySummary.new', 1)
-            ->where('studySummary.decks.0.title', 'Cell Biology'));
+            ->missing('studySummary'));
 });

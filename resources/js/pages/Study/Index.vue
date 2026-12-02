@@ -246,7 +246,7 @@ const barHeight = (count: number): string => {
                             <p
                                 class="truncate text-[11px] leading-tight font-semibold text-muted-foreground sm:text-xs"
                             >
-                                Day streak
+                                Study streak
                             </p>
                         </div>
                     </div>

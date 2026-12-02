@@ -76,7 +76,12 @@ final class StudyDeckAnalytics
             ->orderBy('position')
             ->orderBy('id')
             ->get()
-            ->sortByDesc('reviews_count')
+            ->sortBy([
+                fn (StudyCard $a, StudyCard $b): int => (int) $b->again_count <=> (int) $a->again_count,
+                fn (StudyCard $a, StudyCard $b): int => (int) ($b->lapses_sum ?? 0) <=> (int) ($a->lapses_sum ?? 0),
+                fn (StudyCard $a, StudyCard $b): int => (int) $b->reviews_count <=> (int) $a->reviews_count,
+                fn (StudyCard $a, StudyCard $b): int => (int) $a->position <=> (int) $b->position,
+            ])
             ->take(12)
             ->map(fn (StudyCard $card): array => [
                 'id' => $card->id,

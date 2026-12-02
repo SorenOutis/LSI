@@ -125,7 +125,12 @@ it('starts a review session, plays the card and shows the summary', function () 
             ->where('summary.completed', 1)
             ->where('summary.reviewed', 1)
             ->where('summary.accuracy', 100)
+            ->where('summary.xp_earned', 1)
+            ->where('summary.xp_cap_reached', false)
             ->where('summary.ratings.good', 1));
+
+    expect($this->student->fresh()->last_login_at)->not->toBeNull()
+        ->and($this->student->fresh()->current_streak)->toBeGreaterThanOrEqual(1);
 });
 
 it('shows the correct option when a choice card has no back text', function () {
@@ -149,7 +154,11 @@ it('shows the correct option when a choice card has no back text', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('Study/Session')
             ->where('card.front', 'What is the energy currency of the cell?')
-            ->where('card.back', 'ATP'));
+            ->where('card.back', 'ATP')
+            ->has('card.options', 2)
+            ->where('card.options.0', ['label' => 'A', 'text' => 'ATP'])
+            ->where('card.options.1', ['label' => 'B', 'text' => 'DNA'])
+            ->missing('card.options.0.is_correct'));
 });
 
 it('redirects back to the deck when nothing is due', function () {

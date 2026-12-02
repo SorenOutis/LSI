@@ -6,6 +6,7 @@ import {
     CheckCircle2,
     GraduationCap,
     RotateCcw,
+    Sparkles,
     XCircle,
 } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -42,6 +43,8 @@ interface Results {
     correct: number;
     total: number;
     accuracy: number;
+    xp_earned: number;
+    xp_cap_reached: boolean;
     items: ResultItem[];
 }
 
@@ -316,6 +319,19 @@ onMounted(loadDraft);
                                             >{{ props.session.total }}</strong
                                         >
                                         questions
+                                    </span>
+                                    <span
+                                        v-if="props.results.xp_earned > 0"
+                                        class="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-bold text-emerald-700 dark:text-emerald-300"
+                                    >
+                                        <Sparkles class="h-3 w-3" />
+                                        +{{ props.results.xp_earned }} XP
+                                    </span>
+                                    <span
+                                        v-else-if="props.results.xp_cap_reached"
+                                        class="rounded-full bg-muted px-2 py-0.5 font-semibold text-muted-foreground"
+                                    >
+                                        Daily XP cap reached
                                     </span>
                                 </div>
                             </div>

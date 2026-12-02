@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Enums\StudyRating;
 use App\Models\StudyCard;
 use App\Models\StudyCardState;
+use App\Models\StudyDailyAward;
 use App\Models\StudyDeck;
 use App\Models\StudyReviewLog;
 use App\Models\StudySession;
 use App\Models\StudySessionItem;
 use App\Models\User;
+use App\Services\StreakService;
 use App\Study\StudyDailyLimits;
 use App\Study\StudyPracticeService;
 use App\Study\StudySessionService;
@@ -262,6 +264,7 @@ class StudyController extends Controller
                 'type' => $card->type->value,
                 'type_label' => $card->type->label(),
                 'front' => $card->promptText(),
+                'options' => $card->reviewOptions(),
                 'back' => $card->answerText(),
                 'explanation' => $card->explanation,
                 'position' => $progress['completed'] + 1,
@@ -293,6 +296,8 @@ class StudyController extends Controller
                 StudyRating::from($validated['rating']),
                 isset($validated['elapsed_ms']) ? (int) $validated['elapsed_ms'] : null,
             );
+
+            app(StreakService::class)->touch($request->user());
         } catch (DomainException $exception) {
             return back()->withErrors(['study' => $exception->getMessage()]);
         }
@@ -338,7 +343,7 @@ class StudyController extends Controller
     }
 
     /**
-     * @return array{completed: int, reviewed: int, correct: int, accuracy: int, minutes: int, ratings: array<string, int>}
+     * @return array{completed: int, reviewed: int, correct: int, accuracy: int, minutes: int, xp_earned: int, xp_cap_reached: bool, ratings: array<string, int>}
      */
     private function summary(StudySession $session): array
     {
@@ -350,6 +355,13 @@ class StudyController extends Controller
         $again = $logs->where('rating', StudyRating::Again)->count();
         $correct = $totalRatings - $again;
         $elapsedMs = (int) $logs->sum('elapsed_ms');
+        $xpEarned = (int) $session->xp_awarded;
+        $awardDate = ($session->completed_at ?? CarbonImmutable::now())->toDateString();
+        $dailyCap = max(0, (int) config('study.daily.xp_daily_cap', 40));
+        $todayXp = (int) (StudyDailyAward::query()
+            ->where('user_id', $session->user_id)
+            ->whereDate('awarded_on', $awardDate)
+            ->value('xp_awarded') ?? 0);
 
         return [
             'completed' => $session->cards_completed,
@@ -357,6 +369,8 @@ class StudyController extends Controller
             'correct' => $correct,
             'accuracy' => $totalRatings > 0 ? (int) round(($correct / $totalRatings) * 100) : 0,
             'minutes' => $elapsedMs > 0 ? max(1, (int) ceil($elapsedMs / 60_000)) : 0,
+            'xp_earned' => $xpEarned,
+            'xp_cap_reached' => $dailyCap > 0 && $todayXp >= $dailyCap,
             'ratings' => collect(StudyRating::cases())
                 ->mapWithKeys(fn (StudyRating $rating): array => [
                     $rating->value => $logs->where('rating', $rating)->count(),

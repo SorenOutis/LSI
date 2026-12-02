@@ -17,6 +17,7 @@ use App\Models\StudyReviewLog;
 use App\Models\StudySession;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Study\StudyDeckAnalytics;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
@@ -233,6 +234,35 @@ it('shows deck insights for the teacher', function () {
         ->assertSee('67%')
         ->assertSee('50%')
         ->assertSee('Cards students miss most');
+});
+
+it('ranks cards with Again ratings and lapses ahead of zero-miss cards in deck insights', function () {
+    $deck = StudyDeck::factory()->published()->create(['title' => 'Ranking deck']);
+    $easyCard = StudyCard::factory()->for($deck, 'deck')->create(['front' => 'Easy card', 'position' => 0]);
+    $hardCard = StudyCard::factory()->for($deck, 'deck')->create(['front' => 'Hard card', 'position' => 1]);
+    $learner = User::factory()->create();
+
+    StudyReviewLog::factory()->count(5)->create([
+        'user_id' => $learner->id,
+        'study_card_id' => $easyCard->id,
+        'rating' => StudyRating::Good,
+    ]);
+    StudyReviewLog::factory()->count(2)->create([
+        'user_id' => $learner->id,
+        'study_card_id' => $hardCard->id,
+        'rating' => StudyRating::Again,
+    ]);
+    StudyCardState::factory()->create([
+        'user_id' => $learner->id,
+        'study_card_id' => $hardCard->id,
+        'lapses' => 2,
+    ]);
+
+    $analytics = app(StudyDeckAnalytics::class)->forDeck($deck);
+
+    expect($analytics['cards'][0]['id'])->toBe($hardCard->id)
+        ->and($analytics['cards'][0]['again'])->toBe(2)
+        ->and($analytics['cards'][1]['id'])->toBe($easyCard->id);
 });
 
 it('refuses to publish a deck before it has cards', function () {
