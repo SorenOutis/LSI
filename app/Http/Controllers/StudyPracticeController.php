@@ -51,7 +51,7 @@ class StudyPracticeController extends Controller
             return redirect()->route('study.show', ['deck' => $session->study_deck_id, 'expired' => 1]);
         }
 
-        $session->loadMissing('deck:id,title,slug');
+        $session->loadMissing('deck:id,title,slug,explain_with_echo');
 
         return Inertia::render('Study/Practice', [
             'session' => [
@@ -62,6 +62,7 @@ class StudyPracticeController extends Controller
                     'title' => $session->deck?->title ?? 'Study deck',
                 ],
                 'total' => $session->cards_total,
+                'explain_with_echo' => (bool) $session->deck?->explain_with_echo,
             ],
             'questions' => $session->isComplete() ? [] : $this->practice->questions($session),
             'results' => $session->isComplete() ? $this->practice->results($session) : null,

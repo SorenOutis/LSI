@@ -12,6 +12,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
@@ -76,6 +77,10 @@ class StudyDecksTable
                         $state === 'exam' => 'info',
                         default => 'gray',
                     }),
+                ToggleColumn::make('explain_with_echo')
+                    ->label('Explain with Echo')
+                    ->tooltip('Toggle the inline "Explain with Echo" helper for students.')
+                    ->sortable(),
                 TextColumn::make('updated_at')
                     ->since()
                     ->sortable(),

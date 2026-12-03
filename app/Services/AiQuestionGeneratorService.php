@@ -224,6 +224,38 @@ PROMPT;
     }
 
     /**
+     * One-shot, plain-language tutoring explanation for a single study card.
+     *
+     * Runs on the same provider, fallback and budget path as question
+     * generation but returns prose instead of JSON. Study Session and Practice
+     * render the text inline, so students never leave the page for Chats.
+     *
+     * @throws \RuntimeException when every configured provider fails
+     */
+    public function explainStudyCard(string $front, string $answer, ?string $explanation = null): string
+    {
+        $savedNote = filled($explanation) ? "\nSaved note: {$explanation}" : '';
+
+        $prompt = <<<PROMPT
+You are Echo, a patient tutor inside a spaced-repetition study app.
+A student just saw this flashcard and wants to understand it.
+
+Card prompt: {$front}
+Correct answer: {$answer}{$savedNote}
+
+Write 120-180 words of plain prose that:
+1. Explains why the correct answer is right, in everyday language.
+2. Names the most common mistake or confusion around this fact.
+3. Ends with one short memory hook the student can recall under exam pressure.
+
+Rules: no markdown headings, no numbered lists, no JSON, do not repeat the
+prompt or answer as a header, and never invent facts that contradict the answer.
+PROMPT;
+
+        return trim($this->ask($prompt, jsonMode: false, maxTokens: 900, temperature: 0.6));
+    }
+
+    /**
      * Generate draft study flashcards (basic, cloze, multiple choice, true/false,
      * and identification) from lesson or library source text.
      *

@@ -11,18 +11,24 @@ use App\Models\StudyReviewLog;
 use App\Models\StudySession;
 use App\Models\StudySessionItem;
 use App\Models\User;
+use App\Services\AiQuestionGeneratorService;
 use App\Services\StreakService;
 use App\Study\StudyDailyLimits;
 use App\Study\StudyPracticeService;
 use App\Study\StudySessionService;
+use App\Support\StudentPageRegistry;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class StudyController extends Controller
 {
@@ -238,7 +244,7 @@ class StudyController extends Controller
             return redirect()->route('study.show', ['deck' => $session->study_deck_id]);
         }
 
-        $session->loadMissing('deck:id,title,slug');
+        $session->loadMissing('deck:id,title,slug,explain_with_echo');
 
         $progress = [
             'total' => $session->cards_total,
@@ -313,6 +319,60 @@ class StudyController extends Controller
         return redirect()->route('study.session', $session);
     }
 
+    public function explain(Request $request, StudyCard $card): JsonResponse
+    {
+        /** @var StudyDeck|null $deck */
+        $deck = $card->deck;
+
+        abort_if($deck === null, 404);
+
+        $this->ensureDeckIsVisible($deck, $request->user());
+
+        abort_unless(
+            $deck->explain_with_echo,
+            403,
+            'Explain with Echo is turned off for this deck.',
+        );
+
+        abort_if(
+            StudentPageRegistry::controlFor('chats')['mode'] === StudentPageRegistry::MODE_DISABLED,
+            403,
+            'Echo is not available right now.',
+        );
+
+        // Explanations are card content, not per-student state, so one
+        // generation is reused until the card is edited.
+        $cacheKey = 'study.explain.'.$card->id.'.'.($card->updated_at?->getTimestamp() ?? 0);
+
+        try {
+            $explanation = Cache::remember(
+                $cacheKey,
+                now()->addHours(6),
+                fn (): string => app(AiQuestionGeneratorService::class)->explainStudyCard(
+                    $card->promptText(),
+                    $card->answerText(),
+                    $card->explanation,
+                ),
+            );
+        } catch (Throwable $exception) {
+            Log::warning('Study card explanation failed: '.$exception->getMessage());
+
+            return response()->json([
+                'message' => 'Echo could not explain this card right now. Please try again.',
+            ], 503);
+        }
+
+        $explanation = trim((string) $explanation);
+
+        if ($explanation === '') {
+            return response()->json([
+                'message' => 'Echo did not return an explanation. Please try again.',
+            ], 503);
+        }
+
+        return response()->json(['explanation' => $explanation]);
+    }
+
     public function abandon(Request $request, StudySession $session, StudySessionService $sessions): RedirectResponse
     {
         $this->ensureSessionBelongsTo($session, $request->user());
@@ -380,6 +440,7 @@ class StudyController extends Controller
             'id' => $session->id,
             'deck_id' => $session->study_deck_id,
             'deck_title' => $session->deck?->title ?? 'Study deck',
+            'explain_with_echo' => (bool) $session->deck?->explain_with_echo,
             'status' => $session->status,
             'progress' => $progress,
             'started_at' => $session->started_at?->toIso8601String(),

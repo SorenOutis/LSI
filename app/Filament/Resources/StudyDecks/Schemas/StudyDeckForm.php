@@ -8,6 +8,7 @@ use Closure;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
@@ -87,6 +88,11 @@ class StudyDeckForm
                             ->maxValue(500)
                             ->required()
                             ->default(100),
+                        Toggle::make('explain_with_echo')
+                            ->label('Explain with Echo')
+                            ->default(true)
+                            ->helperText('Shows an "Explain with Echo" button on review cards and practice results. The explanation opens inline on the same page instead of sending students to Chats. Turn it off to keep this deck self-contained.')
+                            ->columnSpanFull(),
                     ]),
             ]);
     }

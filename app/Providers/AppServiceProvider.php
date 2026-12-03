@@ -242,6 +242,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('claim-xp', fn (Request $request) => Limit::perMinute(10)->by($this->rateLimitKey($request)));
         RateLimiter::for('claim-bonus-xp', fn (Request $request) => Limit::perMinute(10)->by($this->rateLimitKey($request)));
         RateLimiter::for('streak-restore', fn (Request $request) => Limit::perMinute(10)->by($this->rateLimitKey($request)));
+        RateLimiter::for('study.explain', fn (Request $request) => Limit::perMinute(15)->by($this->rateLimitKey($request)));
     }
 
     /**

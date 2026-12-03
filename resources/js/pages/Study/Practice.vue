@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import axios from 'axios';
 import {
     ArrowLeft,
     ArrowRight,
     CheckCircle2,
     GraduationCap,
+    Loader2,
     RotateCcw,
     Sparkles,
     XCircle,
@@ -12,7 +14,11 @@ import {
 import { computed, onMounted, ref, watch } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dashboard } from '@/routes';
-import { index as studyIndex, show as studyShow } from '@/routes/study';
+import {
+    explain as studyExplain,
+    index as studyIndex,
+    show as studyShow,
+} from '@/routes/study';
 import {
     retry as studyPracticeRetry,
     start as studyPracticeStart,
@@ -36,6 +42,7 @@ interface ResultItem {
     is_correct: boolean;
     your_answer: string;
     correct_answer: string;
+    study_card_id: number;
     explanation: string | null;
 }
 
@@ -53,6 +60,7 @@ const props = defineProps<{
         id: number;
         status: string;
         deck: { id: number | null; title: string };
+        explain_with_echo?: boolean;
         total: number;
     };
     questions: Question[];
@@ -65,7 +73,9 @@ const answers = ref<Record<number, string | number>>({});
 const submitting = ref(false);
 const studyError = computed(() => page.props.errors?.study ?? null);
 const canExplainWithEcho = computed(
-    () => page.props.studentPageControls?.pages?.chats?.mode !== 'disabled',
+    () =>
+        page.props.studentPageControls?.pages?.chats?.mode !== 'disabled' &&
+        props.session.explain_with_echo !== false,
 );
 
 const storageKey = computed(() => `study-practice-${props.session.id}`);
@@ -237,11 +247,93 @@ watch(
 
 onMounted(loadDraft);
 
-const explainHref = (front: string, answer: string): string => {
-    const prompt = `Please explain this study card step by step so I understand why the answer is correct:\n\nQuestion: ${front}\nAnswer: ${answer}`;
+interface EchoExplainState {
+    open: boolean;
+    loading: boolean;
+    text: string;
+    error: string;
+}
 
-    return `/chats?prompt=${encodeURIComponent(prompt)}`;
+const echoExplain = ref<Record<number, EchoExplainState>>({});
+
+const echoStateFor = (cardId: number): EchoExplainState =>
+    echoExplain.value[cardId] ?? {
+        open: false,
+        loading: false,
+        text: '',
+        error: '',
+    };
+
+/**
+ * Explain one missed answer in place, keyed by study card so a retried drill
+ * keeps whatever Echo already said.
+ */
+const toggleEchoExplain = async (cardId: number): Promise<void> => {
+    const current = echoStateFor(cardId);
+
+    if (current.open) {
+        echoExplain.value = {
+            ...echoExplain.value,
+            [cardId]: { ...current, open: false },
+        };
+
+        return;
+    }
+
+    if (current.loading) {
+        return;
+    }
+
+    echoExplain.value = {
+        ...echoExplain.value,
+        [cardId]: { ...current, open: true, error: '', loading: !current.text },
+    };
+
+    if (current.text) {
+        return;
+    }
+
+    try {
+        const { data } = await axios.post<{ explanation: string }>(
+            studyExplain.url({ card: cardId }),
+        );
+
+        echoExplain.value = {
+            ...echoExplain.value,
+            [cardId]: {
+                ...echoStateFor(cardId),
+                open: true,
+                loading: false,
+                text: String(data.explanation ?? ''),
+            },
+        };
+    } catch (error) {
+        echoExplain.value = {
+            ...echoExplain.value,
+            [cardId]: {
+                ...echoStateFor(cardId),
+                open: true,
+                loading: false,
+                error: axios.isAxiosError(error)
+                    ? ((
+                          error.response?.data as
+                              | { message?: string }
+                              | undefined
+                      )?.message ??
+                      'Echo could not explain this card right now. Please try again.')
+                    : 'Echo could not explain this card right now. Please try again.',
+            },
+        };
+    }
 };
+
+// A new attempt starts with a clean slate.
+watch(
+    () => props.results?.items,
+    () => {
+        echoExplain.value = {};
+    },
+);
 </script>
 
 <template>
@@ -401,23 +493,97 @@ const explainHref = (front: string, answer: string): string => {
                                     >
                                         {{ item.explanation }}
                                     </p>
-                                    <a
+                                    <div
                                         v-if="canExplainWithEcho"
-                                        :href="
-                                            explainHref(
-                                                item.front,
-                                                item.correct_answer,
-                                            )
-                                        "
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        class="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        class="mt-2.5"
                                     >
-                                        <Sparkles
-                                            class="h-3 w-3 text-primary"
-                                        />
-                                        Explain with Echo
-                                    </a>
+                                        <button
+                                            type="button"
+                                            class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
+                                            :aria-expanded="
+                                                echoStateFor(item.study_card_id)
+                                                    .open
+                                            "
+                                            :aria-controls="`study-echo-${item.id}`"
+                                            :disabled="
+                                                echoStateFor(item.study_card_id)
+                                                    .loading
+                                            "
+                                            @click="
+                                                toggleEchoExplain(
+                                                    item.study_card_id,
+                                                )
+                                            "
+                                        >
+                                            <Sparkles
+                                                class="h-3 w-3 text-primary"
+                                            />
+                                            {{
+                                                echoStateFor(item.study_card_id)
+                                                    .open
+                                                    ? 'Hide explanation'
+                                                    : 'Explain with Echo'
+                                            }}
+                                            <Loader2
+                                                v-if="
+                                                    echoStateFor(
+                                                        item.study_card_id,
+                                                    ).loading
+                                                "
+                                                class="h-3 w-3 animate-spin"
+                                                aria-hidden="true"
+                                            />
+                                        </button>
+                                        <div
+                                            v-if="
+                                                echoStateFor(item.study_card_id)
+                                                    .open
+                                            "
+                                            :id="`study-echo-${item.id}`"
+                                            class="mt-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-left"
+                                            aria-live="polite"
+                                        >
+                                            <p
+                                                class="text-[10px] font-black tracking-[0.25em] text-primary/70 uppercase"
+                                            >
+                                                Echo explains
+                                            </p>
+                                            <p
+                                                v-if="
+                                                    echoStateFor(
+                                                        item.study_card_id,
+                                                    ).loading
+                                                "
+                                                class="mt-1 text-xs leading-relaxed text-muted-foreground"
+                                            >
+                                                Thinking it through…
+                                            </p>
+                                            <p
+                                                v-else-if="
+                                                    echoStateFor(
+                                                        item.study_card_id,
+                                                    ).error
+                                                "
+                                                class="mt-1 text-xs leading-relaxed text-rose-600 dark:text-rose-400"
+                                            >
+                                                {{
+                                                    echoStateFor(
+                                                        item.study_card_id,
+                                                    ).error
+                                                }}
+                                            </p>
+                                            <p
+                                                v-else
+                                                class="mt-1 text-xs leading-relaxed whitespace-pre-line text-foreground"
+                                            >
+                                                {{
+                                                    echoStateFor(
+                                                        item.study_card_id,
+                                                    ).text
+                                                }}
+                                            </p>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </article>
