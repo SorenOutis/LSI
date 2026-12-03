@@ -11,7 +11,8 @@ return [
     | pages listed there ever load the adsbygoogle loader. Leave this off in local
     | and testing so no ad script touches a development database. A malformed
     | client id disables the loader; run `php artisan adsense:check` to validate
-    | the id against public/ads.txt before enabling ads.
+    | the id against public/ads.txt before enabling ads. Super admins can pause
+    | ads independently of this switch from the AdSense page in the admin panel.
     |
     */
 

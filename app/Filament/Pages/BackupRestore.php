@@ -42,7 +42,7 @@ class BackupRestore extends Page implements HasActions, HasSchemas, HasTable
 
     protected static string|\UnitEnum|null $navigationGroup = 'System';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 7;
 
     protected static ?string $title = 'Backup & Restore';
 

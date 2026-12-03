@@ -35,6 +35,19 @@ class Setting extends Model
         return array_key_exists($key, $global) ? $global[$key] : $default;
     }
 
+    /**
+     * Read a platform-wide setting, ignoring workspace overrides.
+     *
+     * Safety switches such as the AdSense kill switch are stored globally so
+     * no single workspace can override them.
+     */
+    public static function getGlobal(string $key, $default = null): mixed
+    {
+        $global = static::globalMap();
+
+        return array_key_exists($key, $global) ? $global[$key] : $default;
+    }
+
     public static function set(string $key, $value): self
     {
         $workspaceId = app(WorkspaceContext::class)->id();
