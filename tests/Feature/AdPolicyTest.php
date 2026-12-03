@@ -13,12 +13,13 @@ use function Pest\Laravel\actingAs;
 | AdSense page gate
 |--------------------------------------------------------------------------
 |
-| Ads may only appear on the public marketing pages. These tests pin the two
-| ways that promise can break:
+| Ads may only appear on the public content pages. These tests pin the ways
+| that promise can break:
 |
-|   1. a student surface (exams, study, lessons, assignments, library, chat)
-|      quietly becoming ad-eligible;
-|   2. the loader leaking into the HTML of a page that must stay clean.
+| 1. a student surface (exams, study, lessons, assignments, library, chat)
+|    quietly becoming ad-eligible;
+| 2. the loader leaking into the HTML of a page that must stay clean;
+| 3. a malformed publisher id shipping a broken tag.
 |
 */
 
@@ -40,17 +41,22 @@ function adPolicyStudent(): User
     return $student;
 }
 
-it('allows ads on the public pages', function (string $path) {
+it('allows ads on the public content pages', function (string $path) {
     expect(AdPolicy::allows($path))->toBeTrue();
 })->with([
     '/',
     '/about',
     '/how-it-works',
+    '/blog/assessment-to-next-lesson',
+]);
+
+it('keeps ads off legal and transactional pages', function (string $path) {
+    expect(AdPolicy::allows($path))->toBeFalse();
+})->with([
     '/shop',
     '/privacy',
     '/terms',
     '/cookies',
-    '/blog/assessment-to-next-lesson',
 ]);
 
 it('blocks ads on every student learning surface', function (string $path) {
@@ -130,6 +136,28 @@ it('refuses loader output without a publisher id', function () {
     expect(AdPolicy::enabled())->toBeFalse()
         ->and(AdPolicy::forPath('/about'))->toBeNull();
 });
+
+it('normalises a bare publisher id from ads.txt', function () {
+    config(['adsense.client' => 'pub-1234567890123456']);
+
+    expect(AdPolicy::client())->toBe('ca-pub-1234567890123456')
+        ->and(AdPolicy::publisherId())->toBe('pub-1234567890123456')
+        ->and(AdPolicy::enabled())->toBeTrue();
+});
+
+it('disables the loader when the publisher id is malformed', function (string $client) {
+    config(['adsense.client' => $client]);
+
+    expect(AdPolicy::client())->toBe('')
+        ->and(AdPolicy::enabled())->toBeFalse()
+        ->and(AdPolicy::forPath('/about'))->toBeNull();
+})->with([
+    'ca-pub-nope',
+    'ca-pub-123',
+    '1234567890123456',
+    'ca-pub-12345678901234567',
+    'pub-abc',
+]);
 
 it('whitelists adsense origins in the CSP only on ad-eligible pages', function () {
     config(['security.csp_mode' => 'enforce']);

@@ -40,7 +40,7 @@ const sections = [
     {
         id: 'cookies',
         title: '5. Cookies and local storage',
-        body: 'We use strictly necessary cookies for sign in and security, plus functional storage for preferences such as theme and sidebar state. There is no advertising tracking. Details are listed in the Cookie Policy.',
+        body: 'We use strictly necessary cookies for sign in and security, plus functional storage for preferences such as theme and sidebar state. Some public pages show ads served by Google AdSense. Google and its partners may use cookies or similar identifiers to measure and personalize those ads; you can manage ad personalization in Google Ad Settings. Details and opt-out links are listed in the Cookie Policy.',
     },
     {
         id: 'retention',
@@ -129,7 +129,7 @@ const seoJsonLd = computed(() => [
                 Privacy Policy
             </h1>
             <p class="mt-4 text-sm text-muted-foreground">
-                Effective date: September 12, 2026.
+                Effective date: December 3, 2026.
             </p>
             <p
                 class="mt-6 text-sm leading-relaxed text-muted-foreground sm:text-base"
