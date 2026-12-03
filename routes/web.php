@@ -457,6 +457,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::post('study/sessions/{session}/abandon', [StudyController::class, 'abandon'])
         ->middleware(['student.page:study', 'throttle:30,1'])
         ->name('study.abandon');
+    Route::post('study/cards/{card}/explain', [StudyController::class, 'explain'])
+        ->middleware(['student.page:study', 'throttle:study.explain'])
+        ->name('study.explain');
     Route::post('study/decks/{deck}/practice', [StudyPracticeController::class, 'start'])
         ->middleware(['student.page:study', 'throttle:30,1'])
         ->name('study.practice.start');

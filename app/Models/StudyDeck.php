@@ -34,6 +34,7 @@ class StudyDeck extends Model
         'new_cards_per_day',
         'reviews_per_day',
         'practice_mode',
+        'explain_with_echo',
         'published_at',
         'generation_status',
         'generation_error',
@@ -45,6 +46,7 @@ class StudyDeck extends Model
             'status' => StudyDeckStatus::class,
             'new_cards_per_day' => 'integer',
             'reviews_per_day' => 'integer',
+            'explain_with_echo' => 'boolean',
             'published_at' => 'immutable_datetime',
         ];
     }

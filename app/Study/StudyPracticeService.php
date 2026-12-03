@@ -206,6 +206,7 @@ class StudyPracticeService
 
                 return [
                     'id' => $item->id,
+                    'study_card_id' => $card->id,
                     'type' => $card->type->value,
                     'type_label' => $card->type->label(),
                     'front' => $card->front,

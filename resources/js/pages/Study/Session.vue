@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import axios from 'axios';
 import {
     ArrowLeft,
     Check,
     Eye,
     LayoutGrid,
+    Loader2,
     LogOut,
     RotateCcw,
     Sparkles,
@@ -16,6 +18,7 @@ import { dashboard } from '@/routes';
 import {
     abandon as studyAbandon,
     answer as studyAnswer,
+    explain as studyExplain,
     index as studyIndex,
     show as studyShow,
 } from '@/routes/study';
@@ -50,6 +53,7 @@ const props = defineProps<{
         id: number;
         deck_id: number;
         deck_title: string;
+        explain_with_echo?: boolean;
         status: string;
         progress: { total: number; completed: number; remaining: number };
     };
@@ -63,7 +67,9 @@ const submitting = ref(false);
 const shownAt = ref(Date.now());
 const studyError = computed(() => page.props.errors?.study ?? null);
 const canExplainWithEcho = computed(
-    () => page.props.studentPageControls?.pages?.chats?.mode !== 'disabled',
+    () =>
+        page.props.studentPageControls?.pages?.chats?.mode !== 'disabled' &&
+        props.session.explain_with_echo !== false,
 );
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -220,11 +226,70 @@ const summaryRatingLabels: Record<string, string> = {
     easy: 'Easy',
 };
 
-const explainHref = (front: string, answer: string): string => {
-    const prompt = `Please explain this study card step by step so I understand why the answer is correct:\n\nQuestion: ${front}\nAnswer: ${answer}`;
+interface EchoExplainState {
+    open: boolean;
+    loading: boolean;
+    text: string;
+    error: string;
+}
 
-    return `/chats?prompt=${encodeURIComponent(prompt)}`;
+const echoExplain = ref<EchoExplainState>({
+    open: false,
+    loading: false,
+    text: '',
+    error: '',
+});
+
+const resetEchoExplain = (): void => {
+    echoExplain.value = { open: false, loading: false, text: '', error: '' };
 };
+
+/**
+ * Explain the current card in place. Echo answers through the inline panel
+ * instead of bouncing the student out to Chats.
+ */
+const toggleEchoExplain = async (): Promise<void> => {
+    if (!props.card) {
+        return;
+    }
+
+    if (echoExplain.value.open) {
+        echoExplain.value.open = false;
+
+        return;
+    }
+
+    echoExplain.value.open = true;
+
+    if (echoExplain.value.text || echoExplain.value.loading) {
+        return;
+    }
+
+    echoExplain.value.loading = true;
+    echoExplain.value.error = '';
+
+    try {
+        const { data } = await axios.post<{ explanation: string }>(
+            studyExplain.url({ card: props.card.id }),
+        );
+
+        echoExplain.value.text = String(data.explanation ?? '');
+    } catch (error) {
+        echoExplain.value.error = axios.isAxiosError(error)
+            ? ((error.response?.data as { message?: string } | undefined)
+                  ?.message ??
+              'Echo could not explain this card right now. Please try again.')
+            : 'Echo could not explain this card right now. Please try again.';
+    } finally {
+        echoExplain.value.loading = false;
+    }
+};
+
+// A new card means a new explanation.
+watch(
+    () => props.card?.id,
+    () => resetEchoExplain(),
+);
 </script>
 
 <template>
@@ -453,24 +518,60 @@ const explainHref = (front: string, answer: string): string => {
                                 </p>
                                 <div
                                     v-if="canExplainWithEcho"
-                                    class="mt-4 flex justify-center"
+                                    class="mt-4 flex flex-col items-center"
                                 >
-                                    <a
-                                        :href="
-                                            explainHref(
-                                                props.card.front,
-                                                props.card.back || '',
-                                            )
-                                        "
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    <button
+                                        type="button"
+                                        class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
+                                        :aria-expanded="echoExplain.open"
+                                        aria-controls="study-echo-explanation"
+                                        :disabled="echoExplain.loading"
+                                        @click="toggleEchoExplain"
                                     >
                                         <Sparkles
                                             class="h-3.5 w-3.5 text-primary"
                                         />
-                                        Explain with Echo
-                                    </a>
+                                        {{
+                                            echoExplain.open
+                                                ? 'Hide explanation'
+                                                : 'Explain with Echo'
+                                        }}
+                                        <Loader2
+                                            v-if="echoExplain.loading"
+                                            class="h-3.5 w-3.5 animate-spin"
+                                            aria-hidden="true"
+                                        />
+                                    </button>
+                                    <div
+                                        v-if="echoExplain.open"
+                                        id="study-echo-explanation"
+                                        class="mt-3 w-full max-w-xl rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-left"
+                                        aria-live="polite"
+                                    >
+                                        <p
+                                            class="text-[10px] font-black tracking-[0.25em] text-primary/70 uppercase"
+                                        >
+                                            Echo explains
+                                        </p>
+                                        <p
+                                            v-if="echoExplain.loading"
+                                            class="mt-2 text-sm leading-relaxed text-muted-foreground"
+                                        >
+                                            Thinking it through…
+                                        </p>
+                                        <p
+                                            v-else-if="echoExplain.error"
+                                            class="mt-2 text-sm leading-relaxed text-rose-600 dark:text-rose-400"
+                                        >
+                                            {{ echoExplain.error }}
+                                        </p>
+                                        <p
+                                            v-else
+                                            class="mt-2 text-sm leading-relaxed whitespace-pre-line text-foreground"
+                                        >
+                                            {{ echoExplain.text }}
+                                        </p>
+                                    </div>
                                 </div>
                             </div>
                         </div>
