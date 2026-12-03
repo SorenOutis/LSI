@@ -127,14 +127,15 @@ const seoJsonLd = computed(() => [
                 Cookie Policy
             </h1>
             <p class="mt-4 text-sm text-muted-foreground">
-                Effective date: September 12, 2026.
+                Effective date: December 3, 2026.
             </p>
             <p
                 class="mt-6 text-sm leading-relaxed text-muted-foreground sm:text-base"
             >
                 LSI uses a small set of cookies and browser storage so sign in,
-                security, and preferences work. There is no advertising
-                tracking. The banner on your first visit records your choice.
+                security, and preferences work. Some public pages also load
+                Google AdSense, which can set advertising cookies. The notice on
+                your first visit records that you have seen this page.
             </p>
 
             <section class="mt-10" aria-labelledby="cookies-table-heading">
@@ -224,9 +225,12 @@ const seoJsonLd = computed(() => [
                     Fonts load from a font CDN, realtime updates use a websocket
                     provider, embedded videos may come from YouTube or Vimeo,
                     and social sign in uses Google or GitHub when you choose it.
-                    These providers may receive technical data such as your IP
-                    address to deliver their service. We do not share data with
-                    advertisers.
+                    Public pages may show ads served by Google AdSense. Google
+                    and its partners may receive technical data such as your IP
+                    address and may set cookies to measure or personalize ads.
+                    You can manage ad personalization in Google Ad Settings
+                    (https://adssettings.google.com) or opt out of participating
+                    vendors at https://www.aboutads.info/choices.
                 </p>
             </section>
 
@@ -240,13 +244,12 @@ const seoJsonLd = computed(() => [
                 <p
                     class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground"
                 >
-                    Use the cookie banner to accept all cookies or keep
-                    essential ones only. You can change your choice at any time
-                    with the Cookie settings button in the footer. You can also
-                    block cookies in your browser settings, but sign in and core
-                    features will stop working because they depend on strictly
-                    necessary cookies. Signing out clears user-specific
-                    preferences stored by the app.
+                    Use the Cookie settings button in the footer to review this
+                    notice. Google Ad Settings lets you turn off personalized
+                    advertising. You can also block cookies in your browser
+                    settings, but sign in and core features will stop working
+                    because they depend on strictly necessary cookies. Signing
+                    out clears user-specific preferences stored by the app.
                 </p>
                 <p class="mt-4 text-sm">
                     <Link
