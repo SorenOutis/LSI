@@ -27,19 +27,18 @@ class CheckAdsenseConfiguration extends Command
         $configured = AdPolicy::configuredClient();
         $client = AdPolicy::client();
         $slot = trim((string) config('adsense.slot', ''));
-        $publisherId = AdPolicy::publisherId();
-        $expectedRecord = $publisherId === ''
-            ? ''
-            : 'google.com, '.$publisherId.', DIRECT, f08c47fec0942fa0';
-        $adsTxtPath = public_path('ads.txt');
-        $adsTxt = is_file($adsTxtPath) ? (string) file_get_contents($adsTxtPath) : '';
+        $killSwitch = AdPolicy::killSwitchEngaged();
+        $adsTxtPresent = AdPolicy::adsTxtPresent();
+        $adsTxtMatches = AdPolicy::adsTxtMatches();
 
         $this->table(['Check', 'Value'], [
             ['ADSENSE_ENABLED', $enabled ? 'true' : 'false'],
-            ['ADSENSE_CLIENT_ID', $configured === '' ? '(empty)' : $this->mask($configured)],
+            ['Kill switch', $killSwitch ? 'engaged' : 'off'],
+            ['Effective', AdPolicy::enabled() ? 'ads on' : 'ads off'],
+            ['ADSENSE_CLIENT_ID', $configured === '' ? '(empty)' : AdPolicy::maskedClient()],
             ['Client format', $client === '' ? 'invalid' : 'valid'],
-            ['public/ads.txt', is_file($adsTxtPath) ? 'present' : 'missing'],
-            ['ads.txt match', $expectedRecord !== '' && str_contains($adsTxt, $expectedRecord) ? 'yes' : 'no'],
+            ['public/ads.txt', $adsTxtPresent ? 'present' : 'missing'],
+            ['ads.txt match', $adsTxtMatches ? 'yes' : 'no'],
             ['ADSENSE_SLOT_ID', $slot === '' ? '(empty)' : $slot],
         ]);
 
@@ -57,14 +56,14 @@ class CheckAdsenseConfiguration extends Command
             return self::FAILURE;
         }
 
-        if (! is_file($adsTxtPath)) {
+        if (! $adsTxtPresent) {
             $this->error('public/ads.txt is missing.');
 
             return self::FAILURE;
         }
 
-        if ($expectedRecord === '' || ! str_contains($adsTxt, $expectedRecord)) {
-            $this->error("public/ads.txt does not contain the record for {$publisherId}.");
+        if (! $adsTxtMatches) {
+            $this->error('public/ads.txt does not contain the record for '.AdPolicy::publisherId().'.');
 
             return self::FAILURE;
         }
@@ -73,19 +72,12 @@ class CheckAdsenseConfiguration extends Command
             $this->warn('ADSENSE_SLOT_ID is empty; manual units will not render.');
         }
 
+        if ($killSwitch) {
+            $this->warn('Kill switch is engaged; AdSense loading is paused in the admin panel.');
+        }
+
         $this->info('AdSense configuration looks good.');
 
         return self::SUCCESS;
-    }
-
-    /**
-     * Keep the publisher id out of deploy logs while still letting an operator
-     * recognise which account is configured.
-     */
-    private function mask(string $client): string
-    {
-        return strlen($client) <= 14
-            ? $client
-            : substr($client, 0, 10).'...'.substr($client, -4);
     }
 }

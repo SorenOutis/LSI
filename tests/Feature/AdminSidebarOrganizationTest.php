@@ -1,6 +1,7 @@
 <?php
 
 use App\Filament\Pages\AdminAiChat;
+use App\Filament\Pages\AdsenseSettings;
 use App\Filament\Pages\AiDailyReports;
 use App\Filament\Pages\AiSettings;
 use App\Filament\Pages\AiUsageDashboard;
@@ -131,7 +132,8 @@ it('assigns non-colliding groups and sort positions across every admin sidebar i
             StudentPageControls::class => 2,
             SeasonalThemeSettings::class => 3,
             MaintenanceSettings::class => 4,
-            BackupRestore::class => 6,
+            AdsenseSettings::class => 6,
+            BackupRestore::class => 7,
         ],
     ];
 

@@ -2,6 +2,7 @@
 
 use App\Models\Season;
 use App\Models\Section;
+use App\Models\Setting;
 use App\Models\User;
 use App\Support\AdPolicy;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -29,6 +30,8 @@ beforeEach(function (): void {
         'adsense.client' => 'ca-pub-1234567890123456',
         'adsense.slot' => '9876543210',
     ]);
+
+    Setting::flushAllCaches();
 });
 
 function adPolicyStudent(): User
@@ -128,6 +131,27 @@ it('keeps the loader off when ads are not configured', function () {
     config(['adsense.enabled' => false]);
 
     expect($this->get('/about')->getContent())->not->toContain('adsbygoogle');
+});
+
+it('pauses ads when the database kill switch is engaged', function () {
+    Setting::setGlobal('adsense.kill_switch', true);
+
+    expect(AdPolicy::enabled())->toBeFalse()
+        ->and(AdPolicy::forPath('/about'))->toBeNull();
+});
+
+it('never lets the database kill switch turn ads on when the environment switch is off', function () {
+    config(['adsense.enabled' => false]);
+    Setting::setGlobal('adsense.kill_switch', false);
+
+    expect(AdPolicy::enabled())->toBeFalse();
+});
+
+it('fails closed when the database kill switch holds an unexpected value', function () {
+    Setting::setGlobal('adsense.kill_switch', 'maybe');
+
+    expect(AdPolicy::killSwitchEngaged())->toBeTrue()
+        ->and(AdPolicy::enabled())->toBeFalse();
 });
 
 it('refuses loader output without a publisher id', function () {

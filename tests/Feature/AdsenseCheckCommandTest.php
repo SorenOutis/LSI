@@ -1,11 +1,15 @@
 <?php
 
+use App\Models\Setting;
+
 beforeEach(function (): void {
     config([
         'adsense.enabled' => true,
         'adsense.client' => 'ca-pub-6819641520484263',
         'adsense.slot' => '9876543210',
     ]);
+
+    Setting::flushAllCaches();
 });
 
 it('passes when the client matches the ads.txt record', function () {
@@ -44,5 +48,13 @@ it('passes when AdSense is disabled and unconfigured', function () {
 
     $this->artisan('adsense:check')
         ->expectsOutputToContain('nothing to validate')
+        ->assertExitCode(0);
+});
+
+it('warns when the database kill switch is engaged', function () {
+    Setting::setGlobal('adsense.kill_switch', true);
+
+    $this->artisan('adsense:check')
+        ->expectsOutputToContain('Kill switch is engaged')
         ->assertExitCode(0);
 });
