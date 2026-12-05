@@ -5,7 +5,9 @@ use App\Models\Season;
 use App\Models\Section;
 use App\Models\StudyCard;
 use App\Models\StudyDailyAward;
+use App\Models\StudyDeck;
 use App\Models\StudyReviewLog;
+use App\Models\StudySession;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Study\StudyXpService;
@@ -87,18 +89,67 @@ it('stops paying once the daily xp cap is reached', function () {
         ->and($award->cards_reviewed)->toBe(3);
 });
 
-it('pays practice twice per day and then stops', function () {
+it('pays practice xp once per deck and not again on a replay', function () {
+    $now = CarbonImmutable::now();
+    $service = app(StudyXpService::class);
+    $deck = StudyDeck::factory()->create(['practice_xp' => 10]);
+
+    $first = StudySession::factory()->for($deck, 'deck')->create([
+        'user_id' => $this->user->id,
+        'mode' => StudySession::MODE_PRACTICE,
+    ]);
+    $replay = StudySession::factory()->for($deck, 'deck')->create([
+        'user_id' => $this->user->id,
+        'mode' => StudySession::MODE_PRACTICE,
+    ]);
+
+    expect($service->awardPracticeCompletion($this->user, $now, $first))->toBe(10)
+        ->and($first->fresh()->xp_awarded)->toBe(10)
+        ->and($service->awardPracticeCompletion($this->user, $now, $replay))->toBe(0)
+        ->and($replay->fresh()->xp_awarded)->toBe(0);
+
+    $award = StudyDailyAward::query()->where('user_id', $this->user->id)->firstOrFail();
+
+    expect($award->practice_completed)->toBe(2)
+        ->and($award->practice_xp)->toBe(10);
+});
+
+it('pays practice xp for each different deck', function () {
+    $now = CarbonImmutable::now();
+    $service = app(StudyXpService::class);
+
+    $firstDeck = StudyDeck::factory()->create(['practice_xp' => 10]);
+    $secondDeck = StudyDeck::factory()->create(['practice_xp' => 15]);
+
+    $first = StudySession::factory()->for($firstDeck, 'deck')->create([
+        'user_id' => $this->user->id,
+        'mode' => StudySession::MODE_PRACTICE,
+    ]);
+    $second = StudySession::factory()->for($secondDeck, 'deck')->create([
+        'user_id' => $this->user->id,
+        'mode' => StudySession::MODE_PRACTICE,
+    ]);
+
+    expect($service->awardPracticeCompletion($this->user, $now, $first))->toBe(10)
+        ->and($service->awardPracticeCompletion($this->user, $now, $second))->toBe(15);
+
+    $award = StudyDailyAward::query()->where('user_id', $this->user->id)->firstOrFail();
+
+    expect($award->practice_completed)->toBe(2)
+        ->and($award->practice_xp)->toBe(25);
+});
+
+it('falls back to one practice award per day without a session', function () {
     $now = CarbonImmutable::now();
     $service = app(StudyXpService::class);
 
     expect($service->awardPracticeCompletion($this->user, $now))->toBe(10)
-        ->and($service->awardPracticeCompletion($this->user, $now))->toBe(10)
         ->and($service->awardPracticeCompletion($this->user, $now))->toBe(0);
 
     $award = StudyDailyAward::query()->where('user_id', $this->user->id)->firstOrFail();
 
     expect($award->practice_completed)->toBe(2)
-        ->and($award->practice_xp)->toBe(20);
+        ->and($award->practice_xp)->toBe(10);
 });
 
 it('mirrors xp into the active season and enrolled section exactly once', function () {

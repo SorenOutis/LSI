@@ -32,11 +32,30 @@ class StudyDecksTable
                     ->badge()
                     ->placeholder('—')
                     ->searchable(),
+                TextColumn::make('category.name')
+                    ->label('Category')
+                    ->badge()
+                    ->placeholder('—')
+                    ->searchable()
+                    ->sortable(),
                 TextColumn::make('cards_count')
                     ->counts('cards')
                     ->label('Cards')
                     ->badge()
                     ->sortable(),
+                TextColumn::make('estimated_minutes')
+                    ->label('Lesson time')
+                    ->suffix(' min')
+                    ->badge()
+                    ->color('gray')
+                    ->sortable(),
+                TextColumn::make('practice_xp')
+                    ->label('Practice XP')
+                    ->badge()
+                    ->state(fn (StudyDeck $record): string => $record->effectivePracticeXp() > 0
+                        ? '+'.$record->effectivePracticeXp().' XP'
+                        : '0 XP')
+                    ->color(fn (StudyDeck $record): string => $record->effectivePracticeXp() > 0 ? 'success' : 'gray'),
                 TextColumn::make('sections_count')
                     ->counts('sections')
                     ->label('Audience')
@@ -96,6 +115,11 @@ class StudyDecksTable
                         ->orderBy('subject')
                         ->pluck('subject', 'subject')
                         ->all()),
+                SelectFilter::make('category')
+                    ->relationship('category', 'name')
+                    ->label('Category')
+                    ->preload()
+                    ->searchable(),
             ])
             ->recordActions([
                 EditAction::make(),

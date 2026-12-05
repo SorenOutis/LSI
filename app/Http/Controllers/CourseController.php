@@ -2,12 +2,26 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\LessonItemType;
 use App\Models\Course;
 use App\Models\Lesson;
+use App\Models\LessonItem;
+use App\Models\LessonItemNote;
+use App\Models\LessonItemProgress;
 use App\Models\LessonUserProgress;
 use App\Models\Season;
+use App\Services\AiQuestionGeneratorService;
+use App\Services\CourseProgressService;
+use App\Support\StudentPageRegistry;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
+use Throwable;
 
 class CourseController extends Controller
 {
@@ -21,7 +35,7 @@ class CourseController extends Controller
      * - Used withCount('modules') instead of modules()->count() per course
      * - Pre-loaded total_lessons via withCount on the modules relationship
      */
-    public function index()
+    public function index(CourseProgressService $progress)
     {
         $user = auth()->user();
         $currentSeason = Season::current();
@@ -40,16 +54,20 @@ class CourseController extends Controller
             })
             ->withCount('modules')
             ->get()
-            ->map(function ($course) {
+            ->map(function ($course) use ($progress) {
+                // Derived from modules/lessons; the total_lessons column is a
+                // legacy fallback that drifts when modules change.
+                $totalLessons = $progress->totalLessons($course);
+
                 return [
                     'id' => $course->id,
                     'name' => $course->name,
                     'description' => $course->description,
                     'cover_photo' => $course->cover_photo_url,
-                    'totalLessons' => $course->total_lessons,
+                    'totalLessons' => $totalLessons,
                     'completedLessons' => $course->pivot->completed_lessons ?? 0,
-                    'progress' => $course->total_lessons > 0
-                        ? round((($course->pivot->completed_lessons ?? 0) / $course->total_lessons) * 100)
+                    'progress' => $totalLessons > 0
+                        ? round((($course->pivot->completed_lessons ?? 0) / $totalLessons) * 100)
                         : 0,
                     'xpEarned' => $course->pivot->xp_earned ?? 0,
                     'modulesCount' => (int) $course->modules_count,
@@ -64,12 +82,12 @@ class CourseController extends Controller
     /**
      * Show a single course with its modules and lessons.
      */
-    public function show(Course $course)
+    public function show(Course $course, CourseProgressService $progress)
     {
         $user = auth()->user();
 
-        // Check enrollment
-        if (! $user->is_admin && ! $user->courses()->where('course_id', $course->id)->exists()) {
+        // Check enrollment (direct or via section-shared study decks)
+        if (! $course->isVisibleTo($user)) {
             abort(403, 'You are not enrolled in this course.');
         }
 
@@ -79,11 +97,19 @@ class CourseController extends Controller
             }]);
         }]);
 
-        $totalLessons = $course->total_lessons;
-        $completedLessons = $course->pivot->completed_lessons ?? 0;
+        $totalLessons = $progress->totalLessons($course);
 
         // Pre-load all user progress for this course's lessons (N+1 prevention)
         $lessonIds = $course->modules->pluck('lessons.*.id')->flatten();
+
+        // Route-model binding never hydrates the pivot row, so completed
+        // lessons come from lesson_user_progress — the source of truth this
+        // service keeps in sync — instead of the stale pivot counter.
+        $completedLessons = LessonUserProgress::where('user_id', $user->id)
+            ->whereIn('lesson_id', $lessonIds)
+            ->where('completed', true)
+            ->count();
+
         $allProgress = LessonUserProgress::where('user_id', $user->id)
             ->whereIn('lesson_id', $lessonIds)
             ->get()
@@ -130,7 +156,7 @@ class CourseController extends Controller
     /**
      * Show a single lesson with content and quiz.
      */
-    public function lesson(Course $course, Lesson $lesson)
+    public function lesson(Course $course, Lesson $lesson, CourseProgressService $progressService)
     {
         $user = auth()->user();
 
@@ -139,8 +165,8 @@ class CourseController extends Controller
             abort(404);
         }
 
-        // Check enrollment
-        if (! $user->is_admin && ! $user->courses()->where('course_id', $course->id)->exists()) {
+        // Check enrollment (direct or via section-shared study decks)
+        if (! $course->isVisibleTo($user)) {
             abort(403, 'You are not enrolled in this course.');
         }
 
@@ -151,8 +177,9 @@ class CourseController extends Controller
         }]);
 
         $lesson->load('quiz');
+        $lesson->load(['items.deck', 'items.material', 'items.notes' => fn ($notes) => $notes->where('user_id', $user->id)]);
 
-        $totalLessons = $course->total_lessons;
+        $totalLessons = $progressService->totalLessons($course);
         $completedLessons = $course->pivot->completed_lessons ?? 0;
 
         // Pre-load all user progress for this course's lessons (N+1 prevention)
@@ -189,8 +216,47 @@ class CourseController extends Controller
             ->where('lesson_id', $lesson->id)
             ->first();
 
+        // The typed item sequence. Reading bodies ride along (they are the
+        // lesson content the page already shipped); quiz questions stay in
+        // their own prop with the answer-key gating below.
+        $itemProgress = LessonItemProgress::query()
+            ->where('user_id', $user->id)
+            ->whereIn('lesson_item_id', $lesson->items->pluck('id'))
+            ->get()
+            ->keyBy('lesson_item_id');
+
+        $items = $lesson->items
+            ->map(fn (LessonItem $item): array => [
+                'id' => $item->id,
+                'type' => $item->type->value,
+                'type_label' => $item->type->label(),
+                'title' => $item->title,
+                'estimated_minutes' => $item->estimated_minutes,
+                'is_required' => $item->is_required,
+                'completed' => $itemProgress->get($item->id)?->isCompleted() ?? false,
+                'body' => $item->type === LessonItemType::Reading ? $item->body : null,
+                'video_url' => $item->type === LessonItemType::Video ? $item->video_url : null,
+                'transcript' => $item->type === LessonItemType::Video ? $item->transcript : null,
+                'note' => $item->notes->firstWhere('user_id', $user->id)?->body,
+                'deck' => in_array($item->type, [LessonItemType::StudyDeck, LessonItemType::Practice], true)
+                    ? $this->serializeDeckItem($item, $user)
+                    : null,
+                'material_url' => $item->learning_material_id !== null && $item->material !== null && $item->material->isVisibleTo($user)
+                    ? route('library.file', $item->material)
+                    : null,
+            ])
+            ->values()
+            ->all();
+
         // Get quiz result from flash session (set by submitQuiz)
         $quizResult = session()->pull('quizResult');
+
+        // Get lesson-completed flash session (set by completeLesson and by
+        // the item-complete path when the last required item is finished).
+        $lessonCompleted = session()->pull('lessonCompleted');
+
+        // Per-item completion feedback (set by the item-complete endpoint).
+        $itemCompleted = session()->pull('itemCompleted');
 
         // Get previous and next lesson IDs for navigation
         $allLessonIds = $course->modules->pluck('lessons.*.id')->flatten()->values();
@@ -209,6 +275,15 @@ class CourseController extends Controller
                 'content' => $lesson->content,
                 'videoUrl' => $lesson->video_url,
                 'mediaAttachments' => $lesson->media_attachments,
+                'objectives' => collect($lesson->objectives ?? [])
+                    ->filter(fn ($objective) => is_string($objective) && trim($objective) !== '')
+                    ->values()
+                    ->all(),
+                'keyTakeaways' => collect($lesson->key_takeaways ?? [])
+                    ->filter(fn ($takeaway) => is_string($takeaway) && trim($takeaway) !== '')
+                    ->values()
+                    ->all(),
+                'estimatedMinutes' => $lesson->estimated_minutes,
             ],
             // ⚠️ Quiz questions hold the answer key (options[].is_correct).
             // Only reveal it once the student has completed the lesson.
@@ -235,6 +310,9 @@ class CourseController extends Controller
                 'completedAt' => null,
             ],
             'quizResult' => $quizResult,
+            'lessonCompleted' => $lessonCompleted,
+            'itemCompleted' => $itemCompleted,
+            'items' => $items,
             'prevLessonId' => $prevLessonId,
             'nextLessonId' => $nextLessonId,
             'modules' => $modules,
@@ -244,6 +322,52 @@ class CourseController extends Controller
                 'progress' => $totalLessons > 0 ? round(($completedLessons / $totalLessons) * 100) : 0,
             ],
         ]);
+    }
+
+    /**
+     * Flashcard/practice items link to a published deck the student can see.
+     *
+     * @return array{id: int, title: string, slug: string, url: string}|null
+     */
+    private function serializeDeckItem(LessonItem $item, $user): ?array
+    {
+        $deck = $item->deck;
+
+        if ($deck === null || ! $deck->isVisibleTo($user)) {
+            return null;
+        }
+
+        // "Learnable" = the student still has unseen cards, so finishing a
+        // Learn session completes this item. A deck they have fully seen can
+        // be marked done straight from the lesson.
+        $unseen = $deck->cards()
+            ->whereDoesntHave('states', fn ($states) => $states->where('user_id', $user->id))
+            ->count();
+
+        return [
+            'id' => (int) $deck->id,
+            'title' => (string) $deck->title,
+            'slug' => (string) $deck->slug,
+            'url' => route('study.show', $deck),
+            'unseen' => $unseen,
+            'learnable' => $unseen > 0,
+        ];
+    }
+
+    private function ensureLessonInCourse(Lesson $lesson, Course $course): void
+    {
+        if ($lesson->module->course_id !== $course->id) {
+            abort(404);
+        }
+    }
+
+    private function ensureEnrolled($user, Course $course): void
+    {
+        abort_unless(
+            $course->isVisibleTo($user),
+            403,
+            'You are not enrolled in this course.',
+        );
     }
 
     /**
@@ -287,9 +411,182 @@ class CourseController extends Controller
     }
 
     /**
-     * Submit quiz answers for a lesson.
+     * Mark one lesson item complete (video, reading, flashcards, …).
+     * The lesson completes automatically when every required item is done.
      */
-    public function submitQuiz(Request $request, Course $course, Lesson $lesson)
+    public function completeItem(Request $request, Course $course, Lesson $lesson, LessonItem $item, CourseProgressService $progress)
+    {
+        $user = auth()->user();
+        $this->ensureLessonInCourse($lesson, $course);
+        $this->ensureEnrolled($user, $course);
+
+        if ($item->lesson_id !== $lesson->id) {
+            abort(404);
+        }
+
+        if (! $item->type->isMarkCompleteable()) {
+            return redirect()->back()->withErrors([
+                'lesson' => 'Pass the quiz to complete this part.',
+            ]);
+        }
+
+        $result = $progress->completeItem($user, $lesson, $item, CarbonImmutable::now());
+
+        // When this item completes the lesson, reuse the celebration flash
+        // so the student sees the same XP + confetti moment.
+        if ($result['lesson_newly_completed']) {
+            return redirect()->route('courses.lesson', [
+                'course' => $course->id,
+                'lesson' => $lesson->id,
+            ])->with('lessonCompleted', [
+                'newlyCompleted' => true,
+                'xpAwarded' => $result['xp_awarded'],
+            ]);
+        }
+
+        return redirect()->route('courses.lesson', [
+            'course' => $course->id,
+            'lesson' => $lesson->id,
+        ])->with('itemCompleted', [
+            'itemId' => $item->id,
+            'xpAwarded' => $result['xp_awarded'],
+        ]);
+    }
+
+    /**
+     * Best-effort playback/scroll position for an item. Never required for
+     * completion; stored so the player can resume where the student left off.
+     */
+    public function saveItemProgress(Request $request, Course $course, Lesson $lesson, LessonItem $item): RedirectResponse
+    {
+        $user = auth()->user();
+        $this->ensureLessonInCourse($lesson, $course);
+        $this->ensureEnrolled($user, $course);
+
+        if ($item->lesson_id !== $lesson->id) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'position' => ['required', 'integer', 'min:0', 'max:2147483647'],
+        ]);
+
+        LessonItemProgress::query()->updateOrCreate(
+            [
+                'user_id' => $user->id,
+                'lesson_item_id' => $item->id,
+            ],
+            [
+                'status' => LessonItemProgress::STATUS_STARTED,
+                'last_position' => $validated['position'],
+            ],
+        );
+
+        return back();
+    }
+
+    /**
+     * Save (or replace) the student's personal notepad for one lesson item.
+     */
+    public function saveItemNote(Request $request, Course $course, Lesson $lesson, LessonItem $item): RedirectResponse
+    {
+        $user = auth()->user();
+        $this->ensureLessonInCourse($lesson, $course);
+        $this->ensureEnrolled($user, $course);
+
+        if ($item->lesson_id !== $lesson->id) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'body' => ['nullable', 'string', 'max:20000'],
+        ]);
+
+        LessonItemNote::query()->updateOrCreate(
+            [
+                'user_id' => $user->id,
+                'lesson_item_id' => $item->id,
+            ],
+            ['body' => $validated['body'] ?? null],
+        );
+
+        return back();
+    }
+
+    /**
+     * One-shot "Ask Echo" explanation for a lesson, optionally focused on
+     * the item the student is currently viewing. Content-level, so one
+     * generation is cached and reused until the lesson or item is edited.
+     */
+    public function explainLesson(Request $request, Course $course, Lesson $lesson, AiQuestionGeneratorService $ai): JsonResponse
+    {
+        $user = auth()->user();
+        $this->ensureLessonInCourse($lesson, $course);
+        $this->ensureEnrolled($user, $course);
+
+        abort_if(
+            StudentPageRegistry::controlFor('chats')['mode'] === StudentPageRegistry::MODE_DISABLED,
+            403,
+            'Echo is not available right now.',
+        );
+
+        $validated = $request->validate([
+            'item_id' => ['nullable', 'integer'],
+        ]);
+
+        $item = null;
+
+        if (filled($validated['item_id'] ?? null)) {
+            $item = $lesson->items()->whereKey((int) $validated['item_id'])->first();
+            abort_if($item === null, 404);
+        }
+
+        // Content, not per-student state: cache one generation until the
+        // lesson or the focused item is edited.
+        $cacheKey = 'lesson.explain.'.$lesson->id.'.'.($item?->id ?? 0).'.'
+            .($item?->updated_at?->getTimestamp() ?? $lesson->updated_at?->getTimestamp() ?? 0);
+
+        $sourceText = trim(strip_tags($item?->body ?? $lesson->content ?? ''));
+
+        if ($sourceText === '') {
+            $sourceText = 'The lesson has no written content yet; answer from the lesson title alone.';
+        }
+
+        $sourceText = Str::limit($sourceText, 4000);
+
+        try {
+            $explanation = Cache::remember($cacheKey, now()->addHours(6), fn (): string => $ai->explainLesson(
+                (string) $lesson->title,
+                $sourceText,
+                $item !== null ? (string) ($item->title ?? $item->type->label()) : null,
+            ));
+        } catch (Throwable $exception) {
+            Log::warning('Lesson explanation failed: '.$exception->getMessage());
+
+            return response()->json([
+                'message' => 'Echo could not explain this lesson right now. Please try again.',
+            ], 503);
+        }
+
+        $explanation = trim((string) $explanation);
+
+        if ($explanation === '') {
+            return response()->json([
+                'message' => 'Echo did not return an explanation. Please try again.',
+            ], 503);
+        }
+
+        return response()->json(['explanation' => $explanation]);
+    }
+
+    /**
+     * Mark a quiz-less lesson complete.
+     *
+     * Lessons with a quiz must be completed by passing the quiz — the
+     * mark-complete path exists because quiz-less lessons previously had
+     * no completion path at all and course progress stalled forever.
+     */
+    public function completeLesson(Request $request, Course $course, Lesson $lesson, CourseProgressService $progress)
     {
         $user = auth()->user();
 
@@ -298,8 +595,53 @@ class CourseController extends Controller
             abort(404);
         }
 
-        // Check enrollment
-        if (! $user->is_admin && ! $user->courses()->where('course_id', $course->id)->exists()) {
+        // Check enrollment (direct or via section-shared study decks)
+        if (! $course->isVisibleTo($user)) {
+            abort(403, 'You are not enrolled in this course.');
+        }
+
+        if ($lesson->quiz()->exists()) {
+            return redirect()->back()->withErrors([
+                'lesson' => 'This lesson has a quiz. Pass the quiz to complete this lesson.',
+            ]);
+        }
+
+        if ($lesson->items()->exists()) {
+            return redirect()->back()->withErrors([
+                'lesson' => 'Complete each part of this lesson to finish it.',
+            ]);
+        }
+
+        $result = $progress->completeLesson(
+            $user,
+            $course,
+            $lesson,
+            CarbonImmutable::now(),
+        );
+
+        return redirect()->route('courses.lesson', [
+            'course' => $course->id,
+            'lesson' => $lesson->id,
+        ])->with('lessonCompleted', [
+            'newlyCompleted' => $result['newly_completed'],
+            'xpAwarded' => $result['xp_awarded'],
+        ]);
+    }
+
+    /**
+     * Submit quiz answers for a lesson.
+     */
+    public function submitQuiz(Request $request, Course $course, Lesson $lesson, CourseProgressService $progress)
+    {
+        $user = auth()->user();
+
+        // Verify lesson belongs to this course
+        if ($lesson->module->course_id !== $course->id) {
+            abort(404);
+        }
+
+        // Check enrollment (direct or via section-shared study decks)
+        if (! $course->isVisibleTo($user)) {
             abort(403, 'You are not enrolled in this course.');
         }
 
@@ -341,49 +683,27 @@ class CourseController extends Controller
 
         $passed = $score >= $quiz->pass_score;
 
-        // Get or create progress record
-        $progress = LessonUserProgress::where('user_id', $user->id)
+        // Check if user has attempts remaining (before writing the attempt)
+        $existing = LessonUserProgress::where('user_id', $user->id)
             ->where('lesson_id', $lesson->id)
             ->first();
 
-        $attempts = ($progress?->attempts ?? 0) + 1;
-
-        // Check if user has attempts remaining
-        if ($quiz->allowed_attempts > 0 && $attempts > $quiz->allowed_attempts) {
+        if ($quiz->allowed_attempts > 0 && ($existing?->attempts ?? 0) + 1 > $quiz->allowed_attempts) {
             return redirect()->back()->withErrors(['quiz' => 'You have used all your allowed attempts for this quiz.']);
         }
 
-        LessonUserProgress::updateOrCreate(
-            [
-                'user_id' => $user->id,
-                'lesson_id' => $lesson->id,
-            ],
-            [
-                'completed' => $passed,
-                'quiz_score' => $score,
-                'attempts' => $attempts,
-                'quiz_answers' => $validated['answers'],
-                'completed_at' => $passed ? now() : null,
-            ]
+        // Persist the attempt and (on pass) completion through the single
+        // progress writer: it never un-completes a lesson, pays XP exactly
+        // once, and recounts the pivot from the progress table.
+        $progress->applyQuizOutcome(
+            $user,
+            $course,
+            $lesson,
+            $score,
+            $passed,
+            $validated['answers'],
+            CarbonImmutable::now(),
         );
-
-        // Update the pivot completed_lessons count
-        if ($passed) {
-            $completedCount = LessonUserProgress::where('user_id', $user->id)
-                ->where('completed', true)
-                ->whereIn('lesson_id', function ($query) use ($course) {
-                    $query->select('id')
-                        ->from('lessons')
-                        ->whereIn('course_module_id', function ($q) use ($course) {
-                            $q->select('id')->from('course_modules')->where('course_id', $course->id);
-                        });
-                })
-                ->count();
-
-            $user->courses()->updateExistingPivot($course->id, [
-                'completed_lessons' => $completedCount,
-            ]);
-        }
 
         return redirect()->route('courses.lesson', [
             'course' => $course->id,

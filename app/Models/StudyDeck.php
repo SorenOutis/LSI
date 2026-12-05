@@ -26,6 +26,8 @@ class StudyDeck extends Model
         'slug',
         'description',
         'subject',
+        'study_deck_category_id',
+        'estimated_minutes',
         'status',
         'source_type',
         'source_exam_id',
@@ -33,8 +35,9 @@ class StudyDeck extends Model
         'source_material_id',
         'new_cards_per_day',
         'reviews_per_day',
-        'practice_mode',
+        'practice_xp',
         'explain_with_echo',
+        'practice_mode',
         'published_at',
         'generation_status',
         'generation_error',
@@ -44,8 +47,10 @@ class StudyDeck extends Model
     {
         return [
             'status' => StudyDeckStatus::class,
+            'estimated_minutes' => 'integer',
             'new_cards_per_day' => 'integer',
             'reviews_per_day' => 'integer',
+            'practice_xp' => 'integer',
             'explain_with_echo' => 'boolean',
             'published_at' => 'immutable_datetime',
         ];
@@ -59,10 +64,17 @@ class StudyDeck extends Model
 
         static::saved(function (StudyDeck $deck): void {
             StudyDeckAnalytics::forget((int) $deck->id);
+
+            // A deck built from a lesson becomes a required lesson item, so
+            // the lesson's completion chain includes studying it.
+            if ($deck->source_lesson_id && ($deck->wasRecentlyCreated || $deck->wasChanged('source_lesson_id'))) {
+                LessonItem::ensureStudyDeckItem($deck);
+            }
         });
 
         static::deleted(function (StudyDeck $deck): void {
             StudyDeckAnalytics::forget((int) $deck->id);
+            LessonItem::query()->where('study_deck_id', $deck->id)->delete();
         });
     }
 
@@ -79,6 +91,11 @@ class StudyDeck extends Model
     public function sessions(): HasMany
     {
         return $this->hasMany(StudySession::class);
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(StudyDeckCategory::class, 'study_deck_category_id');
     }
 
     public function sourceExam(): BelongsTo
@@ -99,6 +116,15 @@ class StudyDeck extends Model
     public function isPublished(): bool
     {
         return $this->status === StudyDeckStatus::Published;
+    }
+
+    public function effectivePracticeXp(): int
+    {
+        if ($this->practice_xp !== null) {
+            return max(0, (int) $this->practice_xp);
+        }
+
+        return max(0, (int) config('study.daily.practice_xp', 10));
     }
 
     /** @param  Builder<StudyDeck>  $query */

@@ -4,11 +4,12 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToWorkspace;
 use App\Support\PublicFileUrl;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Course extends Model
 {
-    use BelongsToWorkspace;
+    use BelongsToWorkspace, HasFactory;
 
     protected $fillable = [
         'name',
@@ -40,6 +41,31 @@ class Course extends Model
             ->using(CourseUser::class)
             ->withPivot('completed_lessons', 'xp_earned', 'next_deadline')
             ->withTimestamps();
+    }
+
+    /**
+     * Whether a student may open this course. Direct enrollment counts, as
+     * does a published source deck visible within the course's workspace — either
+     * through a section share or because the deck is open to that workspace.
+     */
+    public function isVisibleTo(User $user): bool
+    {
+        if ($user->is_admin) {
+            return true;
+        }
+
+        if ($this->users()->whereKey($user->id)->exists()) {
+            return true;
+        }
+
+        $sectionIds = $user->sections()->pluck('sections.id')->all();
+
+        return StudyDeck::query()
+            ->where('study_decks.workspace_id', $this->workspace_id)
+            ->published()
+            ->whereHas('sourceLesson.module', fn ($query) => $query->where('course_id', $this->id))
+            ->visibleToSections($sectionIds)
+            ->exists();
     }
 
     /**

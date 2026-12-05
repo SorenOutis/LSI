@@ -4,6 +4,7 @@ import {
     ArrowRight,
     BookOpenCheck,
     CalendarClock,
+    Clock,
     Compass,
     Flame,
     Layers,
@@ -27,12 +28,24 @@ import {
     index as studyIndex,
     session as studySession,
     show as studyShow,
+    start as studyStart,
 } from '@/routes/study';
+import { start as studyLearnStart } from '@/routes/study/learn';
 import type { BreadcrumbItem } from '@/types';
 
 interface DeckSection {
     id: number;
     name: string;
+}
+
+interface DeckCategory {
+    id: number;
+    name: string;
+    slug: string;
+}
+
+interface DeckCategoryOption extends DeckCategory {
+    decks_count: number;
 }
 
 interface Deck {
@@ -41,6 +54,8 @@ interface Deck {
     slug: string;
     description: string | null;
     subject: string | null;
+    estimated_minutes: number;
+    category: DeckCategory | null;
     cards_count: number;
     new_count: number;
     due_count: number;
@@ -70,7 +85,8 @@ interface Mastery {
 const props = defineProps<{
     decks: Deck[];
     subjects: string[];
-    filters: { search: string; subject: string };
+    categories: DeckCategoryOption[];
+    filters: { search: string; subject: string; category: string };
     totals: { decks: number; due: number; new: number; limited: boolean };
     forecast: ForecastDay[];
     mastery: Mastery;
@@ -80,6 +96,7 @@ const props = defineProps<{
 const page = usePage();
 const search = ref(props.filters.search);
 const subject = ref(props.filters.subject);
+const category = ref(props.filters.category ?? '');
 const showWelcomeShowcase = ref(false);
 const studyTourRef = ref<InstanceType<typeof OnboardingTour> | null>(null);
 
@@ -198,12 +215,19 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 const hasCards = (deck: Deck): boolean => deck.available_count > 0;
+const hasForecastReviews = computed(() =>
+    props.forecast.some((day) => day.count > 0),
+);
 const forecastMax = computed(() =>
     Math.max(1, ...props.forecast.map((day) => day.count)),
 );
 const isFiltered = computed(
-    () => search.value.trim() !== '' || subject.value !== '',
+    () =>
+        search.value.trim() !== '' ||
+        subject.value !== '' ||
+        category.value !== '',
 );
+const hasDecks = computed(() => props.decks.length > 0);
 
 const applyFilters = (): void => {
     router.get(
@@ -211,24 +235,26 @@ const applyFilters = (): void => {
         {
             search: search.value.trim() || undefined,
             subject: subject.value || undefined,
+            category: category.value || undefined,
         },
         { preserveState: true, replace: true },
     );
 };
 
-const clearFilters = (): void => {
-    search.value = '';
-    subject.value = '';
+const selectCategory = (slug: string): void => {
+    category.value = slug;
     applyFilters();
 };
 
-const barHeight = (count: number): string => {
-    if (count === 0) {
-        return '6%';
-    }
-
-    return `${Math.max(12, Math.round((count / forecastMax.value) * 100))}%`;
+const clearFilters = (): void => {
+    search.value = '';
+    subject.value = '';
+    category.value = '';
+    applyFilters();
 };
+
+const barHeight = (count: number): string =>
+    `${Math.max(12, Math.round((count / forecastMax.value) * 100))}%`;
 </script>
 
 <template>
@@ -268,6 +294,7 @@ const barHeight = (count: number): string => {
                             How it works
                         </button>
                         <button
+                            v-if="hasDecks"
                             type="button"
                             data-testid="study-mobile-replay-tour"
                             class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 ease-out hover:bg-muted hover:text-foreground active:scale-[0.97]"
@@ -335,6 +362,7 @@ const barHeight = (count: number): string => {
                                     How it works
                                 </button>
                                 <button
+                                    v-if="hasDecks"
                                     type="button"
                                     data-testid="study-replay-tour"
                                     class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 ease-out hover:bg-muted hover:text-foreground active:scale-[0.97]"
@@ -349,6 +377,7 @@ const barHeight = (count: number): string => {
                 </header>
 
                 <section
+                    v-if="hasDecks"
                     data-tour="study-stats"
                     class="mt-3 hidden grid-cols-2 gap-2 sm:mt-5 sm:gap-3 md:grid lg:grid-cols-4"
                 >
@@ -439,6 +468,7 @@ const barHeight = (count: number): string => {
                 </section>
 
                 <section
+                    v-if="hasDecks"
                     data-tour="study-forecast"
                     class="mt-3 grid gap-3 sm:mt-5 lg:grid-cols-[1.6fr_1fr]"
                 >
@@ -461,7 +491,12 @@ const barHeight = (count: number): string => {
                             </span>
                         </div>
 
-                        <div class="mt-4 grid grid-cols-7 gap-1.5">
+                        <div
+                            v-if="hasForecastReviews"
+                            class="mt-4 grid grid-cols-7 gap-1.5"
+                            role="group"
+                            aria-label="Review cards due over the next seven days"
+                        >
                             <div
                                 v-for="day in props.forecast"
                                 :key="day.date"
@@ -476,6 +511,7 @@ const barHeight = (count: number): string => {
                                     class="flex h-20 w-full items-end overflow-hidden rounded-lg bg-muted/50"
                                 >
                                     <div
+                                        v-if="day.count > 0"
                                         class="w-full rounded-lg bg-primary/70 transition-[height] motion-reduce:transition-none"
                                         :style="{
                                             height: barHeight(day.count),
@@ -486,6 +522,21 @@ const barHeight = (count: number): string => {
                                     class="w-full truncate text-center text-[10px] font-semibold text-muted-foreground"
                                     >{{ day.label }}</span
                                 >
+                            </div>
+                        </div>
+                        <div
+                            v-else
+                            class="mt-4 flex min-h-20 items-center rounded-xl bg-muted/40 px-4 py-3"
+                            role="status"
+                        >
+                            <div>
+                                <p class="text-sm font-semibold">
+                                    No reviews scheduled yet
+                                </p>
+                                <p class="mt-1 text-xs text-muted-foreground">
+                                    Start learning a deck to build your review
+                                    forecast.
+                                </p>
                             </div>
                         </div>
                     </div>
@@ -537,7 +588,52 @@ const barHeight = (count: number): string => {
                     </div>
                 </section>
 
+                <div
+                    v-if="props.categories.length"
+                    data-tour="study-categories"
+                    class="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1 sm:mt-5"
+                >
+                    <button
+                        type="button"
+                        class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition"
+                        :class="
+                            category === ''
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-border bg-card text-muted-foreground hover:bg-muted'
+                        "
+                        :aria-pressed="category === ''"
+                        @click="selectCategory('')"
+                    >
+                        All categories
+                    </button>
+                    <button
+                        v-for="item in props.categories"
+                        :key="item.id"
+                        type="button"
+                        class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition"
+                        :class="
+                            category === item.slug
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-border bg-card text-muted-foreground hover:bg-muted'
+                        "
+                        :aria-pressed="category === item.slug"
+                        @click="selectCategory(item.slug)"
+                    >
+                        {{ item.name }}
+                        <span
+                            class="rounded-full px-1.5 text-[10px] font-black"
+                            :class="
+                                category === item.slug
+                                    ? 'bg-primary-foreground/20'
+                                    : 'bg-muted'
+                            "
+                            >{{ item.decks_count }}</span
+                        >
+                    </button>
+                </div>
+
                 <form
+                    v-if="hasDecks || isFiltered"
                     class="mt-3 flex flex-col gap-2 sm:mt-5 sm:flex-row sm:items-center"
                     @submit.prevent="applyFilters"
                 >
@@ -600,14 +696,14 @@ const barHeight = (count: number): string => {
                             {{
                                 isFiltered
                                     ? 'No matching decks'
-                                    : 'No decks yet'
+                                    : 'No study decks available yet'
                             }}
                         </p>
                         <p class="max-w-sm text-sm text-muted-foreground">
                             {{
                                 isFiltered
                                     ? 'Try a different search or subject.'
-                                    : 'Your teachers have not published a study deck for your sections yet. Check back soon.'
+                                    : 'When your instructor shares a study deck with your section, it will appear here.'
                             }}
                         </p>
                         <button
@@ -647,6 +743,12 @@ const barHeight = (count: number): string => {
                                     >
                                         {{ deck.subject }}
                                     </span>
+                                    <span
+                                        v-if="deck.category"
+                                        class="rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-bold text-muted-foreground"
+                                    >
+                                        {{ deck.category.name }}
+                                    </span>
                                 </div>
                                 <p
                                     v-if="deck.sections.length"
@@ -665,11 +767,19 @@ const barHeight = (count: number): string => {
                                     Open to everyone
                                 </p>
                             </div>
-                            <span
-                                class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[11px] font-bold text-muted-foreground"
-                            >
-                                {{ deck.cards_count }} cards
-                            </span>
+                            <div class="flex shrink-0 flex-col items-end gap-1">
+                                <span
+                                    class="rounded-full bg-muted px-2.5 py-1 text-[11px] font-bold text-muted-foreground"
+                                >
+                                    {{ deck.cards_count }} cards
+                                </span>
+                                <span
+                                    class="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground"
+                                >
+                                    <Clock class="h-3 w-3" />
+                                    {{ deck.estimated_minutes }} min
+                                </span>
+                            </div>
                         </div>
 
                         <p
@@ -719,15 +829,44 @@ const barHeight = (count: number): string => {
                                 Continue
                                 <ArrowRight class="h-4 w-4" />
                             </Link>
+                            <button
+                                v-else-if="deck.new_count > 0"
+                                type="button"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                @click="
+                                    router.post(studyLearnStart(deck.id).url)
+                                "
+                            >
+                                Start learning
+                                <ArrowRight class="h-4 w-4" />
+                            </button>
+                            <button
+                                v-else-if="deck.due_count > 0"
+                                type="button"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                @click="router.post(studyStart(deck.id).url)"
+                            >
+                                Start review
+                                <ArrowRight class="h-4 w-4" />
+                            </button>
                             <Link
+                                v-else
+                                :href="studyShow(deck.id).url"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                            >
+                                Open deck
+                                <ArrowRight class="h-4 w-4" />
+                            </Link>
+                            <Link
+                                v-if="
+                                    deck.active_session_id ||
+                                    deck.new_count > 0 ||
+                                    deck.due_count > 0
+                                "
                                 :href="studyShow(deck.id).url"
                                 class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-3.5 text-sm font-bold hover:bg-muted"
                             >
-                                {{
-                                    deck.active_session_id
-                                        ? 'Deck overview'
-                                        : 'Open deck'
-                                }}
+                                Overview
                             </Link>
                         </div>
                     </article>

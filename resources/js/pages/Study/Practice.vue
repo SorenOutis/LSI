@@ -12,6 +12,8 @@ import {
     XCircle,
 } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
+import type { StudyXpSummary } from '@/components/study/StudyXpSummaryModal.vue';
+import StudyXpSummaryModal from '@/components/study/StudyXpSummaryModal.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dashboard } from '@/routes';
 import {
@@ -51,8 +53,11 @@ interface Results {
     total: number;
     accuracy: number;
     xp_earned: number;
+    xp_already_claimed?: boolean;
     xp_cap_reached: boolean;
+    xp_summary?: StudyXpSummary;
     items: ResultItem[];
+    next_step?: { kind: string; label: string; url: string } | null;
 }
 
 const props = defineProps<{
@@ -71,6 +76,7 @@ const page = usePage();
 const index = ref(0);
 const answers = ref<Record<number, string | number>>({});
 const submitting = ref(false);
+const xpModalOpen = ref(false);
 const studyError = computed(() => page.props.errors?.study ?? null);
 const canExplainWithEcho = computed(
     () =>
@@ -79,6 +85,37 @@ const canExplainWithEcho = computed(
 );
 
 const storageKey = computed(() => `study-practice-${props.session.id}`);
+const xpModalSeenKey = computed(
+    () => `study-xp-modal-seen-practice-${props.session.id}`,
+);
+
+const maybeOpenXpModal = (): void => {
+    if (!props.results?.xp_summary || typeof window === 'undefined') {
+        return;
+    }
+
+    try {
+        if (window.sessionStorage.getItem(xpModalSeenKey.value) !== '1') {
+            xpModalOpen.value = true;
+        }
+    } catch {
+        xpModalOpen.value = true;
+    }
+};
+
+const closeXpModal = (): void => {
+    xpModalOpen.value = false;
+
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    try {
+        window.sessionStorage.setItem(xpModalSeenKey.value, '1');
+    } catch {
+        // Ignore storage quota / private mode errors.
+    }
+};
 
 const missedCount = computed(
     () => props.results?.items.filter((item) => !item.is_correct).length ?? 0,
@@ -199,6 +236,8 @@ const submit = (): void => {
     );
 };
 
+const resultsNextStep = computed(() => props.results?.next_step ?? null);
+
 const practiceAgain = (): void => {
     if (!props.session.deck.id) {
         return;
@@ -241,11 +280,15 @@ watch(
     (results) => {
         if (results && typeof window !== 'undefined') {
             window.sessionStorage.removeItem(storageKey.value);
+            maybeOpenXpModal();
         }
     },
 );
 
-onMounted(loadDraft);
+onMounted(() => {
+    loadDraft();
+    maybeOpenXpModal();
+});
 
 interface EchoExplainState {
     open: boolean;
@@ -257,12 +300,13 @@ interface EchoExplainState {
 const echoExplain = ref<Record<number, EchoExplainState>>({});
 
 const echoStateFor = (cardId: number): EchoExplainState =>
-    echoExplain.value[cardId] ?? {
+    echoExplain.value[cardId] ??
+    ({
         open: false,
         loading: false,
         text: '',
         error: '',
-    };
+    } satisfies EchoExplainState);
 
 /**
  * Explain one missed answer in place, keyed by study card so a retried drill
@@ -421,22 +465,70 @@ watch(
                                         >
                                         questions
                                     </span>
-                                    <span
-                                        v-if="props.results.xp_earned > 0"
-                                        class="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-bold text-emerald-700 dark:text-emerald-300"
+                                    <button
+                                        v-if="props.results.xp_summary"
+                                        type="button"
+                                        data-testid="study-xp-modal-trigger"
+                                        class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold tabular-nums transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+                                        :class="
+                                            props.results.xp_earned > 0
+                                                ? 'bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                                                : 'bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground'
+                                        "
+                                        @click="xpModalOpen = true"
                                     >
-                                        <Sparkles class="h-3 w-3" />
-                                        +{{ props.results.xp_earned }} XP
-                                    </span>
-                                    <span
-                                        v-else-if="props.results.xp_cap_reached"
-                                        class="rounded-full bg-muted px-2 py-0.5 font-semibold text-muted-foreground"
-                                    >
-                                        Daily XP cap reached
-                                    </span>
+                                        <Sparkles
+                                            v-if="props.results.xp_earned > 0"
+                                            class="h-3 w-3"
+                                        />
+                                        <CheckCircle2
+                                            v-else
+                                            class="h-3 w-3 text-emerald-600 dark:text-emerald-400"
+                                        />
+                                        <span
+                                            v-if="props.results.xp_earned > 0"
+                                        >
+                                            +{{ props.results.xp_earned }} XP ·
+                                            Level
+                                            {{ props.results.xp_summary.level }}
+                                        </span>
+                                        <span
+                                            v-else-if="
+                                                props.results.xp_already_claimed
+                                            "
+                                        >
+                                            Deck XP claimed · Level
+                                            {{ props.results.xp_summary.level }}
+                                        </span>
+                                        <span v-else>
+                                            Level
+                                            {{ props.results.xp_summary.level }}
+                                            ·
+                                            {{
+                                                props.results.xp_summary
+                                                    .total_xp
+                                            }}
+                                            XP
+                                        </span>
+                                    </button>
                                 </div>
                             </div>
                         </div>
+
+                        <StudyXpSummaryModal
+                            v-if="props.results.xp_summary"
+                            :open="xpModalOpen"
+                            mode="practice"
+                            :xp="props.results.xp_summary"
+                            :deck-title="props.session.deck.title"
+                            :score-summary="`${props.results.correct}/${props.results.total} correct · ${props.results.accuracy}%`"
+                            :xp-already-claimed="
+                                props.results.xp_already_claimed
+                            "
+                            :xp-cap-reached="props.results.xp_cap_reached"
+                            primary-label="Review Answers"
+                            @close="closeXpModal"
+                        />
                     </section>
 
                     <section class="mt-5 space-y-3">
@@ -592,6 +684,15 @@ watch(
                     <div
                         class="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
                     >
+                        <Link
+                            v-if="resultsNextStep?.kind === 'continue_course'"
+                            :href="resultsNextStep.url"
+                            data-testid="practice-next-step"
+                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90 sm:order-first sm:w-auto"
+                        >
+                            {{ resultsNextStep.label }}
+                            <ArrowRight class="h-4 w-4" />
+                        </Link>
                         <button
                             v-if="missedCount > 0"
                             type="button"

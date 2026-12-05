@@ -17,6 +17,7 @@ class StudyDeckFactory extends Factory
         return [
             'title' => 'Deck '.fake()->unique()->words(3, true),
             'description' => fake()->sentence(),
+            'estimated_minutes' => 45,
             'status' => StudyDeckStatus::Draft,
             'source_type' => 'manual',
             'new_cards_per_day' => 20,

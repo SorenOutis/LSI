@@ -4,7 +4,6 @@ namespace App\Study;
 
 use App\Enums\StudyCardType;
 use App\Models\StudyCard;
-use App\Models\StudyDailyAward;
 use App\Models\StudyDeck;
 use App\Models\StudySession;
 use App\Models\StudySessionItem;
@@ -118,6 +117,7 @@ class StudyPracticeService
 
                 return [
                     'id' => $item->id,
+                    'study_card_id' => $card->id,
                     'type' => $card->type->value,
                     'type_label' => $card->type->label(),
                     'front' => $card->front,
@@ -179,18 +179,24 @@ class StudyPracticeService
      * Result payload shown only after submit: each question with the student's
      * answer, the correct answer and the explanation.
      *
-     * @return array{correct: int, total: int, accuracy: int, xp_earned: int, xp_cap_reached: bool, items: array<int, array<string, mixed>>}
+     * @return array{correct: int, total: int, accuracy: int, xp_earned: int, xp_already_claimed: bool, xp_cap_reached: bool, xp_summary: array<string, int|bool>, items: array<int, array<string, mixed>>}
      */
-    public function results(StudySession $session): array
+    public function results(StudySession $session, ?User $user = null): array
     {
         $items = $this->items($session);
         $xpEarned = (int) $session->xp_awarded;
-        $practiceCap = max(0, (int) config('study.daily.practice_daily_cap', 2));
-        $awardDate = ($session->completed_at ?? CarbonImmutable::now())->toDateString();
-        $practiceToday = (int) (StudyDailyAward::query()
-            ->where('user_id', $session->user_id)
-            ->whereDate('awarded_on', $awardDate)
-            ->value('practice_completed') ?? 0);
+        $alreadyClaimed = $xpEarned === 0
+            && $session->study_deck_id !== null
+            && StudySession::withoutGlobalScopes()
+                ->where('user_id', $session->user_id)
+                ->where('study_deck_id', $session->study_deck_id)
+                ->where('mode', StudySession::MODE_PRACTICE)
+                ->whereKeyNot($session->id)
+                ->where('xp_awarded', '>', 0)
+                ->exists();
+        $owner = $user ?? ($session->relationLoaded('user') && $session->user !== null
+            ? $session->user
+            : User::query()->findOrFail($session->user_id));
 
         return [
             'correct' => $session->cards_correct,
@@ -199,7 +205,9 @@ class StudyPracticeService
                 ? (int) round(($session->cards_correct / $items->count()) * 100)
                 : 0,
             'xp_earned' => $xpEarned,
-            'xp_cap_reached' => $xpEarned === 0 && $practiceCap > 0 && $practiceToday >= $practiceCap,
+            'xp_already_claimed' => $alreadyClaimed,
+            'xp_cap_reached' => $alreadyClaimed,
+            'xp_summary' => app(StudyXpService::class)->summaryForSession($owner, $session),
             'items' => $items->map(function (StudySessionItem $item): array {
                 $card = $item->card;
                 $submitted = is_array($item->response) ? ($item->response['value'] ?? null) : null;

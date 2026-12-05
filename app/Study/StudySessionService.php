@@ -11,6 +11,7 @@ use App\Models\StudyReviewLog;
 use App\Models\StudySession;
 use App\Models\StudySessionItem;
 use App\Models\User;
+use App\Services\CourseProgressService;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,6 +28,7 @@ class StudySessionService
         private readonly StudyScheduler $scheduler,
         private readonly StudyXpService $xp,
         private readonly StudyDailyLimits $dailyLimits,
+        private readonly CourseProgressService $courseProgress,
     ) {}
 
     /**
@@ -56,6 +58,54 @@ class StudySessionService
         return $this->start($deck, $user, $now);
     }
 
+    /**
+     * Resume the student's open Learn session for this deck, or start one.
+     * Learn mode is the first pass through unseen cards; it never touches
+     * SRS state until the student answers "Got it".
+     */
+    public function openLearn(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
+    {
+        $existing = StudySession::query()
+            ->where('user_id', $user->id)
+            ->where('study_deck_id', $deck->id)
+            ->where('mode', StudySession::MODE_LEARN)
+            ->where('status', StudySession::STATUS_ACTIVE)
+            ->latest('id')
+            ->first();
+
+        if ($existing !== null) {
+            if ($this->isExpired($existing, $now)) {
+                $this->abandon($existing, $now, StudySession::STATUS_EXPIRED);
+            } elseif ($this->nextItem($existing) !== null) {
+                return $existing;
+            } else {
+                $this->complete($existing, $now);
+            }
+        }
+
+        return $this->startLearn($deck, $user, $now);
+    }
+
+    /** Queue only the cards the student has never seen, within the daily new-card allowance. */
+    public function startLearn(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
+    {
+        $remaining = $this->dailyLimits->forDeck($deck, $user, $now);
+
+        $cardIds = StudyCard::query()
+            ->where('study_deck_id', $deck->id)
+            ->whereDoesntHave('states', fn (Builder $state) => $state->where('user_id', $user->id))
+            ->orderBy('position')
+            ->orderBy('id')
+            ->limit(max(0, $remaining['new']))
+            ->pluck('id');
+
+        if ($cardIds->isEmpty()) {
+            return null;
+        }
+
+        return $this->createSession($deck, $user, $now, StudySession::MODE_LEARN, $cardIds);
+    }
+
     /** Queue due reviews first, then unseen cards, within the remaining daily allowance. */
     public function start(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
     {
@@ -65,12 +115,23 @@ class StudySessionService
             return null;
         }
 
-        return DB::transaction(function () use ($deck, $user, $now, $cardIds): StudySession {
+        return $this->createSession($deck, $user, $now, StudySession::MODE_REVIEW, $cardIds);
+    }
+
+    /** Create the session row and its card queue in one transaction. */
+    private function createSession(
+        StudyDeck $deck,
+        User $user,
+        CarbonImmutable $now,
+        string $mode,
+        Collection $cardIds,
+    ): StudySession {
+        return DB::transaction(function () use ($deck, $user, $now, $mode, $cardIds): StudySession {
             $session = StudySession::create([
                 'workspace_id' => $deck->workspace_id,
                 'user_id' => $user->id,
                 'study_deck_id' => $deck->id,
-                'mode' => StudySession::MODE_REVIEW,
+                'mode' => $mode,
                 'status' => StudySession::STATUS_ACTIVE,
                 'cards_total' => $cardIds->count(),
                 'cards_completed' => 0,
@@ -148,43 +209,51 @@ class StudySessionService
 
             $card = $item->card;
 
-            [$state, $snapshot] = $this->stateSnapshot($session->user_id, $card);
+            // Learn mode defers all SRS bookkeeping: "Still learning" only
+            // re-queues the card, and a passing answer is the first time the
+            // card enters the scheduler (was_new_card = true).
+            $recordsState = $session->mode !== StudySession::MODE_LEARN
+                || $rating !== StudyRating::Again;
 
-            $isNew = $state === null;
-            $result = $this->scheduler->schedule($snapshot, $rating, $now);
-            $state ??= new StudyCardState([
-                'user_id' => $session->user_id,
-                'study_card_id' => $card->id,
-            ]);
+            if ($recordsState) {
+                [$state, $snapshot] = $this->stateSnapshot($session->user_id, $card);
 
-            $state->fill([
-                'workspace_id' => $session->workspace_id,
-                'state' => $result->state,
-                'ease_factor' => $result->easeFactor,
-                'interval_days' => $result->intervalDays,
-                'repetitions' => $result->repetitions,
-                'lapses' => $result->lapses,
-                'due_at' => $result->dueAt,
-                'last_reviewed_at' => $now,
-            ])->save();
+                $isNew = $state === null;
+                $result = $this->scheduler->schedule($snapshot, $rating, $now);
+                $state ??= new StudyCardState([
+                    'user_id' => $session->user_id,
+                    'study_card_id' => $card->id,
+                ]);
 
-            StudyReviewLog::create([
-                'workspace_id' => $session->workspace_id,
-                'user_id' => $session->user_id,
-                'study_card_id' => $card->id,
-                'study_session_id' => $session->id,
-                'rating' => $rating,
-                'was_new_card' => $isNew,
-                'previous_interval_days' => $snapshot->intervalDays,
-                'next_interval_days' => $result->intervalDays,
-                'previous_ease' => $snapshot->easeFactor,
-                'next_ease' => $result->easeFactor,
-                'elapsed_ms' => $elapsedMs !== null ? max(0, min(3_600_000, $elapsedMs)) : null,
-                'reviewed_at' => $now,
-            ]);
+                $state->fill([
+                    'workspace_id' => $session->workspace_id,
+                    'state' => $result->state,
+                    'ease_factor' => $result->easeFactor,
+                    'interval_days' => $result->intervalDays,
+                    'repetitions' => $result->repetitions,
+                    'lapses' => $result->lapses,
+                    'due_at' => $result->dueAt,
+                    'last_reviewed_at' => $now,
+                ])->save();
 
-            $awardedXp = $this->xp->awardCardReview($session->user, $card->id, $now);
-            $session->xp_awarded = ((int) $session->xp_awarded) + $awardedXp;
+                StudyReviewLog::create([
+                    'workspace_id' => $session->workspace_id,
+                    'user_id' => $session->user_id,
+                    'study_card_id' => $card->id,
+                    'study_session_id' => $session->id,
+                    'rating' => $rating,
+                    'was_new_card' => $isNew,
+                    'previous_interval_days' => $snapshot->intervalDays,
+                    'next_interval_days' => $result->intervalDays,
+                    'previous_ease' => $snapshot->easeFactor,
+                    'next_ease' => $result->easeFactor,
+                    'elapsed_ms' => $elapsedMs !== null ? max(0, min(3_600_000, $elapsedMs)) : null,
+                    'reviewed_at' => $now,
+                ]);
+
+                $awardedXp = $this->xp->awardCardReview($session->user, $card->id, $now);
+                $session->xp_awarded = ((int) $session->xp_awarded) + $awardedXp;
+            }
 
             if ($rating === StudyRating::Again) {
                 $item->forceFill([
@@ -247,6 +316,16 @@ class StudySessionService
 
         if ($session->study_deck_id) {
             StudyDeckAnalytics::forget((int) $session->study_deck_id);
+
+            // Finishing a session on a lesson-sourced deck completes that
+            // deck's lesson item; the lesson completion then derives from
+            // its items as usual. Idempotent per item, so repeated sessions
+            // never double-pay course XP.
+            $deck = $session->deck;
+
+            if ($deck !== null) {
+                $this->courseProgress->completeDeckItem($session->user, $deck, $now);
+            }
         }
     }
 

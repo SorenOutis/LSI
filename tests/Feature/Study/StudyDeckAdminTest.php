@@ -13,6 +13,7 @@ use App\Models\Section;
 use App\Models\StudyCard;
 use App\Models\StudyCardState;
 use App\Models\StudyDeck;
+use App\Models\StudyDeckCategory;
 use App\Models\StudyReviewLog;
 use App\Models\StudySession;
 use App\Models\User;
@@ -95,11 +96,14 @@ it('builds a deck from a closed exam through the admin action', function () {
 it('duplicates a deck with its settings, audience and cards into a draft', function () {
     $admin = User::factory()->superAdmin()->create();
     $workspace = Workspace::factory()->create();
+    $category = StudyDeckCategory::factory()->forWorkspace($workspace)->create();
     $source = StudyDeck::factory()->published()->create([
         'workspace_id' => $workspace->id,
         'title' => 'Anatomy',
         'description' => 'Term one review deck',
         'subject' => 'Biology',
+        'study_deck_category_id' => $category->id,
+        'estimated_minutes' => 55,
         'new_cards_per_day' => 7,
         'reviews_per_day' => 42,
         'practice_mode' => 'multiple_choice',
@@ -145,6 +149,8 @@ it('duplicates a deck with its settings, audience and cards into a draft', funct
         ->and($copy->admin_id)->toBe($admin->id)
         ->and($copy->description)->toBe('Term one review deck')
         ->and($copy->subject)->toBe('Biology')
+        ->and($copy->study_deck_category_id)->toBe($category->id)
+        ->and($copy->estimated_minutes)->toBe(55)
         ->and($copy->status)->toBe(StudyDeckStatus::Draft)
         ->and($copy->published_at)->toBeNull()
         ->and($copy->new_cards_per_day)->toBe(7)

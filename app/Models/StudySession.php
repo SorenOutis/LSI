@@ -18,6 +18,9 @@ class StudySession extends Model
 
     public const MODE_PRACTICE = 'practice';
 
+    /** First-pass learning: unseen cards only, no SRS state until "Got it". */
+    public const MODE_LEARN = 'learn';
+
     public const STATUS_ACTIVE = 'active';
 
     public const STATUS_COMPLETED = 'completed';
