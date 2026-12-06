@@ -12,14 +12,17 @@ import {
     Timer,
     ChevronLeft,
     ChevronRight,
-    Shield,
     XCircle,
+    CircleDashed,
     Zap,
     X,
     Layers,
     FileSpreadsheet,
     ClipboardList,
     GraduationCap,
+    CirclePlay,
+    Trophy,
+    ListChecks,
 } from 'lucide-vue-next';
 import {
     ref,
@@ -39,6 +42,7 @@ import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { getLenis } from '@/composables/useLenis';
 import { useMobile } from '@/composables/useMobile';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { hasReviewAnswer } from '@/lib/examReview';
 import type { TourStep } from '@/lib/onboarding';
 import { hasPageMountedBefore } from '@/lib/page-mount-state';
 import { show as examsShow } from '@/routes/exams';
@@ -74,6 +78,8 @@ interface Exam {
     status: string;
     url: string | null;
     parts: ExamPart[];
+    // Computed server-side while the answer-heavy questions are still loaded.
+    max_points?: number;
     submitted_parts_count?: number;
     total_parts?: number;
     is_locked?: boolean;
@@ -600,6 +606,96 @@ const canStart = (exam: Exam) =>
 const isCardInteractive = (exam: Exam) =>
     canStart(exam) || canReviewResults(exam);
 
+// ─── Exam overview + resume ─────────────────────────────────────────────────
+// Read from the merged local groups (not the initial props) so a student who
+// loaded older pages still gets the right "pick up where you left off" card.
+const allExams = computed(() => examGroups.value.flatMap((s) => s.exams));
+
+/** The open exam a student should pick up first: in-progress beats fresh. */
+const nextExam = computed<Exam | null>(() => {
+    const open = allExams.value.filter((exam) => canStart(exam));
+    if (open.length === 0) return null;
+
+    return [...open].sort((a, b) => {
+        const aStarted = (a.submitted_parts_count ?? 0) > 0 ? 0 : 1;
+        const bStarted = (b.submitted_parts_count ?? 0) > 0 ? 0 : 1;
+        if (aStarted !== bStarted) return aStarted - bStarted;
+
+        const aEnds = a.ends_at_iso
+            ? new Date(a.ends_at_iso).getTime()
+            : Infinity;
+        const bEnds = b.ends_at_iso
+            ? new Date(b.ends_at_iso).getTime()
+            : Infinity;
+        return aEnds - bEnds;
+    })[0];
+});
+
+const formatPoints = (value: number): string =>
+    Number.isInteger(value)
+        ? String(value)
+        : String(Math.round(value * 10) / 10);
+
+const examScore = (exam: Exam): number =>
+    (exam.submissions ?? []).reduce(
+        (sum, submission) => sum + (Number(submission.score) || 0),
+        0,
+    );
+
+const examMaxPoints = (exam: Exam): number => {
+    if (typeof exam.max_points === 'number') {
+        return exam.max_points;
+    }
+
+    // Fallback for cached page props served during a rolling deploy, before
+    // the server started sending `max_points`.
+    return (exam.parts ?? []).reduce((sum, part) => {
+        const questions = part.questions ?? [];
+
+        if (questions.length === 0) {
+            return sum;
+        }
+
+        return (
+            sum +
+            questions.reduce(
+                (partSum, question) => partSum + (Number(question.points) || 1),
+                0,
+            )
+        );
+    }, 0);
+};
+
+const examScoreLabel = (exam: Exam): string => {
+    const score = examScore(exam);
+    const max = examMaxPoints(exam);
+
+    return max > 0
+        ? `${formatPoints(score)}/${formatPoints(max)} pts`
+        : `${formatPoints(score)} pts`;
+};
+
+const getExamActionLabel = (exam: Exam): string => {
+    if (canReviewResults(exam)) return 'Review results';
+    if (isAwaitingClose(exam)) return 'Awaiting results';
+    if (canStart(exam))
+        return (exam.submitted_parts_count ?? 0) > 0
+            ? 'Resume exam'
+            : 'Start exam';
+    if (isUpcoming(exam)) return 'Opens soon';
+    return 'Closed';
+};
+
+/** Compact part-by-part progress rail for the hub card. */
+const getPartSegments = (exam: Exam): boolean[] => {
+    const total = exam.total_parts ?? exam.parts?.length ?? 0;
+    const submitted = exam.submitted_parts_count ?? 0;
+    return Array.from(
+        { length: Math.min(total, 24) },
+        (_, index) => index < submitted,
+    );
+};
+
 // ─── Review modal (exams) ───────────────────────────────────────────────────
 const showReviewModal = ref(false);
 const selectedExamForReview = ref<Exam | null>(null);
@@ -625,12 +721,139 @@ const answersRevealed = computed(
             selectedExamForReview.value.has_ended) &&
         hasSubmitted(selectedExamForReview.value),
 );
-const selectedPartQuestions = computed(
-    () =>
-        selectedExamForReview.value?.parts.find(
-            (p) => p.id === selectedPartId.value,
-        )?.questions ?? [],
-);
+
+// ─── Review filters + summary ───────────────────────────────────────────────
+type ReviewFilter = 'all' | 'correct' | 'incorrect' | 'unanswered';
+const reviewFilter = ref<ReviewFilter>('all');
+const reviewFilterOptions: { value: ReviewFilter; label: string }[] = [
+    { value: 'all', label: 'All' },
+    { value: 'correct', label: 'Correct' },
+    { value: 'incorrect', label: 'Incorrect' },
+    { value: 'unanswered', label: 'Unanswered' },
+];
+
+const reviewRowsForPart = (part: ExamPart) => {
+    const exam = selectedExamForReview.value;
+    const answers = exam
+        ? getSubmissionForPart(exam, part.id)?.answers
+        : undefined;
+
+    return (part.questions ?? []).map((question, qIndex) => {
+        const answer = getAnswerForQuestion(answers, qIndex + 1);
+        const answerObject = getAnswerObjectForQuestion(answers, qIndex + 1);
+        const answered = hasReviewAnswer(answer);
+
+        return {
+            question,
+            qIndex,
+            answer,
+            answerObject,
+            answered,
+            correct:
+                answersRevealed.value &&
+                isAnswerCorrect(question, answer, answerObject),
+        };
+    });
+};
+
+const filteredReviewRows = (part: ExamPart) => {
+    const rows = reviewRowsForPart(part);
+
+    if (reviewFilter.value === 'correct') {
+        return rows.filter((row) => row.correct);
+    }
+    if (reviewFilter.value === 'incorrect') {
+        return rows.filter((row) => row.answered && !row.correct);
+    }
+    if (reviewFilter.value === 'unanswered') {
+        return rows.filter((row) => !row.answered);
+    }
+
+    return rows;
+};
+
+const reviewFilterCount = (filter: ReviewFilter): number => {
+    const part = selectedExamForReview.value?.parts.find(
+        (p) => p.id === selectedPartId.value,
+    );
+    if (!part) return 0;
+
+    const rows = reviewRowsForPart(part);
+
+    if (filter === 'correct') return rows.filter((row) => row.correct).length;
+    if (filter === 'incorrect') {
+        return rows.filter((row) => row.answered && !row.correct).length;
+    }
+    if (filter === 'unanswered') {
+        return rows.filter((row) => !row.answered).length;
+    }
+    return rows.length;
+};
+
+const reviewSummary = computed(() => {
+    const exam = selectedExamForReview.value;
+
+    if (!exam) {
+        return {
+            total: 0,
+            correct: 0,
+            incorrect: 0,
+            unanswered: 0,
+            score: 0,
+            possible: 0,
+            percent: 0,
+        };
+    }
+
+    let correct = 0;
+    let incorrect = 0;
+    let unanswered = 0;
+    let total = 0;
+
+    for (const part of exam.parts) {
+        for (const row of reviewRowsForPart(part)) {
+            total++;
+            if (!row.answered) unanswered++;
+            else if (row.correct) correct++;
+            else incorrect++;
+        }
+    }
+
+    const score = (exam.submissions ?? []).reduce(
+        (sum, submission) => sum + (Number(submission.score) || 0),
+        0,
+    );
+    const possible =
+        exam.max_points ??
+        exam.parts.reduce(
+            (sum, part) =>
+                sum +
+                (part.questions ?? []).reduce(
+                    (partSum, question) =>
+                        partSum + (Number(question.points) || 1),
+                    0,
+                ),
+            0,
+        );
+
+    return {
+        total,
+        correct,
+        incorrect,
+        unanswered,
+        score,
+        possible,
+        percent: possible > 0 ? Math.round((score / possible) * 100) : 0,
+    };
+});
+
+const selectedPartQuestions = computed(() => {
+    const part = selectedExamForReview.value?.parts.find(
+        (p) => p.id === selectedPartId.value,
+    );
+
+    return part ? filteredReviewRows(part) : [];
+});
 const canGoToPrevQuestion = computed(() => selectedQuestionIndex.value > 0);
 const canGoToNextQuestion = computed(
     () => selectedQuestionIndex.value < selectedPartQuestions.value.length - 1,
@@ -657,6 +880,10 @@ watch(selectedPartId, () => {
     selectedQuestionIndex.value = 0;
     scrollReviewToTop();
 });
+watch(reviewFilter, () => {
+    selectedQuestionIndex.value = 0;
+    scrollReviewToTop();
+});
 watch(showReviewModal, async (open) => {
     if (open) {
         // Desktop: reka-ui's DialogOverlay locks body scroll itself. Setting
@@ -679,6 +906,7 @@ const openReview = async (exam: Exam) => {
     selectedExamForReview.value = exam;
     selectedPartId.value = exam.parts.length > 0 ? exam.parts[0].id : null;
     selectedQuestionIndex.value = 0;
+    reviewFilter.value = 'all';
     showReviewModal.value = true;
     const alreadyLoaded =
         exam.parts.some((p) => (p.questions?.length ?? 0) > 0) &&
@@ -716,8 +944,7 @@ const openExam = (exam: Exam) => {
     router.visit(examsShow(exam.id).url);
 };
 const handleReviewFromRecord = (examId: number) => {
-    const all = props.examsBySeason.flatMap((g) => g.exams);
-    const found = all.find((e) => e.id === examId);
+    const found = allExams.value.find((e) => e.id === examId);
     if (found) {
         showScoresDrawer.value = false;
         openReview(found);
@@ -726,8 +953,7 @@ const handleReviewFromRecord = (examId: number) => {
     }
 };
 const handleOpenExamFromRecord = (examId: number) => {
-    const all = props.examsBySeason.flatMap((g) => g.exams);
-    const found = all.find((e) => e.id === examId);
+    const found = allExams.value.find((e) => e.id === examId);
     showScoresDrawer.value = false;
     if (found) {
         openExam(found);
@@ -1071,6 +1297,146 @@ const activitiesTourSteps: TourStep[] = [
 
             <!-- Exams tab -->
             <div v-show="activeTab === 'exams'" class="space-y-3 sm:space-y-5">
+                <!-- Overview -->
+                <section
+                    data-test="exam-overview-stats"
+                    aria-label="Exam overview"
+                    class="grid grid-cols-3 gap-2 sm:gap-3"
+                >
+                    <div
+                        class="surface-card flex min-w-0 items-center gap-2.5 px-3 py-3 sm:px-4"
+                    >
+                        <span
+                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand sm:h-9 sm:w-9"
+                        >
+                            <GraduationCap class="h-4 w-4" />
+                        </span>
+                        <div class="min-w-0">
+                            <p
+                                class="text-lg leading-none font-black sm:text-xl"
+                            >
+                                {{ props.hubStats.exams.total }}
+                            </p>
+                            <p
+                                class="truncate text-[10px] font-semibold text-muted-foreground sm:text-[11px]"
+                            >
+                                Exams
+                            </p>
+                        </div>
+                    </div>
+                    <div
+                        class="surface-card flex min-w-0 items-center gap-2.5 px-3 py-3 sm:px-4"
+                    >
+                        <span
+                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500 sm:h-9 sm:w-9"
+                        >
+                            <ListChecks class="h-4 w-4" />
+                        </span>
+                        <div class="min-w-0">
+                            <p
+                                class="text-lg leading-none font-black sm:text-xl"
+                            >
+                                {{ props.hubStats.exams.pending }}
+                            </p>
+                            <p
+                                class="truncate text-[10px] font-semibold text-muted-foreground sm:text-[11px]"
+                            >
+                                To do
+                            </p>
+                        </div>
+                    </div>
+                    <div
+                        class="surface-card flex min-w-0 items-center gap-2.5 px-3 py-3 sm:px-4"
+                    >
+                        <span
+                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 sm:h-9 sm:w-9"
+                        >
+                            <Trophy class="h-4 w-4" />
+                        </span>
+                        <div class="min-w-0">
+                            <p
+                                class="text-lg leading-none font-black sm:text-xl"
+                            >
+                                {{ props.hubStats.exams.completed }}
+                            </p>
+                            <p
+                                class="truncate text-[10px] font-semibold text-muted-foreground sm:text-[11px]"
+                            >
+                                Completed
+                            </p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Continue where you left off -->
+                <button
+                    v-if="nextExam"
+                    type="button"
+                    data-test="exam-continue-card"
+                    class="group relative w-full overflow-hidden rounded-2xl border border-brand/25 bg-gradient-to-br from-brand/[0.08] via-card to-card p-4 text-left transition hover:border-brand/45 hover:shadow-md sm:p-5"
+                    @click="openExam(nextExam)"
+                >
+                    <div class="flex items-start gap-3">
+                        <span
+                            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-white shadow-sm sm:h-11 sm:w-11"
+                        >
+                            <CirclePlay class="h-5 w-5" />
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <p
+                                class="text-[10px] font-bold tracking-[0.16em] text-brand/80 uppercase"
+                            >
+                                {{
+                                    (nextExam.submitted_parts_count ?? 0) > 0
+                                        ? 'Pick up where you left off'
+                                        : 'Next up'
+                                }}
+                            </p>
+                            <p
+                                class="mt-0.5 truncate text-[15px] font-bold text-foreground sm:text-base"
+                            >
+                                {{ nextExam.title }}
+                            </p>
+                            <p
+                                class="mt-0.5 truncate text-xs text-muted-foreground"
+                            >
+                                {{ nextExam.section_name || 'Exam' }} ·
+                                {{ getExamTimeInfo(nextExam).label }}
+                            </p>
+                            <div class="mt-2 flex items-center gap-2">
+                                <div class="flex flex-1 gap-1">
+                                    <span
+                                        v-for="(done, index) in getPartSegments(
+                                            nextExam,
+                                        )"
+                                        :key="index"
+                                        class="h-1.5 flex-1 rounded-full"
+                                        :class="
+                                            done ? 'bg-brand' : 'bg-brand/15'
+                                        "
+                                    ></span>
+                                </div>
+                                <span
+                                    class="shrink-0 text-[11px] font-semibold text-muted-foreground tabular-nums"
+                                >
+                                    {{ nextExam.submitted_parts_count ?? 0 }}/{{
+                                        nextExam.total_parts
+                                    }}
+                                </span>
+                            </div>
+                        </div>
+                        <span
+                            class="hidden shrink-0 items-center gap-1 self-center rounded-xl bg-brand px-3.5 py-2 text-xs font-bold text-white sm:inline-flex"
+                        >
+                            {{ getExamActionLabel(nextExam) }}
+                            <ArrowRight class="h-3.5 w-3.5" />
+                        </span>
+                        <ArrowRight
+                            class="h-4 w-4 shrink-0 self-center text-brand sm:hidden"
+                        />
+                    </div>
+                </button>
+
                 <!-- Search -->
                 <div
                     class="activities-mobile-search relative"
@@ -1172,7 +1538,7 @@ const activitiesTourSteps: TourStep[] = [
                             >
                         </div>
                         <div
-                            class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"
+                            class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3"
                         >
                             <Motion
                                 v-for="(exam, eIdx) in seasonGroup.exams"
@@ -1189,7 +1555,7 @@ const activitiesTourSteps: TourStep[] = [
                                 :class="[
                                     isCardInteractive(exam)
                                         ? 'cursor-pointer hover:bg-muted/30'
-                                        : 'cursor-default opacity-80',
+                                        : 'cursor-default',
                                     getCardStatusClass(exam),
                                     highlightedExamId === exam.id
                                         ? 'outline-2 outline-offset-2 outline-brand'
@@ -1206,48 +1572,43 @@ const activitiesTourSteps: TourStep[] = [
                                 >
                                     <div class="flex-1">
                                         <div
-                                            class="mb-2 flex items-start justify-between gap-2"
+                                            class="mb-2 flex items-center justify-between gap-2"
                                         >
-                                            <span
-                                                class="inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-semibold text-white sm:text-[13px]"
-                                                :class="
-                                                    getStatusBadgeInfo(exam)
-                                                        .color
-                                                "
-                                                >{{
-                                                    getStatusBadgeInfo(exam)
-                                                        .label
-                                                }}</span
+                                            <div
+                                                class="flex min-w-0 items-center gap-1.5"
                                             >
+                                                <span
+                                                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold text-white"
+                                                    :class="
+                                                        getStatusBadgeInfo(exam)
+                                                            .color
+                                                    "
+                                                >
+                                                    <span
+                                                        class="h-1.5 w-1.5 rounded-full bg-white/80"
+                                                    ></span>
+                                                    {{
+                                                        getStatusBadgeInfo(exam)
+                                                            .label
+                                                    }}
+                                                </span>
+                                                <span
+                                                    v-if="exam.section_name"
+                                                    class="truncate text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                                                >
+                                                    {{ exam.section_name }}
+                                                </span>
+                                            </div>
                                             <span
-                                                v-if="
-                                                    exam.is_locked &&
-                                                    hasSubmitted(exam)
-                                                "
-                                                class="inline-flex items-center rounded-full bg-brand/10 px-2.5 py-1 text-[13px] font-semibold text-brand tabular-nums"
-                                                >{{
-                                                    exam.submissions
-                                                        ?.reduce(
-                                                            (acc, s) =>
-                                                                acc +
-                                                                parseFloat(
-                                                                    s.score,
-                                                                ),
-                                                            0,
-                                                        )
-                                                        .toFixed(1)
-                                                }}</span
+                                                v-if="canReviewResults(exam)"
+                                                class="inline-flex shrink-0 items-center rounded-full bg-emerald-500/10 px-2 py-1 text-[11px] font-bold text-emerald-700 tabular-nums dark:text-emerald-400"
                                             >
+                                                {{ examScoreLabel(exam) }}
+                                            </span>
                                         </div>
                                         <div class="flex-1 space-y-1.5">
-                                            <div
-                                                v-if="exam.section_name"
-                                                class="text-[13px] font-medium text-muted-foreground"
-                                            >
-                                                {{ exam.section_name }}
-                                            </div>
                                             <h2
-                                                class="text-[16px] leading-tight font-semibold tracking-tight text-foreground sm:text-[17px]"
+                                                class="line-clamp-2 text-[16px] leading-tight font-semibold tracking-tight text-foreground sm:text-[17px]"
                                             >
                                                 {{ exam.title }}
                                             </h2>
@@ -1276,27 +1637,62 @@ const activitiesTourSteps: TourStep[] = [
                                                     exam.total_parts &&
                                                     exam.total_parts > 0
                                                 "
-                                                class="space-y-1.5 pt-1.5 sm:space-y-2 sm:pt-2"
+                                                class="space-y-1.5 pt-1.5"
                                             >
                                                 <div
-                                                    class="flex items-center justify-between text-[13px] font-medium"
+                                                    class="flex items-center justify-between text-[11px] font-semibold"
                                                 >
                                                     <span
                                                         :class="
-                                                            exam.is_locked
-                                                                ? 'text-[#4D9375]'
+                                                            (exam.submitted_parts_count ??
+                                                                0) > 0
+                                                                ? 'text-emerald-700 dark:text-emerald-400'
                                                                 : 'text-muted-foreground'
                                                         "
                                                         >{{
-                                                            exam.submitted_parts_count
+                                                            exam.submitted_parts_count ??
+                                                            0
                                                         }}/{{
                                                             exam.total_parts
                                                         }}
                                                         parts</span
                                                     >
                                                     <span
-                                                        v-if="!exam.is_locked"
+                                                        v-if="
+                                                            (exam.submitted_parts_count ??
+                                                                0) >=
+                                                            (exam.total_parts ??
+                                                                0)
+                                                        "
+                                                        class="text-emerald-700 dark:text-emerald-400"
+                                                        >Completed</span
+                                                    >
+                                                    <span
+                                                        v-else-if="
+                                                            hasSubmitted(exam)
+                                                        "
+                                                        class="text-emerald-700 dark:text-emerald-400"
+                                                        >Submitted</span
+                                                    >
+                                                    <span
+                                                        v-else-if="
+                                                            exam.has_ended ||
+                                                            exam.status ===
+                                                                'closed'
+                                                        "
                                                         class="text-muted-foreground"
+                                                        >Not attempted</span
+                                                    >
+                                                    <span
+                                                        v-else-if="
+                                                            isUpcoming(exam)
+                                                        "
+                                                        class="text-amber-600"
+                                                        >Not started</span
+                                                    >
+                                                    <span
+                                                        v-else
+                                                        class="text-muted-foreground tabular-nums"
                                                         >{{
                                                             Math.round(
                                                                 getProgressPercent(
@@ -1307,60 +1703,62 @@ const activitiesTourSteps: TourStep[] = [
                                                     >
                                                 </div>
                                                 <div
-                                                    class="h-1.5 overflow-hidden rounded-full bg-muted sm:h-2"
+                                                    class="flex gap-1"
+                                                    aria-hidden="true"
                                                 >
-                                                    <div
-                                                        class="h-full rounded-full transition-all duration-700"
+                                                    <span
+                                                        v-for="(
+                                                            done, pIdx
+                                                        ) in getPartSegments(
+                                                            exam,
+                                                        )"
+                                                        :key="pIdx"
+                                                        class="h-1.5 flex-1 rounded-full transition-colors"
                                                         :class="
-                                                            exam.is_locked
-                                                                ? 'bg-[#4D9375]'
-                                                                : 'bg-primary'
+                                                            done
+                                                                ? 'bg-emerald-500'
+                                                                : exam.is_locked
+                                                                  ? 'bg-muted'
+                                                                  : 'bg-brand/15'
                                                         "
-                                                        :style="{
-                                                            width: `${getProgressPercent(exam)}%`,
-                                                        }"
-                                                    ></div>
+                                                    ></span>
                                                 </div>
                                             </div>
                                             <div
-                                                class="flex items-center gap-2.5 pt-1.5 text-xs text-muted-foreground sm:gap-3 sm:pt-2 sm:text-sm"
+                                                class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1.5 text-[11px] text-muted-foreground"
                                             >
-                                                <div
-                                                    class="flex items-center gap-1"
+                                                <span
+                                                    class="inline-flex items-center gap-1"
                                                 >
-                                                    <Clock
-                                                        class="h-3.5 w-3.5 sm:h-4 sm:w-4"
-                                                    /><span
-                                                        >{{
-                                                            exam.duration_minutes
-                                                        }}
-                                                        min</span
-                                                    >
-                                                </div>
-                                                <div
-                                                    class="flex items-center gap-1"
+                                                    <Clock class="h-3 w-3" />
+                                                    {{ exam.duration_minutes }}
+                                                    min
+                                                </span>
+                                                <span
+                                                    class="inline-flex min-w-0 items-center gap-1"
                                                 >
                                                     <Timer
-                                                        class="h-3.5 w-3.5 sm:h-4 sm:w-4"
+                                                        class="h-3 w-3 shrink-0"
                                                         :class="
                                                             getExamTimeInfo(
                                                                 exam,
                                                             ).color
                                                         "
-                                                    /><span
+                                                    />
+                                                    <span
+                                                        class="truncate font-semibold"
                                                         :class="
                                                             getExamTimeInfo(
                                                                 exam,
                                                             ).color
                                                         "
-                                                        class="text-[13px] font-medium"
                                                         >{{
                                                             getExamTimeInfo(
                                                                 exam,
                                                             ).label
                                                         }}</span
                                                     >
-                                                </div>
+                                                </span>
                                             </div>
                                         </div>
                                     </div>
@@ -1376,30 +1774,34 @@ const activitiesTourSteps: TourStep[] = [
                                         class="h-4 w-4 shrink-0 text-muted-foreground/50 sm:hidden"
                                     />
                                 </div>
-                                <div class="mt-3 sm:block">
+                                <div
+                                    v-if="
+                                        canReviewResults(exam) ||
+                                        isAwaitingClose(exam) ||
+                                        isUpcoming(exam) ||
+                                        canStart(exam)
+                                    "
+                                    class="mt-auto pt-3"
+                                >
                                     <button
                                         v-if="canReviewResults(exam)"
                                         type="button"
-                                        class="dash-btn w-full bg-brand/10 text-[15px] text-brand hover:bg-brand/15"
+                                        class="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white transition-colors hover:bg-brand/90"
                                         @click.stop="openReview(exam)"
                                     >
                                         Review results
+                                        <ArrowRight class="h-3.5 w-3.5" />
                                     </button>
                                     <button
                                         v-else-if="isAwaitingClose(exam)"
                                         type="button"
                                         disabled
-                                        class="dash-btn flex w-full cursor-not-allowed items-center justify-center gap-1.5 bg-muted/20 text-[15px] text-muted-foreground"
+                                        class="flex h-9 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-lg bg-muted/30 text-[13px] font-medium text-muted-foreground"
                                         @click.stop
                                     >
                                         <Lock class="h-3.5 w-3.5" /> Results
                                         locked
                                     </button>
-                                    <span
-                                        v-else-if="exam.is_locked"
-                                        class="dash-btn flex w-full cursor-default items-center justify-center bg-muted/20 text-[15px] text-muted-foreground"
-                                        >Closed</span
-                                    >
                                     <!-- Scheduled but not open yet: no way in until starts_at. -->
                                     <button
                                         v-else-if="!canStart(exam)"
@@ -1410,7 +1812,7 @@ const activitiesTourSteps: TourStep[] = [
                                                 ? `This exam opens on ${formatScheduleDate(exam.starts_at_iso)}.`
                                                 : 'This exam is not accepting answers right now.'
                                         "
-                                        class="dash-btn flex w-full cursor-not-allowed items-center justify-center gap-1.5 bg-muted/20 text-[15px] text-muted-foreground"
+                                        class="flex h-9 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-lg bg-muted/30 text-[13px] font-medium text-muted-foreground"
                                         @click.stop
                                     >
                                         <Lock class="h-3.5 w-3.5" />
@@ -1425,16 +1827,18 @@ const activitiesTourSteps: TourStep[] = [
                                         :href="exam.url"
                                         target="_blank"
                                         rel="noopener"
-                                        class="dash-btn flex w-full items-center justify-center gap-2 bg-brand text-[15px] text-white hover:bg-brand/90"
+                                        class="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white transition-colors hover:bg-brand/90"
                                         @click.stop
-                                        >Start <ArrowRight class="h-4 w-4"
+                                        >{{ getExamActionLabel(exam) }}
+                                        <ArrowRight class="h-3.5 w-3.5"
                                     /></a>
                                     <Link
                                         v-else
                                         :href="examsShow(exam.id).url"
-                                        class="dash-btn flex w-full items-center justify-center gap-2 bg-brand text-[15px] text-white hover:bg-brand/90"
+                                        class="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white transition-colors hover:bg-brand/90"
                                         @click.stop
-                                        >Start <ArrowRight class="h-4 w-4"
+                                        >{{ getExamActionLabel(exam) }}
+                                        <ArrowRight class="h-3.5 w-3.5"
                                     /></Link>
                                 </div>
                             </Motion>
@@ -1495,27 +1899,39 @@ const activitiesTourSteps: TourStep[] = [
                         selectedExamForReview?.title
                     }}</DialogTitle>
                     <DialogDescription class="text-xs text-muted-foreground"
-                        >Review your answers and feedback.</DialogDescription
+                        >Your answers, the correct answer, and
+                        feedback.</DialogDescription
                     >
                 </div>
                 <div class="flex shrink-0 items-center gap-3">
-                    <div class="rounded-lg bg-primary/5 px-3 py-1.5 text-right">
-                        <span
-                            class="text-[9px] font-medium text-muted-foreground"
-                            >Score</span
+                    <div v-if="!isLoadingReview" class="text-right">
+                        <p
+                            class="text-[10px] font-bold tracking-[0.12em] text-muted-foreground uppercase"
                         >
-                        <span
-                            class="ml-1.5 text-base font-bold text-foreground tabular-nums"
-                            >{{
-                                selectedExamForReview?.submissions
-                                    ?.reduce(
-                                        (acc, s) => acc + parseFloat(s.score),
-                                        0,
-                                    )
-                                    .toFixed(1)
-                            }}</span
+                            Score
+                        </p>
+                        <p
+                            class="text-xl leading-none font-black text-foreground tabular-nums"
                         >
+                            {{ formatPoints(reviewSummary.score)
+                            }}<span
+                                class="text-xs font-semibold text-muted-foreground"
+                                >/{{
+                                    formatPoints(reviewSummary.possible)
+                                }}</span
+                            >
+                        </p>
+                        <p
+                            class="text-[10px] font-bold text-emerald-700 tabular-nums dark:text-emerald-400"
+                        >
+                            {{ reviewSummary.percent }}%
+                        </p>
                     </div>
+                    <div
+                        v-else
+                        class="h-9 w-14 animate-pulse rounded-md bg-muted"
+                        aria-hidden="true"
+                    />
                 </div>
             </div>
         </template>
@@ -1524,7 +1940,7 @@ const activitiesTourSteps: TourStep[] = [
             v-if="
                 selectedExamForReview && selectedExamForReview.parts.length > 1
             "
-            class="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-border/50 bg-muted/5 px-6 py-2.5"
+            class="flex flex-wrap items-center gap-1.5 border-b border-border/50 bg-muted/5 px-6 py-2.5"
         >
             <button
                 v-for="part in selectedExamForReview.parts"
@@ -1560,7 +1976,87 @@ const activitiesTourSteps: TourStep[] = [
                     Loading your review…
                 </p>
             </div>
-            <div v-else-if="selectedExamForReview" class="space-y-8 p-6">
+            <div v-else-if="selectedExamForReview" class="space-y-8 p-4 sm:p-6">
+                <!-- Result summary -->
+                <div v-if="answersRevealed" class="space-y-3">
+                    <div class="grid grid-cols-3 gap-2">
+                        <div
+                            class="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-3 py-2.5"
+                        >
+                            <p
+                                class="text-[10px] font-bold tracking-wide text-emerald-700 uppercase dark:text-emerald-400"
+                            >
+                                Correct
+                            </p>
+                            <p
+                                class="text-lg leading-tight font-black text-emerald-700 tabular-nums dark:text-emerald-400"
+                            >
+                                {{ reviewSummary.correct }}
+                            </p>
+                        </div>
+                        <div
+                            class="rounded-xl border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2.5"
+                        >
+                            <p
+                                class="text-[10px] font-bold tracking-wide text-amber-700 uppercase dark:text-amber-400"
+                            >
+                                Incorrect
+                            </p>
+                            <p
+                                class="text-lg leading-tight font-black text-amber-700 tabular-nums dark:text-amber-400"
+                            >
+                                {{ reviewSummary.incorrect }}
+                            </p>
+                        </div>
+                        <div
+                            class="rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5"
+                        >
+                            <p
+                                class="text-[10px] font-bold tracking-wide text-muted-foreground uppercase"
+                            >
+                                Unanswered
+                            </p>
+                            <p
+                                class="text-lg leading-tight font-black text-foreground tabular-nums"
+                            >
+                                {{ reviewSummary.unanswered }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div
+                        class="no-scrollbar flex items-center gap-1.5 overflow-x-auto"
+                        role="group"
+                        aria-label="Filter reviewed questions"
+                    >
+                        <button
+                            v-for="option in reviewFilterOptions"
+                            :key="option.value"
+                            type="button"
+                            :aria-pressed="reviewFilter === option.value"
+                            class="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-colors"
+                            :class="
+                                reviewFilter === option.value
+                                    ? 'bg-foreground text-background'
+                                    : 'bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground'
+                            "
+                            @click="reviewFilter = option.value"
+                        >
+                            {{ option.label }}
+                            <span
+                                class="rounded px-1 text-[10px] tabular-nums"
+                                :class="
+                                    reviewFilter === option.value
+                                        ? 'bg-background/20'
+                                        : 'bg-background/60 text-muted-foreground'
+                                "
+                            >
+                                {{ reviewFilterCount(option.value) }}
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
                 <Motion
                     v-for="part in selectedExamForReview.parts"
                     :key="part.id"
@@ -1600,58 +2096,32 @@ const activitiesTourSteps: TourStep[] = [
                     </div>
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <Motion
-                            v-for="(question, qIndex) in part.questions"
+                            v-for="(
+                                { question, qIndex, answered, correct }, fIndex
+                            ) in filteredReviewRows(part)"
                             :key="qIndex"
                             v-show="
-                                !isMobile || qIndex === selectedQuestionIndex
+                                !isMobile || fIndex === selectedQuestionIndex
                             "
                             :initial="{ opacity: 0, y: 15 }"
                             :animate="{ opacity: 1, y: 0 }"
                             :transition="{
                                 duration: 0.4,
-                                delay: qIndex * 0.05,
+                                delay: fIndex * 0.05,
                                 easing: [0.16, 1, 0.3, 1],
                             }"
                             class="question-card relative overflow-hidden rounded-xl border p-5 transition-all"
                             :class="
                                 !answersRevealed
                                     ? 'border-border/50 bg-card/40'
-                                    : isAnswerCorrect(
-                                            question,
-                                            getAnswerForQuestion(
-                                                getSubmissionForPart(
-                                                    selectedExamForReview,
-                                                    part.id,
-                                                )?.answers,
-                                                qIndex + 1,
-                                            ),
-                                            getAnswerObjectForQuestion(
-                                                getSubmissionForPart(
-                                                    selectedExamForReview,
-                                                    part.id,
-                                                )?.answers,
-                                                qIndex + 1,
-                                            ),
-                                        )
-                                      ? 'border-[#4D9375]/30 bg-[#4D9375]/[0.02]'
-                                      : 'border-[#CB7676]/30 bg-[#CB7676]/[0.02]'
+                                    : !answered
+                                      ? 'border-border/60 bg-muted/20'
+                                      : correct
+                                        ? 'border-[#4D9375]/30 bg-[#4D9375]/[0.02]'
+                                        : 'border-[#CB7676]/30 bg-[#CB7676]/[0.02]'
                             "
                         >
-                            <div
-                                class="question-reveal-overlay pointer-events-none absolute inset-0 z-20 hidden items-center justify-center opacity-100 transition-opacity duration-300 md:flex"
-                            >
-                                <div
-                                    class="flex items-center gap-2 rounded-xl border border-primary/20 bg-background/90 px-4 py-2 shadow-lg backdrop-blur-sm"
-                                >
-                                    <Shield class="h-4 w-4 text-primary" /><span
-                                        class="text-[11px] font-medium text-primary"
-                                        >Hover to reveal</span
-                                    >
-                                </div>
-                            </div>
-                            <div
-                                class="question-reveal-content space-y-3 transition-all duration-500 select-none md:blur-sm"
-                            >
+                            <div class="question-reveal-content space-y-3">
                                 <div
                                     class="flex items-start justify-between gap-3"
                                 >
@@ -1671,74 +2141,39 @@ const activitiesTourSteps: TourStep[] = [
                                     >
                                         <template v-if="answersRevealed">
                                             <CheckCircle2
-                                                v-if="
-                                                    isAnswerCorrect(
-                                                        question,
-                                                        getAnswerForQuestion(
-                                                            getSubmissionForPart(
-                                                                selectedExamForReview,
-                                                                part.id,
-                                                            )?.answers,
-                                                            qIndex + 1,
-                                                        ),
-                                                        getAnswerObjectForQuestion(
-                                                            getSubmissionForPart(
-                                                                selectedExamForReview,
-                                                                part.id,
-                                                            )?.answers,
-                                                            qIndex + 1,
-                                                        ),
-                                                    )
-                                                "
+                                                v-if="answered && correct"
                                                 class="h-3.5 w-3.5 text-[#4D9375]"
+                                            /><CircleDashed
+                                                v-else-if="!answered"
+                                                class="h-3.5 w-3.5 text-muted-foreground"
+                                            /><CheckCircle2
+                                                v-else-if="
+                                                    question.type === 'essay'
+                                                "
+                                                class="h-3.5 w-3.5 text-muted-foreground"
                                             /><XCircle
                                                 v-else
                                                 class="h-3.5 w-3.5 text-[#CB7676]"
                                             />
                                             <span
                                                 :class="
-                                                    isAnswerCorrect(
-                                                        question,
-                                                        getAnswerForQuestion(
-                                                            getSubmissionForPart(
-                                                                selectedExamForReview,
-                                                                part.id,
-                                                            )?.answers,
-                                                            qIndex + 1,
-                                                        ),
-                                                        getAnswerObjectForQuestion(
-                                                            getSubmissionForPart(
-                                                                selectedExamForReview,
-                                                                part.id,
-                                                            )?.answers,
-                                                            qIndex + 1,
-                                                        ),
-                                                    )
-                                                        ? 'text-[#4D9375]'
-                                                        : 'text-[#CB7676]'
+                                                    !answered ||
+                                                    question.type === 'essay'
+                                                        ? 'text-muted-foreground'
+                                                        : correct
+                                                          ? 'text-[#4D9375]'
+                                                          : 'text-[#CB7676]'
                                                 "
                                                 >{{
                                                     question.type === 'essay'
-                                                        ? 'Reviewed'
-                                                        : isAnswerCorrect(
-                                                                question,
-                                                                getAnswerForQuestion(
-                                                                    getSubmissionForPart(
-                                                                        selectedExamForReview,
-                                                                        part.id,
-                                                                    )?.answers,
-                                                                    qIndex + 1,
-                                                                ),
-                                                                getAnswerObjectForQuestion(
-                                                                    getSubmissionForPart(
-                                                                        selectedExamForReview,
-                                                                        part.id,
-                                                                    )?.answers,
-                                                                    qIndex + 1,
-                                                                ),
-                                                            )
-                                                          ? 'Correct'
-                                                          : 'Incorrect'
+                                                        ? answered
+                                                            ? 'Reviewed'
+                                                            : 'Unanswered'
+                                                        : !answered
+                                                          ? 'Unanswered'
+                                                          : correct
+                                                            ? 'Correct'
+                                                            : 'Incorrect'
                                                 }}</span
                                             >
                                         </template>
@@ -2195,6 +2630,25 @@ const activitiesTourSteps: TourStep[] = [
                         </Motion>
                     </div>
                 </Motion>
+
+                <div
+                    v-if="selectedPartQuestions.length === 0"
+                    class="rounded-2xl border border-dashed border-border/60 bg-muted/10 p-8 text-center"
+                >
+                    <p class="text-sm font-semibold text-foreground">
+                        No questions match this filter
+                    </p>
+                    <p class="mt-1 text-xs text-muted-foreground">
+                        Nothing to review here — try another filter.
+                    </p>
+                    <button
+                        type="button"
+                        class="mt-3 rounded-lg bg-foreground px-3.5 py-2 text-xs font-semibold text-background"
+                        @click="reviewFilter = 'all'"
+                    >
+                        Show all questions
+                    </button>
+                </div>
             </div>
         </div>
 

@@ -57,14 +57,36 @@ test('cookie banner is mounted in app and auth layouts', function () {
         ->toContain('CookieConsentBanner');
 });
 
-test('cookie banner records a stored choice and links the cookie policy', function () {
+test('cookie banner records a stored acknowledgement and links the cookie policy', function () {
     $source = file_get_contents(resource_path('js/components/CookieConsentBanner.vue'));
 
     expect($source)
         ->toContain('lsi-cookie-consent')
         ->toContain('/cookies')
-        ->toContain('Essential only')
-        ->toContain('Accept all');
+        ->toContain('Got it')
+        ->toContain('advertising cookies');
+
+    expect($source)->not->toContain('There is no advertising tracking');
+});
+
+test('legal copy discloses Google ads and drops the no-tracking claim', function () {
+    $privacy = file_get_contents(resource_path('js/pages/Privacy.vue'));
+    $cookies = file_get_contents(resource_path('js/pages/Cookies.vue'));
+    $banner = file_get_contents(resource_path('js/components/CookieConsentBanner.vue'));
+
+    foreach ([$privacy, $cookies, $banner] as $source) {
+        expect($source)->not->toContain('There is no advertising tracking');
+        expect($source)->not->toContain('We do not share data with advertisers');
+    }
+
+    expect($privacy)
+        ->toContain('Google AdSense')
+        ->toContain('Google Ad Settings');
+
+    expect($cookies)
+        ->toContain('Google AdSense')
+        ->toContain('https://adssettings.google.com')
+        ->toContain('https://www.aboutads.info/choices');
 });
 
 test('register form asks for privacy consent and discloses data collection', function () {

@@ -2,6 +2,7 @@
 
 use App\Models\Season;
 use App\Models\Section;
+use App\Models\Setting;
 use App\Models\User;
 use App\Support\AdPolicy;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -13,16 +14,13 @@ use function Pest\Laravel\actingAs;
 | AdSense page gate
 |--------------------------------------------------------------------------
 |
-| Ads may only appear on the public marketing pages. These tests pin the
-| three ways that promise can break:
+| Ads may only appear on the public content pages. These tests pin the ways
+| that promise can break:
 |
-|   1. a student surface (exams, study, lessons, assignments, library, chat)
-|      quietly becoming ad-eligible;
-|   2. the loader leaking into the HTML of a page that must stay clean;
-|   3. legal and transactional pages (privacy, terms, cookies, shop) being
-|      re-admitted — Google treats low-content and transactional screens as
-|      poor inventory, and an ad next to a policy or a checkout invites the
-|      wrong click.
+| 1. a student surface (exams, study, lessons, assignments, library, chat)
+|    quietly becoming ad-eligible;
+| 2. the loader leaking into the HTML of a page that must stay clean;
+| 3. a malformed publisher id shipping a broken tag.
 |
 */
 
@@ -32,6 +30,8 @@ beforeEach(function (): void {
         'adsense.client' => 'ca-pub-1234567890123456',
         'adsense.slot' => '9876543210',
     ]);
+
+    Setting::flushAllCaches();
 });
 
 function adPolicyStudent(): User
@@ -44,7 +44,7 @@ function adPolicyStudent(): User
     return $student;
 }
 
-it('allows ads on the public pages', function (string $path) {
+it('allows ads on the public content pages', function (string $path) {
     expect(AdPolicy::allows($path))->toBeTrue();
 })->with([
     '/',
@@ -53,7 +53,7 @@ it('allows ads on the public pages', function (string $path) {
     '/blog/assessment-to-next-lesson',
 ]);
 
-it('blocks ads on legal and transactional pages', function (string $path) {
+it('keeps ads off legal and transactional pages', function (string $path) {
     expect(AdPolicy::allows($path))->toBeFalse();
 })->with([
     '/shop',
@@ -133,12 +133,55 @@ it('keeps the loader off when ads are not configured', function () {
     expect($this->get('/about')->getContent())->not->toContain('adsbygoogle');
 });
 
+it('pauses ads when the database kill switch is engaged', function () {
+    Setting::setGlobal('adsense.kill_switch', true);
+
+    expect(AdPolicy::enabled())->toBeFalse()
+        ->and(AdPolicy::forPath('/about'))->toBeNull();
+});
+
+it('never lets the database kill switch turn ads on when the environment switch is off', function () {
+    config(['adsense.enabled' => false]);
+    Setting::setGlobal('adsense.kill_switch', false);
+
+    expect(AdPolicy::enabled())->toBeFalse();
+});
+
+it('fails closed when the database kill switch holds an unexpected value', function () {
+    Setting::setGlobal('adsense.kill_switch', 'maybe');
+
+    expect(AdPolicy::killSwitchEngaged())->toBeTrue()
+        ->and(AdPolicy::enabled())->toBeFalse();
+});
+
 it('refuses loader output without a publisher id', function () {
     config(['adsense.client' => '']);
 
     expect(AdPolicy::enabled())->toBeFalse()
         ->and(AdPolicy::forPath('/about'))->toBeNull();
 });
+
+it('normalises a bare publisher id from ads.txt', function () {
+    config(['adsense.client' => 'pub-1234567890123456']);
+
+    expect(AdPolicy::client())->toBe('ca-pub-1234567890123456')
+        ->and(AdPolicy::publisherId())->toBe('pub-1234567890123456')
+        ->and(AdPolicy::enabled())->toBeTrue();
+});
+
+it('disables the loader when the publisher id is malformed', function (string $client) {
+    config(['adsense.client' => $client]);
+
+    expect(AdPolicy::client())->toBe('')
+        ->and(AdPolicy::enabled())->toBeFalse()
+        ->and(AdPolicy::forPath('/about'))->toBeNull();
+})->with([
+    'ca-pub-nope',
+    'ca-pub-123',
+    '1234567890123456',
+    'ca-pub-12345678901234567',
+    'pub-abc',
+]);
 
 it('whitelists adsense origins in the CSP only on ad-eligible pages', function () {
     config(['security.csp_mode' => 'enforce']);

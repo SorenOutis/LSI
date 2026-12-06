@@ -29,6 +29,7 @@ import {
     Info,
 } from 'lucide-vue-next';
 import { onMounted, onUnmounted, ref, computed, reactive, watch } from 'vue';
+
 import FoxCompanion from '@/components/FoxCompanion.vue';
 import PageSkeleton from '@/components/PageSkeleton.vue';
 
@@ -1032,6 +1033,21 @@ const nextPartId = computed(() => {
     return nextPart ? nextPart.id : null;
 });
 
+/** The part the primary "continue" action should open. */
+const nextPart = computed(
+    () => props.exam.parts.find((part) => part.id === nextPartId.value) ?? null,
+);
+
+const nextPartIndex = computed(() =>
+    nextPart.value ? props.exam.parts.indexOf(nextPart.value) : -1,
+);
+
+const selectedPartIndex = computed(() => {
+    const part = selectedPart.value;
+
+    return part ? props.exam.parts.findIndex((p) => p.id === part.id) : -1;
+});
+
 const isPartSubmitted = (partId: number) => {
     return (
         locallySubmittedPartIds.value.has(partId) ||
@@ -1115,6 +1131,15 @@ const getQuestionMaxPoints = (question: Question, fallback = 1): number => {
 const getQuestionTypes = (part: ExamPart) => [
     ...new Set(part.questions?.map(getQuestionTypeLabel) ?? []),
 ];
+
+/** Question types that are not already named in the part title. */
+const partTypeSummary = (part: ExamPart): string[] => {
+    const title = partTitleDisplay(part, 0).toLowerCase();
+
+    return getQuestionTypes(part).filter(
+        (type) => !title.includes(type.toLowerCase()),
+    );
+};
 
 const partMaxPoints = (part: ExamPart): number => {
     return (
@@ -1251,9 +1276,9 @@ const handleFullscreenChange = () => {
 };
 
 const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-    const isExamInProgress =
-        examStarted.value ||
-        (submittedPartsCount.value > 0 && !allPartsSubmitted.value);
+    // Only guard while a part is actually open. The lobby is safe to leave:
+    // submitted parts are saved and the exam can be resumed from the hub.
+    const isExamInProgress = selectedPart.value !== null;
     if (isExamInProgress && !isSubmitting.value) {
         e.preventDefault();
         e.returnValue =
@@ -2103,7 +2128,8 @@ const triggerSuccessModal = (
 };
 
 const continueFromSuccess = () => {
-    if (partsPendingCount.value === 0 && xpAward.value) {
+    // XP implies accuracy, so it stays sealed until the exam window closes.
+    if (partsPendingCount.value === 0 && xpAward.value && examHasEnded.value) {
         showSuccessModal.value = false;
         showXpModal.value = true;
         currentPartHasEssay.value = false;
@@ -2359,7 +2385,7 @@ const feedbackContent = computed(() => {
                 class="student-ui mobile-ui-page exam-theme-page exam-system-font relative flex min-h-full flex-col gap-0 overflow-hidden bg-background"
             >
                 <div
-                    class="relative z-10 flex flex-1 flex-col gap-4 md:gap-5 md:p-8"
+                    class="relative z-10 flex flex-1 flex-col gap-4 pb-24 md:gap-5 md:p-8"
                 >
                     <!-- Integrity Alert Overlay -->
                     <transition name="modal-fade">
@@ -2614,7 +2640,7 @@ const feedbackContent = computed(() => {
                             <div class="min-w-0 sm:pl-3 md:pl-5">
                                 <dt class="text-xs text-muted-foreground">
                                     {{
-                                        allPartsSubmitted
+                                        allPartsSubmitted && examHasEnded
                                             ? 'Score'
                                             : 'Max Points'
                                     }}
@@ -2622,7 +2648,8 @@ const feedbackContent = computed(() => {
                                 <dd
                                     class="mt-1 flex flex-wrap items-baseline gap-x-1 text-lg font-semibold break-words text-foreground tabular-nums md:text-xl"
                                 >
-                                    <template v-if="allPartsSubmitted"
+                                    <template
+                                        v-if="allPartsSubmitted && examHasEnded"
                                         ><span>{{ totalScore }}</span
                                         ><span>/</span></template
                                     >
@@ -2634,6 +2661,37 @@ const feedbackContent = computed(() => {
                                 </dd>
                             </div>
                         </dl>
+
+                        <div
+                            v-if="canTakeExam && nextPart && nextPartIndex >= 0"
+                            class="flex flex-col gap-2 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                        >
+                            <button
+                                type="button"
+                                class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto"
+                                @click="selectPart(nextPart, nextPartIndex)"
+                            >
+                                {{
+                                    submittedPartsCount > 0
+                                        ? 'Continue'
+                                        : 'Begin'
+                                }}
+                                <span class="max-w-[15rem] truncate">{{
+                                    partTitleDisplay(nextPart, nextPartIndex)
+                                }}</span>
+                                <ArrowRight
+                                    class="h-4 w-4 shrink-0"
+                                    aria-hidden="true"
+                                />
+                            </button>
+                            <p class="text-xs text-muted-foreground">
+                                {{ remainingPartsCount }}
+                                {{
+                                    remainingPartsCount === 1 ? 'part' : 'parts'
+                                }}
+                                left · answers autosave as you go
+                            </p>
+                        </div>
                     </section>
 
                     <div
@@ -2697,13 +2755,13 @@ const feedbackContent = computed(() => {
                         </div>
                         <div
                             data-test="exam-parts-list"
-                            class="grid grid-cols-1 gap-3"
+                            class="grid grid-cols-1 gap-2.5 md:grid-cols-2"
                         >
                             <article
                                 v-for="(part, index) in exam.parts"
                                 :key="part.id"
                                 @click="selectPart(part, index)"
-                                class="exam-part-card grid min-w-0 gap-3 rounded-xl border bg-card p-4 md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-6 md:p-5"
+                                class="exam-part-card group flex min-w-0 items-start gap-3 rounded-xl border bg-card p-3.5 transition-colors md:p-4"
                                 :class="
                                     isPartSubmitted(part.id)
                                         ? 'border-[#4D9375]/25'
@@ -2717,129 +2775,138 @@ const feedbackContent = computed(() => {
                                             ]
                                 "
                             >
-                                <div class="min-w-0">
-                                    <div
-                                        class="flex flex-wrap items-center gap-2"
-                                    >
-                                        <span
-                                            class="text-xs font-medium tracking-wide text-muted-foreground"
-                                            >Part
+                                <span
+                                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold tabular-nums"
+                                    :class="
+                                        isPartSubmitted(part.id)
+                                            ? 'bg-[#4D9375]/10 text-[#4D9375]'
+                                            : isPartLocked(index)
+                                              ? 'bg-muted text-muted-foreground'
+                                              : nextPartId === part.id
+                                                ? 'bg-brand text-white'
+                                                : 'bg-muted/60 text-foreground'
+                                    "
+                                >
+                                    <CheckCircle2
+                                        v-if="isPartSubmitted(part.id)"
+                                        class="h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                    <Lock
+                                        v-else-if="isPartLocked(index)"
+                                        class="h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                    <span v-else>{{
+                                        String(index + 1).padStart(2, '0')
+                                    }}</span>
+                                </span>
+
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-2">
+                                        <p
+                                            class="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase"
+                                        >
+                                            Part
                                             {{
                                                 String(index + 1).padStart(
                                                     2,
                                                     '0',
                                                 )
-                                            }}</span
-                                        >
-                                        <span
-                                            v-if="isPartSubmitted(part.id)"
-                                            class="inline-flex items-center gap-1.5 rounded-full bg-[#4D9375]/10 px-2.5 py-1 text-xs font-medium text-[#4D9375]"
-                                            ><CheckCircle2
-                                                class="h-3.5 w-3.5"
-                                                aria-hidden="true"
-                                            />Completed ·
-                                            {{
-                                                localSubmissions[part.id]
-                                                    ?.score ?? 0
                                             }}
-                                            /
-                                            {{ partMaxPoints(part) }} pts</span
-                                        >
+                                        </p>
                                         <span
-                                            v-else-if="isPartLocked(index)"
-                                            class="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground"
-                                            ><Lock
-                                                class="h-3.5 w-3.5"
-                                                aria-hidden="true"
-                                            />Locked</span
-                                        >
-                                        <span
-                                            v-else-if="nextPartId === part.id"
-                                            class="rounded-full bg-brand/10 px-2.5 py-1 text-xs font-medium text-brand"
+                                            v-if="
+                                                nextPartId === part.id &&
+                                                !isPartSubmitted(part.id) &&
+                                                !isPartLocked(index)
+                                            "
+                                            class="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
                                             >Next up</span
                                         >
                                     </div>
                                     <h3
-                                        class="mt-2 text-lg leading-snug font-semibold tracking-tight break-words text-foreground"
+                                        class="mt-0.5 line-clamp-2 text-[15px] leading-snug font-semibold tracking-tight break-words text-foreground"
                                     >
                                         {{ partTitleDisplay(part, index) }}
                                     </h3>
-                                    <p
-                                        v-if="part.instructions"
-                                        class="mt-2 line-clamp-2 text-sm leading-relaxed text-muted-foreground"
-                                    >
-                                        {{ part.instructions }}
-                                    </p>
-                                    <div
+                                    <template
                                         v-if="getQuestionTypes(part).length"
-                                        class="mt-3 flex flex-wrap gap-1.5"
+                                    >
+                                        <p
+                                            v-if="partTypeSummary(part).length"
+                                            class="mt-0.5 truncate text-[11px] text-muted-foreground"
+                                        >
+                                            {{
+                                                partTypeSummary(part).join(
+                                                    ' · ',
+                                                )
+                                            }}
+                                        </p>
+                                    </template>
+                                    <div
+                                        class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground"
                                     >
                                         <span
-                                            v-for="type in getQuestionTypes(
-                                                part,
-                                            )"
-                                            :key="type"
-                                            class="rounded-md bg-muted/60 px-2 py-1 text-xs text-muted-foreground"
-                                            >{{ type }}</span
+                                            >{{ part.questions?.length ?? 0 }}
+                                            {{
+                                                part.questions?.length === 1
+                                                    ? 'question'
+                                                    : 'questions'
+                                            }}</span
                                         >
+                                        <span aria-hidden="true">·</span>
+                                        <span
+                                            >{{ partMaxPoints(part) }}
+                                            {{
+                                                partMaxPoints(part) === 1
+                                                    ? 'pt'
+                                                    : 'pts'
+                                            }}</span
+                                        >
+                                        <template
+                                            v-if="
+                                                isPartSubmitted(part.id) &&
+                                                examHasEnded
+                                            "
+                                        >
+                                            <span aria-hidden="true">·</span>
+                                            <span
+                                                class="font-semibold text-[#4D9375]"
+                                                >{{
+                                                    localSubmissions[part.id]
+                                                        ?.score ?? 0
+                                                }}/{{
+                                                    partMaxPoints(part)
+                                                }}
+                                                pts</span
+                                            >
+                                        </template>
                                     </div>
                                 </div>
-                                <div class="md:min-w-44 md:self-center">
-                                    <div
-                                        class="flex flex-col items-start gap-3 border-t border-border/50 pt-3 md:items-end md:border-0 md:pt-0"
+
+                                <div class="shrink-0 self-center">
+                                    <button
+                                        v-if="
+                                            !isPartSubmitted(part.id) &&
+                                            !isPartLocked(index)
+                                        "
+                                        type="button"
+                                        @click.stop="selectPart(part, index)"
+                                        :aria-label="
+                                            'Start Part ' +
+                                            (index + 1) +
+                                            ': ' +
+                                            partTitleDisplay(part, index)
+                                        "
+                                        class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                                     >
-                                        <div
-                                            class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
-                                        >
-                                            <span
-                                                >{{
-                                                    part.questions?.length ?? 0
-                                                }}
-                                                {{
-                                                    part.questions?.length === 1
-                                                        ? 'question'
-                                                        : 'questions'
-                                                }}</span
-                                            ><span aria-hidden="true">·</span
-                                            ><span
-                                                >{{ partMaxPoints(part) }}
-                                                {{
-                                                    partMaxPoints(part) === 1
-                                                        ? 'pt'
-                                                        : 'pts'
-                                                }}</span
-                                            >
-                                        </div>
-                                        <span
-                                            v-if="isPartSubmitted(part.id)"
-                                            class="text-xs font-medium text-[#4D9375]"
-                                            >Completed</span
-                                        >
-                                        <span
-                                            v-else-if="isPartLocked(index)"
-                                            class="text-xs font-medium text-muted-foreground"
-                                            >Locked</span
-                                        >
-                                        <button
-                                            v-else
-                                            type="button"
-                                            @click.stop="
-                                                selectPart(part, index)
-                                            "
-                                            :aria-label="
-                                                'Start Part ' +
-                                                (index + 1) +
-                                                ': ' +
-                                                partTitleDisplay(part, index)
-                                            "
-                                            class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:w-auto"
-                                        >
-                                            Start Part<ArrowRight
-                                                class="h-4 w-4"
-                                                aria-hidden="true"
-                                            />
-                                        </button>
-                                    </div>
+                                        Start Part
+                                        <ArrowRight
+                                            class="h-3.5 w-3.5"
+                                            aria-hidden="true"
+                                        />
+                                    </button>
                                 </div>
                             </article>
                         </div>
@@ -3463,7 +3530,7 @@ const feedbackContent = computed(() => {
                                     <button
                                         @click="submitPart"
                                         :disabled="isSubmitting"
-                                        class="submit-celebration-btn group relative mt-3 flex w-full items-center justify-center gap-3 overflow-hidden rounded-xl bg-primary px-6 py-3.5 text-xs font-black tracking-[0.15em] text-primary-foreground uppercase shadow-2xl shadow-primary/50 transition-all hover:shadow-2xl hover:shadow-primary/70 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+                                        class="submit-celebration-btn group relative mt-3 flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                                     >
                                         <div
                                             class="absolute inset-0 w-1/3 -translate-x-full skew-x-[-12deg] bg-white/20 transition-transform duration-700 group-hover:translate-x-[400%]"
@@ -3503,6 +3570,10 @@ const feedbackContent = computed(() => {
                                             question.type === 'essay' ||
                                             question.type === 'matching'
                                                 ? 'md:col-span-2'
+                                                : '',
+                                            selectedPart!.questions!.length ===
+                                            1
+                                                ? 'md:col-span-2 md:max-w-3xl'
                                                 : '',
                                         ]"
                                     >
@@ -3961,7 +4032,7 @@ const feedbackContent = computed(() => {
                                     @click="submitPart"
                                     :disabled="isSubmitting"
                                     data-testid="exam-tablet-submit"
-                                    class="submit-celebration-btn group relative mt-2 hidden w-full items-center justify-center gap-3 overflow-hidden rounded-xl bg-primary px-6 py-3.5 text-xs font-black tracking-[0.15em] text-primary-foreground uppercase shadow-2xl shadow-primary/50 transition-all hover:shadow-2xl hover:shadow-primary/70 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 md:flex lg:hidden"
+                                    class="submit-celebration-btn group relative mt-2 hidden h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:flex lg:hidden"
                                 >
                                     <div
                                         class="absolute inset-0 w-1/3 -translate-x-full skew-x-[-12deg] bg-white/20 transition-transform duration-700 group-hover:translate-x-[400%]"
@@ -3988,21 +4059,21 @@ const feedbackContent = computed(() => {
                             <div
                                 v-if="selectedPart && examStarted"
                                 data-lenis-prevent
-                                class="fixed top-24 right-8 bottom-24 z-50 hidden w-80 lg:flex lg:flex-col lg:gap-6 lg:overflow-hidden"
+                                class="fixed top-24 right-8 bottom-24 z-50 hidden w-80 lg:flex lg:flex-col lg:gap-4 lg:overflow-y-auto"
                             >
                                 <div
                                     ref="progressBoxRef"
                                     data-lenis-prevent
                                     data-testid="exam-progress-chart"
                                     @wheel.stop
-                                    class="group relative min-h-0 flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain rounded-none border border-primary/20 bg-card p-8 shadow-2xl"
+                                    class="group relative shrink-0 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-primary/20 bg-card p-5 shadow-sm"
                                 >
                                     <!-- Background Glow -->
                                     <div
                                         class="absolute -top-20 -right-20 h-40 w-40 rounded-full bg-primary/5 blur-3xl transition-colors duration-700 group-hover:bg-primary/10"
                                     ></div>
 
-                                    <div class="relative space-y-8">
+                                    <div class="relative space-y-5">
                                         <div
                                             class="flex items-center justify-between"
                                         >
@@ -4012,7 +4083,7 @@ const feedbackContent = computed(() => {
                                                 Progress
                                             </h3>
                                             <div
-                                                class="border border-primary/20 bg-primary/10 px-2 py-1 text-[9px] font-black tracking-widest text-primary uppercase italic"
+                                                class="rounded-md border border-primary/20 bg-primary/10 px-2 py-1 text-[10px] font-semibold text-primary tabular-nums"
                                             >
                                                 {{
                                                     Object.keys(answers).length
@@ -4032,7 +4103,7 @@ const feedbackContent = computed(() => {
                                                 @click.prevent="
                                                     scrollToQuestion(qIndex)
                                                 "
-                                                class="group/nav-item relative flex aspect-square cursor-pointer items-center justify-center rounded-none border border-border/40 text-xs font-black transition-all duration-300"
+                                                class="group/nav-item relative flex aspect-square cursor-pointer items-center justify-center rounded-lg border border-border/40 text-xs font-bold transition-all duration-300"
                                                 :class="[
                                                     qIndex ===
                                                     visibleQuestionIndex
@@ -4072,7 +4143,7 @@ const feedbackContent = computed(() => {
                                                     class="flex flex-col gap-1"
                                                 >
                                                     <span
-                                                        class="text-[8px] font-black tracking-[0.4em] text-muted-foreground uppercase italic opacity-60"
+                                                        class="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
                                                         >Current Progress</span
                                                     >
                                                     <span
@@ -4088,7 +4159,7 @@ const feedbackContent = computed(() => {
                                                         All Answered
                                                     </span>
                                                     <span
-                                                        class="text-xl font-black text-foreground italic"
+                                                        class="text-xl font-bold text-foreground"
                                                         >{{
                                                             Math.round(
                                                                 (Object.keys(
@@ -4160,10 +4231,10 @@ const feedbackContent = computed(() => {
 
                                 <!-- Exam Summary card (pinned at bottom, never scrolls away) -->
                                 <div
-                                    class="flex-shrink-0 rounded-none border border-border/20 bg-muted/20 p-6"
+                                    class="flex-shrink-0 rounded-xl border border-border/60 bg-card p-4 shadow-sm"
                                 >
                                     <h4
-                                        class="mb-4 text-[9px] font-black tracking-[0.4em] text-muted-foreground uppercase italic"
+                                        class="mb-3 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
                                     >
                                         Question Status
                                     </h4>
@@ -4257,7 +4328,7 @@ const feedbackContent = computed(() => {
                                                     firstUnansweredIndex,
                                                 )
                                             "
-                                            class="flex w-full items-center justify-center gap-2 border border-[#CB7676]/30 bg-[#CB7676]/10 px-3 py-2 text-[9px] font-black tracking-widest text-[#CB7676] uppercase transition-all hover:bg-[#CB7676]/20"
+                                            class="flex w-full items-center justify-center gap-2 rounded-lg border border-[#CB7676]/30 bg-[#CB7676]/10 px-3 py-2 text-[11px] font-semibold text-[#CB7676] transition-colors hover:bg-[#CB7676]/20"
                                         >
                                             <ArrowRight class="h-3 w-3" />
                                             Jump to Unanswered
@@ -4267,7 +4338,7 @@ const feedbackContent = computed(() => {
                                         <button
                                             @click="submitPart"
                                             :disabled="isSubmitting"
-                                            class="submit-celebration-btn group relative flex w-full items-center justify-center gap-2 overflow-hidden bg-primary px-4 py-3 text-[11px] font-black tracking-[0.15em] text-primary-foreground uppercase shadow-lg shadow-primary/40 transition-all hover:shadow-xl hover:shadow-primary/50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                                            class="submit-celebration-btn group relative flex h-11 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                                         >
                                             <!-- Shine effect on hover -->
                                             <div
@@ -4288,7 +4359,7 @@ const feedbackContent = computed(() => {
                                         <button
                                             v-if="firstFlaggedIndex >= 0"
                                             @click.prevent="jumpToNextFlagged"
-                                            class="flex w-full items-center justify-center gap-2 border border-[#E0AF68]/30 bg-[#E0AF68]/10 px-3 py-2 text-[9px] font-black tracking-widest text-[#E0AF68] uppercase transition-all hover:bg-[#E0AF68]/20"
+                                            class="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E0AF68]/30 bg-[#E0AF68]/10 px-3 py-2 text-[11px] font-semibold text-[#E0AF68] transition-colors hover:bg-[#E0AF68]/20"
                                         >
                                             <Flag
                                                 class="h-3 w-3 fill-[#E0AF68]/20"
@@ -4584,9 +4655,14 @@ const feedbackContent = computed(() => {
 
                                         <span
                                             class="font-medium text-foreground"
-                                            >Part {{ (pendingIndex || 0) + 1 }}:
-
-                                            {{ pendingPart?.title }}</span
+                                            >{{
+                                                pendingPart
+                                                    ? partTitleDisplay(
+                                                          pendingPart,
+                                                          pendingIndex || 0,
+                                                      )
+                                                    : `Part ${(pendingIndex || 0) + 1}`
+                                            }}</span
                                         >.
                                     </p>
                                 </div>
@@ -4844,7 +4920,10 @@ const feedbackContent = computed(() => {
                                         </p>
                                     </div>
 
-                                    <div v-else class="space-y-4">
+                                    <div
+                                        v-else-if="examHasEnded"
+                                        class="space-y-4"
+                                    >
                                         <div class="rounded-lg bg-muted/50 p-6">
                                             <div
                                                 class="flex items-baseline justify-center gap-2"
@@ -4906,6 +4985,23 @@ const feedbackContent = computed(() => {
                                             >
                                         </div>
                                     </div>
+
+                                    <div
+                                        v-else
+                                        class="rounded-xl border border-border/60 bg-muted/40 p-5 text-center"
+                                    >
+                                        <p
+                                            class="text-sm font-semibold text-foreground"
+                                        >
+                                            All parts submitted
+                                        </p>
+                                        <p
+                                            class="mt-1 text-xs leading-relaxed text-muted-foreground"
+                                        >
+                                            Your score and answer review unlock
+                                            when the exam closes.
+                                        </p>
+                                    </div>
                                 </div>
 
                                 <button
@@ -4919,7 +5015,7 @@ const feedbackContent = computed(() => {
                                                 : 'Calculating...'
                                             : partsPendingCount > 0
                                               ? 'Continue to Next Part'
-                                              : xpAward
+                                              : xpAward && examHasEnded
                                                 ? 'View XP Earned'
                                                 : 'Back to Exams'
                                     }}</span>
@@ -5108,11 +5204,29 @@ const feedbackContent = computed(() => {
                                 <div class="flex min-w-0 flex-col">
                                     <span
                                         class="text-[9px] leading-none font-bold tracking-widest text-muted-foreground uppercase"
-                                        >In progress</span
+                                        >Part
+                                        {{
+                                            String(
+                                                Math.max(selectedPartIndex, 0) +
+                                                    1,
+                                            ).padStart(2, '0')
+                                        }}
+                                        of
+                                        {{
+                                            String(exam.parts.length).padStart(
+                                                2,
+                                                '0',
+                                            )
+                                        }}</span
                                     >
                                     <span
                                         class="truncate text-sm leading-tight font-bold text-foreground"
-                                        >{{ selectedPart.title }}</span
+                                        >{{
+                                            partTitleDisplay(
+                                                selectedPart,
+                                                Math.max(selectedPartIndex, 0),
+                                            )
+                                        }}</span
                                     >
                                     <span
                                         v-if="exam.set?.title"
@@ -5208,6 +5322,21 @@ const feedbackContent = computed(() => {
                                     >{{ formattedTime }}</span
                                 >
                             </div>
+                        </div>
+
+                        <!-- Thin mobile progress line: answers recorded in this part. -->
+                        <div
+                            class="h-0.5 w-full bg-muted/50 md:hidden"
+                            role="progressbar"
+                            aria-label="Part progress"
+                            :aria-valuenow="Math.round(partProgress)"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                        >
+                            <div
+                                class="h-full bg-brand transition-all duration-500 ease-out"
+                                :style="{ width: `${partProgress}%` }"
+                            ></div>
                         </div>
                     </div>
                 </transition>
