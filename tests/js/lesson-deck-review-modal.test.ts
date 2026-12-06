@@ -47,7 +47,9 @@ describe('LessonDeckReviewModal', () => {
         expect(wrapper.text()).toContain('What is 1 + 1?');
         expect(wrapper.text()).not.toContain('Back');
 
-        await wrapper.get('[data-testid="deck-review-reveal"]').trigger('click');
+        await wrapper
+            .get('[data-testid="deck-review-reveal"]')
+            .trigger('click');
 
         expect(wrapper.text()).toContain('Back');
         expect(wrapper.text()).toContain('2');
@@ -62,7 +64,9 @@ describe('LessonDeckReviewModal', () => {
             false,
         );
 
-        await wrapper.get('[data-testid="deck-review-reveal"]').trigger('click');
+        await wrapper
+            .get('[data-testid="deck-review-reveal"]')
+            .trigger('click');
         expect(wrapper.text()).toContain('4');
 
         await wrapper.get('[data-testid="deck-review-pass"]').trigger('click');
@@ -70,12 +74,55 @@ describe('LessonDeckReviewModal', () => {
         expect(wrapper.emitted('pass')).toHaveLength(1);
     });
 
+    it('shows multiple-choice options before the answer is revealed', async () => {
+        const wrapper = mount(LessonDeckReviewModal, {
+            props: {
+                open: true,
+                deckTitle: 'Sorting Algorithms',
+                cards: [
+                    {
+                        id: 3,
+                        front: 'Which algorithm is stable?',
+                        back: 'Merge sort',
+                        options: [
+                            { label: 'A', text: 'Merge sort' },
+                            { label: 'B', text: 'Quicksort' },
+                        ],
+                    },
+                ],
+            },
+            global: {
+                stubs: { ResponsiveModal: ResponsiveModalStub },
+            },
+        });
+
+        expect(wrapper.text()).toContain('Which algorithm is stable?');
+        const options = wrapper
+            .get('[data-testid="deck-review-options"]')
+            .text();
+
+        expect(options).toContain('Merge sort');
+        expect(options).toContain('Quicksort');
+        expect(wrapper.text()).not.toContain('Back');
+
+        await wrapper
+            .get('[data-testid="deck-review-reveal"]')
+            .trigger('click');
+
+        expect(wrapper.text()).toContain('Back');
+        expect(wrapper.text()).toContain('Merge sort');
+    });
+
     it('shows the pass action disabled while the review is being saved', async () => {
         const wrapper = mountModal(true);
 
-        await wrapper.get('[data-testid="deck-review-reveal"]').trigger('click');
+        await wrapper
+            .get('[data-testid="deck-review-reveal"]')
+            .trigger('click');
         await wrapper.get('[data-testid="deck-review-next"]').trigger('click');
-        await wrapper.get('[data-testid="deck-review-reveal"]').trigger('click');
+        await wrapper
+            .get('[data-testid="deck-review-reveal"]')
+            .trigger('click');
 
         const pass = wrapper.get('[data-testid="deck-review-pass"]');
 

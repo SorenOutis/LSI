@@ -8,6 +8,7 @@ export interface DeckReviewCard {
     id: number;
     front: string;
     back: string;
+    options?: Array<{ label: string; text: string }> | null;
 }
 
 const props = withDefaults(
@@ -118,6 +119,22 @@ const pass = (): void => {
                     >
                         {{ card.front }}
                     </p>
+                    <ul
+                        v-if="card.options?.length"
+                        class="mt-3 space-y-1.5"
+                        data-testid="deck-review-options"
+                    >
+                        <li
+                            v-for="option in card.options"
+                            :key="option.label"
+                            class="flex gap-2 text-sm leading-6 text-muted-foreground"
+                        >
+                            <span class="font-semibold text-foreground"
+                                >{{ option.label }}.</span
+                            >
+                            <span>{{ option.text }}</span>
+                        </li>
+                    </ul>
                 </div>
 
                 <div

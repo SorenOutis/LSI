@@ -23,6 +23,7 @@ use App\Models\ExamSubmission;
 use App\Models\Grade;
 use App\Models\LearningMaterial;
 use App\Models\Lesson;
+use App\Models\LessonItem;
 use App\Models\LessonQuiz;
 use App\Models\PendingAiAction;
 use App\Models\Reward;
@@ -1749,9 +1750,16 @@ class AiActionExecutor
                     'course_module_id' => $module->id,
                     'title' => (string) $attributes['title'],
                     'content' => $attributes['content'] ?? null,
+                    'objectives' => $attributes['objectives'] ?? null,
+                    'key_takeaways' => $attributes['key_takeaways'] ?? null,
+                    'estimated_minutes' => $attributes['estimated_minutes'] ?? null,
                     'video_url' => $attributes['video_url'] ?? null,
                     'sort_order' => (int) ($attributes['sort_order'] ?? 0),
                 ]);
+
+                // The student page reads items, not the legacy content column.
+                LessonItem::backfillFromLegacy($lesson);
+                LessonItem::syncReadingItem($lesson);
 
                 return "Lesson \"{$lesson->title}\" (ID {$lesson->id}) created in module \"{$module->title}\".";
             }
@@ -1768,13 +1776,17 @@ class AiActionExecutor
                 $lesson->course_module_id = $module->id;
             }
 
-            foreach (['title', 'content', 'video_url', 'sort_order'] as $field) {
+            foreach (['title', 'content', 'objectives', 'key_takeaways', 'estimated_minutes', 'video_url', 'sort_order'] as $field) {
                 if (array_key_exists($field, $changes)) {
                     $lesson->{$field} = $changes[$field];
                 }
             }
 
             $lesson->save();
+
+            if (array_key_exists('content', $changes)) {
+                LessonItem::syncReadingItem($lesson);
+            }
 
             return "Lesson \"{$lesson->title}\" (ID {$lesson->id}) updated.";
         };

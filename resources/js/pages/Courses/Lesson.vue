@@ -100,6 +100,7 @@ interface LessonItemData {
             id: number;
             front: string;
             back: string;
+            options?: Array<{ label: string; text: string }> | null;
         }>;
     } | null;
     material_url: string | null;
@@ -1293,8 +1294,9 @@ watch(showResult, (val) => {
                                             class="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground"
                                         >
                                             <LockKeyhole class="size-3" />
-                                            Review the cards first to unlock
-                                            answering.
+                                            Review all
+                                            {{ activeItem.deck.cards.length }}
+                                            cards to unlock answering.
                                         </p>
                                     </div>
                                     <div

@@ -55,11 +55,11 @@ class LessonContentFormatter
             return '';
         }
 
-        if ($this->looksStructured($source)) {
-            return $this->normalizeHtml($source);
-        }
+        $html = $this->looksStructured($source)
+            ? $this->normalizeHtml($source)
+            : $this->upscale($source);
 
-        return $this->upscale($source);
+        return $this->promoteLoneSubsections($html);
     }
 
     /**
@@ -82,6 +82,24 @@ class LessonContentFormatter
         $source = $this->looksLikeHtml($legacy) ? $this->htmlToSource($legacy) : $legacy;
 
         return $this->fromMarkdown($this->legacyToMarkdown($source));
+    }
+
+    /**
+     * A lesson written as one broad section with several h3 subsections cannot
+     * drive the student topic stepper. Promote those subsections to topics so
+     * legacy and AI-created lessons still read as a sequence of sections.
+     */
+    private function promoteLoneSubsections(string $html): string
+    {
+        if (preg_match_all('/<h2[\s>]/i', $html) !== 1 || preg_match_all('/<h3[\s>]/i', $html) < 2) {
+            return $html;
+        }
+
+        return preg_replace_callback(
+            '/<(\/?)h3(\s[^>]*)?>/i',
+            static fn (array $match): string => '<'.$match[1].'h2'.($match[2] ?? '').'>',
+            $html,
+        ) ?? $html;
     }
 
     /**

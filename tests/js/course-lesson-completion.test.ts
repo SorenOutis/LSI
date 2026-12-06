@@ -45,7 +45,8 @@ describe('course lesson completion summary', () => {
         );
         expect(lesson).toContain('reviewItemRoute');
         expect(lesson).toContain('Start to answer');
-        expect(lesson).toContain('Review the cards first to unlock');
+        expect(lesson).toContain('Review all');
+        expect(lesson).toContain('cards to unlock answering.');
         expect(lesson).toContain('<LessonDeckReviewModal');
         expect(lesson).toContain('@pass="passDeckReview"');
     });
