@@ -141,7 +141,7 @@ const props = defineProps<{
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
-    { title: 'Courses', href: '/courses' },
+    { title: 'Study', href: '/study' },
     { title: props.course.name, href: `/courses/${props.course.id}` },
     {
         title: props.lesson.title,
@@ -990,13 +990,20 @@ watch(showResult, (val) => {
                                     :href="item.deck.url"
                                     class="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-primary hover:bg-primary/10"
                                 >
-                                    {{ item.deck.learnable ? 'Learn' : 'Open' }}
+                                    {{
+                                        item.type === 'practice'
+                                            ? 'Practice'
+                                            : item.deck.learnable
+                                              ? 'Learn'
+                                              : 'Open'
+                                    }}
                                 </Link>
                                 <button
                                     v-if="
                                         item.deck &&
                                         !item.deck.learnable &&
-                                        !item.completed
+                                        !item.completed &&
+                                        item.type !== 'practice'
                                     "
                                     type="button"
                                     :disabled="completingItemId !== null"
@@ -1017,7 +1024,8 @@ watch(showResult, (val) => {
                                 <button
                                     v-else-if="
                                         !item.completed &&
-                                        item.deck?.learnable !== true
+                                        item.deck?.learnable !== true &&
+                                        item.type !== 'practice'
                                     "
                                     type="button"
                                     :disabled="completingItemId !== null"

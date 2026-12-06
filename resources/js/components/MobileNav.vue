@@ -12,7 +12,6 @@ import {
     Library,
     Layers,
     Ellipsis,
-    BookOpen,
     Gamepad2,
 } from 'lucide-vue-next';
 import type { Component } from 'vue';
@@ -94,12 +93,6 @@ const navItems = computed<MobileNavItem[]>(() =>
             href: assignmentsIndex().url,
             icon: ClipboardList,
             studentPageKey: 'assignments',
-        },
-        {
-            label: 'Courses',
-            href: '/courses',
-            icon: BookOpen,
-            studentPageKey: 'courses',
         },
         {
             label: 'Library',

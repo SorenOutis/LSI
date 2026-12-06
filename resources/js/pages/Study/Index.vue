@@ -24,6 +24,7 @@ import {
 } from '@/lib/onboarding';
 import type { TourStep } from '@/lib/onboarding';
 import { dashboard } from '@/routes';
+import { show as courseShow } from '@/routes/courses';
 import {
     index as studyIndex,
     session as studySession,
@@ -69,6 +70,18 @@ interface Deck {
     active_session_id: number | null;
 }
 
+interface Course {
+    id: number;
+    name: string;
+    description: string | null;
+    cover_photo: string | null;
+    totalLessons: number;
+    completedLessons: number;
+    progress: number;
+    xpEarned: number;
+    modulesCount: number;
+}
+
 interface ForecastDay {
     label: string;
     date: string;
@@ -83,6 +96,7 @@ interface Mastery {
 }
 
 const props = defineProps<{
+    courses: Course[];
     decks: Deck[];
     subjects: string[];
     categories: DeckCategoryOption[];
@@ -377,6 +391,113 @@ const barHeight = (count: number): string =>
                 </header>
 
                 <section
+                    v-if="props.courses.length"
+                    data-tour="study-courses"
+                    class="mt-3 sm:mt-5"
+                >
+                    <div class="flex items-end justify-between gap-3">
+                        <div>
+                            <p
+                                class="text-[10px] font-black tracking-[0.2em] text-muted-foreground uppercase"
+                            >
+                                Your courses
+                            </p>
+                            <h2 class="mt-0.5 text-sm font-bold">
+                                Learn the lesson, then drill it
+                            </h2>
+                        </div>
+                        <span
+                            class="text-xs font-semibold text-muted-foreground"
+                        >
+                            {{ props.courses.length }} enrolled
+                        </span>
+                    </div>
+
+                    <div
+                        class="mt-3 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2"
+                    >
+                        <article
+                            v-for="course in props.courses"
+                            :key="course.id"
+                            class="surface-card flex flex-col gap-3 p-4 transition hover:border-primary/40 sm:p-5"
+                        >
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <h3
+                                        class="line-clamp-2 text-base font-bold"
+                                    >
+                                        {{ course.name }}
+                                    </h3>
+                                    <p
+                                        v-if="course.description"
+                                        class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground"
+                                    >
+                                        {{ course.description }}
+                                    </p>
+                                </div>
+                                <span
+                                    class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[11px] font-bold text-muted-foreground"
+                                >
+                                    {{ course.completedLessons }}/{{
+                                        course.totalLessons
+                                    }}
+                                    lessons
+                                </span>
+                            </div>
+
+                            <div>
+                                <div
+                                    class="flex items-center justify-between text-[11px] font-bold text-muted-foreground"
+                                >
+                                    <span
+                                        >{{ course.modulesCount }} modules</span
+                                    >
+                                    <span>{{ course.progress }}%</span>
+                                </div>
+                                <div
+                                    class="mt-1.5 h-2 overflow-hidden rounded-full bg-muted"
+                                    role="progressbar"
+                                    :aria-valuenow="course.progress"
+                                    aria-valuemin="0"
+                                    aria-valuemax="100"
+                                    :aria-label="`${course.name} progress`"
+                                >
+                                    <div
+                                        class="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none"
+                                        :style="{
+                                            width: `${course.progress}%`,
+                                        }"
+                                    ></div>
+                                </div>
+                            </div>
+
+                            <div
+                                class="mt-auto flex items-center justify-between gap-2 pt-1"
+                            >
+                                <span
+                                    class="text-[11px] font-bold text-muted-foreground"
+                                >
+                                    {{ course.xpEarned }} XP
+                                </span>
+                                <Link
+                                    :href="courseShow(course.id).url"
+                                    class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                >
+                                    {{
+                                        course.progress >= 100
+                                            ? 'Review course'
+                                            : course.progress > 0
+                                              ? 'Continue'
+                                              : 'Start course'
+                                    }}
+                                    <ArrowRight class="h-4 w-4" />
+                                </Link>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <section
                     v-if="hasDecks"
                     data-tour="study-stats"
                     class="mt-3 hidden grid-cols-2 gap-2 sm:mt-5 sm:gap-3 md:grid lg:grid-cols-4"
@@ -586,6 +707,25 @@ const barHeight = (count: number): string =>
                             </p>
                         </div>
                     </div>
+                </section>
+
+                <section
+                    v-if="hasDecks || isFiltered"
+                    class="mt-5 flex items-end justify-between gap-3"
+                >
+                    <div>
+                        <p
+                            class="text-[10px] font-black tracking-[0.2em] text-muted-foreground uppercase"
+                        >
+                            Practice decks
+                        </p>
+                        <h2 class="mt-0.5 text-sm font-bold">
+                            Flashcards and drills
+                        </h2>
+                    </div>
+                    <span class="text-xs font-semibold text-muted-foreground">
+                        {{ props.totals.decks }} decks
+                    </span>
                 </section>
 
                 <div

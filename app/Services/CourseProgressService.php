@@ -82,9 +82,27 @@ class CourseProgressService
      */
     public function completeDeckItem(User $user, StudyDeck $deck, CarbonImmutable $now): void
     {
+        $this->completeDeckItemsOfType($user, $deck, $now, [LessonItemType::StudyDeck]);
+    }
+
+    /**
+     * Complete the lesson's practice item after a graded practice drill on
+     * the deck, so "practice" is a real step instead of a hand-ticked box.
+     * Uses the same enrollment/section gate as deck items.
+     */
+    public function completePracticeItem(User $user, StudyDeck $deck, CarbonImmutable $now): void
+    {
+        $this->completeDeckItemsOfType($user, $deck, $now, [LessonItemType::Practice]);
+    }
+
+    /**
+     * @param  array<int, LessonItemType>  $types
+     */
+    private function completeDeckItemsOfType(User $user, StudyDeck $deck, CarbonImmutable $now, array $types): void
+    {
         $items = LessonItem::query()
             ->where('study_deck_id', $deck->id)
-            ->where('type', LessonItemType::StudyDeck)
+            ->whereIn('type', array_map(fn (LessonItemType $type): string => $type->value, $types))
             ->with(['lesson.module.course:id,name,workspace_id'])
             ->get();
 

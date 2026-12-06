@@ -417,9 +417,8 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     // ─────────────────────────────────────────────
     // Courses (LMS Learning Portal)
     // ─────────────────────────────────────────────
-    Route::get('courses', [CourseController::class, 'index'])
-        ->middleware('student.page:courses')
-        ->name('courses.index');
+    // The catalog lives in the study hub now; keep the old URL working.
+    Route::redirect('courses', '/study', 301)->name('courses.index');
     Route::get('courses/{course}', [CourseController::class, 'show'])
         ->middleware('student.page:courses')
         ->name('courses.show');

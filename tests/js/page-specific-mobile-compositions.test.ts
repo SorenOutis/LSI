@@ -28,7 +28,6 @@ describe('page-specific mobile compositions', () => {
             ['resources/js/pages/Calendar.vue', 'mobile-calendar-agenda'],
             ['resources/js/pages/Exam.vue', 'mobile-exams-queue'],
             ['resources/js/pages/Grades.vue', 'mobile-grades-intro'],
-            ['resources/js/pages/Courses/Index.vue', 'mobile-course-catalog'],
             ['resources/js/pages/Leaderboard.vue', 'mobile-leaderboard-intro'],
         ];
 
@@ -96,7 +95,6 @@ describe('page-specific mobile compositions', () => {
             'resources/js/pages/Calendar.vue',
             'resources/js/pages/Assignments.vue',
             'resources/js/pages/Grades.vue',
-            'resources/js/pages/Courses/Index.vue',
             'resources/js/pages/Exam.vue',
             'resources/js/pages/Activities/Index.vue',
             'resources/js/pages/Leaderboard.vue',

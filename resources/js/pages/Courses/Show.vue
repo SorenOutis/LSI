@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Motion } from '@motionone/vue';
 import gsap from 'gsap';
 import {
@@ -17,6 +17,7 @@ import {
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dashboard } from '@/routes';
+import { start as studyPracticeStart } from '@/routes/study/practice';
 import type { BreadcrumbItem } from '@/types';
 
 interface Lesson {
@@ -46,14 +47,30 @@ interface CourseData {
     progress: number;
 }
 
+interface CourseDeck {
+    id: number;
+    title: string;
+    url: string;
+    lesson_title: string | null;
+    cards_count: number;
+    practice_count: number;
+}
+
 const props = defineProps<{
     course: CourseData;
     modules: Module[];
+    decks: CourseDeck[];
 }>();
+
+const mode = ref<'learn' | 'practice'>('learn');
+
+const startPractice = (deckId: number): void => {
+    router.post(studyPracticeStart(deckId).url);
+};
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
-    { title: 'Courses', href: '/courses' },
+    { title: 'Study', href: '/study' },
     { title: props.course.name, href: `/courses/${props.course.id}` },
 ];
 
@@ -422,8 +439,54 @@ const burstConfetti = () => {
                 </div>
             </div>
 
+            <!-- Learn | Practice -->
+            <div
+                class="border-b border-border/40 bg-background/80 px-4 pt-3 md:px-6"
+            >
+                <div role="tablist" aria-label="Course mode" class="flex gap-1">
+                    <button
+                        type="button"
+                        role="tab"
+                        :aria-selected="mode === 'learn'"
+                        class="inline-flex min-h-10 items-center gap-1.5 rounded-t-lg border-b-2 px-4 text-sm font-bold transition-colors"
+                        :class="
+                            mode === 'learn'
+                                ? 'border-primary text-foreground'
+                                : 'border-transparent text-muted-foreground hover:text-foreground'
+                        "
+                        @click="mode = 'learn'"
+                    >
+                        <BookOpen class="h-4 w-4" />
+                        Learn
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        :aria-selected="mode === 'practice'"
+                        class="inline-flex min-h-10 items-center gap-1.5 rounded-t-lg border-b-2 px-4 text-sm font-bold transition-colors"
+                        :class="
+                            mode === 'practice'
+                                ? 'border-primary text-foreground'
+                                : 'border-transparent text-muted-foreground hover:text-foreground'
+                        "
+                        @click="mode = 'practice'"
+                    >
+                        <GraduationCap class="h-4 w-4" />
+                        Practice
+                        <span
+                            class="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-black"
+                        >
+                            {{ decks.length }}
+                        </span>
+                    </button>
+                </div>
+            </div>
+
             <!-- Modules & Lessons — Horizontal Layout -->
-            <div class="flex-1 overflow-hidden p-4 md:p-6">
+            <div
+                v-if="mode === 'learn'"
+                class="flex-1 overflow-hidden p-4 md:p-6"
+            >
                 <div class="relative">
                     <!-- Scroll Arrows -->
                     <button
@@ -719,6 +782,90 @@ const burstConfetti = () => {
                                 : 'h-1.5 w-1.5 bg-muted-foreground/20'
                         "
                     ></div>
+                </div>
+            </div>
+
+            <!-- Practice — decks attached to this course lessons -->
+            <div v-else class="flex-1 overflow-auto p-4 md:p-6">
+                <div class="mx-auto max-w-4xl">
+                    <div class="flex items-end justify-between gap-3">
+                        <div>
+                            <p
+                                class="text-[10px] font-black tracking-[0.2em] text-muted-foreground uppercase"
+                            >
+                                Practice decks
+                            </p>
+                            <h2 class="mt-0.5 text-sm font-bold">
+                                Drill what you just learned
+                            </h2>
+                        </div>
+                        <span
+                            class="text-xs font-semibold text-muted-foreground"
+                        >
+                            {{ decks.length }} decks
+                        </span>
+                    </div>
+
+                    <div
+                        v-if="decks.length === 0"
+                        class="mt-4 rounded-2xl border border-dashed border-border bg-card/40 px-6 py-12 text-center"
+                    >
+                        <p class="text-sm font-bold">No practice decks yet</p>
+                        <p class="mt-1 text-xs text-muted-foreground">
+                            Your teacher has not attached flashcards to these
+                            lessons.
+                        </p>
+                    </div>
+
+                    <div
+                        v-else
+                        class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"
+                    >
+                        <article
+                            v-for="deck in decks"
+                            :key="deck.id"
+                            class="surface-card flex flex-col gap-3 p-4"
+                        >
+                            <div>
+                                <p
+                                    v-if="deck.lesson_title"
+                                    class="text-[10px] font-black tracking-[0.15em] text-muted-foreground uppercase"
+                                >
+                                    {{ deck.lesson_title }}
+                                </p>
+                                <h3
+                                    class="mt-1 line-clamp-2 text-base font-bold"
+                                >
+                                    {{ deck.title }}
+                                </h3>
+                                <p class="mt-1 text-xs text-muted-foreground">
+                                    {{ deck.cards_count }} cards
+                                    <template v-if="deck.practice_count > 0">
+                                        &middot; {{ deck.practice_count }}
+                                        practice questions
+                                    </template>
+                                </p>
+                            </div>
+
+                            <div class="mt-auto flex flex-wrap gap-2 pt-1">
+                                <Link
+                                    :href="deck.url"
+                                    class="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-bold hover:bg-muted"
+                                >
+                                    Review
+                                </Link>
+                                <button
+                                    v-if="deck.practice_count > 0"
+                                    type="button"
+                                    class="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                    @click="startPractice(deck.id)"
+                                >
+                                    <GraduationCap class="h-4 w-4" />
+                                    Practice
+                                </button>
+                            </div>
+                        </article>
+                    </div>
                 </div>
             </div>
         </div>

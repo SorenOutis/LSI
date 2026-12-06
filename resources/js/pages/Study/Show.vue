@@ -18,7 +18,6 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { resetTourStatus } from '@/lib/onboarding';
 import type { TourStep } from '@/lib/onboarding';
 import { dashboard } from '@/routes';
-import { index as coursesIndex } from '@/routes/courses';
 import {
     index as studyIndex,
     session as studySession,
@@ -110,7 +109,7 @@ const limitReached = computed(
 const breadcrumbs: BreadcrumbItem[] = props.deck.course
     ? [
           { title: 'Dashboard', href: dashboard() },
-          { title: 'Courses', href: coursesIndex().url },
+          { title: 'Study', href: studyIndex().url },
           {
               title: props.deck.course.name,
               href: `/courses/${props.deck.course.id}`,

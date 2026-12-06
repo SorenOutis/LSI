@@ -22,4 +22,10 @@ describe('course overview navigation', () => {
         expect(courseOverview).toContain("'Start'");
         expect(courseOverview).toContain('All done');
     });
+
+    it('offers learn and practice modes on the course page', () => {
+        expect(courseOverview).toContain('role="tablist"');
+        expect(courseOverview).toContain("mode = 'practice'");
+        expect(courseOverview).toContain('startPractice(deck.id)');
+    });
 });
