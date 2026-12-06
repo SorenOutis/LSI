@@ -17,6 +17,7 @@ class LessonItemProgress extends Model
         'status',
         'last_position',
         'completed_at',
+        'reviewed_at',
     ];
 
     protected function casts(): array
@@ -24,6 +25,7 @@ class LessonItemProgress extends Model
         return [
             'last_position' => 'integer',
             'completed_at' => 'datetime',
+            'reviewed_at' => 'datetime',
         ];
     }
 

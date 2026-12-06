@@ -23,7 +23,6 @@ import {
     answer as studyAnswer,
     explain as studyExplain,
     index as studyIndex,
-    show as studyShow,
 } from '@/routes/study';
 import type { BreadcrumbItem } from '@/types';
 
@@ -121,7 +120,6 @@ const closeXpModal = (): void => {
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
     { title: 'Study', href: studyIndex() },
-    { title: props.session.deck_title, href: studyShow(props.session.deck_id) },
 ];
 
 const progressPercent = (): number => {
@@ -531,17 +529,10 @@ watch(
                                 <ArrowRight class="h-4 w-4" />
                             </Link>
                             <Link
-                                :href="studyShow(props.session.deck_id).url"
-                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl"
-                                :class="
-                                    props.summary.next_step
-                                        ? 'border border-border px-4 text-sm font-bold hover:bg-muted'
-                                        : 'bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90'
+                                v-if="
+                                    props.summary.next_step?.url !==
+                                    studyIndex().url
                                 "
-                            >
-                                Back to deck
-                            </Link>
-                            <Link
                                 :href="studyIndex().url"
                                 class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-4 text-sm font-bold hover:bg-muted"
                             >
@@ -555,11 +546,11 @@ watch(
                 <template v-else-if="props.card">
                     <div class="flex items-center justify-between gap-3">
                         <Link
-                            :href="studyShow(props.session.deck_id).url"
+                            :href="studyIndex().url"
                             class="-ml-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-semibold text-muted-foreground hover:text-foreground"
                         >
                             <ArrowLeft class="h-4 w-4" />
-                            {{ props.session.deck_title }}
+                            Study
                         </Link>
                         <div class="flex items-center gap-2">
                             <span
@@ -842,10 +833,10 @@ watch(
                             from the deck whenever you are ready.
                         </p>
                         <Link
-                            :href="studyShow(props.session.deck_id).url"
+                            :href="studyIndex().url"
                             class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
                         >
-                            Back to deck
+                            Back to Study
                         </Link>
                     </section>
                 </template>

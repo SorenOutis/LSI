@@ -16,11 +16,7 @@ import type { StudyXpSummary } from '@/components/study/StudyXpSummaryModal.vue'
 import StudyXpSummaryModal from '@/components/study/StudyXpSummaryModal.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dashboard } from '@/routes';
-import {
-    explain as studyExplain,
-    index as studyIndex,
-    show as studyShow,
-} from '@/routes/study';
+import { explain as studyExplain, index as studyIndex } from '@/routes/study';
 import {
     retry as studyPracticeRetry,
     start as studyPracticeStart,
@@ -193,12 +189,6 @@ const progress = computed(() =>
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
     { title: 'Study', href: studyIndex() },
-    {
-        title: props.session.deck.title,
-        href: props.session.deck.id
-            ? studyShow(props.session.deck.id)
-            : studyIndex(),
-    },
     { title: 'Practice', href: '#' },
 ];
 
@@ -390,11 +380,11 @@ watch(
             <div class="mx-auto w-full max-w-3xl">
                 <Link
                     v-if="props.session.deck.id"
-                    :href="studyShow(props.session.deck.id).url"
+                    :href="studyIndex().url"
                     class="-ml-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-semibold text-muted-foreground hover:text-foreground"
                 >
                     <ArrowLeft class="h-4 w-4" />
-                    {{ props.session.deck.title }}
+                    Study
                 </Link>
 
                 <section
@@ -723,18 +713,6 @@ watch(
                         class="mt-3 flex items-center justify-center gap-3 sm:justify-start"
                         aria-label="Practice navigation"
                     >
-                        <Link
-                            v-if="props.session.deck.id"
-                            :href="studyShow(props.session.deck.id).url"
-                            class="inline-flex min-h-11 items-center text-sm font-bold text-muted-foreground hover:text-foreground"
-                        >
-                            Back to deck
-                        </Link>
-                        <span
-                            v-if="props.session.deck.id"
-                            class="h-3 w-px bg-border"
-                            aria-hidden="true"
-                        ></span>
                         <Link
                             :href="studyIndex().url"
                             class="inline-flex min-h-11 items-center text-sm font-bold text-muted-foreground hover:text-foreground"

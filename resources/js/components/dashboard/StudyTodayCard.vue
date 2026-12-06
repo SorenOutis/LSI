@@ -97,7 +97,7 @@ const dismissed = ref(false);
         >
             <li v-for="deck in study.decks" :key="deck.id">
                 <Link
-                    :href="`/study/decks/${deck.id}`"
+                    href="/study"
                     class="inline-flex items-center gap-2 rounded-full border border-border/50 bg-card px-3 py-1.5 text-[12px] font-medium text-foreground transition-colors hover:border-brand/40 hover:bg-brand/[0.07]"
                 >
                     <span class="max-w-[14rem] truncate">{{ deck.title }}</span>

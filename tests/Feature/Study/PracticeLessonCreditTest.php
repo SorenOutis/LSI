@@ -1,0 +1,142 @@
+<?php
+
+use App\Enums\LessonItemType;
+use App\Models\Course;
+use App\Models\CourseModule;
+use App\Models\Lesson;
+use App\Models\LessonItem;
+use App\Models\LessonItemProgress;
+use App\Models\LessonUserProgress;
+use App\Models\Season;
+use App\Models\Section;
+use App\Models\StudyCard;
+use App\Models\StudyDeck;
+use App\Models\StudySession;
+use App\Models\User;
+use App\Models\Workspace;
+use App\Services\CourseProgressService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->workspace = Workspace::factory()->create();
+    $this->season = Season::factory()->active()->create(['workspace_id' => $this->workspace->id]);
+    $this->section = Section::factory()->forSeason($this->season)->create([
+        'workspace_id' => $this->workspace->id,
+    ]);
+
+    $this->student = User::factory()->create();
+    $this->student->sections()->attach($this->section->id, ['season_id' => $this->season->id]);
+
+    $this->actingAs($this->student);
+    $this->withoutVite();
+
+    $this->course = Course::factory()->forWorkspace($this->workspace)->create(['name' => 'Networking']);
+    $this->student->courses()->attach($this->course->id);
+
+    $module = CourseModule::factory()->forCourse($this->course)->create();
+    $this->lesson = Lesson::factory()->forModule($module)->create();
+
+    $this->deck = StudyDeck::factory()->forWorkspace($this->workspace)->published()->create([
+        'source_lesson_id' => $this->lesson->id,
+    ]);
+    $this->deck->sections()->attach($this->section->id);
+
+    StudyCard::factory()->multipleChoice()->count(2)->create(['study_deck_id' => $this->deck->id]);
+
+    $this->practiceItem = LessonItem::factory()->forLesson($this->lesson)->create([
+        'type' => LessonItemType::Practice,
+        'study_deck_id' => $this->deck->id,
+    ]);
+});
+
+/** @return array<int, int> */
+function practiceAnswers(StudySession $session): array
+{
+    return $session->items()->pluck('id')->mapWithKeys(fn (int $id): array => [$id => 0])->all();
+}
+
+function runPracticeDrill(StudyDeck $deck): void
+{
+    test()->post(route('study.practice.start', $deck))->assertRedirect();
+
+    $session = StudySession::query()->latest('id')->firstOrFail();
+
+    test()->post(route('study.practice.submit', $session), [
+        'answers' => practiceAnswers($session),
+    ])->assertRedirect();
+}
+
+function courseXp(User $student, Course $course): int
+{
+    return (int) $student->fresh()->courses()->whereKey($course->id)->first()->pivot->xp_earned;
+}
+
+it('completes the practice item and the lesson after review plus practice', function (): void {
+    // Creating the lesson-sourced deck auto-creates its own required item, so
+    // the loop runs review -> practice, not practice alone.
+    app(CourseProgressService::class)->completeDeckItem(
+        $this->student,
+        $this->deck->refresh(),
+        now()->toImmutable(),
+    );
+
+    expect(LessonUserProgress::query()
+        ->where('lesson_id', $this->lesson->id)
+        ->where('completed', true)
+        ->exists())->toBeFalse();
+
+    runPracticeDrill($this->deck);
+
+    expect(LessonItemProgress::query()
+        ->where('lesson_item_id', $this->practiceItem->id)
+        ->where('user_id', $this->student->id)
+        ->where('status', LessonItemProgress::STATUS_COMPLETED)
+        ->exists())->toBeTrue()
+        ->and(LessonUserProgress::query()
+            ->where('lesson_id', $this->lesson->id)
+            ->where('user_id', $this->student->id)
+            ->where('completed', true)
+            ->exists())->toBeTrue()
+        ->and(courseXp($this->student, $this->course))->toBeGreaterThan(0);
+});
+
+it('lists the course practice decks on the course page', function (): void {
+    $this->get(route('courses.show', ['course' => $this->course]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Courses/Show')
+            ->where('decks.0.id', $this->deck->id)
+            ->where('decks.0.cards_count', 2)
+            ->where('decks.0.practice_count', 2)
+            ->where('decks.0.lesson_title', $this->lesson->title));
+});
+
+it('does not pay course xp again when the same drill is replayed', function (): void {
+    runPracticeDrill($this->deck);
+    $xpAfterFirst = courseXp($this->student, $this->course);
+
+    runPracticeDrill($this->deck);
+
+    expect(courseXp($this->student, $this->course))->toBe($xpAfterFirst);
+});
+
+it('refuses to complete a practice item by hand', function (): void {
+    $this->post(route('courses.lesson.items.complete', [
+        'course' => $this->course,
+        'lesson' => $this->lesson,
+        'item' => $this->practiceItem,
+    ]))->assertSessionHasErrors('lesson');
+
+    expect(LessonItemProgress::query()->where('lesson_item_id', $this->practiceItem->id)->exists())->toBeFalse();
+});
+
+it('does not credit practice items for a student outside the course', function (): void {
+    $outsider = User::factory()->create();
+
+    app(CourseProgressService::class)->completePracticeItem($outsider, $this->deck->refresh(), now()->toImmutable());
+
+    expect(LessonItemProgress::query()->where('lesson_item_id', $this->practiceItem->id)->exists())->toBeFalse();
+});

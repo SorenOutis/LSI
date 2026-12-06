@@ -18,7 +18,6 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { resetTourStatus } from '@/lib/onboarding';
 import type { TourStep } from '@/lib/onboarding';
 import { dashboard } from '@/routes';
-import { index as coursesIndex } from '@/routes/courses';
 import {
     index as studyIndex,
     session as studySession,
@@ -110,7 +109,7 @@ const limitReached = computed(
 const breadcrumbs: BreadcrumbItem[] = props.deck.course
     ? [
           { title: 'Dashboard', href: dashboard() },
-          { title: 'Courses', href: coursesIndex().url },
+          { title: 'Study', href: studyIndex().url },
           {
               title: props.deck.course.name,
               href: `/courses/${props.deck.course.id}`,
@@ -575,22 +574,11 @@ onMounted(() => {
                     </div>
 
                     <div
-                        v-if="pathAction"
+                        v-if="pathAction && pathAction.kind !== 'lesson'"
                         class="mt-4 flex flex-wrap items-center gap-2"
                     >
-                        <!-- Read the lesson first -->
-                        <Link
-                            v-if="pathAction.kind === 'lesson'"
-                            :href="props.deck.source?.url ?? '#'"
-                            data-testid="deck-path-action"
-                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
-                        >
-                            <BookOpen class="h-4 w-4" />
-                            Read the lesson first
-                        </Link>
-
                         <!-- Review next -->
-                        <template v-else-if="pathAction.kind === 'review'">
+                        <template v-if="pathAction.kind === 'review'">
                             <Link
                                 v-if="props.active_session_id"
                                 :href="

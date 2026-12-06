@@ -1,18 +1,34 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
+import { computed } from 'vue';
 
-withDefaults(
+const props = withDefaults(
     defineProps<{
         /** 1-based position of the active topic. */
         current: number;
         /** Total number of topics in the lesson content. */
         total: number;
-        /** Primary action label ("Next: …", "Continue to the quiz", …). */
+        /** Primary action label ("Next: …", "Next step", …). */
         nextLabel: string;
         prevDisabled?: boolean;
     }>(),
     { prevDisabled: false },
 );
+
+// On phones the two controls share one row, so the full "Next: <topic>" label
+// is trimmed to keep the tap targets readable. The full label stays on tablet
+// and desktop.
+const mobileNextLabel = computed((): string => {
+    if (props.nextLabel.startsWith('Next: ')) {
+        return 'Next';
+    }
+
+    if (props.nextLabel === 'Finish the lesson') {
+        return 'Finish';
+    }
+
+    return props.nextLabel;
+});
 
 defineEmits<{
     prev: [];
@@ -25,13 +41,13 @@ defineEmits<{
         v-if="total > 1"
         data-testid="lesson-topic-stepper"
         aria-label="Lesson topics"
-        class="sticky bottom-4 z-20 mt-8 flex flex-col gap-2 rounded-2xl border border-border/50 bg-background/90 p-2.5 shadow-xl shadow-black/5 backdrop-blur sm:flex-row sm:items-center sm:justify-between"
+        class="sticky bottom-4 z-20 mt-8 grid grid-cols-2 gap-2 rounded-2xl border border-border/50 bg-background/90 p-2.5 shadow-xl shadow-black/5 backdrop-blur sm:flex sm:flex-row sm:items-center sm:justify-between"
     >
         <button
             type="button"
             data-testid="lesson-topic-prev"
             :disabled="prevDisabled"
-            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border/50 px-4 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 sm:w-auto"
+            class="order-2 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border/50 px-3 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 sm:order-1 sm:w-auto sm:px-4"
             @click="$emit('prev')"
         >
             <ChevronLeft class="h-4 w-4" />
@@ -40,7 +56,7 @@ defineEmits<{
 
         <div
             data-testid="lesson-topic-count"
-            class="flex items-center justify-center gap-2.5"
+            class="order-1 col-span-2 flex items-center justify-center gap-2.5 sm:order-2 sm:col-auto"
         >
             <span class="flex items-center gap-1" aria-hidden="true">
                 <span
@@ -66,10 +82,13 @@ defineEmits<{
         <button
             type="button"
             data-testid="lesson-topic-next"
-            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-md shadow-primary/15 transition-colors hover:bg-primary/90 sm:w-auto"
+            class="order-3 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground shadow-md shadow-primary/15 transition-colors hover:bg-primary/90 sm:order-3 sm:w-auto sm:px-5"
             @click="$emit('next')"
         >
-            <span class="max-w-[13rem] truncate">{{ nextLabel }}</span>
+            <span class="truncate sm:hidden">{{ mobileNextLabel }}</span>
+            <span class="hidden max-w-[13rem] truncate sm:inline">{{
+                nextLabel
+            }}</span>
             <ChevronRight class="h-4 w-4 shrink-0" />
         </button>
     </nav>

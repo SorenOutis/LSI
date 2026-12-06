@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sanitizeRichHtml, sanitizeSvg } from '@/lib/sanitizeHtml';
+import {
+    sanitizeRichHtml,
+    sanitizeSvg,
+    stripRepeatedLessonTitle,
+} from '@/lib/sanitizeHtml';
 
 const source = (path: string) =>
     readFileSync(join(process.cwd(), path), 'utf8');
@@ -31,6 +35,20 @@ describe('security quick wins', () => {
         );
         expect(svg).toContain('<svg');
         expect(svg).not.toContain('onload');
+    });
+
+    it('drops a legacy body heading that repeats the lesson title', () => {
+        const body =
+            '<h2>Binary &amp; Data Representation</h2><p>Intro</p><h2>Format</h2>';
+
+        const stripped = stripRepeatedLessonTitle(
+            body,
+            'Binary & Data Representation',
+        );
+
+        expect(stripped).not.toContain('Binary &amp; Data Representation');
+        expect(stripped).toContain('<p>Intro</p>');
+        expect(stripped).toContain('<h2>Format</h2>');
     });
 
     it('uses the sanitizers at every intentional rich-content sink', () => {

@@ -37,7 +37,7 @@ onUnmounted(() => {
 
 <template>
     <div
-        class="sticky top-0 z-20 h-1.5 overflow-hidden rounded-full bg-background/95"
+        class="sticky top-0 z-20 h-1 overflow-hidden rounded-full bg-muted/70"
         role="progressbar"
         aria-label="Lesson reading progress"
         aria-valuemin="0"
@@ -46,7 +46,7 @@ onUnmounted(() => {
         data-testid="lesson-reading-progress"
     >
         <div
-            class="h-full rounded-full bg-primary/70"
+            class="h-full rounded-full bg-foreground/70"
             :style="{ width: `${progress}%` }"
         ></div>
     </div>

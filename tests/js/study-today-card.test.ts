@@ -41,8 +41,8 @@ describe('StudyTodayCard', () => {
         expect(wrapper.text()).toContain('3 reviewed today');
         expect(wrapper.text()).toContain('+3 XP');
         expect(wrapper.text()).toContain('Cell Biology');
-        expect(wrapper.find('a[href="/study/decks/7"]').exists()).toBe(true);
-        expect(wrapper.find('a[href="/study"]').exists()).toBe(true);
+        expect(wrapper.find('a[href="/study/decks/7"]').exists()).toBe(false);
+        expect(wrapper.findAll('a[href="/study"]')).toHaveLength(2);
     });
 
     it('shows the daily limit state when the allowance is spent', () => {

@@ -26,7 +26,7 @@ const getFlakeCount = (): number => {
     const isLowEnd =
         typeof document !== 'undefined' &&
         document.documentElement.hasAttribute('data-low-end');
-    return isNarrow || isLowEnd ? 22 : 40;
+    return isNarrow || isLowEnd ? 14 : 26;
 };
 
 const createFlake = (randomY = false): Flake => {
@@ -34,10 +34,10 @@ const createFlake = (randomY = false): Flake => {
     return {
         x: Math.random() * (width || 1200),
         y: randomY ? Math.random() * (height || 800) : -14,
-        radius: crystal ? 4.5 + Math.random() * 4.5 : 1.8 + Math.random() * 2.0,
+        radius: crystal ? 2.6 + Math.random() * 2.4 : 1.2 + Math.random() * 1.4,
         speedY: 0.45 + Math.random() * 0.85,
         speedX: (Math.random() - 0.5) * 0.3,
-        opacity: 0.55 + Math.random() * 0.4,
+        opacity: 0.16 + Math.random() * 0.18,
         phase: Math.random() * Math.PI * 2,
         rotation: Math.random() * Math.PI * 2,
         spin: (Math.random() - 0.5) * 0.015,
@@ -57,7 +57,7 @@ const drawCrystal = (
     ctx.translate(x, y);
     ctx.rotate(rotation);
     ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(0.9, r * 0.16);
+    ctx.lineWidth = Math.max(0.6, r * 0.12);
     ctx.lineCap = 'round';
 
     const armStep = Math.PI / 3;

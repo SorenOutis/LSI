@@ -13,6 +13,7 @@ use App\Models\StudySession;
 use App\Models\StudySessionItem;
 use App\Models\User;
 use App\Services\AiQuestionGeneratorService;
+use App\Services\CourseCatalogService;
 use App\Services\StreakService;
 use App\Study\StudyDailyLimits;
 use App\Study\StudyDeckPath;
@@ -34,10 +35,13 @@ use Throwable;
 
 class StudyController extends Controller
 {
-    public function index(Request $request, StudyDailyLimits $dailyLimits): Response
+    public function index(Request $request, StudyDailyLimits $dailyLimits, CourseCatalogService $courses): Response
     {
         $user = $request->user();
         $now = CarbonImmutable::now();
+        $courseCards = StudentPageRegistry::controlFor('courses')['mode'] === StudentPageRegistry::MODE_DISABLED
+            ? collect()
+            : $courses->forUser($user);
         $sectionIds = $user->sections()->pluck('sections.id')->all();
 
         $search = trim((string) $request->query('search', ''));
@@ -157,6 +161,7 @@ class StudyController extends Controller
         $deckIds = $decks->pluck('id')->all();
 
         return Inertia::render('Study/Index', [
+            'courses' => $courseCards,
             'decks' => $payload,
             'subjects' => $subjects,
             'categories' => $categories,

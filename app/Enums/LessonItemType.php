@@ -35,9 +35,22 @@ enum LessonItemType: string implements HasLabel
         return $this->label();
     }
 
-    /** Quiz items are completed by passing the lesson quiz, never by hand. */
+    /**
+     * Why the item cannot be ticked off by hand, or null when it can. Quiz
+     * and practice items are completed by the activity itself, so a student
+     * cannot skip the work and still show progress.
+     */
+    public function manualCompletionRequirement(): ?string
+    {
+        return match ($this) {
+            self::Quiz => 'Pass the quiz to complete this part.',
+            self::Practice => 'Finish a practice drill to complete this part.',
+            default => null,
+        };
+    }
+
     public function isMarkCompleteable(): bool
     {
-        return $this !== self::Quiz;
+        return $this->manualCompletionRequirement() === null;
     }
 }

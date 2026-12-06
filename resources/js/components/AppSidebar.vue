@@ -2,7 +2,6 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import {
     LayoutGrid,
-    BookOpen,
     GraduationCap,
     Gamepad2,
     Award,
@@ -46,12 +45,6 @@ const mainNavItems = computed<NavItem[]>(() =>
             href: dashboard(),
             icon: LayoutGrid,
             studentPageKey: 'dashboard',
-        },
-        {
-            title: 'My Courses',
-            href: '/courses',
-            icon: BookOpen,
-            studentPageKey: 'courses',
         },
         {
             title: 'Activity Hub',

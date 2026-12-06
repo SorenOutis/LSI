@@ -90,7 +90,7 @@ onUnmounted(() => {
                     :class="[
                         indented.includes(heading.id) ? 'pl-5' : 'pl-3',
                         activeId === heading.id
-                            ? 'border-primary font-semibold text-foreground'
+                            ? 'border-foreground font-semibold text-foreground'
                             : 'border-transparent text-muted-foreground hover:text-foreground',
                     ]"
                     :aria-current="activeId === heading.id ? 'true' : undefined"
@@ -100,7 +100,7 @@ onUnmounted(() => {
                         <span>{{ heading.text }}</span>
                         <Check
                             v-if="viewedIds.includes(heading.id)"
-                            class="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary/60"
+                            class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
                             aria-hidden="true"
                         />
                     </span>
@@ -113,10 +113,10 @@ onUnmounted(() => {
     <details
         v-else
         data-testid="lesson-outline-mobile"
-        class="group rounded-2xl border border-border/40 bg-muted/20 px-4 py-3"
+        class="group mt-6 border-y border-border/40 py-2.5"
     >
         <summary
-            class="cursor-pointer list-none text-sm font-bold text-foreground"
+            class="cursor-pointer list-none text-sm font-medium text-foreground"
         >
             <span class="flex items-center justify-between">
                 In this lesson
@@ -139,7 +139,7 @@ onUnmounted(() => {
                         <span>{{ heading.text }}</span>
                         <Check
                             v-if="viewedIds.includes(heading.id)"
-                            class="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary/60"
+                            class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
                             aria-hidden="true"
                         />
                     </span>

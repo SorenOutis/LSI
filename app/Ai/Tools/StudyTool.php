@@ -36,7 +36,7 @@ class StudyTool implements Tool
                 'title' => $deck['title'],
                 'due_today' => $deck['due'],
                 'new_today' => $deck['new'],
-                'url' => '/study/decks/'.$deck['id'],
+                'url' => '/study',
             ])
             ->values()
             ->all();
