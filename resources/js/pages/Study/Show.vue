@@ -574,22 +574,11 @@ onMounted(() => {
                     </div>
 
                     <div
-                        v-if="pathAction"
+                        v-if="pathAction && pathAction.kind !== 'lesson'"
                         class="mt-4 flex flex-wrap items-center gap-2"
                     >
-                        <!-- Read the lesson first -->
-                        <Link
-                            v-if="pathAction.kind === 'lesson'"
-                            :href="props.deck.source?.url ?? '#'"
-                            data-testid="deck-path-action"
-                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
-                        >
-                            <BookOpen class="h-4 w-4" />
-                            Read the lesson first
-                        </Link>
-
                         <!-- Review next -->
-                        <template v-else-if="pathAction.kind === 'review'">
+                        <template v-if="pathAction.kind === 'review'">
                             <Link
                                 v-if="props.active_session_id"
                                 :href="

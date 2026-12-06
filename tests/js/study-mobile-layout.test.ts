@@ -63,6 +63,14 @@ describe('study mobile layout', () => {
         expect(practice).toContain('min-h-11 w-full');
     });
 
+    it('keeps one lesson link on the deck page instead of a repeated CTA', () => {
+        const show = studyPage('Show');
+
+        expect(show).not.toContain('Read the lesson first');
+        expect(show).toContain("pathAction.kind !== 'lesson'");
+        expect(show).toContain('View lesson');
+    });
+
     it('drops the inactive deck action on small phones', () => {
         const show = studyPage('Show');
 
