@@ -41,6 +41,22 @@ describe('course lesson completion summary', () => {
         expect(lesson).toContain(": 'Review cards'");
     });
 
+    it('keeps step lessons focused on the active step', () => {
+        const normalized = lesson.replace(/\s+/g, ' ');
+
+        expect(lesson).toContain("items.length ? 'max-w-3xl' : 'max-w-5xl'");
+        expect(
+            lesson.match(/v-if="outline.length && !items.length"/g),
+        ).toHaveLength(2);
+        expect(lesson).not.toContain('Not yet completed');
+        expect(lesson).not.toContain('{{ activeItem.deck.title }}');
+        expect(lesson).toContain('rows="3"');
+        expect(normalized).toContain('new cards to finish this step.');
+        expect(normalized).toContain(
+            'border-t border-border/50 pt-6 sm:flex-row',
+        );
+    });
+
     it('renders legacy lessons with the same step layout', () => {
         expect(lesson).toContain('const displaySteps = computed<LessonStep[]>');
         expect(lesson).toContain("title: 'Read the lesson'");

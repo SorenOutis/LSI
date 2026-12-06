@@ -33,7 +33,8 @@ describe('study mobile layout', () => {
         expect(index.match(/<h1/g)).toHaveLength(1);
         expect(index).toContain('data-tour="study-today"');
         expect(index).toContain('max-w-4xl');
-        expect(index).not.toContain('mascot="library"');
+        expect(index).toContain('FoxCompanion');
+        expect(index.match(/mascot="library"/g)).toHaveLength(1);
         expect(index).not.toContain('Review forecast');
         expect(index).not.toContain('Deck mastery');
         expect(index).not.toContain('Study streak');

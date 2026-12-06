@@ -2,6 +2,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ArrowRight, Compass } from 'lucide-vue-next';
 import { computed, onMounted, ref } from 'vue';
+import FoxCompanion from '@/components/FoxCompanion.vue';
 import StudentV2WelcomeModal from '@/components/onboarding/StudentV2WelcomeModal.vue';
 import OnboardingTour from '@/components/OnboardingTour.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -231,19 +232,30 @@ const courseActionLabel = (course: Course): string => {
         >
             <div class="mx-auto w-full max-w-4xl">
                 <header
-                    class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+                    class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between"
                 >
-                    <div class="min-w-0">
-                        <h1
-                            class="text-3xl font-bold tracking-tight sm:text-4xl"
-                        >
-                            Study
-                        </h1>
-                        <p
-                            class="mt-2 max-w-lg text-sm leading-6 text-muted-foreground"
-                        >
-                            A few cards a day. Difficult cards come back sooner.
-                        </p>
+                    <div class="flex min-w-0 items-start gap-2 sm:gap-3">
+                        <FoxCompanion
+                            mascot="library"
+                            :size="76"
+                            compact
+                            :initially-open="false"
+                            message="Ready for a few cards?"
+                            class="mt-0.5 shrink-0"
+                        />
+                        <div class="min-w-0 pt-1">
+                            <h1
+                                class="text-3xl font-bold tracking-tight sm:text-4xl"
+                            >
+                                Study
+                            </h1>
+                            <p
+                                class="mt-2 max-w-lg text-sm leading-6 text-muted-foreground"
+                            >
+                                A few cards a day. Difficult cards come back
+                                sooner.
+                            </p>
+                        </div>
                     </div>
                     <div class="flex shrink-0 items-center gap-1">
                         <button

@@ -900,9 +900,16 @@ watch(showResult, (val) => {
         <div
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
-            <div class="mx-auto w-full max-w-5xl">
+            <div
+                class="mx-auto w-full"
+                :class="items.length ? 'max-w-3xl' : 'max-w-5xl'"
+            >
                 <div
-                    class="xl:grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start xl:gap-10"
+                    :class="
+                        items.length
+                            ? ''
+                            : 'xl:grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start xl:gap-10'
+                    "
                 >
                     <div class="min-w-0" data-lesson-article>
                         <LessonReadingProgress />
@@ -941,16 +948,21 @@ watch(showResult, (val) => {
                                             <Clock class="h-3.5 w-3.5" />
                                             {{ timeEstimate }}
                                         </span>
-                                        <span
-                                            class="text-muted-foreground/40"
-                                            aria-hidden="true"
-                                            >·</span
-                                        >
-                                        <span>{{
-                                            userProgress.completed
-                                                ? 'Completed'
-                                                : 'Not yet completed'
-                                        }}</span>
+                                        <template v-if="userProgress.completed">
+                                            <span
+                                                class="text-muted-foreground/40"
+                                                aria-hidden="true"
+                                                >·</span
+                                            >
+                                            <span
+                                                class="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400"
+                                            >
+                                                <CheckCircle2
+                                                    class="h-3.5 w-3.5"
+                                                />
+                                                Completed
+                                            </span>
+                                        </template>
                                     </p>
                                 </div>
                             </div>
@@ -958,7 +970,7 @@ watch(showResult, (val) => {
 
                         <!-- In this lesson (narrow screens) -->
                         <LessonOutline
-                            v-if="outline.length"
+                            v-if="outline.length && !items.length"
                             :headings="outline"
                             :viewed-ids="viewedTopicIds"
                             :active-topic-id="activeTopicId"
@@ -991,11 +1003,16 @@ watch(showResult, (val) => {
                                     v-for="step in displaySteps"
                                     :key="step.id"
                                     type="button"
-                                    class="inline-flex min-h-9 items-center gap-2 rounded-full px-3 text-xs font-medium transition-colors"
+                                    class="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-xs font-medium transition-colors sm:min-h-9"
                                     :class="
                                         step.id === activeStepId
-                                            ? 'bg-foreground text-background'
+                                            ? 'bg-foreground/10 text-foreground'
                                             : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                                    "
+                                    :aria-current="
+                                        step.id === activeStepId
+                                            ? 'step'
+                                            : undefined
                                     "
                                     @click="selectStep(step)"
                                 >
@@ -1069,36 +1086,57 @@ watch(showResult, (val) => {
                                             activeItem.type === 'practice') &&
                                         activeItem.deck
                                     "
-                                    class="rounded-2xl bg-muted/40 p-5 sm:p-6"
+                                    class="mt-8 flex flex-col gap-4 border-t border-border/50 pt-6 sm:flex-row sm:items-center sm:justify-between"
                                 >
-                                    <div class="flex items-center gap-3">
-                                        <span
-                                            class="flex h-10 w-10 items-center justify-center rounded-xl bg-background text-foreground"
+                                    <div class="min-w-0">
+                                        <p
+                                            class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
                                         >
-                                            <Layers class="h-5 w-5" />
-                                        </span>
-                                        <div>
-                                            <p class="font-bold">
-                                                {{ activeItem.deck.title }}
-                                            </p>
-                                            <p
-                                                class="text-xs text-muted-foreground"
-                                            >
-                                                {{
+                                            {{
+                                                activeItem.type === 'practice'
+                                                    ? 'Practice'
+                                                    : 'Flashcards'
+                                            }}
+                                        </p>
+                                        <p
+                                            class="mt-1.5 text-sm text-muted-foreground"
+                                        >
+                                            <template
+                                                v-if="
                                                     activeItem.type ===
                                                     'practice'
-                                                        ? 'Answer it to finish this step.'
-                                                        : activeItem.deck
-                                                                .learnable
-                                                          ? 'Learn the cards to finish this step.'
-                                                          : 'Review the cards to finish this step.'
-                                                }}
-                                            </p>
-                                        </div>
+                                                "
+                                            >
+                                                Answer the questions to finish
+                                                this step.
+                                            </template>
+                                            <template
+                                                v-else-if="
+                                                    activeItem.deck.learnable
+                                                "
+                                            >
+                                                <template
+                                                    v-if="
+                                                        activeItem.deck.unseen >
+                                                        0
+                                                    "
+                                                >
+                                                    {{ activeItem.deck.unseen }}
+                                                    new cards to finish this
+                                                    step.
+                                                </template>
+                                                <template v-else>
+                                                    Learn the cards to finish
+                                                    this step.
+                                                </template>
+                                            </template>
+                                            <template v-else>
+                                                Review the cards to finish this
+                                                step.
+                                            </template>
+                                        </p>
                                     </div>
-                                    <div
-                                        class="mt-4 flex flex-wrap items-center gap-2"
-                                    >
+                                    <div class="flex shrink-0">
                                         <button
                                             v-if="
                                                 activeItem.type === 'practice'
@@ -1107,7 +1145,7 @@ watch(showResult, (val) => {
                                             :disabled="
                                                 completingItemId !== null
                                             "
-                                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background hover:bg-foreground/90 disabled:opacity-60"
+                                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background hover:bg-foreground/90 disabled:opacity-60 sm:w-auto"
                                             @click="
                                                 startActivePractice(activeItem)
                                             "
@@ -1118,7 +1156,7 @@ watch(showResult, (val) => {
                                         <button
                                             v-else
                                             type="button"
-                                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background hover:bg-foreground/90"
+                                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background hover:bg-foreground/90 sm:w-auto"
                                             @click="startActiveDeck(activeItem)"
                                         >
                                             {{
@@ -1136,19 +1174,23 @@ watch(showResult, (val) => {
                                     v-else-if="
                                         activeItem && activeItem.type === 'quiz'
                                     "
-                                    class="rounded-2xl bg-muted/40 p-6 text-center"
+                                    class="mt-8 flex flex-col gap-4 border-t border-border/50 pt-6 sm:flex-row sm:items-center sm:justify-between"
                                 >
-                                    <p class="text-sm font-semibold">
-                                        Knowledge check
-                                    </p>
-                                    <p
-                                        class="mt-1 text-xs text-muted-foreground"
-                                    >
-                                        Pass the quiz below to finish this step.
-                                    </p>
+                                    <div>
+                                        <p
+                                            class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                        >
+                                            Quiz
+                                        </p>
+                                        <p
+                                            class="mt-1.5 text-sm text-muted-foreground"
+                                        >
+                                            Pass the quiz to finish this step.
+                                        </p>
+                                    </div>
                                     <button
                                         type="button"
-                                        class="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background hover:bg-foreground/90"
+                                        class="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background hover:bg-foreground/90 sm:w-auto"
                                         @click="scrollToQuiz"
                                     >
                                         Take the quiz
@@ -1189,19 +1231,21 @@ watch(showResult, (val) => {
                             <div
                                 v-if="showStudyTools"
                                 data-testid="lesson-study-tools"
-                                class="mt-10 border-t border-border/40 pt-5"
+                                class="mt-8 border-t border-border/40 pt-4"
                             >
-                                <div class="flex flex-wrap gap-2">
+                                <div
+                                    class="flex gap-5 border-b border-border/50"
+                                >
                                     <button
                                         v-for="tab in toolTabs"
                                         v-show="tab.show"
                                         :key="tab.key"
                                         type="button"
-                                        class="rounded-lg px-2.5 py-1 text-xs font-medium transition"
+                                        class="-mb-px inline-flex min-h-11 items-center border-b-2 px-0.5 text-sm font-medium transition-colors"
                                         :class="
                                             toolTab === tab.key
-                                                ? 'bg-foreground text-background'
-                                                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                                                ? 'border-foreground text-foreground'
+                                                : 'border-transparent text-muted-foreground hover:text-foreground'
                                         "
                                         @click="toolTab = tab.key"
                                     >
@@ -1217,8 +1261,8 @@ watch(showResult, (val) => {
                                     <textarea
                                         :value="noteDraftFor(activeItem)"
                                         data-testid="lesson-item-note"
-                                        rows="5"
-                                        placeholder="Write your own notes for this part…"
+                                        rows="3"
+                                        placeholder="Add a note for this step…"
                                         class="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground outline-none focus:border-primary/60"
                                         @input="
                                             setNoteDraft(
@@ -1237,7 +1281,7 @@ watch(showResult, (val) => {
                                                 noteState[activeItem.id] ===
                                                 'saving'
                                             "
-                                            class="inline-flex min-h-11 items-center rounded-xl bg-foreground px-4 text-sm font-semibold text-background hover:bg-foreground/90 disabled:opacity-50"
+                                            class="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-semibold text-foreground hover:bg-muted disabled:opacity-50"
                                             @click="saveNote(activeItem)"
                                         >
                                             {{
@@ -1804,7 +1848,7 @@ watch(showResult, (val) => {
 
                     <!-- In this lesson (wide screens) -->
                     <LessonOutline
-                        v-if="outline.length"
+                        v-if="outline.length && !items.length"
                         :headings="outline"
                         :viewed-ids="viewedTopicIds"
                         :active-topic-id="activeTopicId"
