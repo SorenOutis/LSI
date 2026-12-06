@@ -17,7 +17,7 @@ import {
     Play,
     BookOpen,
 } from 'lucide-vue-next';
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import LessonOutline from '@/components/lesson/LessonOutline.vue';
 import LessonProse from '@/components/lesson/LessonProse.vue';
 import LessonReadingProgress from '@/components/lesson/LessonReadingProgress.vue';
@@ -89,7 +89,6 @@ interface LessonItemData {
         id: number;
         title: string;
         slug: string;
-        url: string;
         unseen: number;
         learnable: boolean;
     } | null;
@@ -349,8 +348,11 @@ const showStudyTools = computed(
 );
 
 // ─── Lesson items (Coursera-style sequence) ───
+// Always open a lesson on its reading step. Remaining work (flashcards,
+// practice, quizzes) lives behind the step chips and the reading CTA, so the
+// student starts with the material rather than landing mid-assessment.
 const activeItemId = ref<number | null>(
-    props.items.find((item) => item.is_required && !item.completed)?.id ??
+    props.items.find((item) => item.type === 'reading')?.id ??
         props.items[0]?.id ??
         null,
 );
@@ -782,10 +784,42 @@ const scrollToContinuation = (): void => {
         ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
+const goToNextStep = (): boolean => {
+    const currentIndex = displaySteps.value.findIndex(
+        (step) => step.id === activeStepId.value,
+    );
+    const nextStep =
+        currentIndex >= 0
+            ? (displaySteps.value[currentIndex + 1] ?? null)
+            : null;
+
+    if (!nextStep) return false;
+
+    selectStep(nextStep);
+
+    if (nextStep.id >= 0) {
+        nextTick(() => {
+            const panel = document.querySelector(
+                '[data-testid="lesson-steps"]',
+            );
+
+            if (panel) {
+                window.scrollTo({
+                    top:
+                        panel.getBoundingClientRect().top + window.scrollY - 84,
+                    behavior: 'smooth',
+                });
+            }
+        });
+    }
+
+    return true;
+};
+
 const nextTopic = (): void => {
     if (activeTopicIndex.value < topics.value.length - 1) {
         goToTopic(activeTopicIndex.value + 1);
-    } else {
+    } else if (!goToNextStep()) {
         scrollToContinuation();
     }
 };
@@ -801,8 +835,7 @@ const nextTopicLabel = computed(() => {
         return `Next: ${topics.value[activeTopicIndex.value + 1].title}`;
     }
 
-    if (props.quiz) return 'Continue to the quiz';
-    if (props.items.length) return 'Continue to the steps';
+    if (props.quiz || props.items.length) return 'Next step';
 
     return 'Finish the lesson';
 });
@@ -1161,7 +1194,7 @@ watch(showResult, (val) => {
                                         >
                                             {{
                                                 activeItem.deck.learnable
-                                                    ? 'Learn new cards'
+                                                    ? 'Start to answer'
                                                     : 'Review cards'
                                             }}
                                             <ArrowRight class="h-4 w-4" />
@@ -1803,7 +1836,12 @@ watch(showResult, (val) => {
                                 <button
                                     v-if="
                                         nextIncompleteItem &&
-                                        nextIncompleteItem.id !== activeItemId
+                                        nextIncompleteItem.id !==
+                                            activeItemId &&
+                                        !(
+                                            activeItem?.type === 'reading' &&
+                                            topics.length > 1
+                                        )
                                     "
                                     type="button"
                                     class="flex items-center gap-1.5 rounded-xl px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"

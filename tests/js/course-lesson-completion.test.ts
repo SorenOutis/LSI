@@ -37,8 +37,18 @@ describe('course lesson completion summary', () => {
         expect(lesson).not.toContain(':href="activeItem.deck.url"');
         expect(lesson).toContain('startActiveDeck');
         expect(lesson).toContain('studyLearnStart(');
-        expect(lesson).toContain("? 'Learn new cards'");
+        expect(lesson).toContain("? 'Start to answer'");
         expect(lesson).toContain(": 'Review cards'");
+    });
+
+    it('opens on reading and hands off to the next step', () => {
+        expect(lesson).toContain(
+            "props.items.find((item) => item.type === 'reading')?.id",
+        );
+        expect(lesson).toContain('goToNextStep');
+        expect(lesson).toContain("return 'Next step'");
+        expect(lesson).not.toContain('Continue to the steps');
+        expect(lesson).not.toContain('Continue to the quiz');
     });
 
     it('keeps step lessons focused on the active step', () => {

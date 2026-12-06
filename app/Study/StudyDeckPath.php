@@ -118,7 +118,7 @@ final class StudyDeckPath
      * practice, the student goes back to the course when the deck belongs
      * to one.
      *
-     * @return array{kind: 'practice'|'continue_course'|'back_to_deck', label: string, url: string}
+     * @return array{kind: 'practice'|'continue_course', label: string, url: string}
      */
     public function nextStep(StudyDeck $deck, User $user, string $context = 'review'): array
     {
@@ -143,7 +143,7 @@ final class StudyDeckPath
             return ['kind' => 'continue_course', 'label' => 'Continue course', 'url' => $lessonUrl];
         }
 
-        return ['kind' => 'back_to_deck', 'label' => 'Back to deck', 'url' => route('study.show', $deck)];
+        return ['kind' => 'continue_course', 'label' => 'Back to Study', 'url' => route('study.index')];
     }
 
     public function practiceCount(StudyDeck $deck): int

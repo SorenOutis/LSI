@@ -17,7 +17,6 @@ import { show as courseShow } from '@/routes/courses';
 import {
     index as studyIndex,
     session as studySession,
-    show as studyShow,
     start as studyStart,
 } from '@/routes/study';
 import { start as studyLearnStart } from '@/routes/study/learn';
@@ -75,8 +74,8 @@ const studyTourSteps: TourStep[] = [
     {
         id: 'study-decks',
         target: 'study-decks',
-        title: '3. Open any deck',
-        body: 'Every deck holds review cards and a practice drill. Open a deck to see its cards and begin.',
+        title: '3. Start with any deck',
+        body: 'Every deck holds review cards and a practice drill. Pick one and your next card is ready.',
         visual: {
             kind: 'practice-drill',
             image: '/images/onboarding/study-practice.png',
@@ -343,14 +342,6 @@ const courseActionLabel = (course: Course): string => {
                                     Start learning
                                     <ArrowRight class="h-4 w-4" />
                                 </button>
-                                <Link
-                                    v-else-if="focusDeck"
-                                    :href="studyShow(focusDeck.id).url"
-                                    class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background hover:bg-foreground/90 sm:w-auto"
-                                >
-                                    Open deck
-                                    <ArrowRight class="h-4 w-4" />
-                                </Link>
                             </div>
                         </div>
                     </div>
@@ -470,14 +461,12 @@ const courseActionLabel = (course: Course): string => {
                                     Learn
                                     <ArrowRight class="h-4 w-4" />
                                 </button>
-                                <Link
+                                <span
                                     v-else
-                                    :href="studyShow(deck.id).url"
-                                    class="inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-lg px-2 text-sm font-semibold text-foreground hover:bg-muted"
+                                    class="inline-flex min-h-11 shrink-0 items-center px-2 text-sm text-muted-foreground"
                                 >
-                                    Open
-                                    <ArrowRight class="h-4 w-4" />
-                                </Link>
+                                    All done
+                                </span>
                             </article>
                         </div>
                     </template>

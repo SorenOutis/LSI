@@ -10,6 +10,7 @@ import {
 import { computed } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dashboard } from '@/routes';
+import { start as studyStart } from '@/routes/study';
 import { start as studyPracticeStart } from '@/routes/study/practice';
 import type { BreadcrumbItem } from '@/types';
 
@@ -43,7 +44,6 @@ interface CourseData {
 interface CourseDeck {
     id: number;
     title: string;
-    url: string;
     lesson_title: string | null;
     cards_count: number;
     practice_count: number;
@@ -72,6 +72,10 @@ const nextLesson = computed(
 
 const lessonHref = (lessonId: number): string =>
     `/courses/${props.course.id}/lessons/${lessonId}`;
+
+const startReview = (deckId: number): void => {
+    router.post(studyStart(deckId).url);
+};
 
 const startPractice = (deckId: number): void => {
     router.post(studyPracticeStart(deckId).url);
@@ -274,12 +278,13 @@ const deckMeta = (deck: CourseDeck): string => {
                                 </p>
                             </div>
                             <div class="flex shrink-0 items-center gap-1.5">
-                                <Link
-                                    :href="deck.url"
+                                <button
+                                    type="button"
                                     class="inline-flex min-h-11 items-center rounded-full px-3.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:min-h-9"
+                                    @click="startReview(deck.id)"
                                 >
                                     Review
-                                </Link>
+                                </button>
                                 <button
                                     v-if="deck.practice_count > 0"
                                     type="button"

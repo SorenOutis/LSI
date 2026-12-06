@@ -58,6 +58,13 @@ describe('study mobile layout', () => {
         expect(index).not.toContain('Overview');
     });
 
+    it('does not repeat the Study hub action when the next step returns there', () => {
+        const session = studyPage('Session');
+
+        expect(session).toContain('props.summary.next_step?.url !==');
+        expect(session).toContain('Study hub');
+    });
+
     it('keeps practice results compact on phones', () => {
         const practice = studyPage('Practice');
 

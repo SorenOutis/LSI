@@ -100,7 +100,6 @@ class CourseController extends Controller
             ->map(fn (StudyDeck $deck): array => [
                 'id' => $deck->id,
                 'title' => $deck->title,
-                'url' => route('study.show', ['deck' => $deck]),
                 'lesson_title' => $deck->sourceLesson?->title,
                 'cards_count' => (int) $deck->cards_count,
                 'practice_count' => $path->practiceCount($deck),
@@ -319,7 +318,6 @@ class CourseController extends Controller
             'id' => (int) $deck->id,
             'title' => (string) $deck->title,
             'slug' => (string) $deck->slug,
-            'url' => route('study.show', $deck),
             'unseen' => $unseen,
             'learnable' => $unseen > 0,
         ];

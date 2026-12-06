@@ -24,7 +24,8 @@ describe('course overview navigation', () => {
 
     it('keeps practice reachable from the same page', () => {
         expect(courseOverview).toContain('data-testid="course-practice-decks"');
+        expect(courseOverview).toContain('startReview(deck.id)');
         expect(courseOverview).toContain('startPractice(deck.id)');
-        expect(courseOverview).toContain(':href="deck.url"');
+        expect(courseOverview).not.toContain('deck.url');
     });
 });
