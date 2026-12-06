@@ -8,24 +8,23 @@ const courseOverview = readFileSync(
 );
 
 describe('course overview navigation', () => {
-    it('avoids repeating the course continue action in its resume module', () => {
+    it('lists every lesson in one flat list', () => {
+        expect(courseOverview).toContain('data-testid="course-lessons"');
+        expect(courseOverview).toContain('lessonHref(lesson.id)');
+        expect(courseOverview).toContain('nextLesson?.id === lesson.id');
+        expect(courseOverview).not.toContain('role="tablist"');
+    });
+
+    it('jumps straight to the next unfinished lesson', () => {
+        expect(courseOverview).toContain('data-testid="course-continue"');
         expect(courseOverview).toContain(
-            'const isPrimaryContinueModule = (module: Module): boolean =>',
-        );
-        expect(courseOverview).toContain(
-            'v-if="!isPrimaryContinueModule(mod)"',
+            'flatLessons.value.find((lesson) => !lesson.completed)',
         );
     });
 
-    it('keeps module-specific actions for other modules', () => {
-        expect(courseOverview).toContain("'Continue'");
-        expect(courseOverview).toContain("'Start'");
-        expect(courseOverview).toContain('All done');
-    });
-
-    it('offers learn and practice modes on the course page', () => {
-        expect(courseOverview).toContain('role="tablist"');
-        expect(courseOverview).toContain("mode = 'practice'");
+    it('keeps practice reachable from the same page', () => {
+        expect(courseOverview).toContain('data-testid="course-practice-decks"');
         expect(courseOverview).toContain('startPractice(deck.id)');
+        expect(courseOverview).toContain(':href="deck.url"');
     });
 });

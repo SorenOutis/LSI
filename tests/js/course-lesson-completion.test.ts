@@ -19,4 +19,16 @@ describe('course lesson completion summary', () => {
     it('shows the lesson time estimate only once in the header', () => {
         expect(lesson).not.toContain('md:hidden');
     });
+
+    it('keeps the lesson steps at the top with one completion action', () => {
+        expect(lesson).toContain('data-testid="lesson-steps"');
+        expect(lesson).toContain('data-testid="lesson-item-complete"');
+        expect(lesson).toContain('nextIncompleteItem');
+        expect(lesson).not.toContain('data-testid="lesson-items"');
+    });
+
+    it('starts practice directly from the practice step', () => {
+        expect(lesson).toContain('studyPracticeStart(');
+        expect(lesson).toContain('startActivePractice');
+    });
 });

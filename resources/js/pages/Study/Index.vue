@@ -450,7 +450,12 @@ const barHeight = (count: number): string =>
                                     class="flex items-center justify-between text-[11px] font-bold text-muted-foreground"
                                 >
                                     <span
-                                        >{{ course.modulesCount }} modules</span
+                                        >{{ course.modulesCount }}
+                                        {{
+                                            course.modulesCount === 1
+                                                ? 'module'
+                                                : 'modules'
+                                        }}</span
                                     >
                                     <span>{{ course.progress }}%</span>
                                 </div>

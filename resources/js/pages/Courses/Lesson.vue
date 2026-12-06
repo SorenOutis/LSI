@@ -11,7 +11,6 @@ import {
     Sparkles,
     ArrowRight,
     Clock,
-    Trophy,
     Layers,
     GraduationCap,
     FileText,
@@ -31,6 +30,7 @@ import {
     complete as completeItemRoute,
     note as saveItemNoteRoute,
 } from '@/routes/courses/lesson/items';
+import { start as studyPracticeStart } from '@/routes/study/practice';
 import type { BreadcrumbItem } from '@/types';
 
 interface QuizResult {
@@ -395,6 +395,35 @@ const selectItem = (itemId: number): void => {
     activeItemId.value = itemId;
 };
 
+const nextIncompleteItem = computed(
+    () =>
+        props.items.find((item) => item.is_required && !item.completed) ??
+        props.items.find((item) => !item.completed) ??
+        null,
+);
+
+const stepLabel = (item: LessonItemData): string =>
+    item.title ?? item.type_label;
+
+const canManuallyComplete = (item: LessonItemData | null): boolean => {
+    if (
+        !item ||
+        item.completed ||
+        item.type === 'practice' ||
+        item.type === 'quiz'
+    ) {
+        return false;
+    }
+
+    return !item.deck || !item.deck.learnable;
+};
+
+const startActivePractice = (item: LessonItemData | null): void => {
+    if (!item?.deck) return;
+
+    router.post(studyPracticeStart(item.deck.id).url);
+};
+
 const scrollToQuiz = (): void => {
     if (typeof document === 'undefined') return;
     document
@@ -674,8 +703,55 @@ watch(showResult, (val) => {
                     </ul>
                 </div>
 
-                <!-- Lesson items: the active step, then the checklist -->
+                <!-- Lesson items: one step at a time -->
                 <template v-if="items.length">
+                    <!-- Step picker -->
+                    <div
+                        v-if="items.length > 1"
+                        data-testid="lesson-steps"
+                        class="mt-6"
+                    >
+                        <div class="flex items-center justify-between">
+                            <p
+                                class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                            >
+                                Steps
+                            </p>
+                            <p class="text-xs text-muted-foreground">
+                                {{
+                                    items.filter((item) => item.completed)
+                                        .length
+                                }}
+                                of {{ items.length }} done
+                            </p>
+                        </div>
+                        <div class="mt-2 flex flex-wrap gap-1.5">
+                            <button
+                                v-for="item in items"
+                                :key="item.id"
+                                type="button"
+                                class="inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors"
+                                :class="
+                                    item.id === activeItemId
+                                        ? 'border-primary/50 bg-primary/10 text-foreground'
+                                        : 'border-border/60 text-muted-foreground hover:border-primary/30 hover:text-foreground'
+                                "
+                                @click="selectItem(item.id)"
+                            >
+                                <CheckCircle2
+                                    v-if="item.completed"
+                                    class="h-3.5 w-3.5 text-emerald-500"
+                                />
+                                <component
+                                    :is="itemIcon(item.type)"
+                                    v-else
+                                    class="h-3.5 w-3.5"
+                                />
+                                {{ stepLabel(item) }}
+                            </button>
+                        </div>
+                    </div>
+
                     <!-- Active item panel -->
                     <div
                         :key="activeItemId ?? 'none'"
@@ -685,7 +761,7 @@ watch(showResult, (val) => {
                         <!-- Reading -->
                         <div
                             v-if="activeItem && activeItem.type === 'reading'"
-                            class="lesson-content max-w-none"
+                            class="lesson-content"
                             v-html="activeItemBody"
                         ></div>
 
@@ -738,20 +814,37 @@ watch(showResult, (val) => {
                                     <p class="text-xs text-muted-foreground">
                                         {{
                                             activeItem.type === 'practice'
-                                                ? 'Practice drill'
-                                                : 'Flashcard deck'
+                                                ? 'Practice drill — answer it to finish this step.'
+                                                : 'Flashcard deck — review the cards to finish this step.'
                                         }}
-                                        — study it, then mark this step done.
                                     </p>
                                 </div>
                             </div>
-                            <Link
-                                :href="activeItem.deck.url"
-                                class="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
-                            >
-                                Open in Study
-                                <ArrowRight class="h-4 w-4" />
-                            </Link>
+                            <div class="mt-4 flex flex-wrap items-center gap-2">
+                                <button
+                                    v-if="activeItem.type === 'practice'"
+                                    type="button"
+                                    class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                    @click="startActivePractice(activeItem)"
+                                >
+                                    Start practice
+                                    <ArrowRight class="h-4 w-4" />
+                                </button>
+                                <Link
+                                    v-else
+                                    :href="activeItem.deck.url"
+                                    class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                >
+                                    Review cards
+                                    <ArrowRight class="h-4 w-4" />
+                                </Link>
+                                <Link
+                                    :href="activeItem.deck.url"
+                                    class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border/60 px-4 text-sm font-semibold text-foreground hover:border-primary/40 hover:text-primary"
+                                >
+                                    Open deck
+                                </Link>
+                            </div>
                         </div>
 
                         <!-- Quiz -->
@@ -905,150 +998,6 @@ watch(showResult, (val) => {
                         </div>
                     </div>
 
-                    <!-- Item checklist -->
-                    <div
-                        data-testid="lesson-items"
-                        class="mt-10 rounded-2xl border border-border/40 bg-muted/20 p-5"
-                    >
-                        <div class="flex items-center justify-between">
-                            <h2
-                                class="text-sm font-black tracking-wide uppercase"
-                            >
-                                This lesson
-                            </h2>
-                            <span
-                                class="text-xs font-semibold text-muted-foreground"
-                            >
-                                {{
-                                    items.filter((item) => item.completed)
-                                        .length
-                                }}
-                                /
-                                {{ items.length }} done
-                            </span>
-                        </div>
-                        <ol class="mt-3 space-y-1">
-                            <li
-                                v-for="item in items"
-                                :key="item.id"
-                                class="flex flex-wrap items-center gap-2 rounded-xl px-2 py-2"
-                                :class="
-                                    item.id === activeItemId
-                                        ? 'bg-primary/[0.06]'
-                                        : ''
-                                "
-                            >
-                                <button
-                                    type="button"
-                                    class="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                                    @click="selectItem(item.id)"
-                                >
-                                    <span
-                                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
-                                        :class="
-                                            item.completed
-                                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                                : 'bg-muted text-muted-foreground'
-                                        "
-                                    >
-                                        <CheckCircle2
-                                            v-if="item.completed"
-                                            class="h-4 w-4"
-                                        />
-                                        <component
-                                            :is="itemIcon(item.type)"
-                                            v-else
-                                            class="h-4 w-4"
-                                        />
-                                    </span>
-                                    <span
-                                        class="min-w-0 text-sm font-semibold"
-                                        :class="
-                                            item.completed
-                                                ? 'text-muted-foreground line-through'
-                                                : ''
-                                        "
-                                    >
-                                        {{ item.title ?? item.type_label }}
-                                    </span>
-                                    <span
-                                        v-if="item.estimated_minutes"
-                                        class="shrink-0 text-[11px] font-semibold text-muted-foreground/70"
-                                    >
-                                        {{ item.estimated_minutes }}
-                                        min
-                                    </span>
-                                    <span
-                                        v-if="!item.is_required"
-                                        class="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground"
-                                    >
-                                        Optional
-                                    </span>
-                                </button>
-                                <Link
-                                    v-if="item.deck"
-                                    :href="item.deck.url"
-                                    class="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-primary hover:bg-primary/10"
-                                >
-                                    {{
-                                        item.type === 'practice'
-                                            ? 'Practice'
-                                            : item.deck.learnable
-                                              ? 'Learn'
-                                              : 'Open'
-                                    }}
-                                </Link>
-                                <button
-                                    v-if="
-                                        item.deck &&
-                                        !item.deck.learnable &&
-                                        !item.completed &&
-                                        item.type !== 'practice'
-                                    "
-                                    type="button"
-                                    :disabled="completingItemId !== null"
-                                    data-testid="lesson-item-complete"
-                                    class="shrink-0 rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary hover:bg-primary/20 disabled:opacity-50"
-                                    @click="completeItem(item)"
-                                >
-                                    Mark done
-                                </button>
-                                <button
-                                    v-else-if="item.type === 'quiz'"
-                                    type="button"
-                                    class="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-primary hover:bg-primary/10"
-                                    @click="scrollToQuiz"
-                                >
-                                    Take quiz
-                                </button>
-                                <button
-                                    v-else-if="
-                                        !item.completed &&
-                                        item.deck?.learnable !== true &&
-                                        item.type !== 'practice'
-                                    "
-                                    type="button"
-                                    :disabled="completingItemId !== null"
-                                    data-testid="lesson-item-complete"
-                                    class="shrink-0 rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary hover:bg-primary/20 disabled:opacity-50"
-                                    @click="completeItem(item)"
-                                >
-                                    {{
-                                        completingItemId === item.id
-                                            ? 'Saving…'
-                                            : 'Mark done'
-                                    }}
-                                </button>
-                                <span
-                                    v-else
-                                    class="shrink-0 text-xs font-bold text-emerald-600 dark:text-emerald-400"
-                                >
-                                    Done
-                                </span>
-                            </li>
-                        </ol>
-                    </div>
-
                     <!-- Lesson completed celebration (item-based lessons) -->
                     <div
                         v-if="userProgress.completed && !quiz"
@@ -1069,7 +1018,7 @@ watch(showResult, (val) => {
                 <!-- Lesson Content (legacy lessons without items) -->
                 <div
                     v-if="!items.length"
-                    class="lesson-content mt-8 max-w-none"
+                    class="lesson-content mt-8"
                     v-html="sanitizedContent"
                 ></div>
 
@@ -1422,75 +1371,94 @@ watch(showResult, (val) => {
                     </div>
                 </div>
 
-                <!-- Bottom Navigation (for keyboard / mobile) -->
+                <!-- Bottom navigation -->
                 <div
-                    class="mt-12 flex items-center justify-between border-t border-border/10 pt-6"
+                    class="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-5"
                 >
                     <button
                         v-if="prevLessonId"
-                        @click="navigateToLesson(prevLessonId)"
-                        class="flex items-center gap-2 rounded-xl border border-border/40 px-5 py-3 text-sm font-medium transition-colors hover:border-primary/30 hover:text-primary"
                         type="button"
+                        class="flex items-center gap-1.5 rounded-full border border-border/60 px-4 py-2.5 text-sm font-medium transition-colors hover:border-primary/30 hover:text-primary"
+                        @click="navigateToLesson(prevLessonId)"
                     >
                         <ChevronLeft class="h-4 w-4" />
                         Previous
                     </button>
                     <div v-else></div>
 
-                    <button
-                        v-if="nextLessonId"
-                        @click="navigateToLesson(nextLessonId)"
-                        class="flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary/90 active:scale-[0.98]"
-                        type="button"
-                    >
-                        Next
-                        <ChevronRight class="h-4 w-4" />
-                    </button>
-                    <Link
-                        v-else
-                        :href="`/courses/${course.id}`"
-                        class="flex items-center gap-2 rounded-xl bg-primary/10 px-5 py-3 text-sm font-bold text-primary transition-all hover:bg-primary/20"
-                    >
-                        Finish Course
-                        <CheckCircle2 class="h-4 w-4" />
-                    </Link>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button
+                            v-if="canManuallyComplete(activeItem)"
+                            type="button"
+                            data-testid="lesson-item-complete"
+                            :disabled="completingItemId !== null"
+                            class="rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
+                            @click="activeItem && completeItem(activeItem)"
+                        >
+                            {{
+                                completingItemId === activeItem?.id
+                                    ? 'Saving…'
+                                    : 'Mark step done'
+                            }}
+                        </button>
+                        <button
+                            v-if="
+                                nextIncompleteItem &&
+                                nextIncompleteItem.id !== activeItem?.id
+                            "
+                            type="button"
+                            class="inline-flex items-center gap-1.5 rounded-full border border-border/60 px-4 py-2.5 text-sm font-semibold transition-colors hover:border-primary/30 hover:text-primary"
+                            @click="selectItem(nextIncompleteItem.id)"
+                        >
+                            Next step
+                            <ChevronRight class="h-4 w-4" />
+                        </button>
+                        <button
+                            v-if="nextLessonId"
+                            type="button"
+                            class="inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold transition-colors"
+                            :class="
+                                nextIncompleteItem
+                                    ? 'border border-border/60 hover:border-primary/30 hover:text-primary'
+                                    : 'bg-primary text-primary-foreground hover:bg-primary/90'
+                            "
+                            @click="navigateToLesson(nextLessonId)"
+                        >
+                            Next lesson
+                            <ChevronRight class="h-4 w-4" />
+                        </button>
+                        <Link
+                            v-else
+                            :href="`/courses/${course.id}`"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/20"
+                        >
+                            Back to course
+                            <CheckCircle2 class="h-4 w-4" />
+                        </Link>
+                    </div>
                 </div>
 
-                <!-- Desktop: subtle finish button at bottom -->
-                <div v-if="!nextLessonId" class="mt-8 flex justify-center">
-                    <Link
-                        :href="`/courses/${course.id}`"
-                        class="group flex items-center gap-2 rounded-2xl border-2 border-emerald-500/20 bg-emerald-500/[0.03] px-8 py-4 text-sm font-bold text-emerald-600 transition-all hover:border-emerald-500/40 hover:bg-emerald-500/[0.06] hover:shadow-lg active:scale-[0.98]"
-                    >
-                        <Trophy class="h-5 w-5" />
-                        Course Complete — Back to Overview
-                        <ChevronRight
-                            class="h-4 w-4 transition-transform group-hover:translate-x-0.5"
-                        />
-                    </Link>
-                </div>
-            </div>
-
-            <!-- Item completion toast -->
-            <Transition
-                enter-active-class="transition duration-300 ease-out"
-                enter-from-class="translate-y-4 opacity-0"
-                enter-to-class="translate-y-0 opacity-100"
-                leave-active-class="transition duration-200 ease-in"
-                leave-to-class="translate-y-4 opacity-0"
-            >
-                <div
-                    v-if="showItemToast"
-                    data-testid="item-complete-toast"
-                    class="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-5 py-3 text-sm font-bold text-emerald-600 shadow-lg backdrop-blur dark:text-emerald-400"
+                <!-- Item completion toast -->
+                <Transition
+                    enter-active-class="transition duration-300 ease-out"
+                    enter-from-class="translate-y-4 opacity-0"
+                    enter-to-class="translate-y-0 opacity-100"
+                    leave-active-class="transition duration-200 ease-in"
+                    leave-to-class="translate-y-4 opacity-0"
                 >
-                    <CheckCircle2 class="h-5 w-5" />
-                    <span v-if="itemCompleted?.xpAwarded">
-                        Step done — +{{ itemCompleted.xpAwarded }} XP
-                    </span>
-                    <span v-else>Step done!</span>
-                </div>
-            </Transition>
+                    <div
+                        v-if="showItemToast"
+                        data-testid="item-complete-toast"
+                        class="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-5 py-3 text-sm font-bold text-emerald-600 shadow-lg backdrop-blur dark:text-emerald-400"
+                    >
+                        <CheckCircle2 class="h-5 w-5" />
+                        <span v-if="itemCompleted?.xpAwarded">
+                            Step done — +{{ itemCompleted.xpAwarded }} XP
+                        </span>
+                        <span v-else>Step done!</span>
+                    </div>
+                </Transition>
+            </div>
         </div>
     </AppLayout>
 </template>
@@ -1498,38 +1466,160 @@ watch(showResult, (val) => {
 <style scoped>
 @reference "../../../css/app.css";
 
-/* Prose styling for lesson content */
-:deep(.prose h2) {
-    @apply mt-8 mb-4 text-2xl font-bold;
+/* Reading typography for lesson bodies (rendered HTML) */
+:deep(.lesson-content) {
+    max-width: 68ch;
+    font-size: 0.9375rem;
+    line-height: 1.75;
+    color: var(--color-foreground);
 }
-:deep(.prose h3) {
-    @apply mt-6 mb-3 text-xl font-bold;
+
+:deep(.lesson-content > :first-child) {
+    margin-top: 0;
 }
-:deep(.prose p) {
-    @apply mb-4 leading-relaxed text-foreground/80;
+
+:deep(.lesson-content > :last-child) {
+    margin-bottom: 0;
 }
-:deep(.prose ul) {
-    @apply mb-4 list-disc space-y-1 pl-6;
+
+:deep(.lesson-content h2) {
+    margin-top: 2.25rem;
+    margin-bottom: 0.75rem;
+    font-size: 1.375rem;
+    font-weight: 650;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+    scroll-margin-top: 6rem;
 }
-:deep(.prose ol) {
-    @apply mb-4 list-decimal space-y-1 pl-6;
+
+:deep(.lesson-content h3) {
+    margin-top: 1.75rem;
+    margin-bottom: 0.5rem;
+    font-size: 1.0625rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    scroll-margin-top: 6rem;
 }
-:deep(.prose li) {
-    @apply text-foreground/80;
+
+:deep(.lesson-content h4) {
+    margin-top: 1.5rem;
+    margin-bottom: 0.375rem;
+    font-size: 1rem;
+    font-weight: 650;
 }
-:deep(.prose blockquote) {
-    @apply border-l-4 border-primary/30 pl-4 text-muted-foreground italic;
+
+:deep(.lesson-content p) {
+    margin: 0 0 1rem;
 }
-:deep(.prose img) {
-    @apply my-6 max-w-full rounded-xl;
+
+:deep(.lesson-content strong) {
+    font-weight: 650;
 }
-:deep(.prose code) {
-    @apply rounded bg-muted px-1.5 py-0.5 font-mono text-sm;
+
+:deep(.lesson-content ul),
+:deep(.lesson-content ol) {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0 0 1.25rem;
+    padding-left: 1.25rem;
 }
-:deep(.prose pre) {
-    @apply my-4 overflow-x-auto rounded-xl bg-muted p-4;
+
+:deep(.lesson-content ul) {
+    list-style: disc;
 }
-:deep(.prose a) {
-    @apply text-primary underline decoration-primary/30 hover:decoration-primary;
+
+:deep(.lesson-content ol) {
+    list-style: decimal;
+}
+
+:deep(.lesson-content li) {
+    padding-left: 0.25rem;
+}
+
+:deep(.lesson-content li::marker) {
+    color: var(--color-muted-foreground);
+}
+
+:deep(.lesson-content blockquote) {
+    margin: 1.5rem 0;
+    padding: 0.875rem 1.125rem;
+    border-left: 3px solid var(--color-primary);
+    border-radius: 0 0.75rem 0.75rem 0;
+    background: color-mix(in oklab, var(--color-primary) 6%, transparent);
+}
+
+:deep(.lesson-content blockquote p:last-child) {
+    margin-bottom: 0;
+}
+
+:deep(.lesson-content code) {
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.375rem;
+    background: var(--color-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85em;
+}
+
+:deep(.lesson-content pre) {
+    margin: 1.5rem 0;
+    padding: 1rem;
+    overflow-x: auto;
+    border-radius: 0.875rem;
+    background: var(--color-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+}
+
+:deep(.lesson-content pre code) {
+    padding: 0;
+    background: transparent;
+}
+
+:deep(.lesson-content a) {
+    color: var(--color-primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+:deep(.lesson-content img) {
+    margin: 1.5rem 0;
+    max-width: 100%;
+    border-radius: 0.875rem;
+    border: 1px solid var(--color-border);
+}
+
+:deep(.lesson-content hr) {
+    margin: 2rem 0;
+    border-color: var(--color-border);
+}
+
+:deep(.lesson-content table) {
+    width: 100%;
+    margin: 1.5rem 0;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+:deep(.lesson-content th),
+:deep(.lesson-content td) {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--color-border);
+    text-align: left;
+}
+
+:deep(.lesson-content th) {
+    font-weight: 650;
+}
+
+@media (min-width: 768px) {
+    :deep(.lesson-content) {
+        font-size: 1rem;
+        line-height: 1.8;
+    }
+
+    :deep(.lesson-content h2) {
+        font-size: 1.5rem;
+    }
 }
 </style>
