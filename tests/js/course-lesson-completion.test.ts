@@ -19,4 +19,82 @@ describe('course lesson completion summary', () => {
     it('shows the lesson time estimate only once in the header', () => {
         expect(lesson).not.toContain('md:hidden');
     });
+
+    it('keeps the lesson steps at the top with one completion action', () => {
+        expect(lesson).toContain('data-testid="lesson-steps"');
+        expect(lesson).toContain('data-testid="lesson-item-complete"');
+        expect(lesson).toContain('nextIncompleteItem');
+        expect(lesson).not.toContain('data-testid="lesson-items"');
+    });
+
+    it('starts practice directly from the practice step', () => {
+        expect(lesson).toContain('studyPracticeStart(');
+        expect(lesson).toContain('startActivePractice');
+    });
+
+    it('gates the deck answer action behind a card review', () => {
+        expect(lesson).not.toContain('Open deck');
+        expect(lesson).not.toContain(':href="activeItem.deck.url"');
+        expect(lesson).toContain('startActiveDeck');
+        expect(lesson).toContain('studyLearnStart(');
+        expect(lesson).toContain('data-testid="deck-review"');
+        expect(lesson).toContain('data-testid="deck-answer"');
+        expect(lesson).toContain('isDeckAnswerLocked');
+        expect(lesson).toMatch(
+            /:disabled="\s*isDeckAnswerLocked\(\s*activeItem,\s*\)/,
+        );
+        expect(lesson).toContain('reviewItemRoute');
+        expect(lesson).toContain('Start to answer');
+        expect(lesson).toContain('Review the cards first to unlock');
+        expect(lesson).toContain('<LessonDeckReviewModal');
+        expect(lesson).toContain('@pass="passDeckReview"');
+    });
+
+    it('opens on reading and hands off to the next step', () => {
+        expect(lesson).toContain(
+            "props.items.find((item) => item.type === 'reading')?.id",
+        );
+        expect(lesson).toContain('goToNextStep');
+        expect(lesson).toContain("return 'Next step'");
+        expect(lesson).not.toContain('Continue to the steps');
+        expect(lesson).not.toContain('Continue to the quiz');
+    });
+
+    it('celebrates finishing the reading before opening the card step', () => {
+        const normalized = lesson.replace(/\s+/g, ' ');
+
+        expect(normalized).toContain(
+            'if (deck) { pendingDeckStep.value = nextStep; showReadingComplete.value = true; return true; }',
+        );
+        expect(lesson).toContain('<LessonReadingCompleteModal');
+        expect(lesson).toContain(':deck="pendingDeck"');
+        expect(lesson).toContain('@start="startPendingDeck"');
+    });
+
+    it('keeps step lessons focused on the active step', () => {
+        const normalized = lesson.replace(/\s+/g, ' ');
+
+        expect(lesson).toContain("items.length ? 'max-w-3xl' : 'max-w-5xl'");
+        expect(
+            lesson.match(/v-if="outline.length && !items.length"/g),
+        ).toHaveLength(2);
+        expect(lesson).not.toContain('Not yet completed');
+        expect(lesson).not.toContain('{{ activeItem.deck.title }}');
+        expect(lesson).toContain('rows="3"');
+        expect(lesson).toContain('text-xs font-medium text-muted-foreground');
+        expect(normalized).toContain('new cards to finish this step.');
+        expect(normalized).toContain(
+            'border-t border-border/50 pt-6 sm:flex-row',
+        );
+    });
+
+    it('renders legacy lessons with the same step layout', () => {
+        expect(lesson).toContain('const displaySteps = computed<LessonStep[]>');
+        expect(lesson).toContain("title: 'Read the lesson'");
+        expect(lesson).toContain("title: 'Knowledge check'");
+        expect(lesson).toContain('data-testid="lesson-complete-action"');
+        expect(lesson).toContain('const focusedStepId = ref(-1)');
+        expect(lesson).toContain('data-testid="lesson-item-panel"');
+        expect(lesson).not.toContain('data-testid="lesson-objectives"');
+    });
 });

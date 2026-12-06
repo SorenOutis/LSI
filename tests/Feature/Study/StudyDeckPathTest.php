@@ -363,5 +363,7 @@ it('falls back to back-to-deck as the next step for standalone decks', function 
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Study/Session')
-            ->where('summary.next_step.kind', 'back_to_deck'));
+            ->where('summary.next_step.kind', 'continue_course')
+            ->where('summary.next_step.label', 'Back to Study')
+            ->where('summary.next_step.url', route('study.index')));
 });

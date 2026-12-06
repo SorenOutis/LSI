@@ -417,9 +417,8 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     // ─────────────────────────────────────────────
     // Courses (LMS Learning Portal)
     // ─────────────────────────────────────────────
-    Route::get('courses', [CourseController::class, 'index'])
-        ->middleware('student.page:courses')
-        ->name('courses.index');
+    // The catalog lives in the study hub now; keep the old URL working.
+    Route::redirect('courses', '/study', 301)->name('courses.index');
     Route::get('courses/{course}', [CourseController::class, 'show'])
         ->middleware('student.page:courses')
         ->name('courses.show');
@@ -435,6 +434,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::post('courses/{course}/lessons/{lesson}/items/{item}/complete', [CourseController::class, 'completeItem'])
         ->middleware(['student.page:courses', 'throttle:60,1'])
         ->name('courses.lesson.items.complete');
+    Route::post('courses/{course}/lessons/{lesson}/items/{item}/review', [CourseController::class, 'reviewItem'])
+        ->middleware(['student.page:courses', 'throttle:60,1'])
+        ->name('courses.lesson.items.review');
     Route::patch('courses/{course}/lessons/{lesson}/items/{item}/progress', [CourseController::class, 'saveItemProgress'])
         ->middleware(['student.page:courses', 'throttle:60,1'])
         ->name('courses.lesson.items.progress');

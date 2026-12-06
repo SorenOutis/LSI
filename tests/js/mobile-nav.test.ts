@@ -23,7 +23,6 @@ describe('mobile navigation', () => {
             'Chats',
             'Calendar',
             'Assignments',
-            'Courses',
             'Library',
             'Grades',
             'Games',

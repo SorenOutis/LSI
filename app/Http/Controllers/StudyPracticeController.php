@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\StudyDeck;
 use App\Models\StudySession;
 use App\Models\User;
+use App\Services\CourseProgressService;
 use App\Services\StreakService;
 use App\Study\StudyDeckPath;
 use App\Study\StudyPracticeService;
@@ -21,6 +22,7 @@ class StudyPracticeController extends Controller
         private readonly StudyPracticeService $practice,
         private readonly StudyXpService $xp,
         private readonly StudyDeckPath $path,
+        private readonly CourseProgressService $progress,
     ) {}
 
     public function start(Request $request, StudyDeck $deck): RedirectResponse
@@ -104,6 +106,17 @@ class StudyPracticeController extends Controller
             $this->xp->awardPracticeCompletion($request->user(), $now, $session);
 
             app(StreakService::class)->touch($request->user());
+
+            // A graded drill is the practice item's completion signal, the
+            // same way a passed quiz completes the quiz item. Without this,
+            // "practice" was just a checkbox a student could skip.
+            if ($session->study_deck_id !== null) {
+                $deck = StudyDeck::query()->find($session->study_deck_id);
+
+                if ($deck !== null) {
+                    $this->progress->completePracticeItem($request->user(), $deck, $now);
+                }
+            }
         }
 
         return redirect()->route('study.practice.show', $session);

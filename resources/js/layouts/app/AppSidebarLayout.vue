@@ -38,6 +38,9 @@ const isStaff = computed(
         Boolean(page.props.auth?.user?.is_admin) ||
         Boolean(page.props.auth?.user?.is_super_admin),
 );
+const isLearningRoute = computed(() =>
+    /^\/(study|courses)(\/|$)/.test(page.url.split('?')[0]),
+);
 const isBlurred = computed(
     () => !isStaff.value && currentStudentPage.value?.mode === 'blurred',
 );
@@ -69,7 +72,7 @@ const contentClass = computed(() =>
                 v-if="!props.hideSidebar"
                 :breadcrumbs="props.breadcrumbs"
             />
-            <ChristmasGarland v-if="isChristmasActive" />
+            <ChristmasGarland v-if="isChristmasActive && !isLearningRoute" />
             <div class="relative min-h-0 flex-1">
                 <div
                     :class="{
@@ -104,7 +107,7 @@ const contentClass = computed(() =>
             <FloatingWidget />
             <CookieConsentBanner />
             <WhatsNewModal />
-            <SnowfallOverlay v-if="isSnowActive" />
+            <SnowfallOverlay v-if="isSnowActive && !isLearningRoute" />
         </AppContent>
     </AppShell>
 </template>

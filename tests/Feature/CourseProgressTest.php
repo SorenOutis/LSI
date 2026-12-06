@@ -344,10 +344,13 @@ it('shows derived totals on the catalog and course pages', function () {
     $course->forceFill(['total_lessons' => 999])->save();
     $this->student->courses()->attach($course->id);
 
-    $this->get(route('courses.index'))
+    // The catalog moved into the study hub; the old URL still redirects.
+    $this->get(route('courses.index'))->assertRedirect('/study');
+
+    $this->get(route('study.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Courses/Index')
+            ->component('Study/Index')
             ->where('courses.0.totalLessons', 2));
 
     $this->get(route('courses.show', $course))

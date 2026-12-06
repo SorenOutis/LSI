@@ -9,9 +9,10 @@ use App\Models\LessonItem;
 use App\Models\LessonItemNote;
 use App\Models\LessonItemProgress;
 use App\Models\LessonUserProgress;
-use App\Models\Season;
+use App\Models\StudyDeck;
 use App\Services\AiQuestionGeneratorService;
 use App\Services\CourseProgressService;
+use App\Study\StudyDeckPath;
 use App\Support\StudentPageRegistry;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -26,63 +27,9 @@ use Throwable;
 class CourseController extends Controller
 {
     /**
-     * Show the student's enrolled courses (catalog page).
-     *
-     * Phase 3.6 — Fixed N+1 queries:
-     * - Batch-loaded completed lessons count (was 1 query per course)
-     * - Removed empty whereHas('modules.lessons', ...) that silently filtered
-     *   out courses with no lessons (live bug)
-     * - Used withCount('modules') instead of modules()->count() per course
-     * - Pre-loaded total_lessons via withCount on the modules relationship
-     */
-    public function index(CourseProgressService $progress)
-    {
-        $user = auth()->user();
-        $currentSeason = Season::current();
-
-        $courses = $user->courses()
-            ->when($currentSeason, function ($query) use ($currentSeason, $user) {
-                // Scope by season if available
-                $userSeasonIds = $user->sections()
-                    ->wherePivot('season_id', $currentSeason->id)
-                    ->pluck('sections.id');
-
-                if ($userSeasonIds->isNotEmpty()) {
-                    // Intentionally no additional filter — the enrollment pivot
-                    // already scopes courses to the user's sections/season.
-                }
-            })
-            ->withCount('modules')
-            ->get()
-            ->map(function ($course) use ($progress) {
-                // Derived from modules/lessons; the total_lessons column is a
-                // legacy fallback that drifts when modules change.
-                $totalLessons = $progress->totalLessons($course);
-
-                return [
-                    'id' => $course->id,
-                    'name' => $course->name,
-                    'description' => $course->description,
-                    'cover_photo' => $course->cover_photo_url,
-                    'totalLessons' => $totalLessons,
-                    'completedLessons' => $course->pivot->completed_lessons ?? 0,
-                    'progress' => $totalLessons > 0
-                        ? round((($course->pivot->completed_lessons ?? 0) / $totalLessons) * 100)
-                        : 0,
-                    'xpEarned' => $course->pivot->xp_earned ?? 0,
-                    'modulesCount' => (int) $course->modules_count,
-                ];
-            });
-
-        return Inertia::render('Courses/Index', [
-            'courses' => $courses,
-        ]);
-    }
-
-    /**
      * Show a single course with its modules and lessons.
      */
-    public function show(Course $course, CourseProgressService $progress)
+    public function show(Course $course, CourseProgressService $progress, StudyDeckPath $path)
     {
         $user = auth()->user();
 
@@ -137,6 +84,28 @@ class CourseController extends Controller
             ];
         })->values();
 
+        // Decks attached to this course's lessons drive the Practice tab.
+        $decks = StudyDeck::query()
+            ->whereIn('id', LessonItem::query()
+                ->whereIn('lesson_id', $lessonIds)
+                ->whereNotNull('study_deck_id')
+                ->distinct()
+                ->pluck('study_deck_id'))
+            ->published()
+            ->visibleToSections($user->sections()->pluck('sections.id')->all())
+            ->with('sourceLesson:id,title')
+            ->withCount('cards')
+            ->orderBy('title')
+            ->get()
+            ->map(fn (StudyDeck $deck): array => [
+                'id' => $deck->id,
+                'title' => $deck->title,
+                'lesson_title' => $deck->sourceLesson?->title,
+                'cards_count' => (int) $deck->cards_count,
+                'practice_count' => $path->practiceCount($deck),
+            ])
+            ->values();
+
         return Inertia::render('Courses/Show', [
             'course' => [
                 'id' => $course->id,
@@ -150,6 +119,7 @@ class CourseController extends Controller
                     : 0,
             ],
             'modules' => $modules,
+            'decks' => $decks,
         ]);
     }
 
@@ -344,13 +314,32 @@ class CourseController extends Controller
             ->whereDoesntHave('states', fn ($states) => $states->where('user_id', $user->id))
             ->count();
 
+        $reviewed = $item->progress()
+            ->where('user_id', $user->id)
+            ->whereNotNull('reviewed_at')
+            ->exists();
+
+        $cards = $item->type === LessonItemType::StudyDeck
+            ? $deck->cards()
+                ->orderBy('position')
+                ->orderBy('id')
+                ->get(['id', 'front', 'back'])
+                ->map(fn ($card): array => [
+                    'id' => (int) $card->id,
+                    'front' => $card->promptText(),
+                    'back' => (string) $card->back,
+                ])
+                ->all()
+            : [];
+
         return [
             'id' => (int) $deck->id,
             'title' => (string) $deck->title,
             'slug' => (string) $deck->slug,
-            'url' => route('study.show', $deck),
             'unseen' => $unseen,
             'learnable' => $unseen > 0,
+            'reviewed' => $reviewed,
+            'cards' => $cards,
         ];
     }
 
@@ -424,9 +413,9 @@ class CourseController extends Controller
             abort(404);
         }
 
-        if (! $item->type->isMarkCompleteable()) {
+        if (($requirement = $item->type->manualCompletionRequirement()) !== null) {
             return redirect()->back()->withErrors([
-                'lesson' => 'Pass the quiz to complete this part.',
+                'lesson' => $requirement,
             ]);
         }
 
@@ -451,6 +440,40 @@ class CourseController extends Controller
             'itemId' => $item->id,
             'xpAwarded' => $result['xp_awarded'],
         ]);
+    }
+
+    /**
+     * Record that the student has reviewed every card before answering them.
+     * This is a study gate only; it does not complete the lesson item.
+     */
+    public function reviewItem(Course $course, Lesson $lesson, LessonItem $item): RedirectResponse
+    {
+        $user = auth()->user();
+        $this->ensureLessonInCourse($lesson, $course);
+        $this->ensureEnrolled($user, $course);
+
+        if ($item->lesson_id !== $lesson->id) {
+            abort(404);
+        }
+
+        if ($item->type !== LessonItemType::StudyDeck || $item->deck === null) {
+            abort(404);
+        }
+
+        $progress = LessonItemProgress::query()->firstOrCreate(
+            [
+                'user_id' => $user->id,
+                'lesson_item_id' => $item->id,
+            ],
+            [
+                'status' => LessonItemProgress::STATUS_STARTED,
+            ],
+        );
+
+        $progress->reviewed_at = CarbonImmutable::now();
+        $progress->save();
+
+        return back();
     }
 
     /**
