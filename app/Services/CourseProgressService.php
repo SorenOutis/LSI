@@ -75,8 +75,10 @@ class CourseProgressService
      * Complete every lesson item that references this deck, for a student
      * who just finished a study session on it. Called by the study session
      * lifecycle; each item completion is idempotent, so revisiting the deck
-     * never re-pays course XP. Silently skips lessons in courses the user
-     * is not enrolled in.
+     * never re-pays course XP. Silently skips lessons unless the user is
+     * directly enrolled or the source deck is targeted to one of their
+     * sections in the same workspace. Workspace-wide visibility alone does
+     * not imply course progress participation.
      */
     public function completeDeckItem(User $user, StudyDeck $deck, CarbonImmutable $now): void
     {
@@ -94,15 +96,18 @@ class CourseProgressService
                 continue;
             }
 
-            // Visibility is broader than credit: an open workspace deck lets
-            // members view its source lesson, but only enrolled students or
-            // students whose sections the deck is shared with earn lesson
-            // items — and the course XP that follows — from a session.
-            $sectionIds = $user->sections()->pluck('sections.id');
-            $credited = $course->users()->whereKey($user->id)->exists()
-                || $deck->sections()->whereIn('sections.id', $sectionIds)->exists();
+            $isDirectlyEnrolled = $course->users()->whereKey($user->id)->exists();
+            $hasSectionAccess = $deck->sections()
+                ->where('sections.workspace_id', $deck->workspace_id)
+                ->whereIn('sections.id', $user->sections()
+                    ->where('sections.workspace_id', $deck->workspace_id)
+                    ->select('sections.id'))
+                ->exists();
 
-            if (! $user->is_admin && ! $credited) {
+            if (
+                (int) $course->workspace_id !== (int) $deck->workspace_id
+                || (! $isDirectlyEnrolled && ! $hasSectionAccess)
+            ) {
                 continue;
             }
 
