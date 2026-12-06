@@ -5,7 +5,9 @@ namespace App\Ai\Tools;
 use App\Models\Course;
 use App\Models\CourseModule;
 use App\Models\Lesson;
+use App\Services\LessonContentFormatter;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Stringable;
@@ -19,7 +21,7 @@ class ManageLessonTool extends PendingWriteTool implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Prepare creating or updating a course lesson (title, content, video URL, sort order, target module) inside a course module. This tool never writes directly; only the administrator approving in the UI can execute it.';
+        return 'Prepare creating or updating a course lesson (title, content, video URL, sort order, target module) inside a course module. Lesson content is authored as Markdown: use "#" for lesson sections, "###" for subsections, lists, GFM tables, fenced code blocks, and "> **Tip:**"-style callouts (Tip, Note, Warning, Example); never emit flat paragraphs where a heading, list, or table belongs. Content is formatted into structured lesson HTML for students. This tool never writes directly; only the administrator approving in the UI can execute it.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -56,6 +58,7 @@ class ManageLessonTool extends PendingWriteTool implements Tool
         }
 
         $content = array_key_exists('content', $request->all()) ? trim((string) $request['content']) : '';
+        $contentHtml = $content !== '' ? $this->formatter()->toHtml($content) : null;
         $videoUrl = trim((string) ($request['video_url'] ?? ''));
 
         $sortOrder = (int) ($request['sort_order'] ?? 0);
@@ -69,7 +72,7 @@ class ManageLessonTool extends PendingWriteTool implements Tool
         $preview = [
             ['field' => 'Lesson title', 'before' => null, 'after' => $title],
             ['field' => 'Module', 'before' => null, 'after' => "{$module->title} (#{$module->id})"],
-            ['field' => 'Content', 'before' => null, 'after' => $content !== '' ? $content : 'None'],
+            ['field' => 'Content', 'before' => null, 'after' => $this->excerpt($contentHtml)],
             ['field' => 'Video URL', 'before' => null, 'after' => $videoUrl !== '' ? $videoUrl : 'None'],
             ['field' => 'Sort order', 'before' => null, 'after' => (string) $sortOrder],
         ];
@@ -83,7 +86,7 @@ class ManageLessonTool extends PendingWriteTool implements Tool
                 'attributes' => [
                     'course_module_id' => $module->id,
                     'title' => $title,
-                    'content' => $content !== '' ? $content : null,
+                    'content' => $contentHtml,
                     'video_url' => $videoUrl !== '' ? $videoUrl : null,
                     'sort_order' => $sortOrder,
                 ],
@@ -111,10 +114,11 @@ class ManageLessonTool extends PendingWriteTool implements Tool
         }
 
         if (array_key_exists('content', $request->all())) {
-            $content = trim((string) $request['content']) ?: null;
-            if ($content !== $lesson->content) {
-                $changes['content'] = $content;
-                $preview[] = ['field' => 'Content', 'before' => $lesson->content ?? 'None', 'after' => $content ?? 'None'];
+            $content = trim((string) $request['content']);
+            $contentHtml = $content !== '' ? $this->formatter()->toHtml($content) : null;
+            if ($contentHtml !== $lesson->content) {
+                $changes['content'] = $contentHtml;
+                $preview[] = ['field' => 'Content', 'before' => $this->excerpt($lesson->content), 'after' => $this->excerpt($contentHtml)];
             }
         }
 
@@ -162,6 +166,21 @@ class ManageLessonTool extends PendingWriteTool implements Tool
             ],
             $preview,
         );
+    }
+
+    private function formatter(): LessonContentFormatter
+    {
+        return app(LessonContentFormatter::class);
+    }
+
+    /**
+     * Plain-text excerpt of the formatted content for the approval preview.
+     */
+    private function excerpt(?string $html): string
+    {
+        $text = trim(strip_tags((string) $html));
+
+        return $text !== '' ? Str::limit($text, 400) : 'None';
     }
 
     private function resolveModule(Request $request, int $workspaceId): CourseModule|string
@@ -257,7 +276,7 @@ class ManageLessonTool extends PendingWriteTool implements Tool
             'lesson_id' => $schema->integer()->description('Lesson ID for update.'),
             'lesson_title' => $schema->string()->description('Lesson title (or partial) for update, alternative to lesson_id.'),
             'title' => $schema->string()->description('Lesson title (required for create; optional rename for update).'),
-            'content' => $schema->string()->description('Lesson body content.'),
+            'content' => $schema->string()->description('Lesson body content as Markdown. Use "#" for lesson sections, "###" for subsections, bullet/numbered lists, GFM tables, fenced code blocks with a language, and "> **Tip:**" (or ":::tip … :::") callouts for tips, notes, warnings and worked examples. Never fake tables or diagrams with spaced text lines; use a table or a fenced code block.'),
             'video_url' => $schema->string()->description('Optional video URL. Pass an empty string to clear it on update.'),
             'sort_order' => $schema->integer()->description('Position within the module (defaults to the end on create).'),
         ];

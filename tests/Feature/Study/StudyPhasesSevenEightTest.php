@@ -99,7 +99,9 @@ it('surfaces linked lesson and library material sources on the student deck page
             ->component('Study/Show')
             ->where('deck.source.kind', 'lesson')
             ->where('deck.source.label', 'Lesson: Binary & Data Representation')
-            ->where('deck.source.url', route('courses.lesson', ['course' => $course->id, 'lesson' => $lesson->id])));
+            ->where('deck.source.title', 'Binary & Data Representation')
+            ->where('deck.source.url', route('courses.lesson', ['course' => $course->id, 'lesson' => $lesson->id]))
+            ->missing('deck.source.notes'));
 
     $this->get(route('study.show', $materialDeck))
         ->assertOk()
