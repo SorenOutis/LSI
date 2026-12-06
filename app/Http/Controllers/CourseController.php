@@ -314,12 +314,32 @@ class CourseController extends Controller
             ->whereDoesntHave('states', fn ($states) => $states->where('user_id', $user->id))
             ->count();
 
+        $reviewed = $item->progress()
+            ->where('user_id', $user->id)
+            ->whereNotNull('reviewed_at')
+            ->exists();
+
+        $cards = $item->type === LessonItemType::StudyDeck
+            ? $deck->cards()
+                ->orderBy('position')
+                ->orderBy('id')
+                ->get(['id', 'front', 'back'])
+                ->map(fn ($card): array => [
+                    'id' => (int) $card->id,
+                    'front' => $card->promptText(),
+                    'back' => (string) $card->back,
+                ])
+                ->all()
+            : [];
+
         return [
             'id' => (int) $deck->id,
             'title' => (string) $deck->title,
             'slug' => (string) $deck->slug,
             'unseen' => $unseen,
             'learnable' => $unseen > 0,
+            'reviewed' => $reviewed,
+            'cards' => $cards,
         ];
     }
 
@@ -420,6 +440,40 @@ class CourseController extends Controller
             'itemId' => $item->id,
             'xpAwarded' => $result['xp_awarded'],
         ]);
+    }
+
+    /**
+     * Record that the student has reviewed every card before answering them.
+     * This is a study gate only; it does not complete the lesson item.
+     */
+    public function reviewItem(Course $course, Lesson $lesson, LessonItem $item): RedirectResponse
+    {
+        $user = auth()->user();
+        $this->ensureLessonInCourse($lesson, $course);
+        $this->ensureEnrolled($user, $course);
+
+        if ($item->lesson_id !== $lesson->id) {
+            abort(404);
+        }
+
+        if ($item->type !== LessonItemType::StudyDeck || $item->deck === null) {
+            abort(404);
+        }
+
+        $progress = LessonItemProgress::query()->firstOrCreate(
+            [
+                'user_id' => $user->id,
+                'lesson_item_id' => $item->id,
+            ],
+            [
+                'status' => LessonItemProgress::STATUS_STARTED,
+            ],
+        );
+
+        $progress->reviewed_at = CarbonImmutable::now();
+        $progress->save();
+
+        return back();
     }
 
     /**

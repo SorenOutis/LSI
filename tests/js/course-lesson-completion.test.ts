@@ -32,13 +32,22 @@ describe('course lesson completion summary', () => {
         expect(lesson).toContain('startActivePractice');
     });
 
-    it('starts a deck step directly with one action', () => {
+    it('gates the deck answer action behind a card review', () => {
         expect(lesson).not.toContain('Open deck');
         expect(lesson).not.toContain(':href="activeItem.deck.url"');
         expect(lesson).toContain('startActiveDeck');
         expect(lesson).toContain('studyLearnStart(');
-        expect(lesson).toContain("? 'Start to answer'");
-        expect(lesson).toContain(": 'Review cards'");
+        expect(lesson).toContain('data-testid="deck-review"');
+        expect(lesson).toContain('data-testid="deck-answer"');
+        expect(lesson).toContain('isDeckAnswerLocked');
+        expect(lesson).toMatch(
+            /:disabled="\s*isDeckAnswerLocked\(\s*activeItem,\s*\)/,
+        );
+        expect(lesson).toContain('reviewItemRoute');
+        expect(lesson).toContain('Start to answer');
+        expect(lesson).toContain('Review the cards first to unlock');
+        expect(lesson).toContain('<LessonDeckReviewModal');
+        expect(lesson).toContain('@pass="passDeckReview"');
     });
 
     it('opens on reading and hands off to the next step', () => {

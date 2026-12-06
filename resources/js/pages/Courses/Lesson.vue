@@ -16,8 +16,10 @@ import {
     FileText,
     Play,
     BookOpen,
+    LockKeyhole,
 } from 'lucide-vue-next';
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import LessonDeckReviewModal from '@/components/lesson/LessonDeckReviewModal.vue';
 import LessonOutline from '@/components/lesson/LessonOutline.vue';
 import LessonProse from '@/components/lesson/LessonProse.vue';
 import LessonReadingCompleteModal from '@/components/lesson/LessonReadingCompleteModal.vue';
@@ -37,6 +39,7 @@ import {
 import {
     complete as completeItemRoute,
     note as saveItemNoteRoute,
+    review as reviewItemRoute,
 } from '@/routes/courses/lesson/items';
 import { start as studyStart } from '@/routes/study';
 import { start as studyLearnStart } from '@/routes/study/learn';
@@ -92,6 +95,12 @@ interface LessonItemData {
         slug: string;
         unseen: number;
         learnable: boolean;
+        reviewed: boolean;
+        cards: Array<{
+            id: number;
+            front: string;
+            back: string;
+        }>;
     } | null;
     material_url: string | null;
 }
@@ -526,10 +535,77 @@ const startActivePractice = (item: LessonItemData): void => {
     router.post(studyPracticeStart(item.deck.id).url);
 };
 
+const reviewingDeckItem = ref<LessonItemData | null>(null);
+const reviewProcessing = ref(false);
+const reviewedDeckItemIds = ref<number[]>([]);
+
+const isDeckReviewed = (item: LessonItemData): boolean =>
+    Boolean(item.deck?.reviewed) || reviewedDeckItemIds.value.includes(item.id);
+
+const isDeckAnswerLocked = (item: LessonItemData): boolean =>
+    Boolean(item.deck?.learnable) && !isDeckReviewed(item);
+
+const openDeckReview = (item: LessonItemData): void => {
+    if (!item.deck) return;
+
+    if (item.deck.cards.length === 0) {
+        startActiveDeck(item);
+
+        return;
+    }
+
+    reviewingDeckItem.value = item;
+};
+
+const closeDeckReview = (): void => {
+    if (!reviewProcessing.value) {
+        reviewingDeckItem.value = null;
+    }
+};
+
+const passDeckReview = (): void => {
+    const item = reviewingDeckItem.value;
+
+    if (!item || reviewProcessing.value) return;
+
+    reviewProcessing.value = true;
+
+    router.post(
+        reviewItemRoute({
+            course: props.course.id,
+            lesson: props.lesson.id,
+            item: item.id,
+        }).url,
+        {},
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                if (!reviewedDeckItemIds.value.includes(item.id)) {
+                    reviewedDeckItemIds.value = [
+                        ...reviewedDeckItemIds.value,
+                        item.id,
+                    ];
+                }
+
+                reviewingDeckItem.value = null;
+            },
+            onFinish: () => {
+                reviewProcessing.value = false;
+            },
+        },
+    );
+};
+
 // Deck steps open their session directly, so one click starts the step
 // instead of sending the student to the deck page first.
 const startActiveDeck = (item: LessonItemData): void => {
     if (!item.deck) return;
+
+    if (isDeckAnswerLocked(item)) {
+        openDeckReview(item);
+
+        return;
+    }
 
     router.post(
         item.deck.learnable
@@ -1207,8 +1283,23 @@ watch(showResult, (val) => {
                                                 step.
                                             </template>
                                         </p>
+                                        <p
+                                            v-if="
+                                                activeItem.type ===
+                                                    'study_deck' &&
+                                                isDeckAnswerLocked(activeItem)
+                                            "
+                                            :id="`deck-answer-lock-${activeItem.id}`"
+                                            class="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground"
+                                        >
+                                            <LockKeyhole class="size-3" />
+                                            Review the cards first to unlock
+                                            answering.
+                                        </p>
                                     </div>
-                                    <div class="flex shrink-0">
+                                    <div
+                                        class="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row"
+                                    >
                                         <button
                                             v-if="
                                                 activeItem.type === 'practice'
@@ -1225,19 +1316,43 @@ watch(showResult, (val) => {
                                             Start practice
                                             <ArrowRight class="h-4 w-4" />
                                         </button>
-                                        <button
-                                            v-else
-                                            type="button"
-                                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background hover:bg-foreground/90 sm:w-auto"
-                                            @click="startActiveDeck(activeItem)"
-                                        >
-                                            {{
-                                                activeItem.deck.learnable
-                                                    ? 'Start to answer'
-                                                    : 'Review cards'
-                                            }}
-                                            <ArrowRight class="h-4 w-4" />
-                                        </button>
+                                        <template v-else>
+                                            <button
+                                                type="button"
+                                                class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-5 text-sm font-semibold text-foreground hover:bg-muted sm:w-auto"
+                                                data-testid="deck-review"
+                                                @click="
+                                                    openDeckReview(activeItem)
+                                                "
+                                            >
+                                                <BookOpen class="h-4 w-4" />
+                                                Review
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background hover:bg-foreground/90 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
+                                                data-testid="deck-answer"
+                                                :disabled="
+                                                    isDeckAnswerLocked(
+                                                        activeItem,
+                                                    ) ||
+                                                    completingItemId !== null
+                                                "
+                                                :aria-describedby="
+                                                    isDeckAnswerLocked(
+                                                        activeItem,
+                                                    )
+                                                        ? `deck-answer-lock-${activeItem.id}`
+                                                        : undefined
+                                                "
+                                                @click="
+                                                    startActiveDeck(activeItem)
+                                                "
+                                            >
+                                                Start to answer
+                                                <ArrowRight class="h-4 w-4" />
+                                            </button>
+                                        </template>
                                     </div>
                                 </div>
 
@@ -1962,6 +2077,15 @@ watch(showResult, (val) => {
                 :deck="pendingDeck"
                 @close="dismissReadingComplete"
                 @start="startPendingDeck"
+            />
+
+            <LessonDeckReviewModal
+                :open="reviewingDeckItem !== null"
+                :deck-title="reviewingDeckItem?.deck?.title ?? ''"
+                :cards="reviewingDeckItem?.deck?.cards ?? []"
+                :processing="reviewProcessing"
+                @close="closeDeckReview"
+                @pass="passDeckReview"
             />
         </div>
     </AppLayout>

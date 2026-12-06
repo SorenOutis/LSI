@@ -434,6 +434,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::post('courses/{course}/lessons/{lesson}/items/{item}/complete', [CourseController::class, 'completeItem'])
         ->middleware(['student.page:courses', 'throttle:60,1'])
         ->name('courses.lesson.items.complete');
+    Route::post('courses/{course}/lessons/{lesson}/items/{item}/review', [CourseController::class, 'reviewItem'])
+        ->middleware(['student.page:courses', 'throttle:60,1'])
+        ->name('courses.lesson.items.review');
     Route::patch('courses/{course}/lessons/{lesson}/items/{item}/progress', [CourseController::class, 'saveItemProgress'])
         ->middleware(['student.page:courses', 'throttle:60,1'])
         ->name('courses.lesson.items.progress');
