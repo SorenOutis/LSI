@@ -51,6 +51,17 @@ describe('course lesson completion summary', () => {
         expect(lesson).not.toContain('Continue to the quiz');
     });
 
+    it('celebrates finishing the reading before opening the card step', () => {
+        const normalized = lesson.replace(/\s+/g, ' ');
+
+        expect(normalized).toContain(
+            'if (deck) { pendingDeckStep.value = nextStep; showReadingComplete.value = true; return true; }',
+        );
+        expect(lesson).toContain('<LessonReadingCompleteModal');
+        expect(lesson).toContain(':deck="pendingDeck"');
+        expect(lesson).toContain('@start="startPendingDeck"');
+    });
+
     it('keeps step lessons focused on the active step', () => {
         const normalized = lesson.replace(/\s+/g, ' ');
 

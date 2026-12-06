@@ -20,6 +20,7 @@ import {
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import LessonOutline from '@/components/lesson/LessonOutline.vue';
 import LessonProse from '@/components/lesson/LessonProse.vue';
+import LessonReadingCompleteModal from '@/components/lesson/LessonReadingCompleteModal.vue';
 import LessonReadingProgress from '@/components/lesson/LessonReadingProgress.vue';
 import LessonTopicStepper from '@/components/lesson/LessonTopicStepper.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -784,6 +785,34 @@ const scrollToContinuation = (): void => {
         ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
+const pendingDeckStep = ref<LessonStep | null>(null);
+const showReadingComplete = ref(false);
+
+const pendingDeck = computed(() => {
+    const step = pendingDeckStep.value;
+
+    if (!step || step.id < 0) return null;
+
+    return props.items.find((item) => item.id === step.id)?.deck ?? null;
+});
+
+const advanceToStep = (nextStep: LessonStep): void => {
+    selectStep(nextStep);
+
+    if (nextStep.id < 0) return;
+
+    nextTick(() => {
+        const panel = document.querySelector('[data-testid="lesson-steps"]');
+
+        if (panel) {
+            window.scrollTo({
+                top: panel.getBoundingClientRect().top + window.scrollY - 84,
+                behavior: 'smooth',
+            });
+        }
+    });
+};
+
 const goToNextStep = (): boolean => {
     const currentIndex = displaySteps.value.findIndex(
         (step) => step.id === activeStepId.value,
@@ -795,25 +824,35 @@ const goToNextStep = (): boolean => {
 
     if (!nextStep) return false;
 
-    selectStep(nextStep);
+    const deck =
+        nextStep.id >= 0
+            ? (props.items.find((item) => item.id === nextStep.id)?.deck ??
+              null)
+            : null;
 
-    if (nextStep.id >= 0) {
-        nextTick(() => {
-            const panel = document.querySelector(
-                '[data-testid="lesson-steps"]',
-            );
-
-            if (panel) {
-                window.scrollTo({
-                    top:
-                        panel.getBoundingClientRect().top + window.scrollY - 84,
-                    behavior: 'smooth',
-                });
-            }
-        });
+    if (deck) {
+        pendingDeckStep.value = nextStep;
+        showReadingComplete.value = true;
+        return true;
     }
 
+    advanceToStep(nextStep);
+
     return true;
+};
+
+const dismissReadingComplete = (): void => {
+    showReadingComplete.value = false;
+    pendingDeckStep.value = null;
+};
+
+const startPendingDeck = (): void => {
+    const step = pendingDeckStep.value;
+
+    if (!step) return;
+
+    dismissReadingComplete();
+    advanceToStep(step);
 };
 
 const nextTopic = (): void => {
@@ -1916,6 +1955,14 @@ watch(showResult, (val) => {
                     <span v-else>Step done!</span>
                 </div>
             </Transition>
+
+            <LessonReadingCompleteModal
+                :open="showReadingComplete"
+                :topics="topics.length"
+                :deck="pendingDeck"
+                @close="dismissReadingComplete"
+                @start="startPendingDeck"
+            />
         </div>
     </AppLayout>
 </template>
