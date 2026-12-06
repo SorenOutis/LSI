@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
-import { Motion } from '@motionone/vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import axios from 'axios';
 import {
     CheckCircle2,
     ChevronRight,
@@ -9,14 +9,28 @@ import {
     AlertCircle,
     RefreshCw,
     Sparkles,
-    ArrowLeft,
+    ArrowRight,
     Clock,
     Trophy,
+    Layers,
+    GraduationCap,
+    FileText,
+    Play,
+    BookOpen,
 } from 'lucide-vue-next';
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { sanitizeRichHtml } from '@/lib/sanitizeHtml';
 import { dashboard } from '@/routes';
+import {
+    complete as completeLessonRoute,
+    explain as lessonExplainRoute,
+    quiz as lessonQuizRoute,
+} from '@/routes/courses/lesson';
+import {
+    complete as completeItemRoute,
+    note as saveItemNoteRoute,
+} from '@/routes/courses/lesson/items';
 import type { BreadcrumbItem } from '@/types';
 
 interface QuizResult {
@@ -50,12 +64,38 @@ interface UserProgress {
     completedAt: string | null;
 }
 
+interface LessonItemData {
+    id: number;
+    type: string;
+    type_label: string;
+    title: string | null;
+    estimated_minutes: number | null;
+    is_required: boolean;
+    completed: boolean;
+    body: string | null;
+    video_url: string | null;
+    transcript: string | null;
+    note: string | null;
+    deck: {
+        id: number;
+        title: string;
+        slug: string;
+        url: string;
+        unseen: number;
+        learnable: boolean;
+    } | null;
+    material_url: string | null;
+}
+
 interface LessonData {
     id: number;
     title: string;
     content: string | null;
     videoUrl: string | null;
     mediaAttachments: any | null;
+    objectives: string[];
+    keyTakeaways: string[];
+    estimatedMinutes: number | null;
 }
 
 interface CourseInfo {
@@ -83,9 +123,12 @@ interface ModuleData {
 const props = defineProps<{
     course: CourseInfo;
     lesson: LessonData;
+    items: LessonItemData[];
     quiz: QuizData | null;
     userProgress: UserProgress;
     quizResult: QuizResult | null;
+    lessonCompleted?: { newlyCompleted: boolean; xpAwarded: number } | null;
+    itemCompleted?: { itemId: number; xpAwarded: number } | null;
     prevLessonId: number | null;
     nextLessonId: number | null;
     modules: ModuleData[];
@@ -106,18 +149,30 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-// ─── Scroll Progress ───
-const scrollContainer = ref<HTMLElement | null>(null);
-const scrollProgress = ref(0);
+// ─── Position in course ───
+const lessonNumber = computed(() => {
+    let count = 0;
+    for (const mod of props.modules) {
+        for (const l of mod.lessons) {
+            count++;
+            if (l.id === props.lesson.id) return count;
+        }
+    }
+    return 0;
+});
 
-const handleScroll = () => {
-    const el = scrollContainer.value;
-    if (!el) return;
-    const scrollTop = el.scrollTop;
-    const scrollHeight = el.scrollHeight - el.clientHeight;
-    scrollProgress.value =
-        scrollHeight > 0 ? Math.min((scrollTop / scrollHeight) * 100, 100) : 0;
-};
+const totalLessonsInCourse = computed(() =>
+    props.modules.reduce((acc, m) => acc + m.lessons.length, 0),
+);
+
+// ─── Time estimate: teacher-provided minutes win over word-count heuristic ───
+const timeEstimate = computed(() => {
+    if (props.lesson.estimatedMinutes && props.lesson.estimatedMinutes > 0) {
+        return `${props.lesson.estimatedMinutes} min`;
+    }
+
+    return readingTime.value;
+});
 
 // ─── Reading Time ───
 const readingTime = computed(() => {
@@ -135,31 +190,283 @@ const selectedAnswers = ref<Record<number, number>>({});
 const isSubmitting = ref(false);
 const showResult = ref(!!props.quizResult);
 
-// ─── Module Strip State ───
-const lessonNumber = computed(() => {
-    let count = 0;
-    for (const mod of props.modules) {
-        for (const l of mod.lessons) {
-            count++;
-            if (l.id === props.lesson.id) return count;
-        }
+// ─── Mark-complete state (quiz-less lessons) ───
+const isMarkingComplete = ref(false);
+const showCompleted = ref(!!props.lessonCompleted?.newlyCompleted);
+
+// ─── Item completion toast ───
+const showItemToast = ref(false);
+onMounted(() => {
+    if (props.itemCompleted) {
+        showItemToast.value = true;
+        window.setTimeout(() => {
+            showItemToast.value = false;
+        }, 2600);
     }
-    return 0;
 });
 
-const totalLessonsInCourse = computed(() =>
-    props.modules.reduce((acc, m) => acc + m.lessons.length, 0),
+// ─── Study tools: notes / transcript / Ask Echo ───
+type ToolTab = 'notes' | 'transcript' | 'echo';
+
+const page = usePage();
+const toolTab = ref<ToolTab>('notes');
+
+const notesDraft = ref<Record<number, string>>({});
+const noteState = ref<Record<number, 'idle' | 'saving' | 'saved'>>({});
+
+const noteDraftFor = (item: LessonItemData): string => {
+    if (!(item.id in notesDraft.value)) {
+        notesDraft.value[item.id] = item.note ?? '';
+    }
+
+    return notesDraft.value[item.id];
+};
+
+const setNoteDraft = (item: LessonItemData, value: string): void => {
+    notesDraft.value[item.id] = value;
+    noteState.value[item.id] = 'idle';
+};
+
+const saveNote = (item: LessonItemData): void => {
+    if (noteState.value[item.id] === 'saving') return;
+    noteState.value[item.id] = 'saving';
+    router.patch(
+        saveItemNoteRoute({
+            course: props.course.id,
+            lesson: props.lesson.id,
+            item: item.id,
+        }).url,
+        { body: notesDraft.value[item.id] ?? '' },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                noteState.value[item.id] = 'saved';
+                window.setTimeout(() => {
+                    if (noteState.value[item.id] === 'saved') {
+                        noteState.value[item.id] = 'idle';
+                    }
+                }, 2000);
+            },
+        },
+    );
+};
+
+const echoEnabled = computed(
+    () =>
+        (
+            page.props.studentPageControls as
+                | { pages?: { chats?: { mode?: string } } }
+                | undefined
+        )?.pages?.chats?.mode !== 'disabled',
 );
 
-// Build cumulative lesson number offset per module for the module strip
-const moduleLessonOffsets = computed(() => {
-    let offset = 0;
-    return props.modules.map((mod) => {
-        const start = offset + 1;
-        offset += mod.lessons.length;
-        return { start, end: offset };
-    });
+const echoState = ref<
+    Record<
+        number,
+        {
+            status: 'idle' | 'loading' | 'done' | 'error';
+            text: string;
+            error: string;
+        }
+    >
+>({});
+
+const echoFor = (itemId: number) =>
+    echoState.value[itemId] ?? { status: 'idle', text: '', error: '' };
+
+const askEcho = (item: LessonItemData): void => {
+    const state = echoFor(item.id);
+
+    if (state.status === 'loading') return;
+
+    echoState.value[item.id] = { ...state, status: 'loading', error: '' };
+
+    axios
+        .post<{ explanation: string }>(
+            lessonExplainRoute({
+                course: props.course.id,
+                lesson: props.lesson.id,
+            }).url,
+            { item_id: item.id },
+        )
+        .then(({ data }) => {
+            echoState.value[item.id] = {
+                status: 'done',
+                text: data.explanation,
+                error: '',
+            };
+        })
+        .catch((error: unknown) => {
+            const message =
+                axios.isAxiosError(error) &&
+                typeof (
+                    error.response?.data as { message?: string } | undefined
+                )?.message === 'string'
+                    ? (error.response?.data as { message: string }).message
+                    : 'Echo could not explain this lesson right now. Please try again.';
+
+            echoState.value[item.id] = {
+                status: 'error',
+                text: '',
+                error: message,
+            };
+        });
+};
+
+const activeTranscript = computed(() =>
+    activeItem.value?.type === 'video' ? activeItem.value.transcript : null,
+);
+
+interface ToolTabOption {
+    key: ToolTab;
+    label: string;
+    show: boolean;
+}
+
+const toolTabs = computed<ToolTabOption[]>(() => [
+    { key: 'notes', label: 'Notes', show: true },
+    {
+        key: 'transcript',
+        label: 'Transcript',
+        show: activeTranscript.value !== null,
+    },
+    { key: 'echo', label: 'Ask Echo', show: echoEnabled.value },
+]);
+
+const showStudyTools = computed(
+    () =>
+        props.items.length > 0 &&
+        (echoEnabled.value || activeItem.value !== null),
+);
+
+// ─── Lesson items (Coursera-style sequence) ───
+const activeItemId = ref<number | null>(
+    props.items.find((item) => item.is_required && !item.completed)?.id ??
+        props.items[0]?.id ??
+        null,
+);
+const completingItemId = ref<number | null>(null);
+
+const activeItem = computed(
+    () => props.items.find((item) => item.id === activeItemId.value) ?? null,
+);
+
+const activeItemBody = computed(() =>
+    activeItem.value?.body
+        ? sanitizeRichHtml(activeItem.value.body)
+        : sanitizeRichHtml(
+              props.lesson.content ||
+                  '<p class="text-muted-foreground">No content available for this lesson yet.</p>',
+          ),
+);
+
+const itemEmbedUrl = computed(() => {
+    const url = activeItem.value?.video_url ?? props.lesson.videoUrl;
+
+    if (!url) return null;
+
+    // YouTube
+    const ytMatch = url.match(
+        /(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]+)/,
+    );
+    if (ytMatch) return `https://www.youtube.com/embed/${ytMatch[1]}`;
+
+    // Vimeo
+    const vimeoMatch = url.match(/vimeo\.com\/(\d+)/);
+    if (vimeoMatch) return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
+
+    return url;
 });
+
+const itemIcons: Record<string, any> = {
+    video: Play,
+    reading: BookOpen,
+    study_deck: Layers,
+    practice: GraduationCap,
+    quiz: Sparkles,
+    assignment: FileText,
+    exam: FileText,
+    resource: FileText,
+};
+
+const itemIcon = (type: string) => itemIcons[type] ?? FileText;
+
+const selectItem = (itemId: number): void => {
+    activeItemId.value = itemId;
+};
+
+const scrollToQuiz = (): void => {
+    if (typeof document === 'undefined') return;
+    document
+        .getElementById('lesson-quiz')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+const completeItem = (item: LessonItemData): void => {
+    if (completingItemId.value !== null) return;
+    completingItemId.value = item.id;
+    router.post(
+        completeItemRoute({
+            course: props.course.id,
+            lesson: props.lesson.id,
+            item: item.id,
+        }).url,
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                completingItemId.value = null;
+            },
+        },
+    );
+};
+
+// Advance to the next incomplete item as soon as the active one completes.
+watch(
+    () => props.items.map((item) => `${item.id}:${item.completed}`).join('|'),
+    () => {
+        const current = props.items.find(
+            (item) => item.id === activeItemId.value,
+        );
+
+        if (current?.completed) {
+            const next =
+                props.items.find(
+                    (item) => item.is_required && !item.completed,
+                ) ?? props.items.find((item) => !item.completed);
+
+            if (next) {
+                activeItemId.value = next.id;
+            }
+        }
+    },
+);
+
+watch(showCompleted, (val) => {
+    if (val) {
+        setTimeout(() => {
+            showCompleted.value = false;
+        }, 8000);
+    }
+});
+
+const markComplete = () => {
+    if (isMarkingComplete.value) return;
+    isMarkingComplete.value = true;
+    router.post(
+        completeLessonRoute({
+            course: props.course.id,
+            lesson: props.lesson.id,
+        }).url,
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                isMarkingComplete.value = false;
+            },
+        },
+    );
+};
 
 // Initialize selected answers from previous attempt
 if (props.userProgress.quizAnswers && !props.userProgress.completed) {
@@ -202,7 +509,8 @@ const submitQuiz = () => {
     );
 
     router.post(
-        `/courses/${props.course.id}/lessons/${props.lesson.id}/quiz`,
+        lessonQuizRoute({ course: props.course.id, lesson: props.lesson.id })
+            .url,
         { answers },
         {
             preserveScroll: true,
@@ -216,23 +524,6 @@ const submitQuiz = () => {
 };
 
 // Video embed URL parsing
-const embedUrl = computed(() => {
-    if (!props.lesson.videoUrl) return null;
-    const url = props.lesson.videoUrl;
-
-    // YouTube
-    const ytMatch = url.match(
-        /(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]+)/,
-    );
-    if (ytMatch) return `https://www.youtube.com/embed/${ytMatch[1]}`;
-
-    // Vimeo
-    const vimeoMatch = url.match(/vimeo\.com\/(\d+)/);
-    if (vimeoMatch) return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
-
-    return url;
-});
-
 // Computed property for lesson content with fallback
 const sanitizedContent = computed(() =>
     sanitizeRichHtml(
@@ -241,31 +532,8 @@ const sanitizedContent = computed(() =>
     ),
 );
 
-// ─── Page Transition Animation ───
-const TRANSITION_DURATION = 280; // ms
-const isExiting = ref(false);
-const exitDir = ref<'left' | 'right' | null>(null);
-const entranceAnimClass = ref('');
-
-// True during any page transition (exit or entrance) so we can adjust parent overflow
-const isAnimating = computed(
-    () => isExiting.value || !!entranceAnimClass.value,
-);
-
-const navigateToLesson = (lessonId: number, direction?: 'left' | 'right') => {
-    if (direction) {
-        if (isExiting.value) return; // prevent double-navigation
-        isExiting.value = true;
-        exitDir.value = direction;
-        // Store direction so the next page knows which way to slide in
-        sessionStorage.setItem('swipe_entrance_dir', direction);
-
-        setTimeout(() => {
-            router.get(`/courses/${props.course.id}/lessons/${lessonId}`);
-        }, TRANSITION_DURATION);
-    } else {
-        router.get(`/courses/${props.course.id}/lessons/${lessonId}`);
-    }
+const navigateToLesson = (lessonId: number): void => {
+    router.get(`/courses/${props.course.id}/lessons/${lessonId}`);
 };
 
 // ─── Keyboard Shortcuts ───
@@ -279,94 +547,19 @@ const handleKeydown = (e: KeyboardEvent) => {
 
     if (e.key === 'ArrowLeft' && props.prevLessonId) {
         e.preventDefault();
-        navigateToLesson(props.prevLessonId, 'right'); // exit right, enter from left
+        navigateToLesson(props.prevLessonId);
     } else if (e.key === 'ArrowRight' && props.nextLessonId) {
         e.preventDefault();
-        navigateToLesson(props.nextLessonId, 'left'); // exit left, enter from right
+        navigateToLesson(props.nextLessonId);
     }
 };
 
-// ─── Swipe Gesture (Mobile) ───
-const SWIPE_THRESHOLD = 50; // minimum px to trigger swipe
-let touchStartX = 0;
-let touchStartY = 0;
-let touchStartTime = 0;
-
-const handleTouchStart = (e: TouchEvent) => {
-    // Ignore swipes starting on interactive elements (quiz buttons, inputs, etc.)
-    const target = e.target as HTMLElement;
-    if (target.closest('button, input, textarea, label, select, a')) return;
-
-    const touch = e.touches[0];
-    touchStartX = touch.clientX;
-    touchStartY = touch.clientY;
-    touchStartTime = Date.now();
-};
-
-const handleTouchEnd = (e: TouchEvent) => {
-    const touch = e.changedTouches[0];
-    const dx = touch.clientX - touchStartX;
-    const dy = touch.clientY - touchStartY;
-    const elapsed = Date.now() - touchStartTime;
-
-    // Must be a quick gesture (under 400ms) and more horizontal than vertical
-    if (elapsed > 400) return;
-    if (Math.abs(dy) > Math.abs(dx) * 1.5) return; // vertical scroll detected
-    if (Math.abs(dx) < SWIPE_THRESHOLD) return;
-
-    // Prevent default to avoid pull-to-refresh etc
-    e.preventDefault();
-
-    if (dx > 0 && props.prevLessonId) {
-        // Swipe right → previous lesson
-        navigateToLesson(props.prevLessonId, 'right');
-    } else if (dx < 0 && props.nextLessonId) {
-        // Swipe left → next lesson
-        navigateToLesson(props.nextLessonId, 'left');
-    }
-};
-
-onMounted(async () => {
-    // ─── Entrance Animation ───
-    const dir = sessionStorage.getItem('swipe_entrance_dir');
-    if (dir === 'left') {
-        // Came from right — exit was left, so this page slides in from right
-        entranceAnimClass.value = 'animate-slide-in-right';
-    } else if (dir === 'right') {
-        // Came from left — exit was right, so this page slides in from left
-        entranceAnimClass.value = 'animate-slide-in-left';
-    }
-    sessionStorage.removeItem('swipe_entrance_dir');
-
-    if (entranceAnimClass.value) {
-        await nextTick();
-        // Remove animation class after it completes to reset transform
-        setTimeout(() => {
-            entranceAnimClass.value = '';
-        }, TRANSITION_DURATION + 40);
-    }
-
+onMounted(() => {
     window.addEventListener('keydown', handleKeydown);
-
-    // Attach scroll listener to the content container
-    const el = scrollContainer.value;
-    if (el) {
-        el.addEventListener('scroll', handleScroll);
-        el.addEventListener('touchstart', handleTouchStart, { passive: true });
-        el.addEventListener('touchend', handleTouchEnd, { passive: false });
-    }
 });
 
 onUnmounted(() => {
     window.removeEventListener('keydown', handleKeydown);
-
-    // Clean up scroll listener and swipe listeners
-    const el = scrollContainer.value;
-    if (el) {
-        el.removeEventListener('scroll', handleScroll);
-        el.removeEventListener('touchstart', handleTouchStart);
-        el.removeEventListener('touchend', handleTouchEnd);
-    }
 });
 
 // Watch for quiz result flash notification
@@ -384,758 +577,918 @@ watch(showResult, (val) => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div
-            class="relative flex h-full flex-1 flex-col bg-background"
-            :class="{ 'overflow-hidden': !isAnimating }"
+            class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
-            <!-- Scroll Progress Bar (fixed top) -->
-            <div
-                class="pointer-events-none fixed top-0 right-0 left-0 z-50 h-1"
-            >
+            <div class="mx-auto w-full max-w-4xl">
+                <!-- ─── Lesson Content ─── -->
+                <!-- Video Embed (legacy lessons without items) -->
                 <div
-                    class="h-full bg-primary transition-all duration-150 ease-out"
-                    :style="{ width: `${scrollProgress}%` }"
-                ></div>
-            </div>
-
-            <!-- ─── Animated Page Content ─── -->
-            <div
-                class="flex flex-1 flex-col"
-                :class="[
-                    entranceAnimClass,
-                    isExiting
-                        ? exitDir === 'left'
-                            ? 'animate-slide-out-left'
-                            : 'animate-slide-out-right'
-                        : '',
-                ]"
-            >
-                <!-- ─── Horizontal Module Strip ─── -->
-                <div
-                    class="flex shrink-0 scrollbar-none gap-0.5 overflow-x-auto border-b border-border/10 bg-muted/10 px-2 py-1.5 md:gap-1 md:px-6 md:py-2"
+                    v-if="!items.length && itemEmbedUrl"
+                    class="mb-8 overflow-hidden rounded-2xl border border-border/10 shadow-lg"
                 >
-                    <template v-for="(mod, mIdx) in modules" :key="mod.id">
-                        <!-- Module divider (not first) -->
-                        <div
-                            v-if="mIdx > 0"
-                            class="mx-0.5 mt-3 h-6 w-px shrink-0 bg-border/30 md:mx-1 md:mt-2.5 md:h-5"
-                        ></div>
+                    <div class="aspect-video">
+                        <iframe
+                            :src="itemEmbedUrl"
+                            class="h-full w-full"
+                            allowfullscreen
+                            allow="
+                                accelerometer;
+                                autoplay;
+                                clipboard-write;
+                                encrypted-media;
+                                gyroscope;
+                                picture-in-picture;
+                            "
+                        ></iframe>
+                    </div>
+                </div>
 
-                        <!-- Module Group -->
-                        <div class="shrink-0">
-                            <!-- Module name label: hidden on mobile, visible on md+ -->
-                            <div class="hidden items-center gap-1 px-1 md:flex">
+                <!-- Lesson Header -->
+                <div>
+                    <div
+                        class="flex flex-wrap items-start justify-between gap-4"
+                    >
+                        <div class="flex-1">
+                            <h1 class="text-3xl font-black tracking-tight">
+                                {{ lesson.title }}
+                            </h1>
+                            <p
+                                class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+                            >
                                 <span
-                                    class="text-[9px] font-bold tracking-wider text-muted-foreground/40 uppercase"
+                                    v-if="lessonNumber > 0"
+                                    class="font-semibold"
                                 >
-                                    {{ mod.title }}
+                                    Lesson {{ lessonNumber }} of
+                                    {{ totalLessonsInCourse }}
+                                </span>
+                                <template v-if="lessonNumber > 0">
+                                    <span
+                                        class="text-muted-foreground/40"
+                                        aria-hidden="true"
+                                        >·</span
+                                    >
+                                </template>
+                                <span class="inline-flex items-center gap-1.5">
+                                    <Clock class="h-3.5 w-3.5" />
+                                    {{ timeEstimate }}
                                 </span>
                                 <span
-                                    v-if="
-                                        mod.lessons.every((l) => l.completed) &&
-                                        mod.lessons.length > 0
-                                    "
-                                    class="text-[9px] text-emerald-500"
-                                    >✓</span
+                                    class="text-muted-foreground/40"
+                                    aria-hidden="true"
+                                    >·</span
                                 >
-                            </div>
-                            <!-- Lesson buttons: bigger touch targets on mobile -->
-                            <div class="flex gap-1 md:mt-1">
-                                <Link
-                                    v-for="l in mod.lessons"
-                                    :key="l.id"
-                                    :href="`/courses/${course.id}/lessons/${l.id}`"
-                                    :aria-label="`Lesson ${moduleLessonOffsets[mIdx].start + mod.lessons.indexOf(l)}: ${l.title}`"
-                                    class="group relative flex h-9 w-9 items-center justify-center rounded-lg text-xs font-bold transition-all active:scale-95 md:h-8 md:w-8 md:text-[10px] md:active:scale-100"
-                                    :class="
-                                        l.id === lesson.id
-                                            ? 'bg-primary text-primary-foreground shadow-sm'
-                                            : l.completed
-                                              ? 'bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20'
-                                              : 'bg-muted text-muted-foreground/50 hover:bg-muted/80 hover:text-foreground/70'
+                                <span>{{
+                                    userProgress.completed
+                                        ? 'Completed'
+                                        : 'Not yet completed'
+                                }}</span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- What you'll learn -->
+                <div
+                    v-if="lesson.objectives.length"
+                    data-testid="lesson-objectives"
+                    class="mt-6 rounded-2xl border border-primary/15 bg-primary/[0.03] p-5"
+                >
+                    <h2
+                        class="text-sm font-black tracking-wide text-primary uppercase"
+                    >
+                        What you'll learn
+                    </h2>
+                    <ul class="mt-3 space-y-2">
+                        <li
+                            v-for="(objective, oIdx) in lesson.objectives"
+                            :key="oIdx"
+                            class="flex items-start gap-2.5 text-sm leading-6"
+                        >
+                            <CheckCircle2
+                                class="mt-0.5 h-4 w-4 shrink-0 text-primary/70"
+                                aria-hidden="true"
+                            />
+                            <span>{{ objective }}</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Lesson items: the active step, then the checklist -->
+                <template v-if="items.length">
+                    <!-- Active item panel -->
+                    <div
+                        :key="activeItemId ?? 'none'"
+                        data-testid="lesson-item-panel"
+                        class="mt-8"
+                    >
+                        <!-- Reading -->
+                        <div
+                            v-if="activeItem && activeItem.type === 'reading'"
+                            class="lesson-content max-w-none"
+                            v-html="activeItemBody"
+                        ></div>
+
+                        <!-- Video -->
+                        <div
+                            v-else-if="
+                                activeItem &&
+                                activeItem.type === 'video' &&
+                                itemEmbedUrl
+                            "
+                            class="overflow-hidden rounded-2xl border border-border/10 shadow-lg"
+                        >
+                            <div class="aspect-video">
+                                <iframe
+                                    :src="itemEmbedUrl"
+                                    class="h-full w-full"
+                                    allowfullscreen
+                                    allow="
+                                        accelerometer;
+                                        autoplay;
+                                        clipboard-write;
+                                        encrypted-media;
+                                        gyroscope;
+                                        picture-in-picture;
                                     "
-                                    :title="l.title"
-                                >
-                                    <span class="md:inline">{{
-                                        moduleLessonOffsets[mIdx].start +
-                                        mod.lessons.indexOf(l)
-                                    }}</span>
-                                    <span
-                                        v-if="l.hasQuiz && l.id !== lesson.id"
-                                        class="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-primary/40"
-                                    ></span>
-                                </Link>
+                                ></iframe>
                             </div>
                         </div>
-                    </template>
-                </div>
 
-                <!-- ─── Top Bar ─── -->
-                <div
-                    class="flex items-center justify-between border-b border-border/10 px-4 py-2.5 md:px-6"
-                >
-                    <div class="flex items-center gap-3">
-                        <Link
-                            :href="`/courses/${course.id}`"
-                            class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                        >
-                            <ArrowLeft class="h-4 w-4" />
-                            <span class="hidden sm:inline">Back to course</span>
-                        </Link>
-                        <span class="text-muted-foreground/20">|</span>
-                        <span
-                            class="text-[11px] font-medium text-muted-foreground/60"
-                        >
-                            Lesson {{ lessonNumber }} of
-                            {{ totalLessonsInCourse }}
-                        </span>
-                    </div>
-                    <div class="flex items-center gap-3">
-                        <span
-                            class="flex items-center gap-1.5 text-[11px] text-muted-foreground/50"
-                        >
-                            <Clock class="h-3.5 w-3.5" />
-                            <span class="hidden sm:inline">{{
-                                readingTime
-                            }}</span>
-                        </span>
-                        <span
-                            class="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
-                            :class="
-                                userProgress.completed
-                                    ? 'bg-emerald-500/10 text-emerald-500'
-                                    : 'bg-muted text-muted-foreground/60'
+                        <!-- Flashcards / practice -->
+                        <div
+                            v-else-if="
+                                activeItem &&
+                                (activeItem.type === 'study_deck' ||
+                                    activeItem.type === 'practice') &&
+                                activeItem.deck
                             "
+                            class="rounded-2xl border-2 border-primary/15 bg-primary/[0.03] p-6"
                         >
-                            {{ userProgress.completed ? '✓ Done' : 'Pending' }}
-                        </span>
+                            <div class="flex items-center gap-3">
+                                <span
+                                    class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                                >
+                                    <Layers class="h-5 w-5" />
+                                </span>
+                                <div>
+                                    <p class="font-bold">
+                                        {{ activeItem.deck.title }}
+                                    </p>
+                                    <p class="text-xs text-muted-foreground">
+                                        {{
+                                            activeItem.type === 'practice'
+                                                ? 'Practice drill'
+                                                : 'Flashcard deck'
+                                        }}
+                                        — study it, then mark this step done.
+                                    </p>
+                                </div>
+                            </div>
+                            <Link
+                                :href="activeItem.deck.url"
+                                class="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                            >
+                                Open in Study
+                                <ArrowRight class="h-4 w-4" />
+                            </Link>
+                        </div>
+
+                        <!-- Quiz -->
+                        <div
+                            v-else-if="activeItem && activeItem.type === 'quiz'"
+                            class="rounded-2xl border border-border/40 bg-muted/20 p-6 text-center"
+                        >
+                            <p class="text-sm font-bold">Knowledge check</p>
+                            <p class="mt-1 text-xs text-muted-foreground">
+                                Pass the quiz below to finish this step.
+                            </p>
+                            <button
+                                type="button"
+                                class="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                @click="scrollToQuiz"
+                            >
+                                Take the quiz
+                                <ChevronRight class="h-4 w-4" />
+                            </button>
+                        </div>
+
+                        <!-- Resource / assignment / exam links -->
+                        <div v-else-if="activeItem && activeItem.material_url">
+                            <a
+                                :href="activeItem.material_url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline"
+                            >
+                                <FileText class="h-4 w-4" />
+                                Open resource
+                            </a>
+                        </div>
                     </div>
-                </div>
 
-                <!-- ─── Main Content + Floating Navigation ─── -->
-                <div class="relative flex flex-1 overflow-hidden">
-                    <!-- Floating Prev Button -->
-                    <button
-                        v-if="prevLessonId"
-                        @click="navigateToLesson(prevLessonId, 'right')"
-                        class="group absolute top-1/2 left-2 z-20 -translate-y-1/2 rounded-full border border-border/30 bg-background/80 p-2.5 shadow-lg backdrop-blur-sm transition-all hover:border-primary/30 hover:bg-background hover:shadow-xl active:scale-95 md:left-4"
-                        title="Previous lesson"
-                        type="button"
-                    >
-                        <ChevronLeft
-                            class="h-5 w-5 text-muted-foreground transition-colors group-hover:text-primary"
-                        />
-                    </button>
-
-                    <!-- Floating Next Button -->
-                    <button
-                        v-if="nextLessonId"
-                        @click="navigateToLesson(nextLessonId, 'left')"
-                        class="group absolute top-1/2 right-2 z-20 -translate-y-1/2 rounded-full border border-border/30 bg-background/80 p-2.5 shadow-lg backdrop-blur-sm transition-all hover:border-primary/30 hover:bg-background hover:shadow-xl active:scale-95 md:right-4"
-                        title="Next lesson"
-                        type="button"
-                    >
-                        <ChevronRight
-                            class="h-5 w-5 text-muted-foreground transition-colors group-hover:text-primary"
-                        />
-                    </button>
-
-                    <!-- Scrollable Lesson Content -->
+                    <!-- Study tools: notes / transcript / Ask Echo -->
                     <div
-                        ref="scrollContainer"
-                        class="flex-1 overflow-y-auto"
-                        style="touch-action: pan-y"
+                        v-if="showStudyTools"
+                        data-testid="lesson-study-tools"
+                        class="mt-6 rounded-2xl border border-border/40 bg-muted/20 p-5"
+                    >
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                v-for="tab in toolTabs"
+                                v-show="tab.show"
+                                :key="tab.key"
+                                type="button"
+                                class="rounded-lg px-3 py-1.5 text-xs font-bold transition"
+                                :class="
+                                    toolTab === tab.key
+                                        ? 'bg-primary text-primary-foreground'
+                                        : 'bg-muted text-muted-foreground hover:text-foreground'
+                                "
+                                @click="toolTab = tab.key"
+                            >
+                                {{ tab.label }}
+                            </button>
+                        </div>
+
+                        <!-- Notes notepad -->
+                        <div
+                            v-if="toolTab === 'notes' && activeItem"
+                            class="mt-4"
+                        >
+                            <textarea
+                                :value="noteDraftFor(activeItem)"
+                                data-testid="lesson-item-note"
+                                rows="5"
+                                placeholder="Write your own notes for this part…"
+                                class="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground outline-none focus:border-primary/60"
+                                @input="
+                                    setNoteDraft(
+                                        activeItem,
+                                        ($event.target as HTMLTextAreaElement)
+                                            .value,
+                                    )
+                                "
+                            ></textarea>
+                            <div class="mt-2 flex items-center gap-3">
+                                <button
+                                    type="button"
+                                    data-testid="lesson-note-save"
+                                    :disabled="
+                                        noteState[activeItem.id] === 'saving'
+                                    "
+                                    class="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                                    @click="saveNote(activeItem)"
+                                >
+                                    {{
+                                        noteState[activeItem.id] === 'saving'
+                                            ? 'Saving…'
+                                            : 'Save notes'
+                                    }}
+                                </button>
+                                <span
+                                    v-if="noteState[activeItem.id] === 'saved'"
+                                    class="text-xs font-semibold text-emerald-600 dark:text-emerald-400"
+                                >
+                                    Saved
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Transcript -->
+                        <div
+                            v-else-if="
+                                toolTab === 'transcript' && activeTranscript
+                            "
+                            data-testid="lesson-item-transcript"
+                            class="mt-4 max-h-80 overflow-y-auto text-sm leading-relaxed whitespace-pre-line text-muted-foreground"
+                        >
+                            {{ activeTranscript }}
+                        </div>
+
+                        <!-- Ask Echo -->
+                        <div
+                            v-else-if="toolTab === 'echo' && activeItem"
+                            class="mt-4"
+                        >
+                            <button
+                                type="button"
+                                data-testid="lesson-ask-echo"
+                                :disabled="
+                                    echoFor(activeItem.id).status === 'loading'
+                                "
+                                class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                                @click="askEcho(activeItem)"
+                            >
+                                <Sparkles class="h-4 w-4" />
+                                {{
+                                    echoFor(activeItem.id).status === 'loading'
+                                        ? 'Thinking…'
+                                        : 'Ask Echo about this lesson'
+                                }}
+                            </button>
+                            <p
+                                v-if="echoFor(activeItem.id).status === 'error'"
+                                class="mt-3 text-xs font-semibold text-rose-600 dark:text-rose-400"
+                            >
+                                {{ echoFor(activeItem.id).error }}
+                            </p>
+                            <p
+                                v-else-if="
+                                    echoFor(activeItem.id).status === 'done'
+                                "
+                                data-testid="lesson-echo-answer"
+                                class="mt-3 text-sm leading-relaxed whitespace-pre-line text-foreground"
+                            >
+                                {{ echoFor(activeItem.id).text }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Item checklist -->
+                    <div
+                        data-testid="lesson-items"
+                        class="mt-10 rounded-2xl border border-border/40 bg-muted/20 p-5"
+                    >
+                        <div class="flex items-center justify-between">
+                            <h2
+                                class="text-sm font-black tracking-wide uppercase"
+                            >
+                                This lesson
+                            </h2>
+                            <span
+                                class="text-xs font-semibold text-muted-foreground"
+                            >
+                                {{
+                                    items.filter((item) => item.completed)
+                                        .length
+                                }}
+                                /
+                                {{ items.length }} done
+                            </span>
+                        </div>
+                        <ol class="mt-3 space-y-1">
+                            <li
+                                v-for="item in items"
+                                :key="item.id"
+                                class="flex flex-wrap items-center gap-2 rounded-xl px-2 py-2"
+                                :class="
+                                    item.id === activeItemId
+                                        ? 'bg-primary/[0.06]'
+                                        : ''
+                                "
+                            >
+                                <button
+                                    type="button"
+                                    class="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                                    @click="selectItem(item.id)"
+                                >
+                                    <span
+                                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                                        :class="
+                                            item.completed
+                                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                                : 'bg-muted text-muted-foreground'
+                                        "
+                                    >
+                                        <CheckCircle2
+                                            v-if="item.completed"
+                                            class="h-4 w-4"
+                                        />
+                                        <component
+                                            :is="itemIcon(item.type)"
+                                            v-else
+                                            class="h-4 w-4"
+                                        />
+                                    </span>
+                                    <span
+                                        class="min-w-0 text-sm font-semibold"
+                                        :class="
+                                            item.completed
+                                                ? 'text-muted-foreground line-through'
+                                                : ''
+                                        "
+                                    >
+                                        {{ item.title ?? item.type_label }}
+                                    </span>
+                                    <span
+                                        v-if="item.estimated_minutes"
+                                        class="shrink-0 text-[11px] font-semibold text-muted-foreground/70"
+                                    >
+                                        {{ item.estimated_minutes }}
+                                        min
+                                    </span>
+                                    <span
+                                        v-if="!item.is_required"
+                                        class="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground"
+                                    >
+                                        Optional
+                                    </span>
+                                </button>
+                                <Link
+                                    v-if="item.deck"
+                                    :href="item.deck.url"
+                                    class="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-primary hover:bg-primary/10"
+                                >
+                                    {{ item.deck.learnable ? 'Learn' : 'Open' }}
+                                </Link>
+                                <button
+                                    v-if="
+                                        item.deck &&
+                                        !item.deck.learnable &&
+                                        !item.completed
+                                    "
+                                    type="button"
+                                    :disabled="completingItemId !== null"
+                                    data-testid="lesson-item-complete"
+                                    class="shrink-0 rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary hover:bg-primary/20 disabled:opacity-50"
+                                    @click="completeItem(item)"
+                                >
+                                    Mark done
+                                </button>
+                                <button
+                                    v-else-if="item.type === 'quiz'"
+                                    type="button"
+                                    class="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-primary hover:bg-primary/10"
+                                    @click="scrollToQuiz"
+                                >
+                                    Take quiz
+                                </button>
+                                <button
+                                    v-else-if="
+                                        !item.completed &&
+                                        item.deck?.learnable !== true
+                                    "
+                                    type="button"
+                                    :disabled="completingItemId !== null"
+                                    data-testid="lesson-item-complete"
+                                    class="shrink-0 rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary hover:bg-primary/20 disabled:opacity-50"
+                                    @click="completeItem(item)"
+                                >
+                                    {{
+                                        completingItemId === item.id
+                                            ? 'Saving…'
+                                            : 'Mark done'
+                                    }}
+                                </button>
+                                <span
+                                    v-else
+                                    class="shrink-0 text-xs font-bold text-emerald-600 dark:text-emerald-400"
+                                >
+                                    Done
+                                </span>
+                            </li>
+                        </ol>
+                    </div>
+
+                    <!-- Lesson completed celebration (item-based lessons) -->
+                    <div
+                        v-if="userProgress.completed && !quiz"
+                        data-testid="lesson-items-complete"
+                        class="mt-6 flex flex-col items-center justify-center rounded-2xl border-2 border-emerald-500/20 bg-emerald-500/[0.02] p-8 text-center"
                     >
                         <div
-                            class="mx-auto max-w-4xl px-5 py-8 md:px-10 md:py-12"
+                            class="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10"
                         >
-                            <!-- Video Embed -->
-                            <Motion
-                                v-if="embedUrl"
-                                :initial="{ opacity: 0, y: 20 }"
-                                :animate="{ opacity: 1, y: 0 }"
-                                :transition="{ duration: 0.6 }"
-                                class="mb-8 overflow-hidden rounded-2xl border border-border/10 shadow-lg"
-                            >
-                                <div class="aspect-video">
-                                    <iframe
-                                        :src="embedUrl"
-                                        class="h-full w-full"
-                                        allowfullscreen
-                                        allow="
-                                            accelerometer;
-                                            autoplay;
-                                            clipboard-write;
-                                            encrypted-media;
-                                            gyroscope;
-                                            picture-in-picture;
-                                        "
-                                    ></iframe>
-                                </div>
-                            </Motion>
+                            <CheckCircle2 class="h-8 w-8 text-emerald-500" />
+                        </div>
+                        <p class="text-lg font-bold">
+                            You've completed this lesson!
+                        </p>
+                    </div>
+                </template>
 
-                            <!-- Lesson Header -->
-                            <Motion
-                                :initial="{ opacity: 0, y: 20 }"
-                                :animate="{ opacity: 1, y: 0 }"
-                                :transition="{ duration: 0.6, delay: 0.1 }"
+                <!-- Lesson Content (legacy lessons without items) -->
+                <div
+                    v-if="!items.length"
+                    class="lesson-content mt-8 max-w-none"
+                    v-html="sanitizedContent"
+                ></div>
+
+                <!-- Key takeaways recap -->
+                <div
+                    v-if="lesson.keyTakeaways.length"
+                    data-testid="lesson-takeaways"
+                    class="mt-10 rounded-2xl border border-border/40 bg-muted/20 p-5"
+                >
+                    <h2 class="text-sm font-black tracking-wide uppercase">
+                        Key takeaways
+                    </h2>
+                    <ul class="mt-3 space-y-2">
+                        <li
+                            v-for="(takeaway, tIdx) in lesson.keyTakeaways"
+                            :key="tIdx"
+                            class="flex items-start gap-2.5 text-sm leading-6"
+                        >
+                            <Sparkles
+                                class="mt-0.5 h-4 w-4 shrink-0 text-amber-500"
+                                aria-hidden="true"
+                            />
+                            <span>{{ takeaway }}</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Mark-complete (lessons without items or a quiz) -->
+                <div v-if="!quiz && !items.length" class="mt-16">
+                    <div
+                        class="rounded-2xl border-2 p-8"
+                        :class="
+                            userProgress.completed
+                                ? 'border-emerald-500/20 bg-emerald-500/[0.02]'
+                                : 'border-primary/10 bg-primary/[0.02]'
+                        "
+                    >
+                        <div
+                            v-if="!userProgress.completed"
+                            class="flex flex-col items-center justify-center py-4 text-center"
+                        >
+                            <div
+                                class="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10"
                             >
+                                <CheckCircle2 class="h-8 w-8 text-primary" />
+                            </div>
+                            <p class="text-lg font-bold">
+                                Finished this lesson?
+                            </p>
+                            <p
+                                class="mt-1 max-w-md text-sm text-muted-foreground"
+                            >
+                                This lesson has no quiz. Mark it complete when
+                                you've finished reading or watching.
+                            </p>
+                            <button
+                                type="button"
+                                :disabled="isMarkingComplete"
+                                class="mt-5 rounded-xl bg-primary px-8 py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary/90 active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"
+                                @click="markComplete"
+                            >
+                                {{
+                                    isMarkingComplete
+                                        ? 'Marking…'
+                                        : 'Mark complete'
+                                }}
+                            </button>
+                        </div>
+                        <div
+                            v-else
+                            class="flex flex-col items-center justify-center py-8"
+                        >
+                            <div
+                                class="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10"
+                            >
+                                <CheckCircle2
+                                    class="h-8 w-8 text-emerald-500"
+                                />
+                            </div>
+                            <p class="text-lg font-bold">
+                                You've completed this lesson!
+                            </p>
+                            <p class="mt-1 text-sm text-muted-foreground">
+                                <span v-if="lessonCompleted?.xpAwarded">
+                                    +{{ lessonCompleted.xpAwarded }}
+                                    XP
+                                </span>
+                                <span v-if="userProgress.completedAt">
+                                    ·
+                                    {{
+                                        new Date(
+                                            userProgress.completedAt,
+                                        ).toLocaleDateString()
+                                    }}
+                                </span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Completion Quiz Section -->
+                <div v-if="quiz" id="lesson-quiz" class="mt-16">
+                    <div
+                        class="rounded-2xl border-2 p-8"
+                        :class="
+                            userProgress.completed
+                                ? 'border-emerald-500/20 bg-emerald-500/[0.02]'
+                                : quizResult
+                                  ? quizResult.passed
+                                      ? 'border-emerald-500/20 bg-emerald-500/[0.02]'
+                                      : 'border-red-500/20 bg-red-500/[0.02]'
+                                  : 'border-primary/10 bg-primary/[0.02]'
+                        "
+                    >
+                        <!-- Quiz Header -->
+                        <div class="mb-6 flex items-center justify-between">
+                            <div class="flex items-center gap-3">
                                 <div
-                                    class="flex flex-wrap items-start justify-between gap-4"
-                                >
-                                    <div class="flex-1">
-                                        <h1
-                                            class="text-3xl font-black tracking-tight"
-                                        >
-                                            {{ lesson.title }}
-                                        </h1>
-                                        <p
-                                            class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground/50"
-                                        >
-                                            <Clock class="h-3.5 w-3.5" />
-                                            {{ readingTime }}
-                                            <span
-                                                class="mx-1.5 text-muted-foreground/20"
-                                                >·</span
-                                            >
-                                            <span>{{
-                                                userProgress.completed
-                                                    ? 'Completed'
-                                                    : 'Not yet completed'
-                                            }}</span>
-                                        </p>
-                                    </div>
-                                    <span
-                                        class="flex items-center gap-1 rounded-full border border-border/30 bg-muted/30 px-3 py-1 text-[10px] font-medium text-muted-foreground md:hidden"
-                                    >
-                                        <Clock class="h-3 w-3" />
-                                        {{ readingTime }}
-                                    </span>
-                                </div>
-                            </Motion>
-
-                            <!-- Lesson Content -->
-                            <Motion
-                                :initial="{ opacity: 0, y: 20 }"
-                                :animate="{ opacity: 1, y: 0 }"
-                                :transition="{ duration: 0.6, delay: 0.2 }"
-                                class="lesson-content mt-8 max-w-none"
-                                v-html="sanitizedContent"
-                            ></Motion>
-
-                            <!-- Completion Quiz Section -->
-                            <Motion
-                                v-if="quiz"
-                                :initial="{ opacity: 0, y: 30 }"
-                                :in-view="{ opacity: 1, y: 0 }"
-                                :in-view-options="{
-                                    once: true,
-                                    margin: '-50px',
-                                }"
-                                :transition="{
-                                    duration: 0.8,
-                                    easing: [0.16, 1, 0.3, 1],
-                                }"
-                                class="mt-16"
-                            >
-                                <div
-                                    class="rounded-2xl border-2 p-8"
+                                    class="flex h-12 w-12 items-center justify-center rounded-xl"
                                     :class="
                                         userProgress.completed
-                                            ? 'border-emerald-500/20 bg-emerald-500/[0.02]'
-                                            : quizResult
-                                              ? quizResult.passed
-                                                  ? 'border-emerald-500/20 bg-emerald-500/[0.02]'
-                                                  : 'border-red-500/20 bg-red-500/[0.02]'
-                                              : 'border-primary/10 bg-primary/[0.02]'
+                                            ? 'bg-emerald-500/10 text-emerald-500'
+                                            : 'bg-primary/10 text-primary'
                                     "
                                 >
-                                    <!-- Quiz Header -->
-                                    <div
-                                        class="mb-6 flex items-center justify-between"
-                                    >
-                                        <div class="flex items-center gap-3">
-                                            <div
-                                                class="flex h-12 w-12 items-center justify-center rounded-xl"
-                                                :class="
-                                                    userProgress.completed
-                                                        ? 'bg-emerald-500/10 text-emerald-500'
-                                                        : 'bg-primary/10 text-primary'
-                                                "
-                                            >
-                                                <Sparkles class="h-6 w-6" />
-                                            </div>
-                                            <div>
-                                                <h2 class="text-lg font-bold">
-                                                    {{
-                                                        userProgress.completed
-                                                            ? 'Lesson Complete!'
-                                                            : 'Check Your Understanding'
-                                                    }}
-                                                </h2>
-                                                <p
-                                                    class="text-xs text-muted-foreground"
-                                                >
-                                                    {{
-                                                        userProgress.completed
-                                                            ? `You scored ${userProgress.quizScore}% — Great job!`
-                                                            : `Pass the quiz (${quiz.passScore}%+) to complete this lesson`
-                                                    }}
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <div class="flex items-center gap-2">
-                                            <span
-                                                v-if="userProgress.completed"
-                                                class="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-500"
-                                            >
-                                                <CheckCheck
-                                                    class="mr-1 inline h-3.5 w-3.5"
-                                                />
-                                                Completed
-                                            </span>
-                                            <span
-                                                v-else-if="
-                                                    userProgress.attempts > 0
-                                                "
-                                                class="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground"
-                                            >
-                                                Attempt
-                                                {{ userProgress.attempts
-                                                }}{{
-                                                    quiz.allowedAttempts > 0
-                                                        ? `/${quiz.allowedAttempts}`
-                                                        : ''
-                                                }}
-                                            </span>
-                                        </div>
-                                    </div>
+                                    <Sparkles class="h-6 w-6" />
+                                </div>
+                                <div>
+                                    <h2 class="text-lg font-bold">
+                                        {{
+                                            userProgress.completed
+                                                ? 'Lesson Complete!'
+                                                : 'Check Your Understanding'
+                                        }}
+                                    </h2>
+                                    <p class="text-xs text-muted-foreground">
+                                        {{
+                                            userProgress.completed
+                                                ? `You scored ${userProgress.quizScore}% — Great job!`
+                                                : `Pass the quiz (${quiz.passScore}%+) to complete this lesson`
+                                        }}
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span
+                                    v-if="userProgress.completed"
+                                    class="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-500"
+                                >
+                                    <CheckCheck
+                                        class="mr-1 inline h-3.5 w-3.5"
+                                    />
+                                    Completed
+                                </span>
+                                <span
+                                    v-else-if="userProgress.attempts > 0"
+                                    class="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground"
+                                >
+                                    Attempt
+                                    {{ userProgress.attempts
+                                    }}{{
+                                        quiz.allowedAttempts > 0
+                                            ? `/${quiz.allowedAttempts}`
+                                            : ''
+                                    }}
+                                </span>
+                            </div>
+                        </div>
 
-                                    <!-- Question Progress Indicator (when quiz is active) -->
-                                    <div
-                                        v-if="
-                                            canAttemptQuiz && totalQuestions > 0
-                                        "
-                                        class="mb-6"
-                                    >
-                                        <div
-                                            class="flex items-center justify-between text-xs"
-                                        >
-                                            <span
-                                                class="font-medium text-muted-foreground/60"
-                                            >
-                                                {{ answeredCount }} of
-                                                {{ totalQuestions }} answered
-                                            </span>
-                                            <span
-                                                class="font-bold"
-                                                :class="
-                                                    allQuestionsAnswered
-                                                        ? 'text-emerald-500'
-                                                        : 'text-muted-foreground/50'
-                                                "
-                                            >
-                                                {{
-                                                    allQuestionsAnswered
-                                                        ? '✓ Ready'
-                                                        : `${totalQuestions - answeredCount} remaining`
-                                                }}
-                                            </span>
-                                        </div>
-                                        <div class="mt-2 flex gap-1.5">
-                                            <div
-                                                v-for="qIdx in totalQuestions"
-                                                :key="qIdx"
-                                                class="h-1.5 flex-1 rounded-full transition-all duration-300"
-                                                :class="
-                                                    selectedAnswers[
-                                                        qIdx - 1
-                                                    ] !== undefined
-                                                        ? 'bg-primary'
-                                                        : 'bg-muted'
-                                                "
-                                            ></div>
-                                        </div>
-                                    </div>
+                        <!-- Question Progress Indicator (when quiz is active) -->
+                        <div
+                            v-if="canAttemptQuiz && totalQuestions > 0"
+                            class="mb-6"
+                        >
+                            <div
+                                class="flex items-center justify-between text-xs"
+                            >
+                                <span
+                                    class="font-medium text-muted-foreground/60"
+                                >
+                                    {{ answeredCount }} of
+                                    {{ totalQuestions }} answered
+                                </span>
+                                <span
+                                    class="font-bold"
+                                    :class="
+                                        allQuestionsAnswered
+                                            ? 'text-emerald-500'
+                                            : 'text-muted-foreground/50'
+                                    "
+                                >
+                                    {{
+                                        allQuestionsAnswered
+                                            ? '✓ Ready'
+                                            : `${totalQuestions - answeredCount} remaining`
+                                    }}
+                                </span>
+                            </div>
+                            <div class="mt-2 flex gap-1.5">
+                                <div
+                                    v-for="qIdx in totalQuestions"
+                                    :key="qIdx"
+                                    class="h-1.5 flex-1 rounded-full transition-all duration-300"
+                                    :class="
+                                        selectedAnswers[qIdx - 1] !== undefined
+                                            ? 'bg-primary'
+                                            : 'bg-muted'
+                                    "
+                                ></div>
+                            </div>
+                        </div>
 
-                                    <!-- Quiz Result Banner -->
-                                    <Motion
-                                        v-if="quizResult && showResult"
-                                        :initial="{
-                                            opacity: 0,
-                                            scale: 0.95,
-                                            y: -10,
-                                        }"
-                                        :animate="{
-                                            opacity: 1,
-                                            scale: 1,
-                                            y: 0,
-                                        }"
-                                        :transition="{ duration: 0.4 }"
-                                        class="mb-6 rounded-xl p-4"
+                        <!-- Quiz Result Banner -->
+                        <div
+                            v-if="
+                                quizResult &&
+                                showResult &&
+                                !userProgress.completed
+                            "
+                            class="mb-6 rounded-xl p-4"
+                            :class="
+                                quizResult.passed
+                                    ? 'border border-emerald-500/30 bg-emerald-500/10'
+                                    : 'border border-red-500/30 bg-red-500/10'
+                            "
+                        >
+                            <div class="flex items-start gap-3">
+                                <CheckCircle2
+                                    v-if="quizResult.passed"
+                                    class="mt-0.5 h-5 w-5 shrink-0 text-emerald-500"
+                                />
+                                <AlertCircle
+                                    v-else
+                                    class="mt-0.5 h-5 w-5 shrink-0 text-red-500"
+                                />
+                                <div>
+                                    <p
+                                        class="text-sm font-bold"
                                         :class="
                                             quizResult.passed
-                                                ? 'border border-emerald-500/30 bg-emerald-500/10'
-                                                : 'border border-red-500/30 bg-red-500/10'
+                                                ? 'text-emerald-600'
+                                                : 'text-red-600'
                                         "
                                     >
-                                        <div class="flex items-start gap-3">
-                                            <CheckCircle2
-                                                v-if="quizResult.passed"
-                                                class="mt-0.5 h-5 w-5 shrink-0 text-emerald-500"
-                                            />
-                                            <AlertCircle
-                                                v-else
-                                                class="mt-0.5 h-5 w-5 shrink-0 text-red-500"
-                                            />
-                                            <div>
-                                                <p
-                                                    class="text-sm font-bold"
-                                                    :class="
-                                                        quizResult.passed
-                                                            ? 'text-emerald-600'
-                                                            : 'text-red-600'
-                                                    "
-                                                >
-                                                    {{
-                                                        quizResult.passed
-                                                            ? 'Congratulations! You passed!'
-                                                            : 'Not quite — keep studying and try again.'
-                                                    }}
-                                                </p>
-                                                <p
-                                                    class="mt-1 text-xs text-muted-foreground"
-                                                >
-                                                    Score:
-                                                    {{
-                                                        quizResult.correctAnswers
-                                                    }}/{{
-                                                        quizResult.totalQuestions
-                                                    }}
-                                                    ({{ quizResult.score }}%)
-                                                    &mdash; Required:
-                                                    {{ quizResult.passScore }}%
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </Motion>
-
-                                    <!-- Quiz Questions -->
-                                    <div
-                                        v-if="canAttemptQuiz"
-                                        class="space-y-8"
+                                        {{
+                                            quizResult.passed
+                                                ? 'Congratulations! You passed!'
+                                                : 'Not quite — keep studying and try again.'
+                                        }}
+                                    </p>
+                                    <p
+                                        class="mt-1 text-xs text-muted-foreground"
                                     >
-                                        <div
-                                            v-for="(
-                                                question, qIdx
-                                            ) in quiz.questions"
-                                            :key="qIdx"
-                                            class="space-y-3"
-                                        >
-                                            <p class="text-sm font-semibold">
-                                                <span
-                                                    class="text-muted-foreground/50"
-                                                    >{{ qIdx + 1 }}.</span
-                                                >
-                                                {{ question.question }}
-                                            </p>
-                                            <div
-                                                class="grid grid-cols-1 gap-2 md:grid-cols-2"
-                                            >
-                                                <button
-                                                    v-for="(
-                                                        option, oIdx
-                                                    ) in question.options"
-                                                    :key="oIdx"
-                                                    @click="
-                                                        selectedAnswers[qIdx] =
-                                                            oIdx
-                                                    "
-                                                    class="group flex items-center gap-3 rounded-xl border p-3.5 text-left text-sm transition-all"
-                                                    :class="
-                                                        selectedAnswers[
-                                                            qIdx
-                                                        ] === oIdx
-                                                            ? 'border-primary/40 bg-primary/5 ring-1 ring-primary/20'
-                                                            : 'border-border/40 hover:border-primary/20 hover:bg-muted/20'
-                                                    "
-                                                >
-                                                    <div
-                                                        class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-all"
-                                                        :class="
-                                                            selectedAnswers[
-                                                                qIdx
-                                                            ] === oIdx
-                                                                ? 'border-primary bg-primary text-primary-foreground'
-                                                                : 'border-muted-foreground/30'
-                                                        "
-                                                    >
-                                                        <div
-                                                            v-if="
-                                                                selectedAnswers[
-                                                                    qIdx
-                                                                ] === oIdx
-                                                            "
-                                                            class="h-2 w-2 rounded-full bg-current"
-                                                        ></div>
-                                                    </div>
-                                                    <span>{{
-                                                        option.text
-                                                    }}</span>
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        <!-- Submit Button -->
-                                        <div
-                                            class="flex items-center justify-between pt-4"
-                                        >
-                                            <p
-                                                v-if="!allQuestionsAnswered"
-                                                class="text-xs text-muted-foreground/60"
-                                            >
-                                                Answer all questions to submit
-                                            </p>
-                                            <button
-                                                @click="submitQuiz"
-                                                :disabled="
-                                                    !allQuestionsAnswered ||
-                                                    isSubmitting
-                                                "
-                                                class="rounded-xl px-8 py-3 text-sm font-bold transition-all"
-                                                :class="
-                                                    allQuestionsAnswered &&
-                                                    !isSubmitting
-                                                        ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary/90 active:scale-[0.98]'
-                                                        : 'cursor-not-allowed bg-muted text-muted-foreground/40'
-                                                "
-                                            >
-                                                <span
-                                                    class="flex items-center gap-2"
-                                                >
-                                                    <RefreshCw
-                                                        v-if="isSubmitting"
-                                                        class="h-4 w-4 animate-spin"
-                                                    />
-                                                    <CheckCheck
-                                                        v-else
-                                                        class="h-4 w-4"
-                                                    />
-                                                    {{
-                                                        isSubmitting
-                                                            ? 'Submitting...'
-                                                            : 'Submit & Complete'
-                                                    }}
-                                                </span>
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <!-- Already Completed -->
-                                    <div
-                                        v-if="userProgress.completed"
-                                        class="flex flex-col items-center justify-center py-8"
-                                    >
-                                        <div
-                                            class="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10"
-                                        >
-                                            <CheckCircle2
-                                                class="h-8 w-8 text-emerald-500"
-                                            />
-                                        </div>
-                                        <p class="text-lg font-bold">
-                                            You've completed this lesson!
-                                        </p>
-                                        <p
-                                            class="mt-1 text-sm text-muted-foreground"
-                                        >
-                                            Score: {{ userProgress.quizScore }}%
-                                            <span
-                                                v-if="userProgress.completedAt"
-                                                >·
-                                                {{
-                                                    new Date(
-                                                        userProgress.completedAt,
-                                                    ).toLocaleDateString()
-                                                }}</span
-                                            >
-                                        </p>
-                                    </div>
+                                        Score:
+                                        {{ quizResult.correctAnswers }}/{{
+                                            quizResult.totalQuestions
+                                        }}
+                                        ({{ quizResult.score }}%) &mdash;
+                                        Required: {{ quizResult.passScore }}%
+                                    </p>
                                 </div>
-                            </Motion>
+                            </div>
+                        </div>
 
-                            <!-- Bottom Navigation (for keyboard / mobile) -->
+                        <!-- Quiz Questions -->
+                        <div v-if="canAttemptQuiz" class="space-y-8">
                             <div
-                                class="mt-12 flex items-center justify-between border-t border-border/10 pt-6 md:hidden"
+                                v-for="(question, qIdx) in quiz.questions"
+                                :key="qIdx"
+                                class="space-y-3"
                             >
-                                <button
-                                    v-if="prevLessonId"
-                                    @click="
-                                        navigateToLesson(prevLessonId, 'right')
-                                    "
-                                    class="flex items-center gap-2 rounded-xl border border-border/40 px-5 py-3 text-sm font-medium transition-colors hover:border-primary/30 hover:text-primary"
-                                    type="button"
+                                <p class="text-sm font-semibold">
+                                    <span class="text-muted-foreground/50"
+                                        >{{ qIdx + 1 }}.</span
+                                    >
+                                    {{ question.question }}
+                                </p>
+                                <div
+                                    class="grid grid-cols-1 gap-2 md:grid-cols-2"
                                 >
-                                    <ChevronLeft class="h-4 w-4" />
-                                    Previous
-                                </button>
-                                <div v-else></div>
-
-                                <button
-                                    v-if="nextLessonId"
-                                    @click="
-                                        navigateToLesson(nextLessonId, 'left')
-                                    "
-                                    class="flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary/90 active:scale-[0.98]"
-                                    type="button"
-                                >
-                                    Next
-                                    <ChevronRight class="h-4 w-4" />
-                                </button>
-                                <Link
-                                    v-else
-                                    :href="`/courses/${course.id}`"
-                                    class="flex items-center gap-2 rounded-xl bg-primary/10 px-5 py-3 text-sm font-bold text-primary transition-all hover:bg-primary/20"
-                                >
-                                    Finish Course
-                                    <CheckCircle2 class="h-4 w-4" />
-                                </Link>
+                                    <button
+                                        v-for="(
+                                            option, oIdx
+                                        ) in question.options"
+                                        :key="oIdx"
+                                        @click="selectedAnswers[qIdx] = oIdx"
+                                        class="group flex items-center gap-3 rounded-xl border p-3.5 text-left text-sm transition-all"
+                                        :class="
+                                            selectedAnswers[qIdx] === oIdx
+                                                ? 'border-primary/40 bg-primary/5 ring-1 ring-primary/20'
+                                                : 'border-border/40 hover:border-primary/20 hover:bg-muted/20'
+                                        "
+                                    >
+                                        <div
+                                            class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-all"
+                                            :class="
+                                                selectedAnswers[qIdx] === oIdx
+                                                    ? 'border-primary bg-primary text-primary-foreground'
+                                                    : 'border-muted-foreground/30'
+                                            "
+                                        >
+                                            <div
+                                                v-if="
+                                                    selectedAnswers[qIdx] ===
+                                                    oIdx
+                                                "
+                                                class="h-2 w-2 rounded-full bg-current"
+                                            ></div>
+                                        </div>
+                                        <span>{{ option.text }}</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <!-- Desktop: subtle finish button at bottom -->
-                            <div
-                                v-if="!nextLessonId"
-                                class="mt-8 flex justify-center"
-                            >
-                                <Link
-                                    :href="`/courses/${course.id}`"
-                                    class="group flex items-center gap-2 rounded-2xl border-2 border-emerald-500/20 bg-emerald-500/[0.03] px-8 py-4 text-sm font-bold text-emerald-600 transition-all hover:border-emerald-500/40 hover:bg-emerald-500/[0.06] hover:shadow-lg active:scale-[0.98]"
+                            <!-- Submit Button -->
+                            <div class="flex items-center justify-between pt-4">
+                                <p
+                                    v-if="!allQuestionsAnswered"
+                                    class="text-xs text-muted-foreground/60"
                                 >
-                                    <Trophy class="h-5 w-5" />
-                                    Course Complete — Back to Overview
-                                    <ChevronRight
-                                        class="h-4 w-4 transition-transform group-hover:translate-x-0.5"
-                                    />
-                                </Link>
+                                    Answer all questions to submit
+                                </p>
+                                <button
+                                    @click="submitQuiz"
+                                    :disabled="
+                                        !allQuestionsAnswered || isSubmitting
+                                    "
+                                    class="rounded-xl px-8 py-3 text-sm font-bold transition-all"
+                                    :class="
+                                        allQuestionsAnswered && !isSubmitting
+                                            ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary/90 active:scale-[0.98]'
+                                            : 'cursor-not-allowed bg-muted text-muted-foreground/40'
+                                    "
+                                >
+                                    <span class="flex items-center gap-2">
+                                        <RefreshCw
+                                            v-if="isSubmitting"
+                                            class="h-4 w-4 animate-spin"
+                                        />
+                                        <CheckCheck v-else class="h-4 w-4" />
+                                        {{
+                                            isSubmitting
+                                                ? 'Submitting...'
+                                                : 'Submit & Complete'
+                                        }}
+                                    </span>
+                                </button>
                             </div>
                         </div>
                     </div>
                 </div>
+
+                <!-- Bottom Navigation (for keyboard / mobile) -->
+                <div
+                    class="mt-12 flex items-center justify-between border-t border-border/10 pt-6"
+                >
+                    <button
+                        v-if="prevLessonId"
+                        @click="navigateToLesson(prevLessonId)"
+                        class="flex items-center gap-2 rounded-xl border border-border/40 px-5 py-3 text-sm font-medium transition-colors hover:border-primary/30 hover:text-primary"
+                        type="button"
+                    >
+                        <ChevronLeft class="h-4 w-4" />
+                        Previous
+                    </button>
+                    <div v-else></div>
+
+                    <button
+                        v-if="nextLessonId"
+                        @click="navigateToLesson(nextLessonId)"
+                        class="flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary/90 active:scale-[0.98]"
+                        type="button"
+                    >
+                        Next
+                        <ChevronRight class="h-4 w-4" />
+                    </button>
+                    <Link
+                        v-else
+                        :href="`/courses/${course.id}`"
+                        class="flex items-center gap-2 rounded-xl bg-primary/10 px-5 py-3 text-sm font-bold text-primary transition-all hover:bg-primary/20"
+                    >
+                        Finish Course
+                        <CheckCircle2 class="h-4 w-4" />
+                    </Link>
+                </div>
+
+                <!-- Desktop: subtle finish button at bottom -->
+                <div v-if="!nextLessonId" class="mt-8 flex justify-center">
+                    <Link
+                        :href="`/courses/${course.id}`"
+                        class="group flex items-center gap-2 rounded-2xl border-2 border-emerald-500/20 bg-emerald-500/[0.03] px-8 py-4 text-sm font-bold text-emerald-600 transition-all hover:border-emerald-500/40 hover:bg-emerald-500/[0.06] hover:shadow-lg active:scale-[0.98]"
+                    >
+                        <Trophy class="h-5 w-5" />
+                        Course Complete — Back to Overview
+                        <ChevronRight
+                            class="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                        />
+                    </Link>
+                </div>
             </div>
+
+            <!-- Item completion toast -->
+            <Transition
+                enter-active-class="transition duration-300 ease-out"
+                enter-from-class="translate-y-4 opacity-0"
+                enter-to-class="translate-y-0 opacity-100"
+                leave-active-class="transition duration-200 ease-in"
+                leave-to-class="translate-y-4 opacity-0"
+            >
+                <div
+                    v-if="showItemToast"
+                    data-testid="item-complete-toast"
+                    class="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-5 py-3 text-sm font-bold text-emerald-600 shadow-lg backdrop-blur dark:text-emerald-400"
+                >
+                    <CheckCircle2 class="h-5 w-5" />
+                    <span v-if="itemCompleted?.xpAwarded">
+                        Step done — +{{ itemCompleted.xpAwarded }} XP
+                    </span>
+                    <span v-else>Step done!</span>
+                </div>
+            </Transition>
         </div>
     </AppLayout>
 </template>
 
 <style scoped>
 @reference "../../../css/app.css";
-
-/* ─── Page Transition Animations ─── */
-/* Exit: slide out — shadow grows on the trailing/leading edge for depth */
-@keyframes slide-out-left {
-    to {
-        transform: translateX(-100%);
-        opacity: 0;
-        box-shadow: 8px 0 40px -8px rgba(0, 0, 0, 0.25);
-    }
-}
-@keyframes slide-out-right {
-    to {
-        transform: translateX(100%);
-        opacity: 0;
-        box-shadow: -8px 0 40px -8px rgba(0, 0, 0, 0.25);
-    }
-}
-/* Entrance: slide in — starts elevated, settles flat */
-@keyframes slide-in-left {
-    from {
-        transform: translateX(-100%);
-        opacity: 0;
-        box-shadow: 8px 0 40px -8px rgba(0, 0, 0, 0.25);
-    }
-    40% {
-        box-shadow: 4px 0 24px -6px rgba(0, 0, 0, 0.18);
-    }
-    to {
-        transform: translateX(0);
-        opacity: 1;
-        box-shadow: 0 0 0 rgba(0, 0, 0, 0);
-    }
-}
-@keyframes slide-in-right {
-    from {
-        transform: translateX(100%);
-        opacity: 0;
-        box-shadow: -8px 0 40px -8px rgba(0, 0, 0, 0.25);
-    }
-    40% {
-        box-shadow: -4px 0 24px -6px rgba(0, 0, 0, 0.18);
-    }
-    to {
-        transform: translateX(0);
-        opacity: 1;
-        box-shadow: 0 0 0 rgba(0, 0, 0, 0);
-    }
-}
-
-.animate-slide-out-left {
-    animation: slide-out-left var(--slide-duration, 280ms)
-        cubic-bezier(0.4, 0, 0.2, 1) forwards;
-    will-change: transform, opacity, box-shadow;
-}
-.animate-slide-out-right {
-    animation: slide-out-right var(--slide-duration, 280ms)
-        cubic-bezier(0.4, 0, 0.2, 1) forwards;
-    will-change: transform, opacity, box-shadow;
-}
-.animate-slide-in-left {
-    animation: slide-in-left var(--slide-duration, 280ms)
-        cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    will-change: transform, opacity, box-shadow;
-}
-.animate-slide-in-right {
-    animation: slide-in-right var(--slide-duration, 280ms)
-        cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    will-change: transform, opacity, box-shadow;
-}
-
-/* Subtle z-layer behind the animated wrapper so shadow is visible */
-.animate-slide-out-left,
-.animate-slide-out-right,
-.animate-slide-in-left,
-.animate-slide-in-right {
-    position: relative;
-    z-index: 10;
-}
-
-.slide-enter-active {
-    transition: all 0.3s ease-out;
-}
-.slide-leave-active {
-    transition: all 0.2s ease-in;
-}
-.slide-enter-from,
-.slide-leave-to {
-    opacity: 0;
-}
-.slide-left-enter-active,
-.slide-left-leave-active {
-    transition: all 0.3s ease;
-}
-.slide-left-enter-from {
-    transform: translateX(-100%);
-    opacity: 0;
-}
-.slide-left-leave-to {
-    transform: translateX(-100%);
-    opacity: 0;
-}
-.fade-enter-active,
-.fade-leave-active {
-    transition: opacity 0.3s ease;
-}
-.fade-enter-from,
-.fade-leave-to {
-    opacity: 0;
-}
 
 /* Prose styling for lesson content */
 :deep(.prose h2) {

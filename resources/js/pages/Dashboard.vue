@@ -14,6 +14,7 @@ import CommandBar from '@/components/dashboard/CommandBar.vue';
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue';
 import MobileDashboard from '@/components/dashboard/MobileDashboard.vue';
 import ProgressCard from '@/components/dashboard/ProgressCard.vue';
+import ResumeLearningCard from '@/components/dashboard/ResumeLearningCard.vue';
 import StreakCalendarModal from '@/components/dashboard/StreakCalendarModal.vue';
 import StudyTodayCard from '@/components/dashboard/StudyTodayCard.vue';
 import TodayPanel from '@/components/dashboard/TodayPanel.vue';
@@ -489,6 +490,13 @@ const props = defineProps<{
             new: number;
         }[];
     };
+    resumeLearning?: {
+        course: { id: number; name: string };
+        lesson: { id: number; title: string; url: string };
+        item: { title: string; type_label: string } | null;
+        completed_lessons: number;
+        total_lessons: number;
+    } | null;
     userStats: {
         totalXP: number;
         level: number;
@@ -1101,6 +1109,7 @@ const handleLogout = () => {
                 :is-refreshing="isRefreshing"
                 :today-tasks="todayTasks"
                 :study-today="props.studyToday"
+                :resume-learning="props.resumeLearning ?? undefined"
                 :claim-xp="claimXpForPrompt"
                 :bonus-xp="props.bonusXp"
                 :stats-breakdown="props.statsBreakdown"
@@ -1155,6 +1164,12 @@ const handleLogout = () => {
                     @claimed="manualRefresh"
                     @prompt-open="handleClaimPromptOpen"
                     @prompt-close="handleClaimPromptClose"
+                />
+
+                <ResumeLearningCard
+                    v-if="props.resumeLearning"
+                    data-testid="resume-learning-card"
+                    :resume="props.resumeLearning"
                 />
 
                 <StudyTodayCard

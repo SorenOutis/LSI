@@ -1,0 +1,70 @@
+<script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
+import { ArrowRight, BookOpen, Compass } from 'lucide-vue-next';
+
+defineProps<{
+    resume: {
+        course: { id: number; name: string };
+        lesson: { id: number; title: string; url: string };
+        item: { title: string; type_label: string } | null;
+        completed_lessons: number;
+        total_lessons: number;
+    };
+}>();
+</script>
+
+<template>
+    <section class="surface-card relative w-full min-w-0 p-3 sm:p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex w-full min-w-0 items-center gap-2 md:w-auto">
+                <span
+                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+                >
+                    <Compass class="h-4 w-4" />
+                </span>
+                <div class="min-w-0">
+                    <h2
+                        class="truncate text-[15px] font-semibold text-foreground"
+                    >
+                        Resume learning
+                    </h2>
+                    <p class="truncate text-[12px] text-muted-foreground">
+                        {{ resume.course.name }} ·
+                        {{ resume.completed_lessons }}/{{
+                            resume.total_lessons
+                        }}
+                        lessons done
+                    </p>
+                </div>
+            </div>
+
+            <Link
+                :href="resume.lesson.url"
+                data-testid="resume-learning-link"
+                class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-[13px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+                <BookOpen class="h-3.5 w-3.5" />
+                {{ resume.item ? 'Next step' : 'Continue' }}
+                <ArrowRight class="h-3.5 w-3.5" />
+            </Link>
+        </div>
+
+        <p
+            v-if="resume.item"
+            class="mt-3 truncate border-t border-border/40 pt-3 text-[12px] text-muted-foreground"
+        >
+            Up next in
+            <span class="font-semibold text-foreground">{{
+                resume.lesson.title
+            }}</span>
+            — {{ resume.item.type_label }}:
+            {{ resume.item.title }}
+        </p>
+        <p
+            v-else
+            class="mt-3 truncate border-t border-border/40 pt-3 text-[12px] text-muted-foreground"
+        >
+            Up next: {{ resume.lesson.title }}
+        </p>
+    </section>
+</template>

@@ -256,6 +256,36 @@ PROMPT;
     }
 
     /**
+     * One-shot, plain-language tutoring explanation for a lesson (or one of
+     * its items). Runs on the same provider/fallback/budget path as card
+     * explanations and returns prose.
+     *
+     * @throws \RuntimeException when every configured provider fails
+     */
+    public function explainLesson(string $lessonTitle, string $sourceText, ?string $focusTitle = null): string
+    {
+        $focus = filled($focusTitle) ? "\nThe student is currently on this part: {$focusTitle}" : '';
+
+        $prompt = <<<PROMPT
+You are Echo, a patient tutor inside a learning platform.
+A student is working through a lesson and wants to understand it better.
+
+Lesson: {$lessonTitle}
+{$sourceText}{$focus}
+
+Write 150-250 words of plain prose that:
+1. Summarizes the core idea in everyday language.
+2. Explains the one thing students most often get wrong here.
+3. Ends with one short study tip or memory hook.
+
+Rules: no markdown headings, no numbered lists, no JSON, and never invent
+facts that are not supported by the lesson text.
+PROMPT;
+
+        return trim($this->ask($prompt, jsonMode: false, maxTokens: 900, temperature: 0.6));
+    }
+
+    /**
      * Generate draft study flashcards (basic, cloze, multiple choice, true/false,
      * and identification) from lesson or library source text.
      *
