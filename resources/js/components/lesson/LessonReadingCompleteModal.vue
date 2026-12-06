@@ -41,10 +41,6 @@ const newCardsLabel = computed(() =>
         ? 'Ready to review'
         : `${newCards.value} new card${newCards.value === 1 ? '' : 's'}`,
 );
-
-const primaryLabel = computed(() =>
-    props.deck?.learnable ? 'Start to answer' : 'Review cards',
-);
 </script>
 
 <template>
@@ -89,7 +85,7 @@ const primaryLabel = computed(() =>
                 data-testid="reading-complete-start"
                 @click="emit('start')"
             >
-                {{ primaryLabel }}
+                Continue
                 <ArrowRight class="size-4" />
             </Button>
         </template>

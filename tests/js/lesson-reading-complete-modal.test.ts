@@ -55,7 +55,8 @@ describe('LessonReadingCompleteModal', () => {
         expect(text).toContain('You can now answer 9 new flashcards');
         expect(text).toContain(deck.title);
         expect(text).toContain('9 new cards');
-        expect(text).toContain('Start to answer');
+        expect(text).toContain('Continue');
+        expect(text).not.toContain('Start to answer');
 
         await wrapper
             .get('[data-testid="reading-complete-start"]')
@@ -79,7 +80,7 @@ describe('LessonReadingCompleteModal', () => {
 
         expect(text).toContain('ready for a quick review');
         expect(text).toContain('Ready to review');
-        expect(text).toContain('Review cards');
+        expect(text).toContain('Continue');
     });
 
     it('lets the student stay on the reading', async () => {
