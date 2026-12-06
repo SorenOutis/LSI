@@ -31,6 +31,9 @@ describe('study mobile layout', () => {
         const show = studyPage('Show');
 
         expect(index.match(/<h1/g)).toHaveLength(1);
+        expect(index).toContain(
+            'text-3xl font-semibold tracking-tight sm:text-4xl',
+        );
         expect(index).toContain('data-tour="study-today"');
         expect(index).toContain('max-w-4xl');
         expect(index).toContain('FoxCompanion');

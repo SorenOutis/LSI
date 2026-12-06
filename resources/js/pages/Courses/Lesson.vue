@@ -989,7 +989,7 @@ watch(showResult, (val) => {
                                 class="flex items-center justify-between gap-3"
                             >
                                 <p
-                                    class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                    class="text-xs font-medium text-muted-foreground"
                                 >
                                     Steps
                                 </p>
@@ -1090,7 +1090,7 @@ watch(showResult, (val) => {
                                 >
                                     <div class="min-w-0">
                                         <p
-                                            class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                            class="text-xs font-medium text-muted-foreground"
                                         >
                                             {{
                                                 activeItem.type === 'practice'
@@ -1178,7 +1178,7 @@ watch(showResult, (val) => {
                                 >
                                     <div>
                                         <p
-                                            class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                            class="text-xs font-medium text-muted-foreground"
                                         >
                                             Quiz
                                         </p>

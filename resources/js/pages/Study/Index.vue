@@ -245,7 +245,7 @@ const courseActionLabel = (course: Course): string => {
                         />
                         <div class="min-w-0 pt-1">
                             <h1
-                                class="text-3xl font-bold tracking-tight sm:text-4xl"
+                                class="text-3xl font-semibold tracking-tight sm:text-4xl"
                             >
                                 Study
                             </h1>

@@ -51,6 +51,7 @@ describe('course lesson completion summary', () => {
         expect(lesson).not.toContain('Not yet completed');
         expect(lesson).not.toContain('{{ activeItem.deck.title }}');
         expect(lesson).toContain('rows="3"');
+        expect(lesson).toContain('text-xs font-medium text-muted-foreground');
         expect(normalized).toContain('new cards to finish this step.');
         expect(normalized).toContain(
             'border-t border-border/50 pt-6 sm:flex-row',
