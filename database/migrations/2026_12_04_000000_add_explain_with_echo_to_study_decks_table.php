@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('study_decks', function (Blueprint $table): void {
-            $table->boolean('explain_with_echo')->default(true)->after('practice_mode');
+            $table->boolean('explain_with_echo')->default(true)->after('practice_xp');
         });
     }
 
