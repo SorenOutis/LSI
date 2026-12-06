@@ -32,6 +32,15 @@ describe('course lesson completion summary', () => {
         expect(lesson).toContain('startActivePractice');
     });
 
+    it('starts a deck step directly with one action', () => {
+        expect(lesson).not.toContain('Open deck');
+        expect(lesson).not.toContain(':href="activeItem.deck.url"');
+        expect(lesson).toContain('startActiveDeck');
+        expect(lesson).toContain('studyLearnStart(');
+        expect(lesson).toContain("? 'Learn new cards'");
+        expect(lesson).toContain(": 'Review cards'");
+    });
+
     it('renders legacy lessons with the same step layout', () => {
         expect(lesson).toContain('const displaySteps = computed<LessonStep[]>');
         expect(lesson).toContain("title: 'Read the lesson'");

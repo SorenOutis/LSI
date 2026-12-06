@@ -276,14 +276,14 @@ const deckMeta = (deck: CourseDeck): string => {
                             <div class="flex shrink-0 items-center gap-1.5">
                                 <Link
                                     :href="deck.url"
-                                    class="inline-flex min-h-9 items-center rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    class="inline-flex min-h-11 items-center rounded-full px-3.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:min-h-9"
                                 >
                                     Review
                                 </Link>
                                 <button
                                     v-if="deck.practice_count > 0"
                                     type="button"
-                                    class="inline-flex min-h-9 items-center rounded-full bg-foreground px-3 text-xs font-semibold text-background transition-colors hover:bg-foreground/90"
+                                    class="inline-flex min-h-11 items-center rounded-full bg-foreground px-3.5 text-xs font-semibold text-background transition-colors hover:bg-foreground/90 sm:min-h-9"
                                     @click="startPractice(deck.id)"
                                 >
                                     Practice

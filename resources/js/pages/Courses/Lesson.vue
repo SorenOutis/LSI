@@ -37,6 +37,8 @@ import {
     complete as completeItemRoute,
     note as saveItemNoteRoute,
 } from '@/routes/courses/lesson/items';
+import { start as studyStart } from '@/routes/study';
+import { start as studyLearnStart } from '@/routes/study/learn';
 import { start as studyPracticeStart } from '@/routes/study/practice';
 import type { BreadcrumbItem } from '@/types';
 
@@ -519,6 +521,18 @@ const startActivePractice = (item: LessonItemData): void => {
     if (!item.deck) return;
 
     router.post(studyPracticeStart(item.deck.id).url);
+};
+
+// Deck steps open their session directly, so one click starts the step
+// instead of sending the student to the deck page first.
+const startActiveDeck = (item: LessonItemData): void => {
+    if (!item.deck) return;
+
+    router.post(
+        item.deck.learnable
+            ? studyLearnStart(item.deck.id).url
+            : studyStart(item.deck.id).url,
+    );
 };
 
 // Advance to the next incomplete item as soon as the active one completes.
@@ -1074,7 +1088,10 @@ watch(showResult, (val) => {
                                                     activeItem.type ===
                                                     'practice'
                                                         ? 'Answer it to finish this step.'
-                                                        : 'Review the cards to finish this step.'
+                                                        : activeItem.deck
+                                                                .learnable
+                                                          ? 'Learn the cards to finish this step.'
+                                                          : 'Review the cards to finish this step.'
                                                 }}
                                             </p>
                                         </div>
@@ -1098,20 +1115,19 @@ watch(showResult, (val) => {
                                             Start practice
                                             <ArrowRight class="h-4 w-4" />
                                         </button>
-                                        <Link
+                                        <button
                                             v-else
-                                            :href="activeItem.deck.url"
+                                            type="button"
                                             class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background hover:bg-foreground/90"
+                                            @click="startActiveDeck(activeItem)"
                                         >
-                                            Review cards
+                                            {{
+                                                activeItem.deck.learnable
+                                                    ? 'Learn new cards'
+                                                    : 'Review cards'
+                                            }}
                                             <ArrowRight class="h-4 w-4" />
-                                        </Link>
-                                        <Link
-                                            :href="activeItem.deck.url"
-                                            class="inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-                                        >
-                                            Open deck
-                                        </Link>
+                                        </button>
                                     </div>
                                 </div>
 
@@ -1221,7 +1237,7 @@ watch(showResult, (val) => {
                                                 noteState[activeItem.id] ===
                                                 'saving'
                                             "
-                                            class="rounded-lg bg-foreground px-4 py-2 text-xs font-semibold text-background hover:bg-foreground/90 disabled:opacity-50"
+                                            class="inline-flex min-h-11 items-center rounded-xl bg-foreground px-4 text-sm font-semibold text-background hover:bg-foreground/90 disabled:opacity-50"
                                             @click="saveNote(activeItem)"
                                         >
                                             {{
