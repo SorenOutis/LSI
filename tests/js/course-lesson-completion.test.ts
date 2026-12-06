@@ -31,4 +31,14 @@ describe('course lesson completion summary', () => {
         expect(lesson).toContain('studyPracticeStart(');
         expect(lesson).toContain('startActivePractice');
     });
+
+    it('renders legacy lessons with the same step layout', () => {
+        expect(lesson).toContain('const displaySteps = computed<LessonStep[]>');
+        expect(lesson).toContain("title: 'Read the lesson'");
+        expect(lesson).toContain("title: 'Knowledge check'");
+        expect(lesson).toContain('data-testid="lesson-complete-action"');
+        expect(lesson).toContain('const focusedStepId = ref(-1)');
+        expect(lesson).toContain('data-testid="lesson-item-panel"');
+        expect(lesson).not.toContain('data-testid="lesson-objectives"');
+    });
 });

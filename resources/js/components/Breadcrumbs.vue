@@ -18,8 +18,8 @@ defineProps<Props>();
 </script>
 
 <template>
-    <Breadcrumb class="max-w-[150px] sm:max-w-none">
-        <BreadcrumbList class="flex-nowrap">
+    <Breadcrumb class="max-w-[150px] overflow-hidden sm:max-w-[60vw]">
+        <BreadcrumbList class="min-w-0 flex-nowrap">
             <!-- Mobile: only show the last element or limited elements -->
             <template v-for="(item, index) in breadcrumbs" :key="index">
                 <template v-if="breadcrumbs.length > 2">
@@ -30,7 +30,7 @@ defineProps<Props>();
                         <BreadcrumbItem class="shrink-0">
                             <template v-if="index === breadcrumbs.length - 1">
                                 <BreadcrumbPage
-                                    class="max-w-[80px] truncate sm:max-w-none"
+                                    class="max-w-[80px] truncate sm:max-w-[18rem]"
                                     >{{ item.title }}</BreadcrumbPage
                                 >
                             </template>
@@ -38,7 +38,7 @@ defineProps<Props>();
                                 <BreadcrumbLink as-child>
                                     <Link
                                         :href="item.href"
-                                        class="max-w-[50px] truncate sm:max-w-none"
+                                        class="max-w-[50px] truncate sm:max-w-[10rem]"
                                         >{{ item.title }}</Link
                                     >
                                 </BreadcrumbLink>
@@ -46,23 +46,27 @@ defineProps<Props>();
                         </BreadcrumbItem>
                         <BreadcrumbSeparator
                             v-if="index === 0"
-                            class="sm:flex"
+                            class="xl:flex"
                         />
                         <BreadcrumbSeparator
                             v-if="index === 0"
-                            class="flex sm:hidden"
+                            class="flex xl:hidden"
                         >
                             <span class="opacity-50">...</span>
                         </BreadcrumbSeparator>
                     </template>
                     <!-- On desktop, show middle items -->
                     <template v-else>
-                        <BreadcrumbItem class="hidden sm:flex">
+                        <BreadcrumbItem class="hidden xl:flex">
                             <BreadcrumbLink as-child>
-                                <Link :href="item.href">{{ item.title }}</Link>
+                                <Link
+                                    :href="item.href"
+                                    class="max-w-[16rem] truncate"
+                                    >{{ item.title }}</Link
+                                >
                             </BreadcrumbLink>
                         </BreadcrumbItem>
-                        <BreadcrumbSeparator class="hidden sm:flex" />
+                        <BreadcrumbSeparator class="hidden xl:flex" />
                     </template>
                 </template>
                 <template v-else>
@@ -70,7 +74,7 @@ defineProps<Props>();
                     <BreadcrumbItem class="shrink-0">
                         <template v-if="index === breadcrumbs.length - 1">
                             <BreadcrumbPage
-                                class="max-w-[120px] truncate sm:max-w-none"
+                                class="max-w-[120px] truncate sm:max-w-[18rem]"
                                 >{{ item.title }}</BreadcrumbPage
                             >
                         </template>
@@ -78,7 +82,7 @@ defineProps<Props>();
                             <BreadcrumbLink as-child>
                                 <Link
                                     :href="item.href"
-                                    class="max-w-[60px] truncate sm:max-w-none"
+                                    class="max-w-[60px] truncate sm:max-w-[10rem]"
                                     >{{ item.title }}</Link
                                 >
                             </BreadcrumbLink>

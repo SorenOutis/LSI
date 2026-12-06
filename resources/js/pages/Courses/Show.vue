@@ -107,7 +107,7 @@ const deckMeta = (deck: CourseDeck): string => {
                                 Course
                             </p>
                             <h1
-                                class="mt-1 text-2xl font-bold tracking-tight text-balance md:text-3xl"
+                                class="mt-1 text-2xl font-semibold tracking-tight text-balance md:text-3xl"
                             >
                                 {{ course.name }}
                             </h1>
@@ -123,7 +123,7 @@ const deckMeta = (deck: CourseDeck): string => {
                             v-if="nextLesson"
                             :href="lessonHref(nextLesson.id)"
                             data-testid="course-continue"
-                            class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 self-start rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                            class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 self-start rounded-full bg-foreground px-5 text-sm font-semibold text-background transition-colors hover:bg-foreground/90"
                         >
                             <PlayCircle class="h-4 w-4" />
                             {{
@@ -135,9 +135,7 @@ const deckMeta = (deck: CourseDeck): string => {
                         </Link>
                     </div>
 
-                    <div
-                        class="rounded-2xl border border-border/60 bg-card p-4"
-                    >
+                    <div class="rounded-2xl bg-muted/40 p-4">
                         <div
                             class="flex items-center justify-between text-xs font-medium"
                         >
@@ -153,7 +151,7 @@ const deckMeta = (deck: CourseDeck): string => {
                             class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
                         >
                             <div
-                                class="h-full rounded-full bg-primary transition-[width] duration-500"
+                                class="h-full rounded-full bg-foreground transition-[width] duration-500"
                                 :style="{ width: `${course.progress}%` }"
                             ></div>
                         </div>
@@ -179,10 +177,9 @@ const deckMeta = (deck: CourseDeck): string => {
                                 :key="lesson.id"
                                 :href="lessonHref(lesson.id)"
                                 :data-testid="`course-lesson-${lesson.id}`"
-                                class="group flex items-center gap-3 rounded-xl border border-border/60 bg-card px-3.5 py-3 transition-colors hover:border-primary/40"
+                                class="group flex items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50"
                                 :class="{
-                                    'border-primary/30':
-                                        nextLesson?.id === lesson.id,
+                                    'bg-muted/60': nextLesson?.id === lesson.id,
                                 }"
                             >
                                 <span
@@ -191,7 +188,7 @@ const deckMeta = (deck: CourseDeck): string => {
                                         lesson.completed
                                             ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                                             : nextLesson?.id === lesson.id
-                                              ? 'bg-primary text-primary-foreground'
+                                              ? 'bg-foreground text-background'
                                               : 'bg-muted text-muted-foreground',
                                     ]"
                                 >
@@ -204,7 +201,7 @@ const deckMeta = (deck: CourseDeck): string => {
                                     </template>
                                 </span>
                                 <span
-                                    class="min-w-0 flex-1 truncate text-sm font-medium"
+                                    class="min-w-0 flex-1 text-sm leading-snug font-medium sm:truncate"
                                     :class="{
                                         'text-muted-foreground':
                                             lesson.completed,
@@ -214,7 +211,7 @@ const deckMeta = (deck: CourseDeck): string => {
                                 </span>
                                 <span
                                     v-if="nextLesson?.id === lesson.id"
-                                    class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold tracking-wide text-primary uppercase"
+                                    class="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase sm:inline-flex"
                                 >
                                     Next
                                 </span>
@@ -256,10 +253,10 @@ const deckMeta = (deck: CourseDeck): string => {
                         <div
                             v-for="deck in decks"
                             :key="deck.id"
-                            class="flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-card px-3.5 py-3"
+                            class="flex flex-wrap items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50"
                         >
                             <span
-                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground"
                             >
                                 <Layers class="h-4 w-4" />
                             </span>
@@ -279,14 +276,14 @@ const deckMeta = (deck: CourseDeck): string => {
                             <div class="flex shrink-0 items-center gap-1.5">
                                 <Link
                                     :href="deck.url"
-                                    class="inline-flex min-h-9 items-center rounded-full border border-border/70 px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                                    class="inline-flex min-h-9 items-center rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
                                     Review
                                 </Link>
                                 <button
                                     v-if="deck.practice_count > 0"
                                     type="button"
-                                    class="inline-flex min-h-9 items-center rounded-full bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                                    class="inline-flex min-h-9 items-center rounded-full bg-foreground px-3 text-xs font-semibold text-background transition-colors hover:bg-foreground/90"
                                     @click="startPractice(deck.id)"
                                 >
                                     Practice
