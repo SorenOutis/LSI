@@ -355,6 +355,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::patch('api/ai-actions/{action:public_id}/artifact-draft', [PendingAiActionController::class, 'updateArtifactDraft'])
         ->middleware('throttle:ai-actions')
         ->name('ai-actions.update-artifact-draft');
+    Route::patch('api/ai-actions/{action:public_id}/study-deck-draft', [PendingAiActionController::class, 'updateStudyDeckDraft'])
+        ->middleware('throttle:ai-actions')
+        ->name('ai-actions.update-study-deck-draft');
 
     Route::get('ai-reports/{workspace}/{filename}', AiReportDownloadController::class)
         ->middleware('signed')
@@ -426,6 +429,21 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::post('courses/{course}/lessons/{lesson}/quiz', [CourseController::class, 'submitQuiz'])
         ->middleware(['student.page:courses', 'throttle:10,1'])
         ->name('courses.lesson.quiz');
+    Route::post('courses/{course}/lessons/{lesson}/complete', [CourseController::class, 'completeLesson'])
+        ->middleware(['student.page:courses', 'throttle:30,1'])
+        ->name('courses.lesson.complete');
+    Route::post('courses/{course}/lessons/{lesson}/items/{item}/complete', [CourseController::class, 'completeItem'])
+        ->middleware(['student.page:courses', 'throttle:60,1'])
+        ->name('courses.lesson.items.complete');
+    Route::patch('courses/{course}/lessons/{lesson}/items/{item}/progress', [CourseController::class, 'saveItemProgress'])
+        ->middleware(['student.page:courses', 'throttle:60,1'])
+        ->name('courses.lesson.items.progress');
+    Route::patch('courses/{course}/lessons/{lesson}/items/{item}/note', [CourseController::class, 'saveItemNote'])
+        ->middleware(['student.page:courses', 'throttle:60,1'])
+        ->name('courses.lesson.items.note');
+    Route::post('courses/{course}/lessons/{lesson}/explain', [CourseController::class, 'explainLesson'])
+        ->middleware(['student.page:courses', 'throttle:lesson.explain'])
+        ->name('courses.lesson.explain');
 
     // Library Hub — free PDF learning materials per section
     Route::get('library', [LibraryHubController::class, 'index'])
@@ -445,6 +463,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::post('study/decks/{deck}/sessions', [StudyController::class, 'start'])
         ->middleware(['student.page:study', 'throttle:30,1'])
         ->name('study.start');
+    Route::post('study/decks/{deck}/learn', [StudyController::class, 'startLearn'])
+        ->middleware(['student.page:study', 'throttle:30,1'])
+        ->name('study.learn.start');
     Route::get('study/sessions/{session}', [StudyController::class, 'session'])
         ->middleware('student.page:study')
         ->name('study.session');
@@ -454,6 +475,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::post('study/sessions/{session}/abandon', [StudyController::class, 'abandon'])
         ->middleware(['student.page:study', 'throttle:30,1'])
         ->name('study.abandon');
+    Route::post('study/cards/{card}/explain', [StudyController::class, 'explain'])
+        ->middleware(['student.page:study', 'throttle:study.explain'])
+        ->name('study.explain');
     Route::post('study/decks/{deck}/practice', [StudyPracticeController::class, 'start'])
         ->middleware(['student.page:study', 'throttle:30,1'])
         ->name('study.practice.start');

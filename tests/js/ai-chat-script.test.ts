@@ -658,3 +658,68 @@ describe('composer slash menu', () => {
         expect(component.composerMenuMaxHeight).toBe(224);
     });
 });
+
+describe('study deck draft preview canvas', () => {
+    it('manages studyDeckDraft preview state, inline card edits, cloze masking, and student flip state', () => {
+        const { component } = loadComponent();
+        const deckAction = {
+            id: 'sd-act-1',
+            status: 'pending',
+            nonce: 'n'.repeat(64),
+            studyDeckDraft: {
+                actionId: 'sd-act-1',
+                revision: 1,
+                status: 'pending',
+                title: 'TCP/IP Study Deck',
+                subject: 'Networking',
+                description: 'Core protocol concepts',
+                deckStatus: 'draft',
+                sectionIds: [1],
+                newCardsPerDay: 20,
+                reviewsPerDay: 100,
+                cardCount: 2,
+                practiceCardCount: 1,
+                cards: [
+                    {
+                        type: 'cloze',
+                        front: 'HTTP runs on port {{c1::80}} by default.',
+                        back: 'Plaintext web traffic.',
+                        explanation: 'HTTPS uses 443.',
+                    },
+                    {
+                        type: 'multiple_choice',
+                        front: 'Which layer handles IP routing?',
+                        back: 'Network Layer',
+                        answer_text: 'A',
+                        options: [
+                            { label: 'A', text: 'Network Layer', is_correct: true },
+                            { label: 'B', text: 'Data Link Layer', is_correct: false },
+                        ],
+                    },
+                ],
+            },
+        };
+
+        component.aiActions = [deckAction];
+        component.openStudyDeckPreview(deckAction);
+
+        expect(component.studyDeckPreviewOpen).toBe(true);
+        expect(component.studyDeckEditor.title).toBe('TCP/IP Study Deck');
+        expect(component.computedStudyDeckPracticeCount()).toBe(1);
+        expect(component.studyDeckPreviewCardPrompt(component.activePreviewStudyCard)).toBe(
+            'HTTP runs on port [...] by default.',
+        );
+        expect(component.studyDeckPreviewCardAnswer(component.activePreviewStudyCard)).toContain(
+            'HTTP runs on port 80 by default.',
+        );
+
+        component.stepStudyDeckPreview(1);
+        expect(component.studyDeckPreviewIndex).toBe(1);
+        expect(component.studyDeckPreviewCardAnswer(component.activePreviewStudyCard)).toBe('Network Layer');
+
+        component.addStudyDeckCard('identification');
+        expect(component.studyDeckEditor.cards).toHaveLength(3);
+        expect(component.computedStudyDeckPracticeCount()).toBe(2);
+        expect(component.studyDeckDraftDirty).toBe(true);
+    });
+});

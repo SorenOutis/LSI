@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\StudyDeckStatus;
 use App\Models\Concerns\BelongsToWorkspace;
+use App\Study\StudyDeckAnalytics;
 use Database\Factories\StudyDeckFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -25,21 +26,32 @@ class StudyDeck extends Model
         'slug',
         'description',
         'subject',
+        'study_deck_category_id',
+        'estimated_minutes',
         'status',
         'source_type',
         'source_exam_id',
+        'source_lesson_id',
+        'source_material_id',
         'new_cards_per_day',
         'reviews_per_day',
+        'practice_xp',
+        'explain_with_echo',
         'practice_mode',
         'published_at',
+        'generation_status',
+        'generation_error',
     ];
 
     protected function casts(): array
     {
         return [
             'status' => StudyDeckStatus::class,
+            'estimated_minutes' => 'integer',
             'new_cards_per_day' => 'integer',
             'reviews_per_day' => 'integer',
+            'practice_xp' => 'integer',
+            'explain_with_echo' => 'boolean',
             'published_at' => 'immutable_datetime',
         ];
     }
@@ -48,6 +60,21 @@ class StudyDeck extends Model
     {
         static::creating(function (StudyDeck $deck): void {
             $deck->slug ??= static::uniqueSlug($deck);
+        });
+
+        static::saved(function (StudyDeck $deck): void {
+            StudyDeckAnalytics::forget((int) $deck->id);
+
+            // A deck built from a lesson becomes a required lesson item, so
+            // the lesson's completion chain includes studying it.
+            if ($deck->source_lesson_id && ($deck->wasRecentlyCreated || $deck->wasChanged('source_lesson_id'))) {
+                LessonItem::ensureStudyDeckItem($deck);
+            }
+        });
+
+        static::deleted(function (StudyDeck $deck): void {
+            StudyDeckAnalytics::forget((int) $deck->id);
+            LessonItem::query()->where('study_deck_id', $deck->id)->delete();
         });
     }
 
@@ -66,14 +93,38 @@ class StudyDeck extends Model
         return $this->hasMany(StudySession::class);
     }
 
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(StudyDeckCategory::class, 'study_deck_category_id');
+    }
+
     public function sourceExam(): BelongsTo
     {
         return $this->belongsTo(Exam::class, 'source_exam_id');
     }
 
+    public function sourceLesson(): BelongsTo
+    {
+        return $this->belongsTo(Lesson::class, 'source_lesson_id');
+    }
+
+    public function sourceMaterial(): BelongsTo
+    {
+        return $this->belongsTo(LearningMaterial::class, 'source_material_id');
+    }
+
     public function isPublished(): bool
     {
         return $this->status === StudyDeckStatus::Published;
+    }
+
+    public function effectivePracticeXp(): int
+    {
+        if ($this->practice_xp !== null) {
+            return max(0, (int) $this->practice_xp);
+        }
+
+        return max(0, (int) config('study.daily.practice_xp', 10));
     }
 
     /** @param  Builder<StudyDeck>  $query */

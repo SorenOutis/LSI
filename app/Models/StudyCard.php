@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\StudyCardType;
 use App\Study\ClozeText;
+use App\Study\StudyDeckAnalytics;
 use Database\Factories\StudyCardFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -37,6 +38,21 @@ class StudyCard extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(function (StudyCard $card): void {
+            if ($card->study_deck_id) {
+                StudyDeckAnalytics::forget((int) $card->study_deck_id);
+            }
+        });
+
+        static::deleted(function (StudyCard $card): void {
+            if ($card->study_deck_id) {
+                StudyDeckAnalytics::forget((int) $card->study_deck_id);
+            }
+        });
+    }
+
     public function deck(): BelongsTo
     {
         return $this->belongsTo(StudyDeck::class, 'study_deck_id');
@@ -58,6 +74,42 @@ class StudyCard extends Model
         $front = (string) $this->front;
 
         return $this->type === StudyCardType::Cloze ? ClozeText::mask($front) : $front;
+    }
+
+    /**
+     * Un-keyed choices shown on the front of multiple-choice review cards so
+     * "which of the following" prompts make sense before flipping.
+     *
+     * @return array<int, array{label: string, text: string}>|null
+     */
+    public function reviewOptions(): ?array
+    {
+        if ($this->type !== StudyCardType::MultipleChoice) {
+            return null;
+        }
+
+        $labels = range('A', 'Z');
+        $options = [];
+
+        foreach (array_values($this->options ?? []) as $index => $option) {
+            if (! is_array($option)) {
+                continue;
+            }
+
+            $text = trim((string) ($option['text'] ?? ''));
+
+            if ($text === '') {
+                continue;
+            }
+
+            $label = trim((string) ($option['label'] ?? ''));
+            $options[] = [
+                'label' => $label !== '' ? $label : ($labels[$index] ?? (string) ($index + 1)),
+                'text' => $text,
+            ];
+        }
+
+        return $options !== [] ? $options : null;
     }
 
     /** Answer shown after reveal for every card type. */

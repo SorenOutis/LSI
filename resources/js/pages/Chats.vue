@@ -1848,6 +1848,24 @@ const confirmDelete = async () => {
 /* ──────────────── Lifecycle ──────────────── */
 
 onMounted(() => {
+    if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const prefill = params.get('prompt');
+
+        if (prefill && prefill.trim() !== '') {
+            activeSession.value = null;
+            messages.value = [];
+            inputMessage.value = prefill.trim();
+            params.delete('prompt');
+            const nextQuery = params.toString();
+            window.history.replaceState(
+                {},
+                '',
+                window.location.pathname + (nextQuery ? `?${nextQuery}` : ''),
+            );
+        }
+    }
+
     if (messages.value.length === 0) {
         scrollToBottom();
     }

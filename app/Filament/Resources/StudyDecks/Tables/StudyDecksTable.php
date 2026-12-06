@@ -12,6 +12,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
@@ -31,11 +32,30 @@ class StudyDecksTable
                     ->badge()
                     ->placeholder('—')
                     ->searchable(),
+                TextColumn::make('category.name')
+                    ->label('Category')
+                    ->badge()
+                    ->placeholder('—')
+                    ->searchable()
+                    ->sortable(),
                 TextColumn::make('cards_count')
                     ->counts('cards')
                     ->label('Cards')
                     ->badge()
                     ->sortable(),
+                TextColumn::make('estimated_minutes')
+                    ->label('Lesson time')
+                    ->suffix(' min')
+                    ->badge()
+                    ->color('gray')
+                    ->sortable(),
+                TextColumn::make('practice_xp')
+                    ->label('Practice XP')
+                    ->badge()
+                    ->state(fn (StudyDeck $record): string => $record->effectivePracticeXp() > 0
+                        ? '+'.$record->effectivePracticeXp().' XP'
+                        : '0 XP')
+                    ->color(fn (StudyDeck $record): string => $record->effectivePracticeXp() > 0 ? 'success' : 'gray'),
                 TextColumn::make('sections_count')
                     ->counts('sections')
                     ->label('Audience')
@@ -46,6 +66,39 @@ class StudyDecksTable
                     ->color(fn (int $state): string => $state > 0 ? 'info' : 'warning'),
                 TextColumn::make('status')
                     ->badge()
+                    ->sortable(),
+                TextColumn::make('source_type')
+                    ->label('Source')
+                    ->badge()
+                    ->formatStateUsing(function (?string $state, StudyDeck $record): string {
+                        $label = match ($state) {
+                            'exam' => 'Exam',
+                            'lesson' => 'Lesson',
+                            'material' => 'Material',
+                            'ai' => 'AI',
+                            default => 'Manual',
+                        };
+
+                        if (in_array($record->generation_status, ['queued', 'running'], true)) {
+                            return $label.' · Generating';
+                        }
+
+                        if ($record->generation_status === 'failed') {
+                            return $label.' · Failed';
+                        }
+
+                        return $label;
+                    })
+                    ->color(fn (?string $state, StudyDeck $record): string => match (true) {
+                        $record->generation_status === 'failed' => 'danger',
+                        in_array($record->generation_status, ['queued', 'running'], true) => 'warning',
+                        $state === 'ai' => 'primary',
+                        $state === 'exam' => 'info',
+                        default => 'gray',
+                    }),
+                ToggleColumn::make('explain_with_echo')
+                    ->label('Explain with Echo')
+                    ->tooltip('Toggle the inline "Explain with Echo" helper for students.')
                     ->sortable(),
                 TextColumn::make('updated_at')
                     ->since()
@@ -62,6 +115,11 @@ class StudyDecksTable
                         ->orderBy('subject')
                         ->pluck('subject', 'subject')
                         ->all()),
+                SelectFilter::make('category')
+                    ->relationship('category', 'name')
+                    ->label('Category')
+                    ->preload()
+                    ->searchable(),
             ])
             ->recordActions([
                 EditAction::make(),

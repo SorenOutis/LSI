@@ -42,6 +42,21 @@ export interface TourStep {
      * back to `target` when the override is absent or missing from the DOM.
      */
     mobileTarget?: string;
+    /**
+     * Optional visual header rendered inside the tour card (screenshot or
+     * compact animated preview). Hidden in mobile bottom-docked mode so the
+     * highlighted target stays visible.
+     */
+    visual?: {
+        kind:
+            | 'study-hub'
+            | 'forecast'
+            | 'review-flip'
+            | 'practice-drill'
+            | 'streak-xp';
+        image?: string;
+        badge?: string;
+    };
 }
 
 export type TourStatus = 'done' | 'skipped';

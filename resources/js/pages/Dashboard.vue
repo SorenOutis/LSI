@@ -14,12 +14,14 @@ import CommandBar from '@/components/dashboard/CommandBar.vue';
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue';
 import MobileDashboard from '@/components/dashboard/MobileDashboard.vue';
 import ProgressCard from '@/components/dashboard/ProgressCard.vue';
+import ResumeLearningCard from '@/components/dashboard/ResumeLearningCard.vue';
 import StreakCalendarModal from '@/components/dashboard/StreakCalendarModal.vue';
 import StudyTodayCard from '@/components/dashboard/StudyTodayCard.vue';
 import TodayPanel from '@/components/dashboard/TodayPanel.vue';
 import type { TodayTask } from '@/components/dashboard/TodayPanel.vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
 import ImprovedLeaderboard from '@/components/ImprovedLeaderboard.vue';
+import StudentV2WelcomeModal from '@/components/onboarding/StudentV2WelcomeModal.vue';
 import OnboardingTour from '@/components/OnboardingTour.vue';
 import ResponsiveModal from '@/components/ResponsiveModal.vue';
 import SectionSelectionModal from '@/components/SectionSelectionModal.vue';
@@ -29,7 +31,11 @@ import { useLoader } from '@/composables/useLoader';
 import { useMobile } from '@/composables/useMobile';
 import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { getTourStatus, resetTourStatus } from '@/lib/onboarding';
+import {
+    getTourStatus,
+    resetTourStatus,
+    setTourStatus,
+} from '@/lib/onboarding';
 import type { TourStep } from '@/lib/onboarding';
 import { hasPageMountedBefore } from '@/lib/page-mount-state';
 import { logout } from '@/routes';
@@ -323,6 +329,17 @@ const dashboardTourSteps: TourStep[] = [
         body: 'A personalized greeting with your rank, level and announcements from your teachers. It refreshes automatically.',
     },
     {
+        id: 'study',
+        target: 'dashboard-study',
+        title: 'Today’s study queue',
+        body: 'New in v2: jump straight into spaced-repetition flashcards and risk-free practice drills. Reviewing cards earns Study XP and keeps your streak moving.',
+        visual: {
+            kind: 'study-hub',
+            image: '/images/onboarding/study-hub.png',
+            badge: 'New in v2',
+        },
+    },
+    {
         id: 'today',
         target: 'dashboard-today',
         title: 'Today at a glance',
@@ -473,6 +490,13 @@ const props = defineProps<{
             new: number;
         }[];
     };
+    resumeLearning?: {
+        course: { id: number; name: string };
+        lesson: { id: number; title: string; url: string };
+        item: { title: string; type_label: string } | null;
+        completed_lessons: number;
+        total_lessons: number;
+    } | null;
     userStats: {
         totalXP: number;
         level: number;
@@ -538,10 +562,61 @@ dashboardTourPending.value =
         page.props.onboarding,
     ) === null;
 
-// The tour waits for boot + the section flow, and never runs for banned users.
-const tourCanStart = computed(
-    () => isBooted.value && !isBanned.value && claimPromptReady.value,
+const tourReplayArmedInit =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('tour') === 'replay';
+const welcomeReplayArmed =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('welcome') === 'replay';
+
+if (welcomeReplayArmed && typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    params.delete('welcome');
+    const query = params.toString();
+    window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+    );
+}
+
+const showWelcomeV2Modal = ref(false);
+const welcomeV2Pending = ref(
+    typeof window !== 'undefined' &&
+        !tourReplayArmedInit &&
+        (welcomeReplayArmed ||
+            getTourStatus(
+                'welcome-v2',
+                page.props.auth.user?.public_id ?? '',
+                page.props.onboarding,
+            ) === null),
 );
+
+const chatsEnabled = computed(
+    () => page.props.studentPageControls?.pages?.chats?.mode !== 'disabled',
+);
+
+// The tour waits for boot + the section flow + the v2 welcome showcase, and
+// never runs for banned users.
+const tourCanStart = computed(
+    () =>
+        isBooted.value &&
+        !isBanned.value &&
+        claimPromptReady.value &&
+        !welcomeV2Pending.value &&
+        !showWelcomeV2Modal.value,
+);
+
+const resolveWelcomeV2 = (status: 'done' | 'skipped'): void => {
+    showWelcomeV2Modal.value = false;
+    welcomeV2Pending.value = false;
+    setTourStatus('welcome-v2', status, page.props.auth.user?.public_id ?? '');
+};
+
+const exploreStudyFromWelcome = (): void => {
+    resolveWelcomeV2('done');
+    router.visit('/study');
+};
 
 // ─── Claim → Echo sequencing ───────────────────────────────────────────────
 // The daily-claim auto-prompt must run first (when present), then the Echo
@@ -571,6 +646,8 @@ const needsClaimFirst = computed(
     () =>
         isMdUp.value &&
         claimPromptReady.value &&
+        !welcomeV2Pending.value &&
+        !showWelcomeV2Modal.value &&
         !dashboardTourPending.value &&
         !isTourActive.value &&
         Boolean(props.claimXp.showPrompt && props.claimXp.canClaim) &&
@@ -579,8 +656,11 @@ const needsClaimFirst = computed(
 
 const foxWelcomeCanOpen = computed(
     () =>
+        chatsEnabled.value &&
         isBooted.value &&
         !isBanned.value &&
+        !welcomeV2Pending.value &&
+        !showWelcomeV2Modal.value &&
         !dashboardTourPending.value &&
         !isTourActive.value &&
         claimPromptReady.value &&
@@ -644,7 +724,9 @@ watch(
         if (ok && tourReplayArmed) {
             tourReplayArmed = false;
             resetTourStatus('dashboard', page.props.auth.user?.public_id ?? '');
-            tourRef.value?.begin();
+            window.setTimeout(() => {
+                tourRef.value?.begin();
+            }, 600);
         }
     },
     { immediate: true },
@@ -670,6 +752,8 @@ const claimXpForPrompt = computed(() => ({
     ...props.claimXp,
     showPrompt:
         claimPromptReady.value &&
+        !welcomeV2Pending.value &&
+        !showWelcomeV2Modal.value &&
         !dashboardTourPending.value &&
         !isTourActive.value &&
         !showFoxWelcomeModal.value &&
@@ -870,8 +954,33 @@ watch(
 );
 
 watch(
+    [isBooted, isBanned, claimPromptReady, showSectionModal, welcomeV2Pending],
+    () => {
+        if (
+            isBooted.value &&
+            !isBanned.value &&
+            claimPromptReady.value &&
+            !showSectionModal.value &&
+            welcomeV2Pending.value &&
+            !showWelcomeV2Modal.value
+        ) {
+            if (welcomeReplayArmed) {
+                resetTourStatus(
+                    'welcome-v2',
+                    page.props.auth.user?.public_id ?? '',
+                );
+            }
+            showWelcomeV2Modal.value = true;
+        }
+    },
+    { immediate: true },
+);
+
+watch(
     [
         isBooted,
+        welcomeV2Pending,
+        showWelcomeV2Modal,
         dashboardTourPending,
         isTourActive,
         claimPromptReady,
@@ -1000,6 +1109,7 @@ const handleLogout = () => {
                 :is-refreshing="isRefreshing"
                 :today-tasks="todayTasks"
                 :study-today="props.studyToday"
+                :resume-learning="props.resumeLearning ?? undefined"
                 :claim-xp="claimXpForPrompt"
                 :bonus-xp="props.bonusXp"
                 :stats-breakdown="props.statsBreakdown"
@@ -1056,8 +1166,15 @@ const handleLogout = () => {
                     @prompt-close="handleClaimPromptClose"
                 />
 
+                <ResumeLearningCard
+                    v-if="props.resumeLearning"
+                    data-testid="resume-learning-card"
+                    :resume="props.resumeLearning"
+                />
+
                 <StudyTodayCard
                     v-if="props.studyToday"
+                    data-tour="dashboard-study"
                     :study="props.studyToday"
                 />
 
@@ -1243,6 +1360,15 @@ const handleLogout = () => {
             :user-xp="userStats.totalXP"
             :restore="props.streakRestore ?? null"
             @close="showStreakCalendar = false"
+        />
+
+        <!-- LSI v2 visual feature showcase (runs once per account, replayable via ?welcome=replay) -->
+        <StudentV2WelcomeModal
+            :open="showWelcomeV2Modal"
+            :user-name="userName"
+            @finish="resolveWelcomeV2('done')"
+            @skip="resolveWelcomeV2('skipped')"
+            @explore-study="exploreStudyFromWelcome"
         />
 
         <!-- First-visit walkthrough (per user, per device) -->

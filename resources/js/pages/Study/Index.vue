@@ -1,29 +1,51 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     ArrowRight,
     BookOpenCheck,
     CalendarClock,
+    Clock,
+    Compass,
     Flame,
     Layers,
     Search,
     Sparkles,
     Target,
 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
+import StudentV2WelcomeModal from '@/components/onboarding/StudentV2WelcomeModal.vue';
+import OnboardingTour from '@/components/OnboardingTour.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import {
+    getTourStatus,
+    resetTourStatus,
+    setTourStatus,
+} from '@/lib/onboarding';
+import type { TourStep } from '@/lib/onboarding';
 import { dashboard } from '@/routes';
 import {
     index as studyIndex,
     session as studySession,
     show as studyShow,
+    start as studyStart,
 } from '@/routes/study';
+import { start as studyLearnStart } from '@/routes/study/learn';
 import type { BreadcrumbItem } from '@/types';
 
 interface DeckSection {
     id: number;
     name: string;
+}
+
+interface DeckCategory {
+    id: number;
+    name: string;
+    slug: string;
+}
+
+interface DeckCategoryOption extends DeckCategory {
+    decks_count: number;
 }
 
 interface Deck {
@@ -32,6 +54,8 @@ interface Deck {
     slug: string;
     description: string | null;
     subject: string | null;
+    estimated_minutes: number;
+    category: DeckCategory | null;
     cards_count: number;
     new_count: number;
     due_count: number;
@@ -61,15 +85,129 @@ interface Mastery {
 const props = defineProps<{
     decks: Deck[];
     subjects: string[];
-    filters: { search: string; subject: string };
+    categories: DeckCategoryOption[];
+    filters: { search: string; subject: string; category: string };
     totals: { decks: number; due: number; new: number; limited: boolean };
     forecast: ForecastDay[];
     mastery: Mastery;
     streak: number;
 }>();
 
+const page = usePage();
 const search = ref(props.filters.search);
 const subject = ref(props.filters.subject);
+const category = ref(props.filters.category ?? '');
+const showWelcomeShowcase = ref(false);
+const studyTourRef = ref<InstanceType<typeof OnboardingTour> | null>(null);
+
+const studyTourSteps: TourStep[] = [
+    {
+        id: 'study-welcome',
+        title: '1. Start in Study Hub',
+        body: 'Review flashcards a few minutes a day so knowledge sticks before exams. Pick any assigned deck to begin.',
+        visual: {
+            kind: 'study-hub',
+            image: '/images/onboarding/study-hub.png',
+        },
+    },
+    {
+        id: 'study-stats',
+        target: 'study-stats',
+        mobileTarget: 'study-mobile-header',
+        title: '2. Open a deck & pick your mode',
+        body: 'See cards due now, your Study Streak, and mastery %. Inside each deck you can choose Spaced Review or Practice Mode.',
+        visual: {
+            kind: 'study-hub',
+            image: '/images/onboarding/study-deck.png',
+        },
+    },
+    {
+        id: 'study-forecast',
+        target: 'study-forecast',
+        title: '3. Flip & rate recall in Spaced Review',
+        body: 'Reveal each answer and rate Again, Hard, Good, or Easy. Your 7-day forecast adjusts automatically as you master cards.',
+        visual: {
+            kind: 'review-flip',
+            image: '/images/onboarding/study-session.png',
+        },
+    },
+    {
+        id: 'study-decks',
+        target: 'study-decks',
+        title: '4. Drill weak spots in Practice Mode',
+        body: 'Take auto-graded Practice quizzes ordered weakest-cards-first with one-click retry on missed items and zero schedule risk.',
+        visual: {
+            kind: 'practice-drill',
+            image: '/images/onboarding/study-practice.png',
+        },
+    },
+];
+
+const tourReplayInit =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('tour') === 'replay';
+const studyWelcomeReplayInit =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('welcome') === 'replay';
+
+const studyWelcomePending = ref(
+    typeof window !== 'undefined' &&
+        !tourReplayInit &&
+        (studyWelcomeReplayInit ||
+            getTourStatus(
+                'study-welcome',
+                page.props.auth.user?.public_id ?? '',
+                page.props.onboarding,
+            ) === null),
+);
+
+const resolveStudyWelcome = (status: 'done' | 'skipped'): void => {
+    showWelcomeShowcase.value = false;
+    studyWelcomePending.value = false;
+    setTourStatus(
+        'study-welcome',
+        status,
+        page.props.auth.user?.public_id ?? '',
+    );
+};
+
+const replayStudyTour = (): void => {
+    resetTourStatus('study', page.props.auth.user?.public_id ?? '');
+    studyTourRef.value?.begin();
+};
+
+onMounted(() => {
+    if (typeof window === 'undefined') return;
+
+    if (tourReplayInit) {
+        const params = new URLSearchParams(window.location.search);
+        params.delete('tour');
+        const query = params.toString();
+        window.history.replaceState(
+            null,
+            '',
+            `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+        );
+        replayStudyTour();
+        return;
+    }
+
+    if (studyWelcomeReplayInit) {
+        const params = new URLSearchParams(window.location.search);
+        params.delete('welcome');
+        const query = params.toString();
+        window.history.replaceState(
+            null,
+            '',
+            `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+        );
+        resetTourStatus('study-welcome', page.props.auth.user?.public_id ?? '');
+    }
+
+    if (studyWelcomePending.value) {
+        showWelcomeShowcase.value = true;
+    }
+});
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
@@ -77,12 +215,19 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 const hasCards = (deck: Deck): boolean => deck.available_count > 0;
+const hasForecastReviews = computed(() =>
+    props.forecast.some((day) => day.count > 0),
+);
 const forecastMax = computed(() =>
     Math.max(1, ...props.forecast.map((day) => day.count)),
 );
 const isFiltered = computed(
-    () => search.value.trim() !== '' || subject.value !== '',
+    () =>
+        search.value.trim() !== '' ||
+        subject.value !== '' ||
+        category.value !== '',
 );
+const hasDecks = computed(() => props.decks.length > 0);
 
 const applyFilters = (): void => {
     router.get(
@@ -90,24 +235,26 @@ const applyFilters = (): void => {
         {
             search: search.value.trim() || undefined,
             subject: subject.value || undefined,
+            category: category.value || undefined,
         },
         { preserveState: true, replace: true },
     );
 };
 
-const clearFilters = (): void => {
-    search.value = '';
-    subject.value = '';
+const selectCategory = (slug: string): void => {
+    category.value = slug;
     applyFilters();
 };
 
-const barHeight = (count: number): string => {
-    if (count === 0) {
-        return '6%';
-    }
-
-    return `${Math.max(12, Math.round((count / forecastMax.value) * 100))}%`;
+const clearFilters = (): void => {
+    search.value = '';
+    subject.value = '';
+    category.value = '';
+    applyFilters();
 };
+
+const barHeight = (count: number): string =>
+    `${Math.max(12, Math.round((count / forecastMax.value) * 100))}%`;
 </script>
 
 <template>
@@ -118,7 +265,7 @@ const barHeight = (count: number): string => {
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
             <div class="mx-auto w-full max-w-6xl">
-                <section class="md:hidden">
+                <section data-tour="study-mobile-header" class="md:hidden">
                     <FoxCompanion
                         class="min-w-0 flex-1"
                         mascot="library"
@@ -137,6 +284,26 @@ const barHeight = (count: number): string => {
                         Review a few cards a day. Cards you find hard come back
                         sooner, cards you know wait longer.
                     </p>
+                    <div class="mt-2.5 flex items-center gap-2">
+                        <button
+                            type="button"
+                            data-testid="study-mobile-open-whats-new"
+                            class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 ease-out hover:bg-muted active:scale-[0.97]"
+                            @click="showWelcomeShowcase = true"
+                        >
+                            How it works
+                        </button>
+                        <button
+                            v-if="hasDecks"
+                            type="button"
+                            data-testid="study-mobile-replay-tour"
+                            class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 ease-out hover:bg-muted hover:text-foreground active:scale-[0.97]"
+                            @click="replayStudyTour"
+                        >
+                            <Compass class="h-3.5 w-3.5" />
+                            Tour
+                        </button>
+                    </div>
                 </section>
 
                 <header
@@ -146,45 +313,72 @@ const barHeight = (count: number): string => {
                         class="pointer-events-none absolute -top-24 -right-16 h-48 w-48 rounded-full bg-primary/10 blur-3xl"
                     ></div>
                     <div class="relative flex flex-col gap-3">
-                        <FoxCompanion
-                            class="min-w-0"
-                            mascot="library"
-                            :size="120"
-                            message="Small steps, stronger recall."
-                            label="Show study fox message"
-                            compact
-                            :initially-open="false"
+                        <div
+                            class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
                         >
-                            <div class="min-w-0">
-                                <div class="flex items-center gap-3">
-                                    <span
-                                        class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                            <FoxCompanion
+                                class="min-w-0"
+                                mascot="library"
+                                :size="120"
+                                message="Small steps, stronger recall."
+                                label="Show study fox message"
+                                compact
+                                :initially-open="false"
+                            >
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-3">
+                                        <span
+                                            class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                                        >
+                                            <Layers class="h-5 w-5" />
+                                        </span>
+                                        <span
+                                            class="text-[10px] font-black tracking-[0.3em] text-primary/60 uppercase"
+                                            >Spaced review</span
+                                        >
+                                    </div>
+                                    <h1
+                                        class="text-xl font-black tracking-tight sm:text-2xl md:text-3xl"
                                     >
-                                        <Layers class="h-5 w-5" />
-                                    </span>
-                                    <span
-                                        class="text-[10px] font-black tracking-[0.3em] text-primary/60 uppercase"
-                                        >Spaced review</span
+                                        Study
+                                    </h1>
+                                    <p
+                                        class="max-w-2xl text-sm leading-relaxed text-muted-foreground"
                                     >
+                                        Review a few cards a day. Cards you find
+                                        hard come back sooner, cards you know
+                                        wait longer.
+                                    </p>
                                 </div>
-                                <h1
-                                    class="text-xl font-black tracking-tight sm:text-2xl md:text-3xl"
+                            </FoxCompanion>
+
+                            <div class="flex shrink-0 items-center gap-2">
+                                <button
+                                    type="button"
+                                    data-testid="study-open-whats-new"
+                                    class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 ease-out hover:bg-muted active:scale-[0.97]"
+                                    @click="showWelcomeShowcase = true"
                                 >
-                                    Study
-                                </h1>
-                                <p
-                                    class="max-w-2xl text-sm leading-relaxed text-muted-foreground"
+                                    How it works
+                                </button>
+                                <button
+                                    v-if="hasDecks"
+                                    type="button"
+                                    data-testid="study-replay-tour"
+                                    class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 ease-out hover:bg-muted hover:text-foreground active:scale-[0.97]"
+                                    @click="replayStudyTour"
                                 >
-                                    Review a few cards a day. Cards you find
-                                    hard come back sooner, cards you know wait
-                                    longer.
-                                </p>
+                                    <Compass class="h-3.5 w-3.5" />
+                                    Tour
+                                </button>
                             </div>
-                        </FoxCompanion>
+                        </div>
                     </div>
                 </header>
 
                 <section
+                    v-if="hasDecks"
+                    data-tour="study-stats"
                     class="mt-3 hidden grid-cols-2 gap-2 sm:mt-5 sm:gap-3 md:grid lg:grid-cols-4"
                 >
                     <div
@@ -246,7 +440,7 @@ const barHeight = (count: number): string => {
                             <p
                                 class="truncate text-[11px] leading-tight font-semibold text-muted-foreground sm:text-xs"
                             >
-                                Day streak
+                                Study streak
                             </p>
                         </div>
                     </div>
@@ -274,6 +468,8 @@ const barHeight = (count: number): string => {
                 </section>
 
                 <section
+                    v-if="hasDecks"
+                    data-tour="study-forecast"
                     class="mt-3 grid gap-3 sm:mt-5 lg:grid-cols-[1.6fr_1fr]"
                 >
                     <div class="surface-card p-4 sm:p-5">
@@ -295,7 +491,12 @@ const barHeight = (count: number): string => {
                             </span>
                         </div>
 
-                        <div class="mt-4 grid grid-cols-7 gap-1.5">
+                        <div
+                            v-if="hasForecastReviews"
+                            class="mt-4 grid grid-cols-7 gap-1.5"
+                            role="group"
+                            aria-label="Review cards due over the next seven days"
+                        >
                             <div
                                 v-for="day in props.forecast"
                                 :key="day.date"
@@ -310,7 +511,8 @@ const barHeight = (count: number): string => {
                                     class="flex h-20 w-full items-end overflow-hidden rounded-lg bg-muted/50"
                                 >
                                     <div
-                                        class="w-full rounded-lg bg-primary/70 transition-[height]"
+                                        v-if="day.count > 0"
+                                        class="w-full rounded-lg bg-primary/70 transition-[height] motion-reduce:transition-none"
                                         :style="{
                                             height: barHeight(day.count),
                                         }"
@@ -320,6 +522,21 @@ const barHeight = (count: number): string => {
                                     class="w-full truncate text-center text-[10px] font-semibold text-muted-foreground"
                                     >{{ day.label }}</span
                                 >
+                            </div>
+                        </div>
+                        <div
+                            v-else
+                            class="mt-4 flex min-h-20 items-center rounded-xl bg-muted/40 px-4 py-3"
+                            role="status"
+                        >
+                            <div>
+                                <p class="text-sm font-semibold">
+                                    No reviews scheduled yet
+                                </p>
+                                <p class="mt-1 text-xs text-muted-foreground">
+                                    Start learning a deck to build your review
+                                    forecast.
+                                </p>
                             </div>
                         </div>
                     </div>
@@ -357,7 +574,7 @@ const barHeight = (count: number): string => {
                                 class="mt-3 h-2.5 overflow-hidden rounded-full bg-muted"
                             >
                                 <div
-                                    class="h-full rounded-full bg-primary transition-[width]"
+                                    class="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none"
                                     :style="{
                                         width: `${props.mastery.percent}%`,
                                     }"
@@ -371,7 +588,52 @@ const barHeight = (count: number): string => {
                     </div>
                 </section>
 
+                <div
+                    v-if="props.categories.length"
+                    data-tour="study-categories"
+                    class="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1 sm:mt-5"
+                >
+                    <button
+                        type="button"
+                        class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition"
+                        :class="
+                            category === ''
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-border bg-card text-muted-foreground hover:bg-muted'
+                        "
+                        :aria-pressed="category === ''"
+                        @click="selectCategory('')"
+                    >
+                        All categories
+                    </button>
+                    <button
+                        v-for="item in props.categories"
+                        :key="item.id"
+                        type="button"
+                        class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition"
+                        :class="
+                            category === item.slug
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-border bg-card text-muted-foreground hover:bg-muted'
+                        "
+                        :aria-pressed="category === item.slug"
+                        @click="selectCategory(item.slug)"
+                    >
+                        {{ item.name }}
+                        <span
+                            class="rounded-full px-1.5 text-[10px] font-black"
+                            :class="
+                                category === item.slug
+                                    ? 'bg-primary-foreground/20'
+                                    : 'bg-muted'
+                            "
+                            >{{ item.decks_count }}</span
+                        >
+                    </button>
+                </div>
+
                 <form
+                    v-if="hasDecks || isFiltered"
                     class="mt-3 flex flex-col gap-2 sm:mt-5 sm:flex-row sm:items-center"
                     @submit.prevent="applyFilters"
                 >
@@ -434,14 +696,14 @@ const barHeight = (count: number): string => {
                             {{
                                 isFiltered
                                     ? 'No matching decks'
-                                    : 'No decks yet'
+                                    : 'No study decks available yet'
                             }}
                         </p>
                         <p class="max-w-sm text-sm text-muted-foreground">
                             {{
                                 isFiltered
                                     ? 'Try a different search or subject.'
-                                    : 'Your teachers have not published a study deck for your sections yet. Check back soon.'
+                                    : 'When your instructor shares a study deck with your section, it will appear here.'
                             }}
                         </p>
                         <button
@@ -457,6 +719,7 @@ const barHeight = (count: number): string => {
 
                 <section
                     v-else
+                    data-tour="study-decks"
                     class="mt-4 grid grid-cols-1 gap-3 sm:mt-5 sm:gap-4 md:grid-cols-2"
                 >
                     <article
@@ -480,6 +743,12 @@ const barHeight = (count: number): string => {
                                     >
                                         {{ deck.subject }}
                                     </span>
+                                    <span
+                                        v-if="deck.category"
+                                        class="rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-bold text-muted-foreground"
+                                    >
+                                        {{ deck.category.name }}
+                                    </span>
                                 </div>
                                 <p
                                     v-if="deck.sections.length"
@@ -498,11 +767,19 @@ const barHeight = (count: number): string => {
                                     Open to everyone
                                 </p>
                             </div>
-                            <span
-                                class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[11px] font-bold text-muted-foreground"
-                            >
-                                {{ deck.cards_count }} cards
-                            </span>
+                            <div class="flex shrink-0 flex-col items-end gap-1">
+                                <span
+                                    class="rounded-full bg-muted px-2.5 py-1 text-[11px] font-bold text-muted-foreground"
+                                >
+                                    {{ deck.cards_count }} cards
+                                </span>
+                                <span
+                                    class="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground"
+                                >
+                                    <Clock class="h-3 w-3" />
+                                    {{ deck.estimated_minutes }} min
+                                </span>
+                            </div>
                         </div>
 
                         <p
@@ -552,20 +829,64 @@ const barHeight = (count: number): string => {
                                 Continue
                                 <ArrowRight class="h-4 w-4" />
                             </Link>
+                            <button
+                                v-else-if="deck.new_count > 0"
+                                type="button"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                @click="
+                                    router.post(studyLearnStart(deck.id).url)
+                                "
+                            >
+                                Start learning
+                                <ArrowRight class="h-4 w-4" />
+                            </button>
+                            <button
+                                v-else-if="deck.due_count > 0"
+                                type="button"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                @click="router.post(studyStart(deck.id).url)"
+                            >
+                                Start review
+                                <ArrowRight class="h-4 w-4" />
+                            </button>
                             <Link
+                                v-else
+                                :href="studyShow(deck.id).url"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                            >
+                                Open deck
+                                <ArrowRight class="h-4 w-4" />
+                            </Link>
+                            <Link
+                                v-if="
+                                    deck.active_session_id ||
+                                    deck.new_count > 0 ||
+                                    deck.due_count > 0
+                                "
                                 :href="studyShow(deck.id).url"
                                 class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-3.5 text-sm font-bold hover:bg-muted"
                             >
-                                {{
-                                    deck.active_session_id
-                                        ? 'Deck overview'
-                                        : 'Open deck'
-                                }}
+                                Overview
                             </Link>
                         </div>
                     </article>
                 </section>
             </div>
         </div>
+
+        <StudentV2WelcomeModal
+            mode="study"
+            :open="showWelcomeShowcase"
+            :user-name="page.props.auth.user?.name"
+            @finish="resolveStudyWelcome('done')"
+            @skip="resolveStudyWelcome('skipped')"
+        />
+
+        <OnboardingTour
+            ref="studyTourRef"
+            tour-id="study"
+            :steps="studyTourSteps"
+            :can-start="!showWelcomeShowcase && !studyWelcomePending"
+        />
     </AppLayout>
 </template>

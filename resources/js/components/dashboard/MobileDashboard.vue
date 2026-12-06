@@ -15,6 +15,7 @@ import { computed, ref } from 'vue';
 import CurtainWipeOverlay from '@/components/common/CurtainWipeOverlay.vue';
 import ClaimXpButton from '@/components/dashboard/ClaimXpButton.vue';
 import LevelProgressCard from '@/components/dashboard/LevelProgressCard.vue';
+import ResumeLearningCard from '@/components/dashboard/ResumeLearningCard.vue';
 import StreakCard from '@/components/dashboard/StreakCard.vue';
 import StudyTodayCard from '@/components/dashboard/StudyTodayCard.vue';
 import TodayPanel from '@/components/dashboard/TodayPanel.vue';
@@ -116,6 +117,13 @@ const props = withDefaults(
                 new: number;
             }[];
         };
+        resumeLearning?: {
+            course: { id: number; name: string };
+            lesson: { id: number; title: string; url: string };
+            item: { title: string; type_label: string } | null;
+            completed_lessons: number;
+            total_lessons: number;
+        } | null;
         claimXp: ClaimXp;
         bonusXp?: ClaimXp;
         statsBreakdown?: {
@@ -158,6 +166,7 @@ const props = withDefaults(
         profileHref: undefined,
         bonusXp: undefined,
         studyToday: undefined,
+        resumeLearning: undefined,
         statsBreakdown: undefined,
         xpHistory: undefined,
         loginDates: () => [],
@@ -395,8 +404,16 @@ const seasonDateLabel = computed(() => {
             </button>
         </section>
 
+        <ResumeLearningCard
+            v-if="resumeLearning"
+            class="mobile-dashboard-study"
+            data-testid="resume-learning-card"
+            :resume="resumeLearning"
+        />
+
         <StudyTodayCard
             v-if="studyToday"
+            data-tour="dashboard-study"
             class="mobile-dashboard-study"
             :study="studyToday"
         />

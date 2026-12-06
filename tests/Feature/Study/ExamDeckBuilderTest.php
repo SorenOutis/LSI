@@ -4,6 +4,7 @@ use App\Enums\StudyCardType;
 use App\Enums\StudyDeckStatus;
 use App\Models\Exam;
 use App\Models\ExamPart;
+use App\Models\ExamSet;
 use App\Models\Season;
 use App\Models\Section;
 use App\Models\StudyCard;
@@ -110,4 +111,60 @@ it('fails when only non-gradable questions exist', function () {
 
     expect(fn () => app(ExamDeckBuilder::class)->build($exam, null, $this->admin))
         ->toThrow(DomainException::class, 'no multiple-choice');
+});
+
+it('converts single-blank fill-in-the-blanks to identification and multi-blank to cloze', function () {
+    $exam = Exam::factory()->closed()->create();
+    ExamPart::factory()->forExam($exam)->fillInBlanks([
+        ['answer' => 'DHCP', 'accepted_answers' => ['Dynamic Host Configuration Protocol'], 'points' => 1],
+    ])->create([
+        'questions' => [[
+            'text' => 'The [blank] protocol assigns IP addresses dynamically.',
+            'type' => 'fill_in_blanks',
+            'points' => 1,
+            'blanks' => [
+                ['answer' => 'DHCP', 'accepted_answers' => ['Dynamic Host Configuration Protocol'], 'points' => 1],
+            ],
+        ]],
+    ]);
+    ExamPart::factory()->forExam($exam)->fillInBlanks([
+        ['answer' => '32', 'accepted_answers' => ['32 bits'], 'points' => 1],
+        ['answer' => '128', 'accepted_answers' => ['128 bits'], 'points' => 1],
+    ])->create([
+        'questions' => [[
+            'text' => 'An IPv4 address has [blank] bits while IPv6 has [blank] bits.',
+            'type' => 'fill_in_blanks',
+            'points' => 2,
+            'blanks' => [
+                ['answer' => '32', 'accepted_answers' => ['32 bits'], 'points' => 1],
+                ['answer' => '128', 'accepted_answers' => ['128 bits'], 'points' => 1],
+            ],
+        ]],
+    ]);
+
+    $result = app(ExamDeckBuilder::class)->build($exam, null, $this->admin);
+    $cards = $result['deck']->cards()->orderBy('position')->get();
+
+    expect($result['created'])->toBe(2)
+        ->and($cards[0]->type)->toBe(StudyCardType::Identification)
+        ->and($cards[0]->front)->toBe('The _____ protocol assigns IP addresses dynamically.')
+        ->and($cards[0]->back)->toBe('DHCP')
+        ->and($cards[0]->answer_text)->toBe('DHCP|Dynamic Host Configuration Protocol')
+        ->and($cards[1]->type)->toBe(StudyCardType::Cloze)
+        ->and($cards[1]->front)->toBe('An IPv4 address has {{c1::32}} bits while IPv6 has {{c2::128}} bits.')
+        ->and($cards[1]->promptText())->toBe('An IPv4 address has [...] bits while IPv6 has [...] bits.')
+        ->and($cards[1]->answerText())->toBe('An IPv4 address has 32 bits while IPv6 has 128 bits.');
+});
+
+it('limits the build to one exam set when requested', function () {
+    $exam = Exam::factory()->closed()->create();
+    $setA = ExamSet::create(['exam_id' => $exam->id, 'title' => 'Set A', 'sort_order' => 0]);
+    $setB = ExamSet::create(['exam_id' => $exam->id, 'title' => 'Set B', 'sort_order' => 1]);
+
+    ExamPart::factory()->forSet($setA)->multipleChoice(1)->create();
+    ExamPart::factory()->forSet($setB)->multipleChoice(2)->create();
+
+    $result = app(ExamDeckBuilder::class)->build($exam, null, $this->admin, null, $setA->id);
+
+    expect($result['created'])->toBe(1);
 });

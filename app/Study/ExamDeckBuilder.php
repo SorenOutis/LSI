@@ -2,12 +2,14 @@
 
 namespace App\Study;
 
+use App\Enums\QuestionType;
 use App\Enums\StudyCardType;
 use App\Enums\StudyDeckStatus;
 use App\Models\Exam;
 use App\Models\StudyCard;
 use App\Models\StudyDeck;
 use App\Models\User;
+use App\Support\QuestionGrader;
 use DomainException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +29,7 @@ final class ExamDeckBuilder
      *
      * @throws DomainException when the exam is still open or has nothing usable
      */
-    public function build(Exam $exam, ?int $examPartId, User $admin, ?string $title = null): array
+    public function build(Exam $exam, ?int $examPartId, User $admin, ?string $title = null, ?int $examSetId = null): array
     {
         if ($exam->status === 'published' && ! $exam->hasEnded()) {
             throw new DomainException('This exam is still open. Close it or wait for its window to end before building a deck from it.');
@@ -35,6 +37,9 @@ final class ExamDeckBuilder
 
         $parts = $exam->parts()
             ->when($examPartId !== null, fn ($query) => $query->whereKey($examPartId))
+            ->when($examPartId === null && $examSetId !== null, fn ($query) => $query->where('exam_set_id', $examSetId))
+            ->orderBy('exam_set_id')
+            ->orderBy('sort_order')
             ->get();
 
         if ($parts->isEmpty()) {
@@ -66,7 +71,7 @@ final class ExamDeckBuilder
         }
 
         if ($cards === []) {
-            throw new DomainException('This exam has no multiple-choice, true / false or identification questions to convert.');
+            throw new DomainException('This exam has no multiple-choice, true / false, identification, or fill-in-the-blanks questions to convert.');
         }
 
         return DB::transaction(function () use ($exam, $admin, $title, $cards, $skipped): array {
@@ -98,15 +103,20 @@ final class ExamDeckBuilder
      */
     private function cardFromQuestion(array $question, string $partType): ?array
     {
-        $type = StudyCardType::tryFrom((string) ($question['type'] ?? $partType));
-
-        if ($type === null) {
-            return null;
-        }
-
+        $rawType = strtolower(trim((string) ($question['type'] ?? $partType)));
         $front = trim((string) ($question['text'] ?? ''));
 
         if ($front === '') {
+            return null;
+        }
+
+        if ($rawType === QuestionType::FillInBlanks->value) {
+            return $this->fillInBlanksCard($front, $question);
+        }
+
+        $type = StudyCardType::tryFrom($rawType);
+
+        if ($type === null) {
             return null;
         }
 
@@ -116,6 +126,69 @@ final class ExamDeckBuilder
             StudyCardType::Identification => $this->identificationCard($front, $question),
             default => null,
         };
+    }
+
+    /**
+     * Single-blank questions become auto-graded identification cards so they
+     * work in both spaced review and practice; multi-blank questions become
+     * cloze cards with {{c1::...}} placeholders.
+     *
+     * @param  array<string, mixed>  $question
+     * @return array<string, mixed>|null
+     */
+    private function fillInBlanksCard(string $front, array $question): ?array
+    {
+        $blanks = QuestionGrader::blanks($question);
+
+        if ($blanks === []) {
+            return null;
+        }
+
+        if (count($blanks) === 1) {
+            $prompt = preg_match(QuestionGrader::BLANK_PATTERN, $front)
+                ? (string) preg_replace(QuestionGrader::BLANK_PATTERN, '_____', $front, 1)
+                : $front;
+            $accepted = array_values(array_unique([$blanks[0]['answer'], ...$blanks[0]['accepted']]));
+
+            return [
+                'type' => StudyCardType::Identification,
+                'front' => $prompt,
+                'back' => $blanks[0]['answer'],
+                'options' => null,
+                'answer_text' => implode('|', $accepted),
+            ];
+        }
+
+        $index = 0;
+        $clozeFront = (string) preg_replace_callback(
+            QuestionGrader::BLANK_PATTERN,
+            static function (array $matches) use (&$index, $blanks): string {
+                if (! isset($blanks[$index])) {
+                    return $matches[0];
+                }
+
+                $number = $index + 1;
+                $answer = $blanks[$index]['answer'];
+                $index++;
+
+                return "{{c{$number}::{$answer}}}";
+            },
+            $front,
+        );
+
+        while ($index < count($blanks)) {
+            $number = $index + 1;
+            $clozeFront .= " {{c{$number}::{$blanks[$index]['answer']}}}";
+            $index++;
+        }
+
+        return [
+            'type' => StudyCardType::Cloze,
+            'front' => trim($clozeFront),
+            'back' => null,
+            'options' => null,
+            'answer_text' => null,
+        ];
     }
 
     /**

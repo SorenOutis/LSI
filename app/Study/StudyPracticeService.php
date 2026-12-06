@@ -83,6 +83,7 @@ class StudyPracticeService
                 'cards_total' => $cardIds->count(),
                 'cards_completed' => 0,
                 'cards_correct' => 0,
+                'xp_awarded' => 0,
                 'started_at' => $now,
                 'last_activity_at' => $now,
                 'expires_at' => $now->addHours(max(1, (int) config('study.session_ttl_hours', 24))),
@@ -116,6 +117,7 @@ class StudyPracticeService
 
                 return [
                     'id' => $item->id,
+                    'study_card_id' => $card->id,
                     'type' => $card->type->value,
                     'type_label' => $card->type->label(),
                     'front' => $card->front,
@@ -177,11 +179,24 @@ class StudyPracticeService
      * Result payload shown only after submit: each question with the student's
      * answer, the correct answer and the explanation.
      *
-     * @return array{correct: int, total: int, accuracy: int, items: array<int, array<string, mixed>>}
+     * @return array{correct: int, total: int, accuracy: int, xp_earned: int, xp_already_claimed: bool, xp_cap_reached: bool, xp_summary: array<string, int|bool>, items: array<int, array<string, mixed>>}
      */
-    public function results(StudySession $session): array
+    public function results(StudySession $session, ?User $user = null): array
     {
         $items = $this->items($session);
+        $xpEarned = (int) $session->xp_awarded;
+        $alreadyClaimed = $xpEarned === 0
+            && $session->study_deck_id !== null
+            && StudySession::withoutGlobalScopes()
+                ->where('user_id', $session->user_id)
+                ->where('study_deck_id', $session->study_deck_id)
+                ->where('mode', StudySession::MODE_PRACTICE)
+                ->whereKeyNot($session->id)
+                ->where('xp_awarded', '>', 0)
+                ->exists();
+        $owner = $user ?? ($session->relationLoaded('user') && $session->user !== null
+            ? $session->user
+            : User::query()->findOrFail($session->user_id));
 
         return [
             'correct' => $session->cards_correct,
@@ -189,12 +204,17 @@ class StudyPracticeService
             'accuracy' => $items->isNotEmpty()
                 ? (int) round(($session->cards_correct / $items->count()) * 100)
                 : 0,
+            'xp_earned' => $xpEarned,
+            'xp_already_claimed' => $alreadyClaimed,
+            'xp_cap_reached' => $alreadyClaimed,
+            'xp_summary' => app(StudyXpService::class)->summaryForSession($owner, $session),
             'items' => $items->map(function (StudySessionItem $item): array {
                 $card = $item->card;
                 $submitted = is_array($item->response) ? ($item->response['value'] ?? null) : null;
 
                 return [
                     'id' => $item->id,
+                    'study_card_id' => $card->id,
                     'type' => $card->type->value,
                     'type_label' => $card->type->label(),
                     'front' => $card->front,
@@ -220,11 +240,7 @@ class StudyPracticeService
      */
     public function gradableTypes(): array
     {
-        return collect(StudyCardType::cases())
-            ->filter(fn (StudyCardType $type): bool => $type->isAutoGraded())
-            ->map(fn (StudyCardType $type): string => $type->value)
-            ->values()
-            ->all();
+        return StudyCardType::autoGradedValues();
     }
 
     /**

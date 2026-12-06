@@ -5,22 +5,32 @@ namespace App\Http\Controllers;
 use App\Enums\StudyRating;
 use App\Models\StudyCard;
 use App\Models\StudyCardState;
+use App\Models\StudyDailyAward;
 use App\Models\StudyDeck;
+use App\Models\StudyDeckCategory;
 use App\Models\StudyReviewLog;
 use App\Models\StudySession;
 use App\Models\StudySessionItem;
 use App\Models\User;
+use App\Services\AiQuestionGeneratorService;
+use App\Services\StreakService;
 use App\Study\StudyDailyLimits;
-use App\Study\StudyPracticeService;
+use App\Study\StudyDeckPath;
 use App\Study\StudySessionService;
+use App\Study\StudyXpService;
+use App\Support\StudentPageRegistry;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class StudyController extends Controller
 {
@@ -32,6 +42,7 @@ class StudyController extends Controller
 
         $search = trim((string) $request->query('search', ''));
         $subject = trim((string) $request->query('subject', ''));
+        $category = trim((string) $request->query('category', ''));
 
         $base = StudyDeck::query()
             ->published()
@@ -44,8 +55,27 @@ class StudyController extends Controller
             ->pluck('subject')
             ->values();
 
+        $categoryCounts = (clone $base)
+            ->whereNotNull('study_deck_category_id')
+            ->selectRaw('study_deck_category_id, count(*) as decks_count')
+            ->groupBy('study_deck_category_id')
+            ->pluck('decks_count', 'study_deck_category_id');
+
+        $categories = StudyDeckCategory::query()
+            ->whereIn('id', $categoryCounts->keys())
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'name', 'slug'])
+            ->map(fn (StudyDeckCategory $item): array => [
+                'id' => $item->id,
+                'name' => $item->name,
+                'slug' => $item->slug,
+                'decks_count' => (int) ($categoryCounts[$item->id] ?? 0),
+            ])
+            ->values();
+
         $decks = $base
-            ->with('sections:id,name')
+            ->with('sections:id,name', 'category:id,name,slug')
             ->withCount([
                 'cards',
                 'cards as new_cards_count' => fn (Builder $cards) => $cards
@@ -60,9 +90,17 @@ class StudyController extends Controller
                 fn (Builder $inner) => $inner
                     ->where('title', 'like', '%'.$search.'%')
                     ->orWhere('description', 'like', '%'.$search.'%')
-                    ->orWhere('subject', 'like', '%'.$search.'%'),
+                    ->orWhere('subject', 'like', '%'.$search.'%')
+                    ->orWhereHas('category', fn (Builder $categoryQuery) => $categoryQuery
+                        ->where('name', 'like', '%'.$search.'%')),
             ))
             ->when($subject !== '', fn (Builder $query) => $query->where('subject', $subject))
+            ->when($category !== '', fn (Builder $query) => $query->whereHas(
+                'category',
+                fn (Builder $categoryQuery) => $categoryQuery
+                    ->where('slug', $category)
+                    ->orWhere('id', (int) $category),
+            ))
             ->orderBy('title')
             ->get();
 
@@ -93,6 +131,12 @@ class StudyController extends Controller
                 'slug' => $deck->slug,
                 'description' => $deck->description,
                 'subject' => $deck->subject,
+                'estimated_minutes' => (int) $deck->estimated_minutes,
+                'category' => $deck->category ? [
+                    'id' => $deck->category->id,
+                    'name' => $deck->category->name,
+                    'slug' => $deck->category->slug,
+                ] : null,
                 'cards_count' => (int) $deck->cards_count,
                 'new_count' => $newCount,
                 'due_count' => $dueCount,
@@ -115,9 +159,11 @@ class StudyController extends Controller
         return Inertia::render('Study/Index', [
             'decks' => $payload,
             'subjects' => $subjects,
+            'categories' => $categories,
             'filters' => [
                 'search' => $search,
                 'subject' => $subject,
+                'category' => $category,
             ],
             'totals' => [
                 'decks' => $payload->count(),
@@ -131,7 +177,7 @@ class StudyController extends Controller
         ]);
     }
 
-    public function show(Request $request, StudyDeck $deck, StudyDailyLimits $dailyLimits): Response
+    public function show(Request $request, StudyDeck $deck, StudyDailyLimits $dailyLimits, StudyDeckPath $path): Response
     {
         $user = $request->user();
         $this->ensureDeckIsVisible($deck, $user);
@@ -152,6 +198,14 @@ class StudyController extends Controller
         $newCount = min($totalNew, $remaining['new']);
         $dueCount = min($totalDue, $remaining['reviews']);
 
+        $nextDueAt = StudyCardState::query()
+            ->where('user_id', $user->id)
+            ->whereNotNull('due_at')
+            ->where('due_at', '>', $now)
+            ->whereHas('card', fn (Builder $card) => $card->where('study_deck_id', $deck->id))
+            ->orderBy('due_at')
+            ->value('due_at');
+
         $activeSession = StudySession::query()
             ->where('user_id', $user->id)
             ->where('study_deck_id', $deck->id)
@@ -163,12 +217,39 @@ class StudyController extends Controller
             ->latest('id')
             ->first();
 
-        $practiceCount = min(
-            $deck->cards()
-                ->whereIn('type', (new StudyPracticeService)->gradableTypes())
-                ->count(),
-            StudyPracticeService::MAX_QUESTIONS,
-        );
+        $activeLearnSession = StudySession::query()
+            ->where('user_id', $user->id)
+            ->where('study_deck_id', $deck->id)
+            ->where('mode', StudySession::MODE_LEARN)
+            ->where('status', StudySession::STATUS_ACTIVE)
+            ->where(fn (Builder $query) => $query
+                ->whereNull('expires_at')
+                ->orWhere('expires_at', '>', $now))
+            ->latest('id')
+            ->first();
+
+        $practiceCount = $path->practiceCount($deck);
+
+        $deck->loadMissing([
+            'category:id,name,slug',
+            'sourceExam:id,title',
+            'sourceLesson:id,course_module_id,title',
+            'sourceLesson.module:id,course_id,title',
+            'sourceLesson.module.course:id,name,workspace_id',
+            'sourceMaterial',
+        ]);
+
+        $courseContext = $path->courseContext($deck, $user);
+
+        $cardsPage = $deck->cards()
+            ->with(['states' => fn ($states) => $states->where('user_id', $user->id)])
+            ->orderBy('id')
+            ->paginate(10, pageName: 'card_page');
+
+        $cards = $cardsPage->getCollection()
+            ->map(fn (StudyCard $card): array => $this->serializeCardPreview($card, $path))
+            ->values()
+            ->all();
 
         return Inertia::render('Study/Show', [
             'deck' => [
@@ -177,7 +258,15 @@ class StudyController extends Controller
                 'slug' => $deck->slug,
                 'description' => $deck->description,
                 'subject' => $deck->subject,
+                'estimated_minutes' => (int) $deck->estimated_minutes,
+                'category' => $deck->category ? [
+                    'id' => $deck->category->id,
+                    'name' => $deck->category->name,
+                    'slug' => $deck->category->slug,
+                ] : null,
+                'source' => $this->deckSource($deck, $user, $courseContext),
                 'cards_count' => $deck->cards()->count(),
+                'course' => $courseContext !== null ? $courseContext['course'] : null,
                 'sections' => $deck->sections()->get(['sections.id', 'sections.name'])
                     ->map(fn ($section): array => ['id' => $section->id, 'name' => $section->name])
                     ->values(),
@@ -190,9 +279,25 @@ class StudyController extends Controller
                 'new_remaining' => $remaining['new'],
                 'reviews_remaining' => $remaining['reviews'],
                 'daily_limit_reached' => $newCount === 0 && $dueCount === 0 && ($totalNew > 0 || $totalDue > 0),
+                'next_due_at' => $nextDueAt?->toIso8601String(),
+                'next_due_days' => $nextDueAt !== null
+                    ? max(0, (int) ceil($now->diffInHours($nextDueAt) / 24))
+                    : null,
+            ],
+            'mastery' => $path->mastery($deck, $user),
+            'cards' => $cards,
+            'cards_meta' => [
+                'current_page' => $cardsPage->currentPage(),
+                'last_page' => $cardsPage->lastPage(),
+                'total' => $cardsPage->total(),
+                'per_page' => $cardsPage->perPage(),
             ],
             'active_session_id' => $activeSession?->id,
+            'active_learn_session_id' => $activeLearnSession?->id,
             'practice_count' => $practiceCount,
+            'practice_xp_claimed' => $practiceCount > 0
+                && app(StudyXpService::class)->hasClaimedPracticeXp($user, $deck->id),
+            'practice_xp_reward' => $deck->effectivePracticeXp(),
             'expired' => $request->boolean('expired'),
             'empty' => $request->boolean('empty'),
         ]);
@@ -204,6 +309,21 @@ class StudyController extends Controller
         $this->ensureDeckIsVisible($deck, $user);
 
         $session = $sessions->open($deck, $user, CarbonImmutable::now());
+
+        if ($session === null) {
+            return redirect()->route('study.show', ['deck' => $deck, 'empty' => 1]);
+        }
+
+        return redirect()->route('study.session', $session);
+    }
+
+    /** Start (or resume) a first-pass Learn session over the deck's unseen cards. */
+    public function startLearn(Request $request, StudyDeck $deck, StudySessionService $sessions)
+    {
+        $user = $request->user();
+        $this->ensureDeckIsVisible($deck, $user);
+
+        $session = $sessions->openLearn($deck, $user, CarbonImmutable::now());
 
         if ($session === null) {
             return redirect()->route('study.show', ['deck' => $deck, 'empty' => 1]);
@@ -228,7 +348,7 @@ class StudyController extends Controller
             return redirect()->route('study.show', ['deck' => $session->study_deck_id]);
         }
 
-        $session->loadMissing('deck:id,title,slug');
+        $session->loadMissing('deck:id,title,slug,practice_xp,explain_with_echo');
 
         $progress = [
             'total' => $session->cards_total,
@@ -240,7 +360,7 @@ class StudyController extends Controller
             return Inertia::render('Study/Session', [
                 'session' => $this->serializeSession($session, $progress),
                 'card' => null,
-                'summary' => $this->summary($session),
+                'summary' => $this->summary($session, $request->user()),
             ]);
         }
 
@@ -262,10 +382,13 @@ class StudyController extends Controller
                 'type' => $card->type->value,
                 'type_label' => $card->type->label(),
                 'front' => $card->promptText(),
+                'options' => $card->reviewOptions(),
                 'back' => $card->answerText(),
                 'explanation' => $card->explanation,
                 'position' => $progress['completed'] + 1,
-                'intervals' => $sessions->previewIntervals($card, $request->user(), $now),
+                'intervals' => $session->mode === StudySession::MODE_LEARN
+                    ? null
+                    : $sessions->previewIntervals($card, $request->user(), $now),
             ],
             'summary' => null,
         ]);
@@ -293,11 +416,67 @@ class StudyController extends Controller
                 StudyRating::from($validated['rating']),
                 isset($validated['elapsed_ms']) ? (int) $validated['elapsed_ms'] : null,
             );
+
+            app(StreakService::class)->touch($request->user());
         } catch (DomainException $exception) {
             return back()->withErrors(['study' => $exception->getMessage()]);
         }
 
         return redirect()->route('study.session', $session);
+    }
+
+    public function explain(Request $request, StudyCard $card): JsonResponse
+    {
+        /** @var StudyDeck|null $deck */
+        $deck = $card->deck;
+
+        abort_if($deck === null, 404);
+
+        $this->ensureDeckIsVisible($deck, $request->user());
+
+        abort_unless(
+            $deck->explain_with_echo,
+            403,
+            'Explain with Echo is turned off for this deck.',
+        );
+
+        abort_if(
+            StudentPageRegistry::controlFor('chats')['mode'] === StudentPageRegistry::MODE_DISABLED,
+            403,
+            'Echo is not available right now.',
+        );
+
+        // Explanations are card content, not per-student state, so one
+        // generation is reused until the card is edited.
+        $cacheKey = 'study.explain.'.$card->id.'.'.($card->updated_at?->getTimestamp() ?? 0);
+
+        try {
+            $explanation = Cache::remember(
+                $cacheKey,
+                now()->addHours(6),
+                fn (): string => app(AiQuestionGeneratorService::class)->explainStudyCard(
+                    $card->promptText(),
+                    $card->answerText(),
+                    $card->explanation,
+                ),
+            );
+        } catch (Throwable $exception) {
+            Log::warning('Study card explanation failed: '.$exception->getMessage());
+
+            return response()->json([
+                'message' => 'Echo could not explain this card right now. Please try again.',
+            ], 503);
+        }
+
+        $explanation = trim((string) $explanation);
+
+        if ($explanation === '') {
+            return response()->json([
+                'message' => 'Echo did not return an explanation. Please try again.',
+            ], 503);
+        }
+
+        return response()->json(['explanation' => $explanation]);
     }
 
     public function abandon(Request $request, StudySession $session, StudySessionService $sessions): RedirectResponse
@@ -309,15 +488,81 @@ class StudyController extends Controller
         return redirect()->route('study.show', ['deck' => $session->study_deck_id]);
     }
 
+    /**
+     * One card in the deck browser. Fronts are always shown; answers only
+     * appear once the student has seen the card (a state row exists), so
+     * browsing a fresh deck never leaks what the student is about to recall.
+     *
+     * @return array{id: int, type: string, type_label: string, front: string, back: string|null, bucket: string, weak: bool}
+     */
+    private function serializeCardPreview(StudyCard $card, StudyDeckPath $path): array
+    {
+        $state = $card->states->first();
+
+        return [
+            'id' => (int) $card->id,
+            'type' => $card->type->value,
+            'type_label' => $card->type->label(),
+            'front' => $card->promptText(),
+            'back' => $state !== null ? $card->answerText() : null,
+            'bucket' => $state !== null
+                ? $path->bucket($state->state, (int) $state->interval_days)
+                : 'new',
+            'weak' => $state !== null && (int) $state->lapses > 0,
+        ];
+    }
+
     private function ensureDeckIsVisible(StudyDeck $deck, User $user): void
     {
         abort_unless($deck->isVisibleTo($user), 403, 'This deck is not available to you.');
     }
 
+    /**
+     * @param  array{course: array{id: int, name: string}, module: array{id: int, title: string}, lesson: array{id: int, title: string}, lesson_completed: bool, lesson_url: string}|null  $courseContext
+     * @return array{kind: string, label: string, title?: string|null, url: string|null, notes?: string|null, lesson_completed?: bool}|null
+     */
+    private function deckSource(StudyDeck $deck, User $user, ?array $courseContext = null): ?array
+    {
+        if ($deck->sourceLesson !== null) {
+            // The lesson itself lives on the lesson page; the deck page only
+            // links to it instead of duplicating the content inline.
+            return [
+                'kind' => 'lesson',
+                'label' => 'Lesson: '.$deck->sourceLesson->title,
+                'title' => $deck->sourceLesson->title,
+                'url' => $courseContext['lesson_url'] ?? null,
+                'lesson_completed' => (bool) ($courseContext['lesson_completed'] ?? false),
+            ];
+        }
+
+        if ($deck->sourceMaterial !== null) {
+            return [
+                'kind' => 'material',
+                'label' => 'Material: '.$deck->sourceMaterial->title,
+                'url' => $deck->sourceMaterial->isVisibleTo($user)
+                    ? route('library.file', $deck->sourceMaterial)
+                    : null,
+            ];
+        }
+
+        if ($deck->sourceExam !== null) {
+            return [
+                'kind' => 'exam',
+                'label' => 'From exam: '.$deck->sourceExam->title,
+                'url' => null,
+            ];
+        }
+
+        return null;
+    }
+
     private function ensureSessionBelongsTo(StudySession $session, User $user): void
     {
         abort_unless((int) $session->user_id === (int) $user->id, 403);
-        abort_unless($session->mode === StudySession::MODE_REVIEW, 404);
+        abort_unless(
+            in_array($session->mode, [StudySession::MODE_REVIEW, StudySession::MODE_LEARN], true),
+            404,
+        );
     }
 
     /**
@@ -329,8 +574,11 @@ class StudyController extends Controller
             'id' => $session->id,
             'deck_id' => $session->study_deck_id,
             'deck_title' => $session->deck?->title ?? 'Study deck',
+            'explain_with_echo' => (bool) $session->deck?->explain_with_echo,
+            'mode' => $session->mode,
             'status' => $session->status,
             'progress' => $progress,
+            'xp_awarded' => max(0, (int) $session->xp_awarded),
             'started_at' => $session->started_at?->toIso8601String(),
             'completed_at' => $session->completed_at?->toIso8601String(),
             'expires_at' => $session->expires_at?->toIso8601String(),
@@ -338,9 +586,9 @@ class StudyController extends Controller
     }
 
     /**
-     * @return array{completed: int, reviewed: int, correct: int, accuracy: int, minutes: int, ratings: array<string, int>}
+     * @return array{completed: int, reviewed: int, correct: int, accuracy: int, minutes: int, xp_earned: int, xp_cap_reached: bool, xp_summary: array<string, int|bool>, ratings: array<string, int>, hardest: array<int, array{id: int, front: string, again_count: int}>, next_step: array{kind: string, label: string, url: string}|null}
      */
-    private function summary(StudySession $session): array
+    private function summary(StudySession $session, ?User $user = null): array
     {
         $logs = StudyReviewLog::query()
             ->where('study_session_id', $session->id)
@@ -350,6 +598,14 @@ class StudyController extends Controller
         $again = $logs->where('rating', StudyRating::Again)->count();
         $correct = $totalRatings - $again;
         $elapsedMs = (int) $logs->sum('elapsed_ms');
+        $xpEarned = (int) $session->xp_awarded;
+        $awardDate = ($session->completed_at ?? CarbonImmutable::now())->toDateString();
+        $dailyCap = max(0, (int) config('study.daily.xp_daily_cap', 40));
+        $todayXp = (int) (StudyDailyAward::query()
+            ->where('user_id', $session->user_id)
+            ->whereDate('awarded_on', $awardDate)
+            ->value('xp_awarded') ?? 0);
+        $owner = $user ?? User::query()->findOrFail($session->user_id);
 
         return [
             'completed' => $session->cards_completed,
@@ -357,12 +613,60 @@ class StudyController extends Controller
             'correct' => $correct,
             'accuracy' => $totalRatings > 0 ? (int) round(($correct / $totalRatings) * 100) : 0,
             'minutes' => $elapsedMs > 0 ? max(1, (int) ceil($elapsedMs / 60_000)) : 0,
+            'xp_earned' => $xpEarned,
+            'xp_cap_reached' => $dailyCap > 0 && $todayXp >= $dailyCap,
+            'xp_summary' => app(StudyXpService::class)->summaryForSession($owner, $session),
             'ratings' => collect(StudyRating::cases())
                 ->mapWithKeys(fn (StudyRating $rating): array => [
                     $rating->value => $logs->where('rating', $rating)->count(),
                 ])
                 ->all(),
+            'hardest' => $this->hardestCards($session),
+            'next_step' => $this->nextStepForSession($session, $owner),
         ];
+    }
+
+    /**
+     * Cards the student rated Again in this session, worst first.
+     *
+     * @return array<int, array{id: int, front: string, again_count: int}>
+     */
+    private function hardestCards(StudySession $session): array
+    {
+        return StudyReviewLog::query()
+            ->where('study_session_id', $session->id)
+            ->where('rating', StudyRating::Again)
+            ->join('study_cards', 'study_cards.id', '=', 'study_review_logs.study_card_id')
+            ->selectRaw('study_cards.id, study_cards.front, COUNT(*) as again_count')
+            ->groupBy('study_cards.id', 'study_cards.front')
+            ->orderByDesc('again_count')
+            ->limit(3)
+            ->get()
+            ->map(fn ($row): array => [
+                'id' => (int) $row->id,
+                'front' => (string) $row->front,
+                'again_count' => (int) $row->again_count,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array{kind: string, label: string, url: string}|null
+     */
+    private function nextStepForSession(StudySession $session, User $owner): ?array
+    {
+        // The session's deck is loaded with a partial column list elsewhere in
+        // this controller, so re-fetch the full row for the source-lesson chain.
+        $deck = StudyDeck::query()
+            ->with('sourceLesson.module.course:id,name,workspace_id')
+            ->find($session->study_deck_id);
+
+        if ($deck === null) {
+            return null;
+        }
+
+        return app(StudyDeckPath::class)->nextStep($deck, $owner, 'review');
     }
 
     /**

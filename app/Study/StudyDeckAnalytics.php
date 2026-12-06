@@ -9,6 +9,7 @@ use App\Models\StudyDeck;
 use App\Models\StudyReviewLog;
 use App\Models\StudySession;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,6 +18,18 @@ use Illuminate\Support\Facades\DB;
  */
 final class StudyDeckAnalytics
 {
+    public const CACHE_TTL_SECONDS = 600;
+
+    public static function cacheKey(int $deckId): string
+    {
+        return "study:deck:{$deckId}:analytics";
+    }
+
+    public static function forget(int $deckId): void
+    {
+        Cache::forget(self::cacheKey($deckId));
+    }
+
     /**
      * @return array{
      *     learners: int,
@@ -31,9 +44,35 @@ final class StudyDeckAnalytics
      *     activity: array<int, array{label: string, count: int, height: int}>
      * }
      */
-    public function forDeck(StudyDeck $deck, ?CarbonImmutable $now = null): array
+    public function forDeck(StudyDeck $deck, ?CarbonImmutable $now = null, bool $fresh = false): array
     {
-        $now ??= CarbonImmutable::now();
+        if ($now !== null || $fresh) {
+            return $this->compute($deck, $now ?? CarbonImmutable::now());
+        }
+
+        return Cache::remember(
+            self::cacheKey((int) $deck->id),
+            self::CACHE_TTL_SECONDS,
+            fn (): array => $this->compute($deck, CarbonImmutable::now()),
+        );
+    }
+
+    /**
+     * @return array{
+     *     learners: int,
+     *     reviewed_cards: int,
+     *     reviews: int,
+     *     again_rate: int,
+     *     completed_sessions: int,
+     *     abandoned_sessions: int,
+     *     active_sessions: int,
+     *     completion_rate: int,
+     *     cards: array<int, array{id: int, prompt: string, type: string, reviews: int, again: int, lapses: int}>,
+     *     activity: array<int, array{label: string, count: int, height: int}>
+     * }
+     */
+    private function compute(StudyDeck $deck, CarbonImmutable $now): array
+    {
         $cardIds = $deck->cards()->pluck('id');
 
         $baseLogs = StudyReviewLog::query()->whereIn('study_card_id', $cardIds);
@@ -76,7 +115,12 @@ final class StudyDeckAnalytics
             ->orderBy('position')
             ->orderBy('id')
             ->get()
-            ->sortByDesc('reviews_count')
+            ->sortBy([
+                fn (StudyCard $a, StudyCard $b): int => (int) $b->again_count <=> (int) $a->again_count,
+                fn (StudyCard $a, StudyCard $b): int => (int) ($b->lapses_sum ?? 0) <=> (int) ($a->lapses_sum ?? 0),
+                fn (StudyCard $a, StudyCard $b): int => (int) $b->reviews_count <=> (int) $a->reviews_count,
+                fn (StudyCard $a, StudyCard $b): int => (int) $a->position <=> (int) $b->position,
+            ])
             ->take(12)
             ->map(fn (StudyCard $card): array => [
                 'id' => $card->id,

@@ -215,6 +215,53 @@ const reject = async () => {
         </div>
 
         <div
+            v-if="
+                action.studyDeckDraft && action.studyDeckDraft.cards.length > 0
+            "
+            class="mt-3 rounded-lg border border-amber-500/25 bg-background/80 p-2.5"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="font-semibold text-foreground">
+                    {{ action.studyDeckDraft.title }} ({{
+                        action.studyDeckDraft.cardCount
+                    }}
+                    cards · {{ action.studyDeckDraft.practiceCardCount }}
+                    practice-ready)
+                </p>
+                <a
+                    v-if="
+                        action.status === 'executed' &&
+                        action.studyDeckDraft.editorUrl
+                    "
+                    :href="action.studyDeckDraft.editorUrl"
+                    class="rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white transition hover:bg-emerald-500"
+                >
+                    Open in Study Decks →
+                </a>
+            </div>
+            <ul class="mt-2 space-y-1.5">
+                <li
+                    v-for="(card, cIdx) in action.studyDeckDraft.cards.slice(
+                        0,
+                        4,
+                    )"
+                    :key="cIdx"
+                    class="rounded-md border border-border/50 bg-muted/30 px-2 py-1.5 text-[11px]"
+                >
+                    <p class="font-medium text-foreground">
+                        {{ cIdx + 1 }}. {{ card.promptPreview || card.front }}
+                    </p>
+                    <p class="mt-0.5 text-muted-foreground">
+                        →
+                        {{
+                            card.revealPreview || card.back || card.answer_text
+                        }}
+                    </p>
+                </li>
+            </ul>
+        </div>
+
+        <div
             v-if="action.workspace || (isPending && expiresLabel)"
             class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground"
         >

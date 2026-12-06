@@ -10,6 +10,7 @@ use App\Ai\Contracts\RequiresReplyGuard;
 use App\Ai\Support\AdminAssistantIntent;
 use App\Ai\Support\ChatActivityPresenter;
 use App\Ai\Support\ExamDraftPresenter;
+use App\Ai\Support\StudyDeckDraftPresenter;
 use App\Models\AiBot;
 use App\Models\AiBudgetReservation;
 use App\Models\ChatSession;
@@ -520,6 +521,7 @@ class ChatService
         $primary = (string) Setting::get('ai_provider', 'gemini');
         $agent = $this->resolveAgent($user, $session, $history, $userContext);
         $effectiveUserContext = $this->appendActiveSessionExamContext($userContext, $user, $session, $loggingContext);
+        $effectiveUserContext = $this->appendActiveSessionStudyDeckContext($effectiveUserContext, $user, $session, $loggingContext);
         $resolvedOverride = $user?->isSuperAdmin() && is_string($modelOverride) && trim($modelOverride) !== ''
             ? trim($modelOverride)
             : null;
@@ -590,6 +592,7 @@ class ChatService
         $primary = (string) Setting::get('ai_provider', 'gemini');
         $agent = $this->resolveAgent($user, $session, $history, $userContext);
         $effectiveUserContext = $this->appendActiveSessionExamContext($userContext, $user, $session, $loggingContext);
+        $effectiveUserContext = $this->appendActiveSessionStudyDeckContext($effectiveUserContext, $user, $session, $loggingContext);
         $resolvedOverride = $user?->isSuperAdmin() && is_string($modelOverride) && trim($modelOverride) !== ''
             ? trim($modelOverride)
             : null;
@@ -1018,6 +1021,14 @@ class ChatService
             ) {
                 $intents[] = AdminAssistantIntent::EXAMS;
             }
+            if (
+                $intents !== [AdminAssistantIntent::CONVERSATIONAL]
+                && $this->latestActiveSessionStudyDeckAction(Auth::user(), $chatSessionId) !== null
+                && ! in_array(AdminAssistantIntent::STUDY, $intents, true)
+                && ! in_array(AdminAssistantIntent::ALL, $intents, true)
+            ) {
+                $intents[] = AdminAssistantIntent::STUDY;
+            }
             $agent->setIntentGroups($intents);
         }
 
@@ -1145,6 +1156,115 @@ class ChatService
             ."Questions Locked By Submissions: {$lockedLine}\n"
             ."{$fenced}\n"
             .'===========================';
+    }
+
+    private function latestActiveSessionStudyDeckAction(?User $user, ?int $chatSessionId): ?PendingAiAction
+    {
+        if (! $user?->is_admin || ! $chatSessionId) {
+            return null;
+        }
+
+        $workspaceId = app(WorkspaceContext::class)->id();
+        if (! $workspaceId) {
+            return null;
+        }
+
+        return PendingAiAction::query()
+            ->where('workspace_id', $workspaceId)
+            ->where('user_id', $user->id)
+            ->where('chat_session_id', $chatSessionId)
+            ->whereIn('action_type', ['create_study_deck', 'update_study_deck'])
+            ->whereIn('status', [PendingAiAction::STATUS_PENDING, PendingAiAction::STATUS_EXECUTED])
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $loggingContext
+     */
+    private function appendActiveSessionStudyDeckContext(
+        string $userContext,
+        ?User $user,
+        ?ChatSession $session,
+        array $loggingContext = [],
+    ): string {
+        if (! $user?->is_admin || $session?->isBotSession()) {
+            return $userContext;
+        }
+
+        $chatSessionId = $session?->id ?? $this->sessionIdFrom($loggingContext);
+        if (! $chatSessionId) {
+            return $userContext;
+        }
+
+        $action = $this->latestActiveSessionStudyDeckAction($user, (int) $chatSessionId);
+        if (! $action) {
+            return $userContext;
+        }
+
+        $draft = StudyDeckDraftPresenter::present($action);
+        if (! is_array($draft)) {
+            return $userContext;
+        }
+
+        $cardsSnapshot = [];
+        foreach (array_slice((array) ($draft['cards'] ?? []), 0, 40) as $idx => $card) {
+            if (! is_array($card)) {
+                continue;
+            }
+            $entry = [
+                'card_number' => $idx + 1,
+                'type' => $card['type'] ?? 'basic',
+                'front' => (string) ($card['front'] ?? ''),
+            ];
+            if (! empty($card['id'])) {
+                $entry['id'] = (int) $card['id'];
+            }
+            if (($card['back'] ?? null) !== null && $card['back'] !== '') {
+                $entry['back'] = $card['back'];
+            }
+            if (! empty($card['options'])) {
+                $entry['options'] = $card['options'];
+            }
+            if (($card['answer_text'] ?? null) !== null && $card['answer_text'] !== '') {
+                $entry['answer_text'] = $card['answer_text'];
+            }
+            if (($card['explanation'] ?? null) !== null && $card['explanation'] !== '') {
+                $entry['explanation'] = $card['explanation'];
+            }
+            $cardsSnapshot[] = $entry;
+        }
+
+        $snapshot = [
+            'title' => $draft['title'] ?? '',
+            'subject' => $draft['subject'] ?: null,
+            'description' => $draft['description'] ?: null,
+            'status' => $draft['deckStatus'] ?? 'draft',
+            'section_ids' => $draft['sectionIds'] ?? [],
+            'sections_label' => $draft['sectionsLabel'] ?? 'All sections',
+            'new_cards_per_day' => $draft['newCardsPerDay'] ?? 20,
+            'reviews_per_day' => $draft['reviewsPerDay'] ?? 100,
+            'card_count' => $draft['cardCount'] ?? count($cardsSnapshot),
+            'practice_card_count' => $draft['practiceCardCount'] ?? 0,
+            'cards' => $cardsSnapshot,
+        ];
+
+        $json = json_encode($snapshot, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (! is_string($json)) {
+            return $userContext;
+        }
+
+        $fenced = $this->inputGuardrails->wrapUntrusted(Str::limit($json, 16000, ''), 'Active Session Study Deck Snapshot');
+        $targetDeckId = $draft['createdDeckId'] ?? $draft['targetDeckId'] ?? null;
+        $deckIdLine = $targetDeckId ? (string) $targetDeckId : 'NONE';
+
+        return $userContext."\n\n=== ACTIVE SESSION STUDY DECK ===\n"
+            ."Action Public ID: {$action->public_id}\n"
+            ."Action Type: {$action->action_type}\n"
+            ."Action Status: {$action->status}\n"
+            ."Created Workspace Study Deck ID: {$deckIdLine}\n"
+            ."{$fenced}\n"
+            .'=================================';
     }
 
     private function agentBotId(Agent|string $agent): ?int

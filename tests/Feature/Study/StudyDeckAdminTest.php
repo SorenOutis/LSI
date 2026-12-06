@@ -13,10 +13,12 @@ use App\Models\Section;
 use App\Models\StudyCard;
 use App\Models\StudyCardState;
 use App\Models\StudyDeck;
+use App\Models\StudyDeckCategory;
 use App\Models\StudyReviewLog;
 use App\Models\StudySession;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Study\StudyDeckAnalytics;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
@@ -94,11 +96,14 @@ it('builds a deck from a closed exam through the admin action', function () {
 it('duplicates a deck with its settings, audience and cards into a draft', function () {
     $admin = User::factory()->superAdmin()->create();
     $workspace = Workspace::factory()->create();
+    $category = StudyDeckCategory::factory()->forWorkspace($workspace)->create();
     $source = StudyDeck::factory()->published()->create([
         'workspace_id' => $workspace->id,
         'title' => 'Anatomy',
         'description' => 'Term one review deck',
         'subject' => 'Biology',
+        'study_deck_category_id' => $category->id,
+        'estimated_minutes' => 55,
         'new_cards_per_day' => 7,
         'reviews_per_day' => 42,
         'practice_mode' => 'multiple_choice',
@@ -144,6 +149,8 @@ it('duplicates a deck with its settings, audience and cards into a draft', funct
         ->and($copy->admin_id)->toBe($admin->id)
         ->and($copy->description)->toBe('Term one review deck')
         ->and($copy->subject)->toBe('Biology')
+        ->and($copy->study_deck_category_id)->toBe($category->id)
+        ->and($copy->estimated_minutes)->toBe(55)
         ->and($copy->status)->toBe(StudyDeckStatus::Draft)
         ->and($copy->published_at)->toBeNull()
         ->and($copy->new_cards_per_day)->toBe(7)
@@ -233,6 +240,35 @@ it('shows deck insights for the teacher', function () {
         ->assertSee('67%')
         ->assertSee('50%')
         ->assertSee('Cards students miss most');
+});
+
+it('ranks cards with Again ratings and lapses ahead of zero-miss cards in deck insights', function () {
+    $deck = StudyDeck::factory()->published()->create(['title' => 'Ranking deck']);
+    $easyCard = StudyCard::factory()->for($deck, 'deck')->create(['front' => 'Easy card', 'position' => 0]);
+    $hardCard = StudyCard::factory()->for($deck, 'deck')->create(['front' => 'Hard card', 'position' => 1]);
+    $learner = User::factory()->create();
+
+    StudyReviewLog::factory()->count(5)->create([
+        'user_id' => $learner->id,
+        'study_card_id' => $easyCard->id,
+        'rating' => StudyRating::Good,
+    ]);
+    StudyReviewLog::factory()->count(2)->create([
+        'user_id' => $learner->id,
+        'study_card_id' => $hardCard->id,
+        'rating' => StudyRating::Again,
+    ]);
+    StudyCardState::factory()->create([
+        'user_id' => $learner->id,
+        'study_card_id' => $hardCard->id,
+        'lapses' => 2,
+    ]);
+
+    $analytics = app(StudyDeckAnalytics::class)->forDeck($deck);
+
+    expect($analytics['cards'][0]['id'])->toBe($hardCard->id)
+        ->and($analytics['cards'][0]['again'])->toBe(2)
+        ->and($analytics['cards'][1]['id'])->toBe($easyCard->id);
 });
 
 it('refuses to publish a deck before it has cards', function () {

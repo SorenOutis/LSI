@@ -1,21 +1,27 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import axios from 'axios';
 import {
     ArrowLeft,
+    ArrowRight,
     Check,
     Eye,
     LayoutGrid,
+    Loader2,
     LogOut,
     RotateCcw,
     Sparkles,
     Trophy,
 } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import type { StudyXpSummary } from '@/components/study/StudyXpSummaryModal.vue';
+import StudyXpSummaryModal from '@/components/study/StudyXpSummaryModal.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dashboard } from '@/routes';
 import {
     abandon as studyAbandon,
     answer as studyAnswer,
+    explain as studyExplain,
     index as studyIndex,
     show as studyShow,
 } from '@/routes/study';
@@ -27,10 +33,16 @@ interface StudyCard {
     type: string;
     type_label: string;
     front: string;
+    options: { label: string; text: string }[] | null;
     back: string | null;
     explanation: string | null;
     position: number;
-    intervals: { again: string; hard: string; good: string; easy: string };
+    intervals: {
+        again: string;
+        hard: string;
+        good: string;
+        easy: string;
+    } | null;
 }
 
 interface Summary {
@@ -39,7 +51,12 @@ interface Summary {
     correct: number;
     accuracy: number;
     minutes: number;
+    xp_earned: number;
+    xp_cap_reached: boolean;
+    xp_summary?: StudyXpSummary;
     ratings: Record<string, number>;
+    hardest?: { id: number; front: string; again_count: number }[];
+    next_step?: { kind: string; label: string; url: string } | null;
 }
 
 const props = defineProps<{
@@ -47,8 +64,11 @@ const props = defineProps<{
         id: number;
         deck_id: number;
         deck_title: string;
+        explain_with_echo?: boolean;
+        mode?: string;
         status: string;
         progress: { total: number; completed: number; remaining: number };
+        xp_awarded?: number;
     };
     card: StudyCard | null;
     summary: Summary | null;
@@ -57,8 +77,46 @@ const props = defineProps<{
 const page = usePage();
 const revealed = ref(false);
 const submitting = ref(false);
+const xpModalOpen = ref(false);
 const shownAt = ref(Date.now());
 const studyError = computed(() => page.props.errors?.study ?? null);
+const isLearn = computed(() => props.session.mode === 'learn');
+const canExplainWithEcho = computed(
+    () =>
+        page.props.studentPageControls?.pages?.chats?.mode !== 'disabled' &&
+        props.session.explain_with_echo !== false,
+);
+const xpModalSeenKey = computed(
+    () => `study-xp-modal-seen-review-${props.session.id}`,
+);
+
+const maybeOpenXpModal = (): void => {
+    if (!props.summary?.xp_summary || typeof window === 'undefined') {
+        return;
+    }
+
+    try {
+        if (window.sessionStorage.getItem(xpModalSeenKey.value) !== '1') {
+            xpModalOpen.value = true;
+        }
+    } catch {
+        xpModalOpen.value = true;
+    }
+};
+
+const closeXpModal = (): void => {
+    xpModalOpen.value = false;
+
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    try {
+        window.sessionStorage.setItem(xpModalSeenKey.value, '1');
+    } catch {
+        // Ignore storage quota / private mode errors.
+    }
+};
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
@@ -132,6 +190,13 @@ const onKeydown = (event: KeyboardEvent): void => {
         return;
     }
 
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        endSession();
+
+        return;
+    }
+
     if (event.key === ' ' && !revealed.value) {
         event.preventDefault();
         reveal();
@@ -143,12 +208,17 @@ const onKeydown = (event: KeyboardEvent): void => {
         return;
     }
 
-    const ratings: Record<string, string> = {
-        '1': 'again',
-        '2': 'hard',
-        '3': 'good',
-        '4': 'easy',
-    };
+    const ratings: Record<string, string> = isLearn.value
+        ? {
+              '1': 'again',
+              '2': 'good',
+          }
+        : {
+              '1': 'again',
+              '2': 'hard',
+              '3': 'good',
+              '4': 'easy',
+          };
 
     if (ratings[event.key]) {
         event.preventDefault();
@@ -164,7 +234,17 @@ watch(
     },
 );
 
-onMounted(() => window.addEventListener('keydown', onKeydown));
+watch(
+    () => props.summary,
+    () => {
+        maybeOpenXpModal();
+    },
+);
+
+onMounted(() => {
+    window.addEventListener('keydown', onKeydown);
+    maybeOpenXpModal();
+});
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 
 type RatingKey = 'again' | 'hard' | 'good' | 'easy';
@@ -206,6 +286,71 @@ const summaryRatingLabels: Record<string, string> = {
     good: 'Good',
     easy: 'Easy',
 };
+
+interface EchoExplainState {
+    open: boolean;
+    loading: boolean;
+    text: string;
+    error: string;
+}
+
+const echoExplain = ref<EchoExplainState>({
+    open: false,
+    loading: false,
+    text: '',
+    error: '',
+});
+
+const resetEchoExplain = (): void => {
+    echoExplain.value = { open: false, loading: false, text: '', error: '' };
+};
+
+/**
+ * Explain the current card in place. Echo answers through the inline panel
+ * instead of bouncing the student out to Chats.
+ */
+const toggleEchoExplain = async (): Promise<void> => {
+    if (!props.card) {
+        return;
+    }
+
+    if (echoExplain.value.open) {
+        echoExplain.value.open = false;
+
+        return;
+    }
+
+    echoExplain.value.open = true;
+
+    if (echoExplain.value.text || echoExplain.value.loading) {
+        return;
+    }
+
+    echoExplain.value.loading = true;
+    echoExplain.value.error = '';
+
+    try {
+        const { data } = await axios.post<{ explanation: string }>(
+            studyExplain.url({ card: props.card.id }),
+        );
+
+        echoExplain.value.text = String(data.explanation ?? '');
+    } catch (error) {
+        echoExplain.value.error = axios.isAxiosError(error)
+            ? ((error.response?.data as { message?: string } | undefined)
+                  ?.message ??
+              'Echo could not explain this card right now. Please try again.')
+            : 'Echo could not explain this card right now. Please try again.';
+    } finally {
+        echoExplain.value.loading = false;
+    }
+};
+
+// A new card means a new explanation.
+watch(
+    () => props.card?.id,
+    () => resetEchoExplain(),
+);
 </script>
 
 <template>
@@ -237,6 +382,52 @@ const summaryRatingLabels: Record<string, string> = {
                                 {{ props.session.deck_title }}
                             </h1>
                         </div>
+
+                        <button
+                            v-if="props.summary.xp_summary"
+                            type="button"
+                            data-testid="study-xp-modal-trigger"
+                            class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold tabular-nums transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+                            :class="
+                                props.summary.xp_earned > 0
+                                    ? 'bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                                    : 'bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground'
+                            "
+                            @click="xpModalOpen = true"
+                        >
+                            <Sparkles
+                                v-if="props.summary.xp_earned > 0"
+                                class="h-3.5 w-3.5"
+                            />
+                            <Check
+                                v-else
+                                class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
+                            />
+                            <span v-if="props.summary.xp_earned > 0">
+                                +{{ props.summary.xp_earned }} XP earned · Level
+                                {{ props.summary.xp_summary.level }}
+                            </span>
+                            <span v-else-if="props.summary.xp_cap_reached">
+                                Daily review XP cap reached · Level
+                                {{ props.summary.xp_summary.level }}
+                            </span>
+                            <span v-else>
+                                Level {{ props.summary.xp_summary.level }} ·
+                                {{ props.summary.xp_summary.total_xp }} XP
+                            </span>
+                        </button>
+
+                        <StudyXpSummaryModal
+                            v-if="props.summary.xp_summary"
+                            :open="xpModalOpen"
+                            mode="review"
+                            :xp="props.summary.xp_summary"
+                            :deck-title="props.session.deck_title"
+                            :score-summary="`${props.summary.reviewed} cards · ${props.summary.accuracy}% recall`"
+                            :xp-cap-reached="props.summary.xp_cap_reached"
+                            primary-label="Done"
+                            @close="closeXpModal"
+                        />
 
                         <div class="grid w-full max-w-md grid-cols-3 gap-3">
                             <div class="rounded-xl bg-muted/60 px-3 py-3">
@@ -285,11 +476,68 @@ const summaryRatingLabels: Record<string, string> = {
                         </div>
 
                         <div
+                            v-if="props.summary.hardest?.length"
+                            class="w-full max-w-md rounded-xl bg-muted/40 p-4 text-left"
+                            data-testid="session-hardest"
+                        >
+                            <p class="text-xs font-bold text-muted-foreground">
+                                Cards to revisit
+                            </p>
+                            <ul class="mt-2 space-y-1.5">
+                                <li
+                                    v-for="card in props.summary.hardest"
+                                    :key="card.id"
+                                    class="flex items-start justify-between gap-3 text-sm"
+                                >
+                                    <span class="min-w-0 leading-6">
+                                        {{ card.front }}
+                                    </span>
+                                    <span
+                                        class="shrink-0 rounded-full bg-red-500/10 px-2 py-0.5 text-[10px] font-bold text-red-600 dark:text-red-300"
+                                    >
+                                        Again ×{{ card.again_count }}
+                                    </span>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div
                             class="mt-2 flex flex-wrap items-center justify-center gap-2"
                         >
+                            <button
+                                v-if="
+                                    props.summary.next_step?.kind === 'practice'
+                                "
+                                type="button"
+                                data-testid="session-next-step"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-600/90"
+                                @click="
+                                    router.post(props.summary.next_step.url)
+                                "
+                            >
+                                <Sparkles class="h-4 w-4" />
+                                {{ props.summary.next_step.label }}
+                            </button>
+                            <Link
+                                v-else-if="
+                                    props.summary.next_step?.kind ===
+                                    'continue_course'
+                                "
+                                :href="props.summary.next_step.url"
+                                data-testid="session-next-step"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                            >
+                                {{ props.summary.next_step.label }}
+                                <ArrowRight class="h-4 w-4" />
+                            </Link>
                             <Link
                                 :href="studyShow(props.session.deck_id).url"
-                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl"
+                                :class="
+                                    props.summary.next_step
+                                        ? 'border border-border px-4 text-sm font-bold hover:bg-muted'
+                                        : 'bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90'
+                                "
                             >
                                 Back to deck
                             </Link>
@@ -314,7 +562,16 @@ const summaryRatingLabels: Record<string, string> = {
                             {{ props.session.deck_title }}
                         </Link>
                         <div class="flex items-center gap-2">
-                            <p class="text-xs font-bold text-muted-foreground">
+                            <span
+                                v-if="(props.session.xp_awarded ?? 0) > 0"
+                                data-testid="study-session-live-xp"
+                                class="inline-flex items-center rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 tabular-nums dark:text-emerald-300"
+                            >
+                                +{{ props.session.xp_awarded }} XP
+                            </span>
+                            <p
+                                class="text-xs font-bold text-muted-foreground tabular-nums"
+                            >
                                 {{ props.session.progress.completed }} /
                                 {{ props.session.progress.total }}
                             </p>
@@ -339,9 +596,14 @@ const summaryRatingLabels: Record<string, string> = {
 
                     <div
                         class="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
+                        role="progressbar"
+                        :aria-valuenow="progressPercent()"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-label="Review session progress"
                     >
                         <div
-                            class="h-full rounded-full bg-primary transition-all duration-300"
+                            class="h-full rounded-full bg-primary transition-all duration-300 motion-reduce:transition-none"
                             :style="{ width: progressPercent() + '%' }"
                         ></div>
                     </div>
@@ -371,6 +633,24 @@ const summaryRatingLabels: Record<string, string> = {
                                 {{ props.card.front }}
                             </p>
 
+                            <ul
+                                v-if="props.card.options?.length"
+                                class="mt-4 grid w-full max-w-xl gap-2 text-left text-sm"
+                            >
+                                <li
+                                    v-for="option in props.card.options"
+                                    :key="`${option.label}-${option.text}`"
+                                    class="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/30 px-3.5 py-2.5"
+                                >
+                                    <span class="font-black text-primary"
+                                        >{{ option.label }}.</span
+                                    >
+                                    <span class="font-medium text-foreground">{{
+                                        option.text
+                                    }}</span>
+                                </li>
+                            </ul>
+
                             <div
                                 v-if="revealed"
                                 class="mt-6 w-full max-w-xl border-t border-border/60 pt-6"
@@ -395,6 +675,63 @@ const summaryRatingLabels: Record<string, string> = {
                                 >
                                     {{ props.card.explanation }}
                                 </p>
+                                <div
+                                    v-if="canExplainWithEcho"
+                                    class="mt-4 flex flex-col items-center"
+                                >
+                                    <button
+                                        type="button"
+                                        class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
+                                        :aria-expanded="echoExplain.open"
+                                        aria-controls="study-echo-explanation"
+                                        :disabled="echoExplain.loading"
+                                        @click="toggleEchoExplain"
+                                    >
+                                        <Sparkles
+                                            class="h-3.5 w-3.5 text-primary"
+                                        />
+                                        {{
+                                            echoExplain.open
+                                                ? 'Hide explanation'
+                                                : 'Explain with Echo'
+                                        }}
+                                        <Loader2
+                                            v-if="echoExplain.loading"
+                                            class="h-3.5 w-3.5 animate-spin"
+                                            aria-hidden="true"
+                                        />
+                                    </button>
+                                    <div
+                                        v-if="echoExplain.open"
+                                        id="study-echo-explanation"
+                                        class="mt-3 w-full max-w-xl rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-left"
+                                        aria-live="polite"
+                                    >
+                                        <p
+                                            class="text-[10px] font-black tracking-[0.25em] text-primary/70 uppercase"
+                                        >
+                                            Echo explains
+                                        </p>
+                                        <p
+                                            v-if="echoExplain.loading"
+                                            class="mt-2 text-sm leading-relaxed text-muted-foreground"
+                                        >
+                                            Thinking it through…
+                                        </p>
+                                        <p
+                                            v-else-if="echoExplain.error"
+                                            class="mt-2 text-sm leading-relaxed text-rose-600 dark:text-rose-400"
+                                        >
+                                            {{ echoExplain.error }}
+                                        </p>
+                                        <p
+                                            v-else
+                                            class="mt-2 text-sm leading-relaxed whitespace-pre-line text-foreground"
+                                        >
+                                            {{ echoExplain.text }}
+                                        </p>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
@@ -412,6 +749,40 @@ const summaryRatingLabels: Record<string, string> = {
                                     >Space</span
                                 >
                             </button>
+
+                            <div
+                                v-else-if="isLearn"
+                                class="grid grid-cols-2 gap-2"
+                            >
+                                <button
+                                    type="button"
+                                    :disabled="submitting"
+                                    data-testid="learn-still"
+                                    class="flex min-h-14 items-center justify-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-3 text-sm font-bold text-amber-700 transition hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-300"
+                                    @click="rate('again')"
+                                >
+                                    <RotateCcw class="h-4 w-4" />
+                                    Still learning
+                                    <span
+                                        class="text-[10px] font-semibold opacity-60"
+                                        >1</span
+                                    >
+                                </button>
+                                <button
+                                    type="button"
+                                    :disabled="submitting"
+                                    data-testid="learn-got-it"
+                                    class="flex min-h-14 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-3 text-sm font-bold text-emerald-700 transition hover:bg-emerald-500/20 disabled:opacity-50 dark:text-emerald-300"
+                                    @click="rate('good')"
+                                >
+                                    <Check class="h-4 w-4" />
+                                    Got it
+                                    <span
+                                        class="text-[10px] font-semibold opacity-60"
+                                        >2</span
+                                    >
+                                </button>
+                            </div>
 
                             <div
                                 v-else

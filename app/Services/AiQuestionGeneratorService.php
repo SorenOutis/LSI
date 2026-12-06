@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\AiBudgetExceededException;
 use App\Models\Setting;
+use App\Study\ClozeText;
 use App\Support\Utf8;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -220,6 +221,267 @@ PROMPT;
 
         // A single follow-up may produce at most 50 questions.
         return array_slice($this->parseResponse($raw), 0, 50);
+    }
+
+    /**
+     * One-shot, plain-language tutoring explanation for a single study card.
+     *
+     * Runs on the same provider, fallback and budget path as question
+     * generation but returns prose instead of JSON. Study Session and Practice
+     * render the text inline, so students never leave the page for Chats.
+     *
+     * @throws \RuntimeException when every configured provider fails
+     */
+    public function explainStudyCard(string $front, string $answer, ?string $explanation = null): string
+    {
+        $savedNote = filled($explanation) ? "\nSaved note: {$explanation}" : '';
+
+        $prompt = <<<PROMPT
+You are Echo, a patient tutor inside a spaced-repetition study app.
+A student just saw this flashcard and wants to understand it.
+
+Card prompt: {$front}
+Correct answer: {$answer}{$savedNote}
+
+Write 120-180 words of plain prose that:
+1. Explains why the correct answer is right, in everyday language.
+2. Names the most common mistake or confusion around this fact.
+3. Ends with one short memory hook the student can recall under exam pressure.
+
+Rules: no markdown headings, no numbered lists, no JSON, do not repeat the
+prompt or answer as a header, and never invent facts that contradict the answer.
+PROMPT;
+
+        return trim($this->ask($prompt, jsonMode: false, maxTokens: 900, temperature: 0.6));
+    }
+
+    /**
+     * One-shot, plain-language tutoring explanation for a lesson (or one of
+     * its items). Runs on the same provider/fallback/budget path as card
+     * explanations and returns prose.
+     *
+     * @throws \RuntimeException when every configured provider fails
+     */
+    public function explainLesson(string $lessonTitle, string $sourceText, ?string $focusTitle = null): string
+    {
+        $focus = filled($focusTitle) ? "\nThe student is currently on this part: {$focusTitle}" : '';
+
+        $prompt = <<<PROMPT
+You are Echo, a patient tutor inside a learning platform.
+A student is working through a lesson and wants to understand it better.
+
+Lesson: {$lessonTitle}
+{$sourceText}{$focus}
+
+Write 150-250 words of plain prose that:
+1. Summarizes the core idea in everyday language.
+2. Explains the one thing students most often get wrong here.
+3. Ends with one short study tip or memory hook.
+
+Rules: no markdown headings, no numbered lists, no JSON, and never invent
+facts that are not supported by the lesson text.
+PROMPT;
+
+        return trim($this->ask($prompt, jsonMode: false, maxTokens: 900, temperature: 0.6));
+    }
+
+    /**
+     * Generate draft study flashcards (basic, cloze, multiple choice, true/false,
+     * and identification) from lesson or library source text.
+     *
+     * @return array<int, array<string, mixed>>
+     *
+     * @throws \RuntimeException when every configured provider fails
+     */
+    public function generateStudyCards(string $sourceText, int $count = 12, ?string $topic = null): array
+    {
+        $limit = max(1, min(40, $count));
+        $sourceText = self::clampSource($sourceText, self::SOURCE_PROMPT_LIMIT);
+        $topicLine = filled($topic) ? "Deck topic: {$topic}\n" : '';
+
+        $prompt = <<<PROMPT
+You are an expert educator writing spaced-repetition study flashcards for students.
+
+{$topicLine}Target card count: {$limit}
+
+Strict authoring rules:
+1. One atomic fact or concept per card.
+2. Keep answers concise (40 words or fewer).
+3. Match the language of the source material.
+4. Never invent facts, dates, or numbers not present in the source material.
+5. Never write vague yes/no fronts for "basic" cards.
+6. Mix card types thoughtfully:
+   - "basic": front = clear recall question, back = concise answer.
+   - "cloze": front = sentence containing Anki-style {{c1::answer}} blank(s), back = optional extra note.
+   - "multiple_choice": front = stem, options = 4 choices with exactly one {"text": "...", "is_correct": true}.
+   - "true_false": front = clear statement, options = [{"text": "True", "is_correct": ...}, {"text": "False", "is_correct": ...}].
+   - "identification": front = prompt asking for a specific term/concept, answer_text = short accepted answer (pipe-separated if synonyms apply).
+7. Include a short 1-sentence "explanation" where helpful.
+
+Respond with valid JSON ONLY in this exact shape:
+{
+  "cards": [
+    {
+      "type": "basic" | "cloze" | "multiple_choice" | "true_false" | "identification",
+      "front": "<prompt>",
+      "back": "<concise answer or empty for cloze>",
+      "explanation": "<optional brief explanation>",
+      "options": [{"text": "<choice>", "is_correct": true}],
+      "answer_text": "<only for identification>"
+    }
+  ]
+}
+
+SOURCE MATERIAL:
+{$sourceText}
+PROMPT;
+
+        $raw = $this->ask($prompt, jsonMode: true, maxTokens: 8192, temperature: 0.25);
+        $this->lastRawResponse = $raw;
+
+        $decoded = $this->decodeLenient($raw);
+
+        if (! is_array($decoded)) {
+            return [];
+        }
+
+        $rawCards = isset($decoded['cards']) && is_array($decoded['cards'])
+            ? $decoded['cards']
+            : (array_is_list($decoded) ? $decoded : []);
+
+        return self::normalizeStudyCards($rawCards, $limit);
+    }
+
+    /**
+     * Normalize AI-generated flashcards into StudyCard attributes.
+     *
+     * @param  array<int, mixed>  $rawCards
+     * @return array<int, array<string, mixed>>
+     */
+    public static function normalizeStudyCards(array $rawCards, int $limit = 40): array
+    {
+        $out = [];
+        $labels = range('A', 'Z');
+
+        foreach ($rawCards as $card) {
+            if (! is_array($card)) {
+                continue;
+            }
+
+            $rawType = strtolower(trim((string) ($card['type'] ?? 'basic')));
+            $type = match ($rawType) {
+                'mcq', 'multiple_choice' => 'multiple_choice',
+                'tf', 'true_false' => 'true_false',
+                'id', 'identification' => 'identification',
+                'cloze' => 'cloze',
+                'basic' => 'basic',
+                default => null,
+            };
+
+            $front = trim(Utf8::clean((string) ($card['front'] ?? $card['text'] ?? '')));
+            $back = trim(Utf8::clean((string) ($card['back'] ?? '')));
+            $explanation = trim(Utf8::clean((string) ($card['explanation'] ?? '')));
+
+            if ($type === null || $front === '') {
+                continue;
+            }
+
+            if ($type === 'cloze' && ! ClozeText::hasBlanks($front)) {
+                if ($back === '') {
+                    continue;
+                }
+                $type = 'basic';
+            }
+
+            if ($type === 'multiple_choice' || $type === 'true_false') {
+                $options = self::normalizeOptions($card['options'] ?? [], $type);
+
+                if (count($options) < 2) {
+                    continue;
+                }
+
+                $labeledOptions = [];
+                $correctOption = null;
+
+                foreach (array_values($options) as $index => $option) {
+                    $label = $labels[$index] ?? (string) ($index + 1);
+                    $entry = [
+                        'label' => $label,
+                        'text' => $option['text'],
+                        'is_correct' => $option['is_correct'],
+                    ];
+                    $labeledOptions[] = $entry;
+
+                    if ($entry['is_correct'] && $correctOption === null) {
+                        $correctOption = $entry;
+                    }
+                }
+
+                if ($correctOption === null) {
+                    continue;
+                }
+
+                $out[] = [
+                    'type' => $type,
+                    'front' => $front,
+                    'back' => $back !== '' ? $back : $correctOption['text'],
+                    'explanation' => $explanation !== '' ? $explanation : null,
+                    'options' => $labeledOptions,
+                    'answer_text' => $type === 'true_false' ? $correctOption['text'] : $correctOption['label'],
+                ];
+
+                continue;
+            }
+
+            if ($type === 'identification') {
+                $answerText = trim(Utf8::clean((string) ($card['answer_text'] ?? $card['correct_answer'] ?? $back)));
+
+                if ($answerText === '') {
+                    continue;
+                }
+
+                $primary = trim(explode('|', $answerText)[0] ?? $answerText);
+
+                $out[] = [
+                    'type' => 'identification',
+                    'front' => $front,
+                    'back' => $back !== '' ? $back : $primary,
+                    'explanation' => $explanation !== '' ? $explanation : null,
+                    'options' => null,
+                    'answer_text' => $answerText,
+                ];
+
+                continue;
+            }
+
+            if ($type === 'cloze') {
+                $out[] = [
+                    'type' => 'cloze',
+                    'front' => $front,
+                    'back' => $back !== '' ? $back : null,
+                    'explanation' => $explanation !== '' ? $explanation : null,
+                    'options' => null,
+                    'answer_text' => null,
+                ];
+
+                continue;
+            }
+
+            if ($back === '') {
+                continue;
+            }
+
+            $out[] = [
+                'type' => 'basic',
+                'front' => $front,
+                'back' => $back,
+                'explanation' => $explanation !== '' ? $explanation : null,
+                'options' => null,
+                'answer_text' => null,
+            ];
+        }
+
+        return array_slice($out, 0, max(1, $limit));
     }
 
     /*

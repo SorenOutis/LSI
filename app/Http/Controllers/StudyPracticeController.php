@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\StudyDeck;
 use App\Models\StudySession;
 use App\Models\User;
+use App\Services\StreakService;
+use App\Study\StudyDeckPath;
 use App\Study\StudyPracticeService;
 use App\Study\StudyXpService;
 use Carbon\CarbonImmutable;
@@ -18,6 +20,7 @@ class StudyPracticeController extends Controller
     public function __construct(
         private readonly StudyPracticeService $practice,
         private readonly StudyXpService $xp,
+        private readonly StudyDeckPath $path,
     ) {}
 
     public function start(Request $request, StudyDeck $deck): RedirectResponse
@@ -50,7 +53,21 @@ class StudyPracticeController extends Controller
             return redirect()->route('study.show', ['deck' => $session->study_deck_id, 'expired' => 1]);
         }
 
-        $session->loadMissing('deck:id,title,slug');
+        $session->loadMissing('deck:id,title,slug,practice_xp,explain_with_echo');
+
+        $results = $session->isComplete() ? $this->practice->results($session, $request->user()) : null;
+
+        if ($results !== null && $session->study_deck_id !== null) {
+            // The session's deck is partially loaded; the next step needs the
+            // source-lesson chain, so fetch the full tenant-scoped row.
+            $deck = StudyDeck::query()
+                ->with('sourceLesson.module.course:id,name,workspace_id')
+                ->find($session->study_deck_id);
+
+            if ($deck !== null) {
+                $results['next_step'] = $this->path->nextStep($deck, $request->user(), 'practice');
+            }
+        }
 
         return Inertia::render('Study/Practice', [
             'session' => [
@@ -61,9 +78,10 @@ class StudyPracticeController extends Controller
                     'title' => $session->deck?->title ?? 'Study deck',
                 ],
                 'total' => $session->cards_total,
+                'explain_with_echo' => (bool) $session->deck?->explain_with_echo,
             ],
             'questions' => $session->isComplete() ? [] : $this->practice->questions($session),
-            'results' => $session->isComplete() ? $this->practice->results($session) : null,
+            'results' => $results,
         ]);
     }
 
@@ -83,7 +101,9 @@ class StudyPracticeController extends Controller
         $now = CarbonImmutable::now();
 
         if ($this->practice->grade($session, $validated['answers'], $now)) {
-            $this->xp->awardPracticeCompletion($request->user(), $now);
+            $this->xp->awardPracticeCompletion($request->user(), $now, $session);
+
+            app(StreakService::class)->touch($request->user());
         }
 
         return redirect()->route('study.practice.show', $session);

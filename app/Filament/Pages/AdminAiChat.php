@@ -11,6 +11,7 @@ use App\Models\Exam;
 use App\Models\PendingAiAction;
 use App\Models\Section;
 use App\Models\Setting;
+use App\Models\StudyDeck;
 use App\Models\User;
 use App\Services\AiProviderConfigurator;
 use App\Services\AiSdkProviderService;
@@ -293,6 +294,20 @@ class AdminAiChat extends Page
                     'type' => 'announcement',
                     'label' => $announcement->title,
                     'url' => "/admin/announcements/{$announcement->id}/edit",
+                ];
+            }
+
+            $studyDecks = StudyDeck::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $workspaceId)
+                ->latest('id')
+                ->limit(30)
+                ->get(['id', 'title']);
+            foreach ($studyDecks as $deck) {
+                $workspaceEntities[] = [
+                    'type' => 'study_deck',
+                    'label' => $deck->title,
+                    'url' => "/admin/study-decks/{$deck->id}/edit",
                 ];
             }
 

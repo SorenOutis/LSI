@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\AdPolicy;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
@@ -66,6 +67,21 @@ class SecurityHeaders
             default => "'self' 'nonce-{$nonce}' https://js.pusher.com",
         };
 
+        // AdSense is only whitelisted on the pages that actually load it (see
+        // App\Support\AdPolicy). Student pages keep a CSP with no ad origins,
+        // so a stray ad frame there is blocked instead of silently served.
+        $adsAllowed = AdPolicy::forPath($request->path()) !== null;
+
+        if ($adsAllowed) {
+            $scriptSrc .= ' https://pagead2.googlesyndication.com https://*.googlesyndication.com https://adservice.google.com https://*.google.com https://*.gstatic.com';
+        }
+
+        $frameSrc = 'https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com';
+
+        if ($adsAllowed) {
+            $frameSrc .= ' https://googleads.g.doubleclick.net https://*.doubleclick.net https://*.googlesyndication.com https://tpc.googlesyndication.com https://*.google.com';
+        }
+
         $directives = [
             "default-src 'self'",
             "base-uri 'self'",
@@ -78,7 +94,7 @@ class SecurityHeaders
             "img-src 'self' data: blob: https:",
             "media-src 'self' blob: https:",
             "connect-src 'self' https: wss:",
-            "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
+            "frame-src 'self' {$frameSrc}",
             "worker-src 'self' blob:",
             "manifest-src 'self'",
         ];

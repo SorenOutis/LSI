@@ -9,6 +9,7 @@ use App\Ai\Tools\ExamResultsTool;
 use App\Ai\Tools\GradesTool;
 use App\Ai\Tools\LessonsTool;
 use App\Ai\Tools\ProgressTool;
+use App\Ai\Tools\StudyTool;
 use App\Ai\Tools\UpcomingExamsTool;
 use App\Ai\Tools\UserInfoTool;
 use App\Support\EchoIdentity;
@@ -60,6 +61,7 @@ ALLOWED TOPICS — You can discuss:
 - Exam scores, exam parts, and submission feedback
 - Assignments, due dates, and submission status
 - Courses, lessons, and learning progress
+- Study decks, flashcards, spaced review queues, and practice drills
 - Streaks, badges, achievements, and rewards
 - Season progress and leaderboard standings
 - Study tips, time management, and academic motivation
@@ -89,6 +91,7 @@ CRITICAL RULES:
    - GradesTool: their recorded grades per subject/period.
    - ProgressTool: level, XP, points, streak, badges, sections.
    - LessonsTool: course progress and which lesson to continue next.
+   - StudyTool: their spaced-repetition study decks, cards due today, new cards available, and study XP earned today.
    - AnnouncementsTool: latest school announcements.
    - ClaimDailyXpTool: claims their daily XP reward when they ask — report whether it succeeded and for how much XP.
 6. Always be encouraging, concise, and academically supportive.
@@ -137,6 +140,7 @@ Warm, encouraging, articulate, and naturally conversational — like a great hum
             new GradesTool,
             new ProgressTool,
             new LessonsTool,
+            new StudyTool,
             new AnnouncementsTool,
             new ClaimDailyXpTool,
         ];

@@ -587,7 +587,7 @@ const cardStyle = computed(() => {
                     </div>
 
                     <FoxCompanion
-                        v-if="!(docked && spot)"
+                        v-if="!(docked && spot) && !currentStep?.visual"
                         data-testid="onboarding-fox"
                         class="mt-2"
                         mascot="welcome"
@@ -601,6 +601,62 @@ const cardStyle = computed(() => {
                             Let’s take a quick tour together.
                         </p>
                     </FoxCompanion>
+
+                    <div
+                        v-if="currentStep?.visual && !(docked && spot)"
+                        data-testid="onboarding-visual"
+                        class="relative mt-2.5 mb-2 overflow-hidden rounded-xl border border-border/60 bg-muted/40"
+                    >
+                        <div
+                            v-if="currentStep.visual.image"
+                            class="relative h-28 w-full overflow-hidden"
+                        >
+                            <img
+                                :src="currentStep.visual.image"
+                                :alt="currentStep.title"
+                                class="h-full w-full object-cover object-top"
+                            />
+                        </div>
+                        <div
+                            v-else-if="
+                                currentStep.visual.kind === 'review-flip'
+                            "
+                            class="flex items-center justify-between gap-2 px-3 py-2.5"
+                        >
+                            <p class="text-xs font-medium text-foreground">
+                                Flip · Rate Again, Hard, Good, or Easy
+                            </p>
+                            <span
+                                class="shrink-0 text-[11px] font-medium text-muted-foreground"
+                                >+1 XP</span
+                            >
+                        </div>
+                        <div
+                            v-else-if="
+                                currentStep.visual.kind === 'practice-drill'
+                            "
+                            class="flex items-center justify-between gap-2 px-3 py-2.5"
+                        >
+                            <p class="text-xs font-medium text-foreground">
+                                Schedule-safe quiz · Retry missed
+                            </p>
+                            <span
+                                class="shrink-0 text-[11px] font-medium text-muted-foreground"
+                                >+10 XP</span
+                            >
+                        </div>
+                        <div
+                            v-else
+                            class="flex items-center justify-between gap-2 px-3 py-2.5"
+                        >
+                            <span class="text-xs font-medium text-foreground">
+                                {{ currentStep.visual.badge || 'LSI v2' }}
+                            </span>
+                            <span class="text-[11px] text-muted-foreground"
+                                >Spaced recall &amp; daily progress</span
+                            >
+                        </div>
+                    </div>
 
                     <h2
                         :id="`ot-title-${tourId}`"

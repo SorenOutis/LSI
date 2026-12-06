@@ -18,6 +18,9 @@ class StudySession extends Model
 
     public const MODE_PRACTICE = 'practice';
 
+    /** First-pass learning: unseen cards only, no SRS state until "Got it". */
+    public const MODE_LEARN = 'learn';
+
     public const STATUS_ACTIVE = 'active';
 
     public const STATUS_COMPLETED = 'completed';
@@ -35,6 +38,7 @@ class StudySession extends Model
         'cards_total',
         'cards_completed',
         'cards_correct',
+        'xp_awarded',
         'started_at',
         'completed_at',
         'last_activity_at',
@@ -47,6 +51,7 @@ class StudySession extends Model
             'cards_total' => 'integer',
             'cards_completed' => 'integer',
             'cards_correct' => 'integer',
+            'xp_awarded' => 'integer',
             'started_at' => 'immutable_datetime',
             'completed_at' => 'immutable_datetime',
             'last_activity_at' => 'immutable_datetime',

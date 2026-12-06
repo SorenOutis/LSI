@@ -7,7 +7,8 @@ use App\Filament\Resources\StudyDecks\Pages\EditStudyDeck;
 use App\Filament\Resources\StudyDecks\Pages\ListStudyDecks;
 use App\Filament\Resources\StudyDecks\Pages\PreviewStudyDeck;
 use App\Filament\Resources\StudyDecks\Pages\StudyDeckInsights;
-use App\Filament\Resources\StudyDecks\RelationManagers\CardsRelationManager;
+use App\Filament\Resources\StudyDecks\RelationManagers\PracticeCardsRelationManager;
+use App\Filament\Resources\StudyDecks\RelationManagers\ReviewCardsRelationManager;
 use App\Filament\Resources\StudyDecks\Schemas\StudyDeckForm;
 use App\Filament\Resources\StudyDecks\Tables\StudyDecksTable;
 use App\Models\StudyDeck;
@@ -47,7 +48,8 @@ class StudyDeckResource extends Resource
     public static function getRelations(): array
     {
         return [
-            CardsRelationManager::class,
+            ReviewCardsRelationManager::class,
+            PracticeCardsRelationManager::class,
         ];
     }
 

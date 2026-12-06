@@ -17,14 +17,27 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
-class CardsRelationManager extends RelationManager
+/**
+ * The single authoring surface for deck cards. Practice cards are not a second
+ * copy: the practice tab reads the same rows, filtered to auto-graded types, so
+ * a card created here shows up there immediately.
+ */
+class ReviewCardsRelationManager extends RelationManager
 {
     protected static string $relationship = 'cards';
 
-    protected static ?string $title = 'Cards';
+    protected static ?string $title = 'Review cards';
 
     protected static ?string $recordTitleAttribute = 'front';
+
+    public static function getBadge(Model $ownerRecord, string $pageClass): ?string
+    {
+        $count = $ownerRecord->cards()->count();
+
+        return $count === 0 ? null : (string) $count;
+    }
 
     public function form(Schema $schema): Schema
     {
@@ -34,7 +47,8 @@ class CardsRelationManager extends RelationManager
                 Select::make('type')
                     ->options(StudyCardType::class)
                     ->required()
-                    ->default(StudyCardType::Basic->value),
+                    ->default(StudyCardType::Basic->value)
+                    ->helperText('Basic and cloze cards are review-only. Multiple choice, true / false and identification cards also create a practice card automatically.'),
                 TextInput::make('position')
                     ->numeric()
                     ->default(0)
@@ -76,6 +90,7 @@ class CardsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->description('Cards created here drive spaced review. Multiple-choice, true / false and identification cards also appear under Practice cards automatically.')
             ->defaultSort('position')
             ->reorderable('position')
             ->columns([
@@ -86,6 +101,11 @@ class CardsRelationManager extends RelationManager
                     ->searchable(),
                 TextColumn::make('type')
                     ->badge(),
+                TextColumn::make('practice_status')
+                    ->label('Practice')
+                    ->badge()
+                    ->state(fn (StudyCard $record): string => $record->type->isAutoGraded() ? 'In practice' : 'Review only')
+                    ->color(fn (string $state): string => $state === 'In practice' ? 'success' : 'gray'),
                 TextColumn::make('updated_at')
                     ->since()
                     ->sortable(),

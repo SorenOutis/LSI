@@ -8,6 +8,7 @@ use App\Models\Season;
 use App\Services\BadgeAwardService;
 use App\Services\BonusXpService;
 use App\Services\ClaimXpService;
+use App\Services\CourseResumeService;
 use App\Services\LeaderboardService;
 use App\Services\StreakRestoreService;
 use App\Services\StreakService;
@@ -329,6 +330,7 @@ class DashboardController extends Controller
                 'resetsAt' => now()->addMonthNoOverflow()->startOfMonth()->format('M j'),
             ],
             'studyToday' => $this->studyOverview->forUser($user, CarbonImmutable::now()),
+            'resumeLearning' => app(CourseResumeService::class)->forUser($user),
             'announcements' => $announcements,
             'courses' => $courses,
             'assignments' => $assignments,

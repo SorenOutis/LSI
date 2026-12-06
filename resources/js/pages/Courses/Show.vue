@@ -150,6 +150,15 @@ const firstIncompleteLesson = computed(() => {
     return null;
 });
 
+const isPrimaryContinueModule = (module: Module): boolean => {
+    const firstIncomplete = firstIncompleteLesson.value;
+
+    return (
+        firstIncomplete !== null &&
+        module.lessons.some((lesson) => lesson.id === firstIncomplete.id)
+    );
+};
+
 // ─── Module Progress ───
 const moduleProgress = computed(() => {
     return props.modules.map((mod) => {
@@ -371,6 +380,12 @@ const burstConfetti = () => {
                                         class="text-sm font-bold text-emerald-600"
                                     >
                                         You completed this course! 🎉
+                                    </span>
+                                    <span
+                                        data-testid="certificate-teaser"
+                                        class="ml-auto inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
+                                    >
+                                        🏅 Certificate — coming soon
                                     </span>
                                 </Motion>
                             </div>
@@ -646,7 +661,10 @@ const burstConfetti = () => {
                                 </div>
 
                                 <!-- Module footer -->
-                                <div class="border-t border-border/10 p-3">
+                                <div
+                                    v-if="!isPrimaryContinueModule(mod)"
+                                    class="border-t border-border/10 p-3"
+                                >
                                     <Link
                                         v-if="
                                             mp(mod.id).done <

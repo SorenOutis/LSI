@@ -110,3 +110,28 @@ it('ignores malformed stored values', function () {
 
     expect($this->student->fresh()->onboardingTours())->toBe(['grades' => 'done']);
 });
+
+it('records and resets LSI v2 welcome-v2, study-welcome, study, and study-deck tours', function () {
+    foreach (['welcome-v2', 'study-welcome', 'study', 'study-deck'] as $tour) {
+        $this->actingAs($this->student)
+            ->post("/onboarding/{$tour}", ['status' => 'done'])
+            ->assertRedirect();
+    }
+
+    expect($this->student->fresh()->onboardingTours())->toBe([
+        'welcome-v2' => 'done',
+        'study-welcome' => 'done',
+        'study' => 'done',
+        'study-deck' => 'done',
+    ]);
+
+    $this->actingAs($this->student)
+        ->delete('/onboarding/welcome-v2')
+        ->assertRedirect();
+
+    expect($this->student->fresh()->onboardingTours())->toBe([
+        'study-welcome' => 'done',
+        'study' => 'done',
+        'study-deck' => 'done',
+    ]);
+});
