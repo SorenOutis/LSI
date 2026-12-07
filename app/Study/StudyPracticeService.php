@@ -29,24 +29,21 @@ class StudyPracticeService
      */
     public function start(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
     {
-        $cardIds = StudyCard::query()
-            ->where('study_deck_id', $deck->id)
-            ->whereIn('type', $this->gradableTypes())
-            ->withSum(
-                ['states as lapses_sum' => fn ($query) => $query->where('user_id', $user->id)],
-                'lapses',
-            )
-            ->orderByDesc('lapses_sum')
-            ->orderBy('position')
-            ->orderBy('id')
-            ->limit(self::MAX_QUESTIONS)
-            ->pluck('id');
+        $cards = $this->eligibleCards($deck, $user)
+            ->take(self::MAX_QUESTIONS)
+            ->values();
 
-        if ($cardIds->isEmpty()) {
+        if ($cards->isEmpty()) {
             return null;
         }
 
-        return $this->createSession($deck, $user, $cardIds, $now);
+        return $this->createSession($deck, $user, $cards->pluck('id'), $now);
+    }
+
+    /** Number of answerable practice questions available in this deck. */
+    public function answerableCount(StudyDeck $deck): int
+    {
+        return min($this->eligibleCards($deck)->count(), self::MAX_QUESTIONS);
     }
 
     /** Start a drill containing only the cards missed in a completed attempt. */
@@ -73,7 +70,13 @@ class StudyPracticeService
      */
     private function createSession(StudyDeck $deck, User $user, Collection $cardIds, CarbonImmutable $now): StudySession
     {
-        return DB::transaction(function () use ($deck, $user, $cardIds, $now): StudySession {
+        $allDeckCards = $deck->cards()
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get();
+        $cardsById = $allDeckCards->keyBy('id');
+
+        return DB::transaction(function () use ($deck, $user, $cardIds, $now, $allDeckCards, $cardsById): StudySession {
             $session = StudySession::create([
                 'workspace_id' => $deck->workspace_id,
                 'user_id' => $user->id,
@@ -91,13 +94,28 @@ class StudyPracticeService
 
             $timestamp = $now->toDateTimeString();
 
-            StudySessionItem::query()->insert($cardIds->values()->map(fn (int $cardId, int $index): array => [
-                'study_session_id' => $session->id,
-                'study_card_id' => $cardId,
-                'position' => $index,
-                'created_at' => $timestamp,
-                'updated_at' => $timestamp,
-            ])->all());
+            StudySessionItem::query()->insert($cardIds->values()->map(function (int $cardId, int $index) use ($session, $timestamp, $allDeckCards, $cardsById): array {
+                /** @var StudyCard|null $card */
+                $card = $cardsById->get($cardId);
+                $response = null;
+
+                if ($card !== null && $card->type === StudyCardType::Basic) {
+                    $generated = $this->buildGeneratedOptions($card, $allDeckCards);
+
+                    if ($generated !== []) {
+                        $response = json_encode(['generated_options' => $generated], JSON_THROW_ON_ERROR);
+                    }
+                }
+
+                return [
+                    'study_session_id' => $session->id,
+                    'study_card_id' => $cardId,
+                    'position' => $index,
+                    'response' => $response,
+                    'created_at' => $timestamp,
+                    'updated_at' => $timestamp,
+                ];
+            })->all());
 
             return $session;
         });
@@ -114,6 +132,32 @@ class StudyPracticeService
         return $this->items($session)
             ->map(function (StudySessionItem $item): array {
                 $card = $item->card;
+                $generatedOptions = $this->generatedOptions($item);
+
+                if ($generatedOptions !== null) {
+                    return [
+                        'id' => $item->id,
+                        'study_card_id' => $card->id,
+                        'type' => StudyCardType::MultipleChoice->value,
+                        'type_label' => 'Multiple choice',
+                        'front' => $card->promptText(),
+                        'options' => array_map(
+                            static fn (array $option): array => ['text' => (string) ($option['text'] ?? '')],
+                            $generatedOptions,
+                        ),
+                    ];
+                }
+
+                if ($card->type === StudyCardType::Cloze) {
+                    return [
+                        'id' => $item->id,
+                        'study_card_id' => $card->id,
+                        'type' => StudyCardType::Cloze->value,
+                        'type_label' => $card->type->label(),
+                        'front' => $card->promptText(),
+                        'options' => null,
+                    ];
+                }
 
                 return [
                     'id' => $item->id,
@@ -152,13 +196,17 @@ class StudyPracticeService
 
             foreach ($items as $item) {
                 $value = $answers[$item->id] ?? null;
-                $isCorrect = $this->isCorrect($item->card, $value);
+                $isCorrect = $this->isCorrectItem($item, $value);
                 $correct += $isCorrect ? 1 : 0;
+
+                $existingResponse = is_array($item->response) ? $item->response : [];
 
                 $item->forceFill([
                     'answered_at' => $now,
                     'is_correct' => $isCorrect,
-                    'response' => ['value' => is_scalar($value) ? $value : null],
+                    'response' => array_merge($existingResponse, [
+                        'value' => is_scalar($value) ? $value : null,
+                    ]),
                 ])->save();
             }
 
@@ -217,10 +265,10 @@ class StudyPracticeService
                     'study_card_id' => $card->id,
                     'type' => $card->type->value,
                     'type_label' => $card->type->label(),
-                    'front' => $card->front,
+                    'front' => $card->promptText(),
                     'is_correct' => (bool) $item->is_correct,
-                    'your_answer' => $this->displayAnswer($card, $submitted),
-                    'correct_answer' => $this->correctAnswer($card),
+                    'your_answer' => $this->displayAnswerItem($item, $submitted),
+                    'correct_answer' => $this->correctAnswerItem($item),
                     'explanation' => $card->explanation,
                 ];
             })->values()->all(),
@@ -350,6 +398,238 @@ class StudyPracticeService
         }
 
         return (string) ($card->back ?? 'No answer key set');
+    }
+
+    /**
+     * @return Collection<int, StudyCard>
+     */
+    private function eligibleCards(StudyDeck $deck, ?User $user = null): Collection
+    {
+        if ($user === null && $deck->relationLoaded('cards')) {
+            /** @var Collection<int, StudyCard> $cards */
+            $cards = $deck->cards
+                ->sortBy([
+                    ['position', 'asc'],
+                    ['id', 'asc'],
+                ])
+                ->values();
+        } else {
+            $query = StudyCard::query()->where('study_deck_id', $deck->id);
+
+            if ($user !== null) {
+                $query
+                    ->withSum(
+                        ['states as lapses_sum' => fn ($q) => $q->where('user_id', $user->id)],
+                        'lapses',
+                    )
+                    ->orderByDesc('lapses_sum');
+            }
+
+            $cards = $query
+                ->orderBy('position')
+                ->orderBy('id')
+                ->get();
+        }
+
+        $distinctPoolAnswers = $cards
+            ->map(fn (StudyCard $card): string => mb_strtolower($this->distractorPoolAnswer($card)))
+            ->filter(static fn (string $answer): bool => $answer !== '')
+            ->unique()
+            ->values();
+
+        return $cards
+            ->filter(fn (StudyCard $card): bool => $this->isCardAnswerable($card, $distinctPoolAnswers))
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, string>  $distinctPoolAnswers
+     */
+    private function isCardAnswerable(StudyCard $card, Collection $distinctPoolAnswers): bool
+    {
+        if (in_array($card->type, [StudyCardType::MultipleChoice, StudyCardType::TrueFalse, StudyCardType::Identification], true)) {
+            return true;
+        }
+
+        if ($card->type === StudyCardType::Cloze) {
+            return ClozeText::answers((string) $card->front) !== []
+                || trim((string) $card->answer_text) !== '';
+        }
+
+        if ($card->type === StudyCardType::Basic) {
+            $correct = mb_strtolower(trim((string) $card->back));
+
+            if ($correct === '') {
+                return false;
+            }
+
+            return $distinctPoolAnswers->contains(static fn (string $candidate): bool => $candidate !== $correct);
+        }
+
+        return false;
+    }
+
+    private function distractorPoolAnswer(StudyCard $card): string
+    {
+        return match ($card->type) {
+            StudyCardType::Basic => trim((string) $card->back),
+            StudyCardType::MultipleChoice, StudyCardType::TrueFalse => trim($this->correctOptionText($card)),
+            StudyCardType::Identification => trim(explode('|', (string) $card->answer_text)[0] ?? ''),
+            StudyCardType::Cloze => trim(ClozeText::answers((string) $card->front)[0] ?? ''),
+        };
+    }
+
+    /**
+     * @param  Collection<int, StudyCard>  $allDeckCards
+     * @return array<int, array{text: string, is_correct: bool}>
+     */
+    private function buildGeneratedOptions(StudyCard $card, Collection $allDeckCards): array
+    {
+        $correct = trim((string) $card->back);
+
+        if ($correct === '') {
+            return [];
+        }
+
+        $correctLower = mb_strtolower($correct);
+        $seen = [$correctLower => true];
+        $distractors = [];
+
+        foreach ($allDeckCards as $other) {
+            if ((int) $other->id === (int) $card->id) {
+                continue;
+            }
+
+            $candidate = $this->distractorPoolAnswer($other);
+            $lower = mb_strtolower($candidate);
+
+            if ($candidate === '' || isset($seen[$lower])) {
+                continue;
+            }
+
+            $seen[$lower] = true;
+            $distractors[] = $candidate;
+        }
+
+        if ($distractors === []) {
+            return [];
+        }
+
+        shuffle($distractors);
+        $chosenDistractors = array_slice($distractors, 0, 3);
+
+        $options = array_merge(
+            [['text' => $correct, 'is_correct' => true]],
+            array_map(
+                static fn (string $text): array => ['text' => $text, 'is_correct' => false],
+                $chosenDistractors,
+            ),
+        );
+
+        shuffle($options);
+
+        return array_values($options);
+    }
+
+    /**
+     * @return array<int, array{text: string, is_correct: bool}>|null
+     */
+    private function generatedOptions(StudySessionItem $item): ?array
+    {
+        if ($item->card?->type !== StudyCardType::Basic) {
+            return null;
+        }
+
+        $options = is_array($item->response) ? ($item->response['generated_options'] ?? null) : null;
+
+        if (! is_array($options) || $options === []) {
+            return null;
+        }
+
+        return array_values($options);
+    }
+
+    private function isCorrectItem(StudySessionItem $item, mixed $value): bool
+    {
+        $card = $item->card;
+
+        if ($card->type === StudyCardType::Basic) {
+            $generated = $this->generatedOptions($item) ?? [];
+
+            if (! is_int($value) && ! (is_string($value) && ctype_digit($value))) {
+                return false;
+            }
+
+            return (bool) ($generated[(int) $value]['is_correct'] ?? false);
+        }
+
+        if ($card->type === StudyCardType::Cloze) {
+            return $this->clozeIsCorrect($card, $value);
+        }
+
+        return $this->isCorrect($card, $value);
+    }
+
+    private function clozeIsCorrect(StudyCard $card, mixed $value): bool
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return false;
+        }
+
+        $accepted = ClozeText::answers((string) $card->front);
+
+        if (filled($card->answer_text)) {
+            foreach (explode('|', (string) $card->answer_text) as $extra) {
+                $trimmed = trim($extra);
+
+                if ($trimmed !== '') {
+                    $accepted[] = $trimmed;
+                }
+            }
+        }
+
+        return $accepted !== [] && AnswerNormalizer::matchesAny($value, $accepted);
+    }
+
+    private function correctAnswerItem(StudySessionItem $item): string
+    {
+        $card = $item->card;
+        $generated = $this->generatedOptions($item);
+
+        if ($generated !== null) {
+            foreach ($generated as $option) {
+                if (($option['is_correct'] ?? false) === true) {
+                    return (string) ($option['text'] ?? $card->back);
+                }
+            }
+
+            return (string) $card->back;
+        }
+
+        if ($card->type === StudyCardType::Cloze) {
+            $answers = ClozeText::answers((string) $card->front);
+
+            return $answers !== [] ? implode(' / ', $answers) : (string) $card->answer_text;
+        }
+
+        return $this->correctAnswer($card);
+    }
+
+    private function displayAnswerItem(StudySessionItem $item, mixed $value): string
+    {
+        $generated = $this->generatedOptions($item);
+
+        if ($generated !== null) {
+            $hasIndex = is_int($value) || (is_string($value) && ctype_digit($value));
+
+            if ($hasIndex && isset($generated[(int) $value])) {
+                return (string) ($generated[(int) $value]['text'] ?? '');
+            }
+
+            return 'No answer';
+        }
+
+        return $this->displayAnswer($item->card, $value);
     }
 
     private function displayAnswer(StudyCard $card, mixed $value): string

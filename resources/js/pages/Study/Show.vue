@@ -551,16 +551,22 @@ onMounted(() => {
                         >
                             <span
                                 v-if="index > 0"
-                                class="h-1 w-4 rounded-full bg-border"
+                                class="h-0.5 w-5 rounded-full transition-colors"
+                                :class="
+                                    pathSteps[index - 1] &&
+                                    pathSteps[index - 1].done
+                                        ? 'bg-emerald-500/60'
+                                        : 'bg-border'
+                                "
                                 aria-hidden="true"
                             ></span>
                             <span
-                                class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold"
+                                class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-colors"
                                 :class="
                                     step.done
-                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                        ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                                         : step.current
-                                          ? 'bg-primary text-primary-foreground'
+                                          ? 'bg-brand text-white shadow-xs'
                                           : 'bg-muted text-muted-foreground'
                                 "
                             >
@@ -568,6 +574,17 @@ onMounted(() => {
                                     v-if="step.done"
                                     class="h-3.5 w-3.5"
                                 />
+                                <span
+                                    v-else
+                                    class="inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold tabular-nums"
+                                    :class="
+                                        step.current
+                                            ? 'bg-white/20 text-white'
+                                            : 'bg-background/70 text-muted-foreground'
+                                    "
+                                >
+                                    {{ index + 1 }}
+                                </span>
                                 {{ step.label }}
                             </span>
                         </template>

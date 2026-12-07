@@ -144,6 +144,43 @@ class LessonItem extends Model
     }
 
     /**
+     * Keep the reading item in step with the lesson body. AI-created lessons
+     * store their body on the legacy column first, but the student page reads
+     * items; this creates the missing reading step or refreshes its body.
+     */
+    public static function syncReadingItem(Lesson $lesson): void
+    {
+        $body = trim((string) $lesson->content);
+
+        if ($body === '') {
+            return;
+        }
+
+        $reading = self::query()
+            ->withoutGlobalScope('workspace')
+            ->where('lesson_id', $lesson->id)
+            ->where('type', LessonItemType::Reading)
+            ->first();
+
+        if ($reading !== null) {
+            if ($reading->body !== $body) {
+                $reading->update(['body' => $body]);
+            }
+
+            return;
+        }
+
+        self::query()->create([
+            'workspace_id' => $lesson->workspace_id ?? $lesson->module?->workspace_id,
+            'lesson_id' => $lesson->id,
+            'type' => LessonItemType::Reading,
+            'title' => 'Read',
+            'body' => $body,
+            'sort_order' => 0,
+        ]);
+    }
+
+    /**
      * Ensure a deck built from a lesson is represented as that lesson's
      * study-deck item (idempotent per deck).
      */

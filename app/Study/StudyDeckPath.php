@@ -3,6 +3,7 @@
 namespace App\Study;
 
 use App\Models\Course;
+use App\Models\CourseCertificate;
 use App\Models\LessonUserProgress;
 use App\Models\StudyCardState;
 use App\Models\StudyDeck;
@@ -125,7 +126,7 @@ final class StudyDeckPath
         if ($context === 'review' && $this->practiceCount($deck) > 0) {
             return [
                 'kind' => 'practice',
-                'label' => 'Practice this deck',
+                'label' => 'Answer cards',
                 'url' => route('study.practice.start', $deck),
             ];
         }
@@ -140,6 +141,21 @@ final class StudyDeckPath
             : null;
 
         if ($lessonUrl !== null) {
+            if ($context === 'practice' && $course !== null) {
+                $certificate = CourseCertificate::query()
+                    ->where('user_id', $user->id)
+                    ->where('course_id', $course->id)
+                    ->first();
+
+                if ($certificate !== null) {
+                    return [
+                        'kind' => 'continue_course',
+                        'label' => 'View certificate',
+                        'url' => route('study.certificates', ['preview' => $certificate->id]),
+                    ];
+                }
+            }
+
             return ['kind' => 'continue_course', 'label' => 'Continue course', 'url' => $lessonUrl];
         }
 
@@ -148,9 +164,6 @@ final class StudyDeckPath
 
     public function practiceCount(StudyDeck $deck): int
     {
-        return min(
-            (clone $deck->cards())->whereIn('type', $this->practice->gradableTypes())->count(),
-            StudyPracticeService::MAX_QUESTIONS,
-        );
+        return $this->practice->answerableCount($deck);
     }
 }

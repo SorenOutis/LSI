@@ -20,9 +20,11 @@ describe('course lesson completion summary', () => {
         expect(lesson).not.toContain('md:hidden');
     });
 
-    it('keeps the lesson steps at the top with one completion action', () => {
-        expect(lesson).toContain('data-testid="lesson-steps"');
+    it('removes the lesson steps card and hands off directly to deck review or practice', () => {
+        expect(lesson).not.toContain('data-testid="lesson-steps"');
         expect(lesson).toContain('data-testid="lesson-item-complete"');
+        expect(lesson).toContain('data-testid="lesson-deck-quick-actions"');
+        expect(lesson).toContain('launchLessonStep');
         expect(lesson).toContain('nextIncompleteItem');
         expect(lesson).not.toContain('data-testid="lesson-items"');
     });
@@ -36,18 +38,21 @@ describe('course lesson completion summary', () => {
         expect(lesson).not.toContain('Open deck');
         expect(lesson).not.toContain(':href="activeItem.deck.url"');
         expect(lesson).toContain('startActiveDeck');
-        expect(lesson).toContain('studyLearnStart(');
+        expect(lesson).toContain('openDeckReview');
+        expect(lesson).toContain(
+            'studyLearnStart(item.deck.id, { query: { review: 1 } })',
+        );
+        expect(lesson).toContain('studyPracticeStart(item.deck.id)');
         expect(lesson).toContain('data-testid="deck-review"');
         expect(lesson).toContain('data-testid="deck-answer"');
         expect(lesson).toContain('isDeckAnswerLocked');
         expect(lesson).toMatch(
             /:disabled="\s*isDeckAnswerLocked\(\s*activeItem,\s*\)/,
         );
-        expect(lesson).toContain('reviewItemRoute');
+        expect(lesson).toContain('Review cards');
         expect(lesson).toContain('Start to answer');
-        expect(lesson).toContain('Review the cards first to unlock');
-        expect(lesson).toContain('<LessonDeckReviewModal');
-        expect(lesson).toContain('@pass="passDeckReview"');
+        expect(lesson).toContain('Review all');
+        expect(lesson).toContain('cards to unlock answering.');
     });
 
     it('opens on reading and hands off to the next step', () => {

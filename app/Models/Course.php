@@ -16,12 +16,18 @@ class Course extends Model
         'description',
         'total_lessons',
         'cover_photo',
+        'certificate_template_image',
+        'certificate_config',
+        'learner_badge_name',
+        'learner_badge_description',
+        'learner_badge_image',
         'workspace_id',
         'admin_id',
     ];
 
     protected $casts = [
         'total_lessons' => 'integer',
+        'certificate_config' => 'array',
     ];
 
     /**
@@ -30,6 +36,55 @@ class Course extends Model
     public function getCoverPhotoUrlAttribute(): ?string
     {
         return PublicFileUrl::resolve($this->cover_photo);
+    }
+
+    /**
+     * Get the uploaded certificate template image URL.
+     */
+    public function getCertificateTemplateImageUrlAttribute(): ?string
+    {
+        return PublicFileUrl::resolve($this->certificate_template_image);
+    }
+
+    /**
+     * Get the uploaded course learner badge image URL.
+     */
+    public function getLearnerBadgeImageUrlAttribute(): ?string
+    {
+        return PublicFileUrl::resolve($this->learner_badge_image);
+    }
+
+    /**
+     * Normalized overlay settings for placing the student's account name
+     * on top of the uploaded certificate template.
+     *
+     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, show_date: bool, date_y: int, show_code: bool}
+     */
+    public function normalizedCertificateConfig(): array
+    {
+        $config = is_array($this->certificate_config) ? $this->certificate_config : [];
+        $size = (string) ($config['name_size'] ?? 'md');
+
+        if (! in_array($size, ['sm', 'md', 'lg', 'xl'], true)) {
+            $size = 'md';
+        }
+
+        return [
+            'name_x' => max(10, min(90, (int) ($config['name_x'] ?? 50))),
+            'name_y' => max(10, min(90, (int) ($config['name_y'] ?? 50))),
+            'name_color' => is_string($config['name_color'] ?? null) && trim($config['name_color']) !== ''
+                ? trim($config['name_color'])
+                : '#111827',
+            'name_size' => $size,
+            'show_date' => (bool) ($config['show_date'] ?? true),
+            'date_y' => max(15, min(95, (int) ($config['date_y'] ?? 66))),
+            'show_code' => (bool) ($config['show_code'] ?? true),
+        ];
+    }
+
+    public function certificates()
+    {
+        return $this->hasMany(CourseCertificate::class);
     }
 
     /**

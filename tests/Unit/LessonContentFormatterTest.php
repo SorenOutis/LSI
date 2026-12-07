@@ -127,6 +127,59 @@ test('leaves already canonical html untouched', function () {
     expect((new LessonContentFormatter)->toHtml($canonical))->toBe($canonical);
 });
 
+test('promotes subsections when a lesson has a single top-level section', function () {
+    $html = (new LessonContentFormatter)->toHtml(<<<'MD'
+    # Why sorting matters
+
+    Sorting makes the next step faster.
+
+    ### Start with search
+
+    Binary search needs order.
+
+    ### Keep it stable
+
+    Equal records keep their order.
+    MD);
+
+    expect($html)
+        ->toContain('<h2 id="why-sorting-matters">Why sorting matters</h2>')
+        ->toContain('<h2 id="start-with-search">Start with search</h2>')
+        ->toContain('<h2 id="keep-it-stable">Keep it stable</h2>')
+        ->not->toContain('<h3');
+});
+
+test('promotes subsections in already-structured html with one section', function () {
+    $html = (new LessonContentFormatter)->toHtml(
+        '<h2>Sorting</h2><p>Intro.</p><h3>Search</h3><p>Binary search.</p><h3>Stability</h3><p>Ties keep order.</p>',
+    );
+
+    expect($html)
+        ->toContain('<h2 id="sorting">Sorting</h2>')
+        ->toContain('<h2 id="search">Search</h2>')
+        ->toContain('<h2 id="stability">Stability</h2>')
+        ->not->toContain('<h3');
+});
+
+test('keeps subsections when a lesson already has multiple top-level sections', function () {
+    $html = (new LessonContentFormatter)->toHtml(<<<'MD'
+    # First topic
+
+    ### A subsection
+
+    Body.
+
+    # Second topic
+
+    More body.
+    MD);
+
+    expect($html)
+        ->toContain('<h2 id="first-topic">First topic</h2>')
+        ->toContain('<h3 id="a-subsection">A subsection</h3>')
+        ->toContain('<h2 id="second-topic">Second topic</h2>');
+});
+
 test('converts label-grid code blocks in structured html into tables', function () {
     $html = (new LessonContentFormatter)->normalizeHtml(
         '<h2>Bits</h2>'

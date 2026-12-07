@@ -192,6 +192,20 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Practice', href: '#' },
 ];
 
+const optionLetters = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+const goToQuestion = (targetIndex: number): void => {
+    if (targetIndex >= 0 && targetIndex < props.questions.length) {
+        index.value = targetIndex;
+    }
+};
+
+const isAnswered = (questionId: number): boolean => {
+    const value = answers.value[questionId];
+
+    return value !== undefined && value !== '';
+};
+
 const select = (questionId: number, value: string | number): void => {
     answers.value[questionId] = value;
 };
@@ -377,7 +391,7 @@ watch(
         <div
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
-            <div class="mx-auto w-full max-w-3xl">
+            <div class="mx-auto w-full max-w-3xl pb-24 sm:pb-0">
                 <Link
                     v-if="props.session.deck.id"
                     :href="studyIndex().url"
@@ -767,6 +781,34 @@ watch(
                             Answers save automatically on this device, so a
                             refresh will not lose your progress.
                         </p>
+
+                        <!-- Clickable Question Navigator Pills -->
+                        <div
+                            v-if="props.questions.length > 1"
+                            class="mt-3 flex flex-wrap items-center gap-1.5"
+                            role="navigation"
+                            aria-label="Practice questions"
+                        >
+                            <button
+                                v-for="(q, qIdx) in props.questions"
+                                :key="q.id"
+                                type="button"
+                                class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-bold tabular-nums transition-[transform,background-color,color] duration-150 active:scale-[0.95] sm:h-8 sm:min-h-0 sm:min-w-8"
+                                :class="
+                                    qIdx === index
+                                        ? 'bg-foreground text-background shadow-xs'
+                                        : isAnswered(q.id)
+                                          ? 'bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300'
+                                          : 'border border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+                                "
+                                :aria-current="
+                                    qIdx === index ? 'step' : undefined
+                                "
+                                @click="goToQuestion(qIdx)"
+                            >
+                                {{ qIdx + 1 }}
+                            </button>
+                        </div>
                     </header>
 
                     <section
@@ -801,28 +843,44 @@ watch(
                             <label
                                 v-for="(option, optionIndex) in current.options"
                                 :key="optionIndex"
-                                class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold transition-colors"
+                                class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold transition-[transform,border-color,background-color] duration-150 active:scale-[0.99]"
                                 :class="
                                     answers[current.id] === optionIndex
                                         ? 'border-emerald-500/60 bg-emerald-500/10'
-                                        : 'border-border/70 hover:bg-muted/60'
+                                        : 'border-border/70 bg-card hover:bg-muted/60'
                                 "
                             >
                                 <input
                                     type="radio"
-                                    class="h-4 w-4 accent-emerald-600"
+                                    class="sr-only"
                                     :name="`question-${current.id}`"
                                     :checked="
                                         answers[current.id] === optionIndex
                                     "
                                     @change="select(current.id, optionIndex)"
                                 />
+                                <span
+                                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-bold transition-colors"
+                                    :class="
+                                        answers[current.id] === optionIndex
+                                            ? 'bg-emerald-600 text-white'
+                                            : 'bg-muted text-muted-foreground'
+                                    "
+                                >
+                                    {{
+                                        optionLetters[optionIndex] ??
+                                        optionIndex + 1
+                                    }}
+                                </span>
                                 <span>{{ option.text }}</span>
                             </label>
                         </div>
 
                         <div
-                            v-else-if="current.type === 'identification'"
+                            v-else-if="
+                                current.type === 'identification' ||
+                                current.type === 'cloze'
+                            "
                             class="mt-4"
                         >
                             <label

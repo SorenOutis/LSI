@@ -17,6 +17,8 @@ use Illuminate\Support\Collection;
  */
 class CourseResumeService
 {
+    public function __construct(private readonly CourseCatalogService $catalog) {}
+
     /**
      * @return array{course: array{id: int, name: string}, lesson: array{id: int, title: string, url: string}, item: array{title: string, type_label: string}|null, completed_lessons: int, total_lessons: int}|null
      */
@@ -26,7 +28,7 @@ class CourseResumeService
             return null;
         }
 
-        $courseIds = $user->courses()->pluck('courses.id');
+        $courseIds = $this->catalog->visibleCourseIds($user);
 
         if ($courseIds->isEmpty()) {
             return null;
@@ -37,7 +39,7 @@ class CourseResumeService
             ->orderByDesc('courses.updated_at')
             ->with('modules.lessons')
             ->get()
-            ->filter(fn (Course $candidate): bool => $this->totalLessons($candidate) > 0);
+            ->filter(fn (Course $candidate): bool => $candidate->isVisibleTo($user) && $this->totalLessons($candidate) > 0);
 
         /** @var Course|null $course */
         $course = $courses->first(

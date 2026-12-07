@@ -76,6 +76,25 @@ it('exposes the review cards and marks the deck reviewed without completing it',
             ->where('items.0.deck.learnable', true));
 });
 
+it('serializes multiple-choice answers and choices for the review modal', function () {
+    $this->card->update([
+        'type' => 'multiple_choice',
+        'back' => null,
+        'options' => [
+            ['label' => 'A', 'text' => 'Merge sort', 'is_correct' => true],
+            ['label' => 'B', 'text' => 'Quicksort', 'is_correct' => false],
+        ],
+    ]);
+
+    $this->get(route('courses.lesson', [$this->course, $this->lesson]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('items.0.deck.cards.0.back', 'Merge sort')
+            ->where('items.0.deck.cards.0.options.0.label', 'A')
+            ->where('items.0.deck.cards.0.options.0.text', 'Merge sort')
+            ->where('items.0.deck.cards.0.options.1.text', 'Quicksort'));
+});
+
 it('does not mark a non-deck item as reviewed', function () {
     $reading = LessonItem::factory()->create([
         'lesson_id' => $this->lesson->id,

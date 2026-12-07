@@ -58,25 +58,31 @@ it('starts practice over gradable cards and withholds the answer key', function 
         'front' => 'Name the energy currency of the cell.',
         'answer_text' => 'ATP|adenosine triphosphate',
     ]);
-    practiceCard($deck, StudyCardType::Basic, ['front' => 'Ignored by practice']);
+    practiceCard($deck, StudyCardType::Basic, [
+        'front' => 'Basic card turned into MCQ',
+        'back' => 'Mitochondrion',
+    ]);
 
     $this->post(route('study.practice.start', $deck))->assertRedirect();
 
     $session = StudySession::query()->firstOrFail();
     expect($session->mode)->toBe(StudySession::MODE_PRACTICE)
-        ->and($session->cards_total)->toBe(2);
+        ->and($session->cards_total)->toBe(3);
 
     $this->get(route('study.practice.show', $session))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Study/Practice')
-            ->has('questions', 2)
+            ->has('questions', 3)
             ->where('questions.0.type', 'multiple_choice')
             ->where('questions.0.options.0.text', 'ATP')
+            ->where('questions.2.type', 'multiple_choice')
             ->missing('questions.0.back')
             ->missing('questions.0.explanation')
             ->missing('questions.0.options.0.is_correct')
             ->missing('questions.1.answer_text')
+            ->missing('questions.2.back')
+            ->missing('questions.2.options.0.is_correct')
             ->where('results', null));
 });
 
@@ -302,5 +308,86 @@ it('exposes the practice count on the deck page', function () {
 
     $this->get(route('study.show', $deck))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('practice_count', 1));
+            ->where('practice_count', 2));
+});
+
+it('auto-generates multiple-choice distractors for a pure Basic deck and grades it accurately', function () {
+    $deck = practiceDeck();
+
+    $pairs = [
+        ['Which digits can a binary number use?', 'Only 0 and 1.'],
+        ['How many bits are in a byte?', 'Eight bits.'],
+        ['How many bits are in a nibble?', 'Four bits.'],
+        ['What base is hexadecimal?', 'Base 16.'],
+    ];
+
+    foreach ($pairs as $index => [$front, $back]) {
+        practiceCard($deck, StudyCardType::Basic, [
+            'front' => $front,
+            'back' => $back,
+            'position' => $index,
+        ]);
+    }
+
+    $this->post(route('study.practice.start', $deck))->assertRedirect();
+    $session = StudySession::query()->firstOrFail();
+
+    expect($session->cards_total)->toBe(4);
+
+    $response = $this->get(route('study.practice.show', $session))->assertOk();
+    $questions = $response->viewData('page')['props']['questions'];
+
+    expect($questions)->toHaveCount(4);
+
+    $answers = [];
+    foreach ($questions as $qIndex => $question) {
+        expect($question['type'])->toBe('multiple_choice')
+            ->and($question['options'])->toHaveCount(4)
+            ->and(array_key_exists('is_correct', $question['options'][0]))->toBeFalse();
+
+        $expectedBack = $pairs[$qIndex][1];
+        $correctIdx = collect($question['options'])->search(fn (array $opt): bool => $opt['text'] === $expectedBack);
+        expect($correctIdx)->not->toBeFalse();
+        $answers[$question['id']] = $correctIdx;
+    }
+
+    $this->post(route('study.practice.submit', $session), ['answers' => $answers])
+        ->assertRedirect(route('study.practice.show', $session));
+
+    $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('results.correct', 4)
+            ->where('results.accuracy', 100)
+            ->where('results.items.0.correct_answer', 'Only 0 and 1.'));
+});
+
+it('includes Cloze cards in practice with masked prompts and grades normalized blank answers', function () {
+    $deck = practiceDeck();
+
+    practiceCard($deck, StudyCardType::Cloze, [
+        'front' => 'A byte has {{c1::eight::count}} bits.',
+        'back' => 'One byte equals 8 bits.',
+    ]);
+
+    $this->post(route('study.practice.start', $deck))->assertRedirect();
+    $session = StudySession::query()->firstOrFail();
+    $item = $session->items()->firstOrFail();
+
+    $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('questions.0.type', 'cloze')
+            ->where('questions.0.front', 'A byte has [count] bits.')
+            ->where('questions.0.options', null));
+
+    $this->post(route('study.practice.submit', $session), [
+        'answers' => [$item->id => '  EIGHT '],
+    ])->assertRedirect(route('study.practice.show', $session));
+
+    $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('results.correct', 1)
+            ->where('results.items.0.correct_answer', 'eight'));
 });

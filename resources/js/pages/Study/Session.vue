@@ -56,6 +56,7 @@ interface Summary {
     ratings: Record<string, number>;
     hardest?: { id: number; front: string; again_count: number }[];
     next_step?: { kind: string; label: string; url: string } | null;
+    course_return?: { label: string; url: string } | null;
 }
 
 const props = defineProps<{
@@ -529,6 +530,14 @@ watch(
                                 <ArrowRight class="h-4 w-4" />
                             </Link>
                             <Link
+                                v-if="props.summary.course_return"
+                                :href="props.summary.course_return.url"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground transition-colors hover:bg-muted"
+                            >
+                                {{ props.summary.course_return.label }}
+                                <ArrowRight class="h-4 w-4" />
+                            </Link>
+                            <Link
                                 v-if="
                                     props.summary.next_step?.url !==
                                     studyIndex().url
@@ -568,7 +577,7 @@ watch(
                             </p>
                             <button
                                 type="button"
-                                class="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border px-2 text-[11px] font-bold text-muted-foreground hover:bg-muted hover:text-foreground"
+                                class="inline-flex min-h-11 items-center gap-1 rounded-lg border border-border px-2.5 text-[11px] font-bold text-muted-foreground hover:bg-muted hover:text-foreground sm:min-h-9 sm:px-2"
                                 @click="endSession"
                             >
                                 <LogOut class="h-3.5 w-3.5" />
@@ -602,16 +611,27 @@ watch(
                     <section
                         class="surface-card mt-3 flex min-h-[16rem] flex-col p-4 sm:mt-5 sm:min-h-[20rem] sm:p-6 md:p-8"
                     >
-                        <div class="flex items-center justify-between gap-3">
+                        <div
+                            class="flex items-center justify-between gap-3 border-b border-border/50 pb-3"
+                        >
+                            <div class="flex min-w-0 items-center gap-2">
+                                <span
+                                    class="shrink-0 rounded-full bg-brand/12 px-2.5 py-1 text-[11px] font-bold text-brand"
+                                >
+                                    {{ props.card.type_label }}
+                                </span>
+                                <span
+                                    class="hidden truncate text-xs font-medium text-muted-foreground sm:inline"
+                                >
+                                    {{ props.session.deck_title }}
+                                </span>
+                            </div>
                             <span
-                                class="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary"
+                                class="shrink-0 text-[11px] font-semibold text-muted-foreground tabular-nums"
                             >
-                                {{ props.card.type_label }}
-                            </span>
-                            <span
-                                class="text-[11px] font-semibold text-muted-foreground"
-                            >
-                                Card {{ props.session.progress.completed + 1 }}
+                                Card
+                                {{ props.session.progress.completed + 1 }} of
+                                {{ props.session.progress.total }}
                             </span>
                         </div>
 
@@ -642,102 +662,108 @@ watch(
                                 </li>
                             </ul>
 
-                            <div
-                                v-if="revealed"
-                                class="mt-6 w-full max-w-xl border-t border-border/60 pt-6"
-                                aria-live="polite"
+                            <Transition
+                                enter-active-class="transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+                                enter-from-class="translate-y-1.5 opacity-0"
+                                enter-to-class="translate-y-0 opacity-100"
                             >
-                                <p
-                                    class="text-[10px] font-black tracking-[0.25em] text-muted-foreground/70 uppercase"
-                                >
-                                    Answer
-                                </p>
-                                <p
-                                    class="mt-2 text-lg leading-relaxed whitespace-pre-line"
-                                >
-                                    {{
-                                        props.card.back ||
-                                        'No answer saved for this card.'
-                                    }}
-                                </p>
-                                <p
-                                    v-if="props.card.explanation"
-                                    class="mt-3 rounded-xl bg-muted/60 px-3 py-2 text-left text-sm leading-relaxed text-muted-foreground"
-                                >
-                                    {{ props.card.explanation }}
-                                </p>
                                 <div
-                                    v-if="canExplainWithEcho"
-                                    class="mt-4 flex flex-col items-center"
+                                    v-if="revealed"
+                                    class="mt-6 w-full max-w-xl rounded-2xl border border-border/60 bg-muted/35 p-5"
+                                    aria-live="polite"
                                 >
-                                    <button
-                                        type="button"
-                                        class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
-                                        :aria-expanded="echoExplain.open"
-                                        aria-controls="study-echo-explanation"
-                                        :disabled="echoExplain.loading"
-                                        @click="toggleEchoExplain"
+                                    <p
+                                        class="text-[10px] font-black tracking-[0.25em] text-muted-foreground/70 uppercase"
                                     >
-                                        <Sparkles
-                                            class="h-3.5 w-3.5 text-primary"
-                                        />
+                                        Answer
+                                    </p>
+                                    <p
+                                        class="mt-2 text-lg leading-relaxed whitespace-pre-line"
+                                    >
                                         {{
-                                            echoExplain.open
-                                                ? 'Hide explanation'
-                                                : 'Explain with Echo'
+                                            props.card.back ||
+                                            'No answer saved for this card.'
                                         }}
-                                        <Loader2
-                                            v-if="echoExplain.loading"
-                                            class="h-3.5 w-3.5 animate-spin"
-                                            aria-hidden="true"
-                                        />
-                                    </button>
-                                    <div
-                                        v-if="echoExplain.open"
-                                        id="study-echo-explanation"
-                                        class="mt-3 w-full max-w-xl rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-left"
-                                        aria-live="polite"
+                                    </p>
+                                    <p
+                                        v-if="props.card.explanation"
+                                        class="mt-3 rounded-xl bg-muted/60 px-3 py-2 text-left text-sm leading-relaxed text-muted-foreground"
                                     >
-                                        <p
-                                            class="text-[10px] font-black tracking-[0.25em] text-primary/70 uppercase"
+                                        {{ props.card.explanation }}
+                                    </p>
+                                    <div
+                                        v-if="canExplainWithEcho"
+                                        class="mt-4 flex flex-col items-center"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60 sm:min-h-9 sm:px-3 sm:py-1.5"
+                                            :aria-expanded="echoExplain.open"
+                                            aria-controls="study-echo-explanation"
+                                            :disabled="echoExplain.loading"
+                                            @click="toggleEchoExplain"
                                         >
-                                            Echo explains
-                                        </p>
-                                        <p
-                                            v-if="echoExplain.loading"
-                                            class="mt-2 text-sm leading-relaxed text-muted-foreground"
+                                            <Sparkles
+                                                class="h-3.5 w-3.5 text-primary"
+                                            />
+                                            {{
+                                                echoExplain.open
+                                                    ? 'Hide explanation'
+                                                    : 'Explain with Echo'
+                                            }}
+                                            <Loader2
+                                                v-if="echoExplain.loading"
+                                                class="h-3.5 w-3.5 animate-spin"
+                                                aria-hidden="true"
+                                            />
+                                        </button>
+                                        <div
+                                            v-if="echoExplain.open"
+                                            id="study-echo-explanation"
+                                            class="mt-3 w-full max-w-xl rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-left"
+                                            aria-live="polite"
                                         >
-                                            Thinking it through…
-                                        </p>
-                                        <p
-                                            v-else-if="echoExplain.error"
-                                            class="mt-2 text-sm leading-relaxed text-rose-600 dark:text-rose-400"
-                                        >
-                                            {{ echoExplain.error }}
-                                        </p>
-                                        <p
-                                            v-else
-                                            class="mt-2 text-sm leading-relaxed whitespace-pre-line text-foreground"
-                                        >
-                                            {{ echoExplain.text }}
-                                        </p>
+                                            <p
+                                                class="text-[10px] font-black tracking-[0.25em] text-primary/70 uppercase"
+                                            >
+                                                Echo explains
+                                            </p>
+                                            <p
+                                                v-if="echoExplain.loading"
+                                                class="mt-2 text-sm leading-relaxed text-muted-foreground"
+                                            >
+                                                Thinking it through…
+                                            </p>
+                                            <p
+                                                v-else-if="echoExplain.error"
+                                                class="mt-2 text-sm leading-relaxed text-rose-600 dark:text-rose-400"
+                                            >
+                                                {{ echoExplain.error }}
+                                            </p>
+                                            <p
+                                                v-else
+                                                class="mt-2 text-sm leading-relaxed whitespace-pre-line text-foreground"
+                                            >
+                                                {{ echoExplain.text }}
+                                            </p>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
+                            </Transition>
                         </div>
 
                         <div class="mt-6">
                             <button
                                 v-if="!revealed"
                                 type="button"
-                                class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                class="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-foreground px-4 py-3 text-sm font-bold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.98]"
                                 @click="reveal"
                             >
                                 <Eye class="h-4 w-4" />
                                 Show answer
-                                <span
-                                    class="text-[11px] font-semibold opacity-70"
-                                    >Space</span
+                                <kbd
+                                    class="hidden rounded-md bg-background/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:inline-block"
+                                    >Space</kbd
                                 >
                             </button>
 
@@ -749,28 +775,28 @@ watch(
                                     type="button"
                                     :disabled="submitting"
                                     data-testid="learn-still"
-                                    class="flex min-h-14 items-center justify-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-3 text-sm font-bold text-amber-700 transition hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-300"
+                                    class="flex min-h-14 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-3 text-sm font-bold text-amber-700 transition-[transform,background-color] duration-150 hover:bg-amber-500/20 active:scale-[0.97] disabled:opacity-50 dark:text-amber-300"
                                     @click="rate('again')"
                                 >
                                     <RotateCcw class="h-4 w-4" />
                                     Still learning
-                                    <span
-                                        class="text-[10px] font-semibold opacity-60"
-                                        >1</span
+                                    <kbd
+                                        class="hidden rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:inline-block"
+                                        >1</kbd
                                     >
                                 </button>
                                 <button
                                     type="button"
                                     :disabled="submitting"
                                     data-testid="learn-got-it"
-                                    class="flex min-h-14 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-3 text-sm font-bold text-emerald-700 transition hover:bg-emerald-500/20 disabled:opacity-50 dark:text-emerald-300"
+                                    class="flex min-h-14 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-3 text-sm font-bold text-emerald-700 transition-[transform,background-color] duration-150 hover:bg-emerald-500/20 active:scale-[0.97] disabled:opacity-50 dark:text-emerald-300"
                                     @click="rate('good')"
                                 >
                                     <Check class="h-4 w-4" />
                                     Got it
-                                    <span
-                                        class="text-[10px] font-semibold opacity-60"
-                                        >2</span
+                                    <kbd
+                                        class="hidden rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:inline-block"
+                                        >2</kbd
                                     >
                                 </button>
                             </div>
@@ -785,7 +811,7 @@ watch(
                                     type="button"
                                     :disabled="submitting"
                                     :class="[
-                                        'flex min-h-14 flex-col items-center justify-center rounded-xl border px-3 py-3 text-sm font-bold transition disabled:opacity-50',
+                                        'flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-xl border px-3 py-3 text-sm font-bold transition-[transform,background-color] duration-150 active:scale-[0.97] disabled:opacity-50',
                                         ratingClasses[option.tone],
                                     ]"
                                     @click="rate(option.value)"
@@ -806,9 +832,12 @@ watch(
                                         {{ option.label }}
                                     </span>
                                     <span
-                                        class="mt-0.5 text-[10px] font-semibold opacity-60"
+                                        class="mt-1 inline-flex items-center gap-1.5 text-[10px] font-semibold tabular-nums opacity-75"
                                     >
-                                        {{ option.hint }} ·
+                                        <kbd
+                                            class="rounded bg-current/10 px-1 py-0.5 font-mono text-[9px]"
+                                            >{{ option.hint }}</kbd
+                                        >
                                         {{ intervals[option.value] }}
                                     </span>
                                 </button>

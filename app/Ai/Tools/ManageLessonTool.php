@@ -21,7 +21,7 @@ class ManageLessonTool extends PendingWriteTool implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Prepare creating or updating a course lesson (title, content, video URL, sort order, target module) inside a course module. Lesson content is authored as Markdown: use "#" for lesson sections, "###" for subsections, lists, GFM tables, fenced code blocks, and "> **Tip:**"-style callouts (Tip, Note, Warning, Example); never emit flat paragraphs where a heading, list, or table belongs. Content is formatted into structured lesson HTML for students. This tool never writes directly; only the administrator approving in the UI can execute it.';
+        return 'Prepare creating or updating a course lesson (title, content, objectives, key takeaways, estimated minutes, video URL, sort order, target module) inside a course module. Lesson content is authored as Markdown and must be structured as 3–7 self-contained topics: give every topic its own "#" heading (it renders as an H2 and becomes one step in the student topic stepper), use "###" only for subsections inside a topic, and finish with a "# Key takeaways" topic. Use lists, GFM tables, fenced code blocks and "> **Tip:**"-style callouts (Tip, Note, Warning, Example); never emit flat paragraphs where a heading, list, or table belongs. Set objectives (3–5 outcomes), key_takeaways (3–5 recap points) and estimated_minutes so the lesson page shows the same complete layout as a well-built course lesson. Content is formatted into structured lesson HTML for students. This tool never writes directly; only the administrator approving in the UI can execute it.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -59,7 +59,15 @@ class ManageLessonTool extends PendingWriteTool implements Tool
 
         $content = array_key_exists('content', $request->all()) ? trim((string) $request['content']) : '';
         $contentHtml = $content !== '' ? $this->formatter()->toHtml($content) : null;
+
+        if ($contentHtml !== null && ($structureError = $this->contentStructureError($contentHtml)) !== null) {
+            return $structureError;
+        }
+
         $videoUrl = trim((string) ($request['video_url'] ?? ''));
+        $objectives = $this->stringList($request['objectives'] ?? []);
+        $keyTakeaways = $this->stringList($request['key_takeaways'] ?? []);
+        $estimatedMinutes = $this->estimatedMinutes($request['estimated_minutes'] ?? null);
 
         $sortOrder = (int) ($request['sort_order'] ?? 0);
         if ($sortOrder <= 0) {
@@ -73,6 +81,10 @@ class ManageLessonTool extends PendingWriteTool implements Tool
             ['field' => 'Lesson title', 'before' => null, 'after' => $title],
             ['field' => 'Module', 'before' => null, 'after' => "{$module->title} (#{$module->id})"],
             ['field' => 'Content', 'before' => null, 'after' => $this->excerpt($contentHtml)],
+            ['field' => 'Topics', 'before' => null, 'after' => (string) $this->topicCount($contentHtml)],
+            ['field' => 'Objectives', 'before' => null, 'after' => $this->listPreview($objectives)],
+            ['field' => 'Key takeaways', 'before' => null, 'after' => $this->listPreview($keyTakeaways)],
+            ['field' => 'Estimated minutes', 'before' => null, 'after' => $estimatedMinutes !== null ? (string) $estimatedMinutes : 'None'],
             ['field' => 'Video URL', 'before' => null, 'after' => $videoUrl !== '' ? $videoUrl : 'None'],
             ['field' => 'Sort order', 'before' => null, 'after' => (string) $sortOrder],
         ];
@@ -87,6 +99,9 @@ class ManageLessonTool extends PendingWriteTool implements Tool
                     'course_module_id' => $module->id,
                     'title' => $title,
                     'content' => $contentHtml,
+                    'objectives' => $objectives,
+                    'key_takeaways' => $keyTakeaways,
+                    'estimated_minutes' => $estimatedMinutes,
                     'video_url' => $videoUrl !== '' ? $videoUrl : null,
                     'sort_order' => $sortOrder,
                 ],
@@ -116,6 +131,11 @@ class ManageLessonTool extends PendingWriteTool implements Tool
         if (array_key_exists('content', $request->all())) {
             $content = trim((string) $request['content']);
             $contentHtml = $content !== '' ? $this->formatter()->toHtml($content) : null;
+
+            if ($contentHtml !== null && ($structureError = $this->contentStructureError($contentHtml)) !== null) {
+                return $structureError;
+            }
+
             if ($contentHtml !== $lesson->content) {
                 $changes['content'] = $contentHtml;
                 $preview[] = ['field' => 'Content', 'before' => $this->excerpt($lesson->content), 'after' => $this->excerpt($contentHtml)];
@@ -135,6 +155,30 @@ class ManageLessonTool extends PendingWriteTool implements Tool
             if ($sortOrder !== (int) $lesson->sort_order) {
                 $changes['sort_order'] = $sortOrder;
                 $preview[] = ['field' => 'Sort order', 'before' => (string) $lesson->sort_order, 'after' => (string) $sortOrder];
+            }
+        }
+
+        if (array_key_exists('objectives', $request->all())) {
+            $objectives = $this->stringList($request['objectives']);
+            if ($objectives !== ($lesson->objectives ?? [])) {
+                $changes['objectives'] = $objectives;
+                $preview[] = ['field' => 'Objectives', 'before' => $this->listPreview($lesson->objectives), 'after' => $this->listPreview($objectives)];
+            }
+        }
+
+        if (array_key_exists('key_takeaways', $request->all())) {
+            $keyTakeaways = $this->stringList($request['key_takeaways']);
+            if ($keyTakeaways !== ($lesson->key_takeaways ?? [])) {
+                $changes['key_takeaways'] = $keyTakeaways;
+                $preview[] = ['field' => 'Key takeaways', 'before' => $this->listPreview($lesson->key_takeaways), 'after' => $this->listPreview($keyTakeaways)];
+            }
+        }
+
+        if (array_key_exists('estimated_minutes', $request->all())) {
+            $estimatedMinutes = $this->estimatedMinutes($request['estimated_minutes']);
+            if ($estimatedMinutes !== $lesson->estimated_minutes) {
+                $changes['estimated_minutes'] = $estimatedMinutes;
+                $preview[] = ['field' => 'Estimated minutes', 'before' => $lesson->estimated_minutes !== null ? (string) $lesson->estimated_minutes : 'None', 'after' => $estimatedMinutes !== null ? (string) $estimatedMinutes : 'None'];
             }
         }
 
@@ -181,6 +225,57 @@ class ManageLessonTool extends PendingWriteTool implements Tool
         $text = trim(strip_tags((string) $html));
 
         return $text !== '' ? Str::limit($text, 400) : 'None';
+    }
+
+    /**
+     * Long lessons need real topics; a single section silently disables the
+     * student topic stepper. Short notes stay allowed.
+     */
+    private function contentStructureError(string $html): ?string
+    {
+        if (mb_strlen(trim(strip_tags($html))) < 600 || $this->topicCount($html) >= 2) {
+            return null;
+        }
+
+        return 'Error: lesson content is one long section. Organize it into 3–7 topics, each starting with a "#" heading ("###" is only for subsections), and end with a "# Key takeaways" topic. At least 2 top-level topics are required so the reading step gets a topic stepper.';
+    }
+
+    private function topicCount(?string $html): int
+    {
+        return (int) preg_match_all('/<h2[\s>]/i', (string) $html);
+    }
+
+    /** @return array<int, string> */
+    private function stringList(mixed $value): array
+    {
+        if (is_string($value)) {
+            $value = preg_split('/\r\n|\r|\n/', $value) ?: [];
+        }
+
+        if (! is_array($value)) {
+            return [];
+        }
+
+        $items = array_map(
+            static fn (mixed $item): string => trim((string) $item),
+            $value,
+        );
+
+        return array_values(array_filter($items, static fn (string $item): bool => $item !== ''));
+    }
+
+    private function estimatedMinutes(mixed $value): ?int
+    {
+        $minutes = (int) $value;
+
+        return $minutes > 0 ? min($minutes, 600) : null;
+    }
+
+    private function listPreview(?array $items): string
+    {
+        return $items === [] || $items === null
+            ? 'None'
+            : Str::limit(implode(' • ', $items), 300);
     }
 
     private function resolveModule(Request $request, int $workspaceId): CourseModule|string
@@ -276,7 +371,10 @@ class ManageLessonTool extends PendingWriteTool implements Tool
             'lesson_id' => $schema->integer()->description('Lesson ID for update.'),
             'lesson_title' => $schema->string()->description('Lesson title (or partial) for update, alternative to lesson_id.'),
             'title' => $schema->string()->description('Lesson title (required for create; optional rename for update).'),
-            'content' => $schema->string()->description('Lesson body content as Markdown. Use "#" for lesson sections, "###" for subsections, bullet/numbered lists, GFM tables, fenced code blocks with a language, and "> **Tip:**" (or ":::tip … :::") callouts for tips, notes, warnings and worked examples. Never fake tables or diagrams with spaced text lines; use a table or a fenced code block.'),
+            'content' => $schema->string()->description('Lesson body content as Markdown, structured as 3–7 topics. Start every topic with "#" (it renders as an H2 and becomes one step in the student topic stepper); use "###" only for subsections inside a topic; finish with a "# Key takeaways" topic. Include at least 2 top-level topics for any lesson longer than a short note. Use bullet/numbered lists, GFM tables, fenced code blocks with a language, and "> **Tip:**" (or ":::tip … :::") callouts for tips, notes, warnings and worked examples. Never fake tables or diagrams with spaced text lines; use a table or a fenced code block.'),
+            'objectives' => $schema->array()->items($schema->string())->description('3–5 short learning outcomes shown under "What You Will Learn" (e.g. "Explain how binary place value works"). Optional but expected on new lessons.'),
+            'key_takeaways' => $schema->array()->items($schema->string())->description('3–5 recap points shown at the end of the lesson. Optional but expected on new lessons.'),
+            'estimated_minutes' => $schema->integer()->description('Estimated minutes for the whole lesson (usually 10–20). Optional but expected on new lessons.'),
             'video_url' => $schema->string()->description('Optional video URL. Pass an empty string to clear it on update.'),
             'sort_order' => $schema->integer()->description('Position within the module (defaults to the end on create).'),
         ];

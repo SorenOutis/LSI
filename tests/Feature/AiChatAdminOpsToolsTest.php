@@ -22,6 +22,7 @@ use App\Models\CourseModule;
 use App\Models\Exam;
 use App\Models\ExamUserBlock;
 use App\Models\Lesson;
+use App\Models\LessonItem;
 use App\Models\LessonQuiz;
 use App\Models\PendingAiAction;
 use App\Models\Reward;
@@ -423,7 +424,10 @@ it('creates lessons and authors lesson quizzes through the approval flow', funct
         'operation' => 'create',
         'module_id' => $module->id,
         'title' => 'Photosynthesis',
-        'content' => 'Leaves convert light into energy.',
+        'content' => "# Light reactions\n\nLeaves convert light into energy.\n\n# Carbon fixation\n\nSugar is built from carbon dioxide.",
+        'objectives' => ['Explain how leaves capture light', 'Describe carbon fixation'],
+        'key_takeaways' => ['Light energy becomes chemical energy'],
+        'estimated_minutes' => 15,
         'video_url' => 'https://example.com/photosynthesis',
     ]));
 
@@ -436,12 +440,27 @@ it('creates lessons and authors lesson quizzes through the approval flow', funct
     expect($lesson->workspace_id)->toBe($workspaceId)
         ->and($lesson->admin_id)->toBe($admin->id)
         ->and($lesson->course_module_id)->toBe($module->id)
-        ->and($lesson->sort_order)->toBe(1);
+        ->and($lesson->sort_order)->toBe(1)
+        ->and($lesson->objectives)->toBe(['Explain how leaves capture light', 'Describe carbon fixation'])
+        ->and($lesson->key_takeaways)->toBe(['Light energy becomes chemical energy'])
+        ->and($lesson->estimated_minutes)->toBe(15);
+
+    $reading = LessonItem::query()
+        ->where('lesson_id', $lesson->id)
+        ->where('type', 'reading')
+        ->first();
+
+    expect($reading)->not->toBeNull()
+        ->and($reading->body)->toContain('Leaves convert light into energy.');
 
     $update = (string) $lessonTool->handle(new Request([
         'operation' => 'update',
         'lesson_id' => $lesson->id,
         'title' => 'Photosynthesis 101',
+        'content' => "# Light reactions\n\nChlorophyll absorbs light.\n\n# Carbon fixation\n\nATP and NADPH build sugar.",
+        'objectives' => ['Trace energy from light to sugar'],
+        'key_takeaways' => ['Two stages power photosynthesis'],
+        'estimated_minutes' => 12,
         'sort_order' => 5,
     ]));
 
@@ -452,7 +471,22 @@ it('creates lessons and authors lesson quizzes through the approval flow', funct
 
     $lesson->refresh();
     expect($lesson->title)->toBe('Photosynthesis 101')
-        ->and($lesson->sort_order)->toBe(5);
+        ->and($lesson->sort_order)->toBe(5)
+        ->and($lesson->objectives)->toBe(['Trace energy from light to sugar'])
+        ->and($lesson->key_takeaways)->toBe(['Two stages power photosynthesis'])
+        ->and($lesson->estimated_minutes)->toBe(12);
+
+    $reading->refresh();
+    expect($reading->body)->toContain('Chlorophyll absorbs light.');
+
+    $pendingBefore = PendingAiAction::query()->count();
+
+    expect((string) $lessonTool->handle(new Request([
+        'operation' => 'update',
+        'lesson_id' => $lesson->id,
+        'content' => str_repeat('Sorting is useful. ', 60),
+    ])))->toContain('At least 2 top-level topics')
+        ->and(PendingAiAction::query()->count())->toBe($pendingBefore);
 
     $quizTool = new ManageLessonQuizTool;
 

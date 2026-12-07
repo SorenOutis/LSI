@@ -10,6 +10,8 @@ use App\Models\StudyDeck;
 use App\Models\StudyDeckCategory;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Study\StudyPracticeService;
+use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\StudyDeckSeeder;
 
 it('seeds categorised study decks with cards and is safe to run twice', function () {
@@ -96,4 +98,20 @@ it('shows the binary deck to every member of its workspace', function () {
         ->get(route('study.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->has('decks', 0));
+});
+
+it('seeds only Computer Science Foundations in DatabaseSeeder and makes all seeded decks answerable in practice', function () {
+    $this->seed(DatabaseSeeder::class);
+
+    expect(Course::withoutGlobalScopes()->pluck('name')->all())
+        ->toBe(['Computer Science Foundations']);
+
+    $practice = app(StudyPracticeService::class);
+    $decks = StudyDeck::withoutGlobalScopes()->with('cards')->get();
+
+    expect($decks)->toHaveCount(4);
+
+    foreach ($decks as $deck) {
+        expect($practice->answerableCount($deck))->toBe($deck->cards->count());
+    }
 });

@@ -13,6 +13,7 @@ use App\Models\StudyDeck;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\CourseProgressService;
+use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function (): void {
     $this->workspace = Workspace::factory()->create();
@@ -117,4 +118,32 @@ it('credits the lesson deck item when a section-shared student finishes a sessio
     $service->completeDeckItem($this->student, $deck->refresh(), now()->toImmutable());
 
     expect($item->progress()->where('user_id', $this->student->id)->where('status', 'completed')->exists())->toBeTrue();
+});
+
+it('surfaces section-shared courses and resume context on the study hub while isolating other workspaces', function (): void {
+    $deck = sectionDeck();
+    $deck->sections()->attach($this->section->id);
+
+    $this->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Study/Index')
+            ->has('courses', 1)
+            ->where('courses.0.id', $this->course->id)
+            ->where('courses.0.nextLesson.id', $this->lesson->id)
+            ->where('resume.course.id', $this->course->id)
+            ->where('resume.lesson.id', $this->lesson->id));
+
+    $otherWorkspace = Workspace::factory()->create();
+    $outsider = User::factory()->create();
+    $outsider->workspaces()->attach($otherWorkspace->id, ['role' => Workspace::ROLE_STUDENT]);
+    $outsider->forceFill(['current_workspace_id' => $otherWorkspace->id])->save();
+    $this->actingAs($outsider);
+
+    $this->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Study/Index')
+            ->has('courses', 0)
+            ->where('resume', null));
 });
