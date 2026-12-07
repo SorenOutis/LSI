@@ -950,6 +950,7 @@ class AiActionExecutor
                 'description' => $payload['description'] ?? null,
                 'total_lessons' => (int) ($payload['total_lessons'] ?? 1),
                 'is_published' => array_key_exists('is_published', $payload) ? (bool) $payload['is_published'] : true,
+                'certificate_status' => isset($payload['certificate_status']) ? (string) $payload['certificate_status'] : Course::CERTIFICATE_ENABLED,
             ]);
 
             $sectionIds = collect((array) ($payload['section_ids'] ?? []))
@@ -999,6 +1000,9 @@ class AiActionExecutor
                 } elseif ($field === 'is_published') {
                     $course->is_published = (bool) $value;
                     $changes[] = 'published → '.($course->is_published ? 'yes' : 'no');
+                } elseif ($field === 'certificate_status') {
+                    $course->certificate_status = (string) $value;
+                    $changes[] = "certificate_status → {$course->certificate_status}";
                 } elseif ($field === 'section_ids' && is_array($value)) {
                     $validSectionIds = Section::query()
                         ->withoutGlobalScope('workspace')
@@ -1118,10 +1122,20 @@ class AiActionExecutor
 
             $hasPublished = array_key_exists('is_published', $payload) && $payload['is_published'] !== null;
             $isPublished = $hasPublished ? (bool) $payload['is_published'] : null;
+            $hasCertStatus = array_key_exists('certificate_status', $payload) && $payload['certificate_status'] !== null;
+            $certStatus = $hasCertStatus ? (string) $payload['certificate_status'] : null;
 
             foreach ($courses as $course) {
+                $dirty = false;
                 if ($hasPublished && $isPublished !== null) {
                     $course->is_published = $isPublished;
+                    $dirty = true;
+                }
+                if ($hasCertStatus && $certStatus !== null) {
+                    $course->certificate_status = $certStatus;
+                    $dirty = true;
+                }
+                if ($dirty) {
                     $course->save();
                 }
 

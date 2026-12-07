@@ -2,6 +2,7 @@
 
 namespace App\Ai\Tools;
 
+use App\Models\Course;
 use App\Models\Section;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
@@ -41,6 +42,10 @@ class CreateCourseTool extends PendingWriteTool implements Tool
         $isPublished = array_key_exists('is_published', $request->all())
             ? (bool) $request['is_published']
             : true;
+        $certificateStatus = trim((string) ($request['certificate_status'] ?? Course::CERTIFICATE_ENABLED));
+        if (! in_array($certificateStatus, [Course::CERTIFICATE_ENABLED, Course::CERTIFICATE_COMING_SOON, Course::CERTIFICATE_DISABLED], true)) {
+            return 'Error: certificate_status must be "enabled", "coming_soon", or "disabled".';
+        }
 
         $requestedSectionIds = collect(is_array($request['section_ids'] ?? null) ? $request['section_ids'] : [])
             ->map(static fn ($id): int => (int) $id)
@@ -71,6 +76,7 @@ class CreateCourseTool extends PendingWriteTool implements Tool
             'description' => $description,
             'total_lessons' => $totalLessons,
             'is_published' => $isPublished,
+            'certificate_status' => $certificateStatus,
             'section_ids' => $sectionIds,
         ];
 
@@ -79,6 +85,7 @@ class CreateCourseTool extends PendingWriteTool implements Tool
             ['field' => 'Description', 'before' => null, 'after' => $description ?? 'None'],
             ['field' => 'Estimated Lessons', 'before' => null, 'after' => (string) $totalLessons],
             ['field' => 'Published', 'before' => null, 'after' => $isPublished ? 'Yes' : 'No (hidden)'],
+            ['field' => 'Certificate', 'before' => null, 'after' => $certificateStatus],
             ['field' => 'Visible to sections', 'before' => null, 'after' => $sectionNames !== [] ? implode(', ', $sectionNames) : 'Everyone in workspace'],
         ];
 
@@ -98,6 +105,7 @@ class CreateCourseTool extends PendingWriteTool implements Tool
             'description' => $schema->string()->description('Optional course overview and description.'),
             'total_lessons' => $schema->integer()->description('Estimated total lessons (defaults to 1).'),
             'is_published' => $schema->boolean()->description('Whether students can see this course (defaults to true).'),
+            'certificate_status' => $schema->string()->description('Certificate availability: "enabled" (default), "coming_soon", or "disabled".'),
             'section_ids' => $schema->array()->items($schema->integer())->description('Optional list of workspace section IDs allowed to access this course (and its linked study decks). Leave empty for everyone in the workspace.'),
         ];
     }

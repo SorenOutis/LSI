@@ -63,9 +63,18 @@ class AssignCoursesToSectionsTool extends PendingWriteTool implements Tool
         $all = $request->all();
         $hasSectionIds = array_key_exists('section_ids', $all);
         $hasPublished = array_key_exists('is_published', $all);
+        $hasCertificateStatus = array_key_exists('certificate_status', $all);
 
-        if (! $hasSectionIds && ! $hasPublished) {
-            return 'Error: provide section_ids and/or is_published to apply across the selected courses.';
+        if (! $hasSectionIds && ! $hasPublished && ! $hasCertificateStatus) {
+            return 'Error: provide section_ids, is_published, and/or certificate_status to apply across the selected courses.';
+        }
+
+        $certificateStatus = null;
+        if ($hasCertificateStatus) {
+            $certificateStatus = trim((string) $all['certificate_status']);
+            if (! in_array($certificateStatus, [Course::CERTIFICATE_ENABLED, Course::CERTIFICATE_COMING_SOON, Course::CERTIFICATE_DISABLED], true)) {
+                return 'Error: certificate_status must be "enabled", "coming_soon", or "disabled".';
+            }
         }
 
         $sectionIds = null;
@@ -118,6 +127,10 @@ class AssignCoursesToSectionsTool extends PendingWriteTool implements Tool
             $preview[] = ['field' => 'Published', 'before' => null, 'after' => $isPublished ? 'Yes' : 'No (hidden)'];
         }
 
+        if ($certificateStatus !== null) {
+            $preview[] = ['field' => 'Certificate', 'before' => null, 'after' => $certificateStatus];
+        }
+
         return $this->stageAction(
             'assign_courses_to_sections',
             'Bulk update course visibility',
@@ -127,6 +140,7 @@ class AssignCoursesToSectionsTool extends PendingWriteTool implements Tool
                 'section_ids' => $sectionIds,
                 'mode' => $mode,
                 'is_published' => $isPublished,
+                'certificate_status' => $certificateStatus,
             ],
             $preview,
         );
@@ -139,6 +153,7 @@ class AssignCoursesToSectionsTool extends PendingWriteTool implements Tool
             'section_ids' => $schema->array()->items($schema->integer())->description('Target workspace section IDs. With mode="replace", an empty array opens the courses to everyone in the workspace.'),
             'mode' => $schema->string()->description('"replace" (default — set exact sections), "add" (append sections without removing existing), or "remove" (detach specified sections).'),
             'is_published' => $schema->boolean()->description('Optional published flag applied to every selected course (false hides courses and their linked study decks from students).'),
+            'certificate_status' => $schema->string()->description('Optional certificate availability applied to every selected course: "enabled", "coming_soon", or "disabled".'),
         ];
     }
 }

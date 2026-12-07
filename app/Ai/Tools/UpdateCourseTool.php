@@ -79,6 +79,21 @@ class UpdateCourseTool extends PendingWriteTool implements Tool
             }
         }
 
+        if (array_key_exists('certificate_status', $request->all())) {
+            $newCertStatus = trim((string) $request['certificate_status']);
+            if (! in_array($newCertStatus, [Course::CERTIFICATE_ENABLED, Course::CERTIFICATE_COMING_SOON, Course::CERTIFICATE_DISABLED], true)) {
+                return 'Error: certificate_status must be "enabled", "coming_soon", or "disabled".';
+            }
+            if ($newCertStatus !== $course->certificateStatus()) {
+                $changes['certificate_status'] = $newCertStatus;
+                $preview[] = [
+                    'field' => 'Certificate',
+                    'before' => $course->certificateStatus(),
+                    'after' => $newCertStatus,
+                ];
+            }
+        }
+
         if (array_key_exists('section_ids', $request->all())) {
             $requestedSectionIds = collect(is_array($request['section_ids']) ? $request['section_ids'] : [])
                 ->map(static fn ($id): int => (int) $id)
@@ -140,6 +155,7 @@ class UpdateCourseTool extends PendingWriteTool implements Tool
             'description' => $schema->string()->description('Optional updated course description.'),
             'total_lessons' => $schema->integer()->description('Optional updated lesson count.'),
             'is_published' => $schema->boolean()->description('Optional published flag (false hides the course and its linked study decks from students).'),
+            'certificate_status' => $schema->string()->description('Optional certificate availability: "enabled", "coming_soon", or "disabled".'),
             'section_ids' => $schema->array()->items($schema->integer())->description('Optional complete list of target workspace section IDs allowed to access this course (empty array = open to everyone in the workspace).'),
         ];
     }

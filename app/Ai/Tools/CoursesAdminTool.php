@@ -58,6 +58,7 @@ class CoursesAdminTool implements Tool
                 'name' => $course->name,
                 'description' => $course->description,
                 'is_published' => (bool) ($course->is_published ?? true),
+                'certificate_status' => $course->certificateStatus(),
                 'sections' => $course->sections
                     ->map(fn ($section): array => ['id' => (int) $section->id, 'name' => (string) $section->name])
                     ->values()

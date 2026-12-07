@@ -111,12 +111,13 @@ it('lets Echo bulk-assign sections and publish state across multiple courses in 
     expect($c1->sections()->pluck('sections.id')->all())->toBe([$drinks->id])
         ->and($c2->sections()->pluck('sections.id')->all())->toBe([$drinks->id]);
 
-    // Add mode appends Snacks without removing Drinks, and hides both courses.
+    // Add mode appends Snacks without removing Drinks, hides both courses, and marks certificates coming_soon.
     $addOut = (string) $tool->handle(new AiToolRequest([
         'course_ids' => [$c1->id, $c2->id],
         'section_ids' => [$snacks->id],
         'mode' => 'add',
         'is_published' => false,
+        'certificate_status' => Course::CERTIFICATE_COMING_SOON,
     ]));
     expect($addOut)->toContain('PENDING HUMAN APPROVAL');
 
@@ -124,6 +125,8 @@ it('lets Echo bulk-assign sections and publish state across multiple courses in 
     app(AiActionExecutor::class)->prepare($addAction)();
 
     expect($c1->fresh()->is_published)->toBeFalse()
+        ->and($c1->fresh()->certificateStatus())->toBe(Course::CERTIFICATE_COMING_SOON)
+        ->and($c2->fresh()->certificateStatus())->toBe(Course::CERTIFICATE_COMING_SOON)
         ->and($c1->sections()->pluck('sections.id')->sort()->values()->all())->toBe([$drinks->id, $snacks->id])
         ->and($c2->sections()->pluck('sections.id')->sort()->values()->all())->toBe([$drinks->id, $snacks->id]);
 });
