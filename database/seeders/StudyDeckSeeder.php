@@ -18,8 +18,8 @@ use Illuminate\Database\Seeder;
 class StudyDeckSeeder extends Seeder
 {
     /**
-     * Seed a small study hub with four categories, four published decks and
-     * enough cards to try reviews, practice and category filtering.
+     * Seed the Computer Science Foundations course with six categories, eight
+     * published decks, illustrated lessons, and cards for review and practice.
      */
     public function run(): void
     {
@@ -139,6 +139,18 @@ class StudyDeckSeeder extends Seeder
                 'description' => 'Binary numbers, data representation and computer architecture.',
                 'sort_order' => 4,
             ],
+            [
+                'name' => 'Data Structures',
+                'slug' => 'data-structures',
+                'description' => 'Arrays, linked lists, hash tables, stacks, queues and trees.',
+                'sort_order' => 5,
+            ],
+            [
+                'name' => 'Security & Cryptography',
+                'slug' => 'security',
+                'description' => 'Hashing, encryption, HTTPS and defensive web engineering.',
+                'sort_order' => 6,
+            ],
         ] as $definition) {
             $categories[$definition['slug']] = StudyDeckCategory::withoutGlobalScopes()->firstOrCreate(
                 [
@@ -249,6 +261,10 @@ class StudyDeckSeeder extends Seeder
                 Place value: 16   8   4   2   1
                 Calculation: 16 + 8 + 0 + 2 + 0 = 26</code></pre>
                 <p>So 11010<sub>2</sub> is 26<sub>10</sub>. The subscript identifies the number base.</p>
+                <figure>
+                    <img src="/images/lessons/cs-foundations/binary-place-values.svg" alt="Diagram showing binary place values 16, 8, 4, 2, 1 for 11010 base 2 summing to 26, and 4-bit nibble grouping into hexadecimal 3A" loading="lazy">
+                    <figcaption>Binary place values double from right to left, and every group of four bits maps cleanly to one hexadecimal digit.</figcaption>
+                </figure>
 
                 <h2>Convert decimal to binary</h2>
                 <p>Find the largest power of two that fits, subtract it, and repeat with smaller powers. For 45, the selected values are 32, 8, 4 and 1:</p>
@@ -311,6 +327,10 @@ class StudyDeckSeeder extends Seeder
 
                 <h2>Worked example</h2>
                 <p>Imagine sorting the cards <code>7, 3, 9, 1</code>. Merge sort splits them into <code>7, 3</code> and <code>9, 1</code>, sorts each pair, then merges both sorted pairs. The merge step is where the order is rebuilt, so the algorithm spends most of its effort combining results rather than comparing everything with everything.</p>
+                <figure>
+                    <img src="/images/lessons/cs-foundations/merge-sort-tree.svg" alt="Merge sort divide and conquer tree splitting 7, 3, 9, 1 down to single items and merging them back into 1, 3, 7, 9" loading="lazy">
+                    <figcaption>Merge sort splits the input in half down to single-element slices, then merges pairs in linear time.</figcaption>
+                </figure>
                 <blockquote>Rule of thumb: if you need a guaranteed O(n log n) and stability, reach for merge sort. If memory is tight and you can defend against bad pivots, quicksort is usually a strong choice.</blockquote>
 
                 <h2>Key takeaways</h2>
@@ -334,6 +354,10 @@ class StudyDeckSeeder extends Seeder
 
                 <h2>What TCP adds</h2>
                 <p>TCP opens a connection with a three-way handshake, numbers the bytes it sends, acknowledges what arrives, and retransmits anything that goes missing. That is why a browser can receive a complete file over an unreliable network.</p>
+                <figure>
+                    <img src="/images/lessons/cs-foundations/tcp-ip-layers.svg" alt="Diagram of the four TCP/IP layers (Application, Transport, Internet, Link) beside the TCP SYN, SYN-ACK, ACK three-way handshake" loading="lazy">
+                    <figcaption>Headers wrap the payload at each layer, while TCP’s three-way handshake establishes reliable delivery before data moves.</figcaption>
+                </figure>
 
                 <h2>Walk through a request</h2>
                 <ol>
@@ -364,6 +388,10 @@ class StudyDeckSeeder extends Seeder
                     <li><strong>RIGHT JOIN:</strong> the mirror image of a left join.</li>
                     <li><strong>FULL OUTER JOIN:</strong> keep unmatched rows from both sides.</li>
                 </ul>
+                <figure>
+                    <img src="/images/lessons/cs-foundations/sql-joins-diagram.svg" alt="Four Venn diagrams illustrating INNER JOIN, LEFT JOIN, RIGHT JOIN, and FULL OUTER JOIN between Table A and Table B" loading="lazy">
+                    <figcaption>Join types decide whether unmatched rows from the left table, right table, or both survive in the result set.</figcaption>
+                </figure>
 
                 <h2>How the database actually answers</h2>
                 <p>An INNER JOIN is a filtered Cartesian product at heart: every row on the left is paired with every row on the right, then pairs that fail the condition are discarded. Real optimisers choose a nested loop, hash join or merge join so they do not compare every pair literally.</p>
@@ -380,6 +408,147 @@ class StudyDeckSeeder extends Seeder
                     <li>Join type controls which unmatched rows survive.</li>
                     <li>The optimiser turns a logical join into a physical strategy.</li>
                     <li>Indexes speed reads but make writes more expensive.</li>
+                </ul>
+                HTML,
+            'big-o-and-algorithm-analysis' => <<<'HTML'
+                <h2>Why growth rate beats raw timing</h2>
+                <p>Measuring how many milliseconds a function takes depends on the CPU, language runtime, and background load. Big-O notation strips away hardware noise and describes how the number of operations grows as the input size <em>n</em> gets large.</p>
+                <figure>
+                    <img src="/images/lessons/cs-foundations/big-o-growth-curves.svg" alt="Coordinate chart comparing Big-O growth curves for O(1), O(log n), O(n), O(n log n), and O(n squared)" loading="lazy">
+                    <figcaption>As input size grows, the curve shape dominates: O(log n) barely climbs while O(n²) explodes.</figcaption>
+                </figure>
+
+                <h2>Common complexity classes</h2>
+                <ul>
+                    <li><strong>O(1) — Constant:</strong> looking up an array element by index or a hash table key takes the same work regardless of size.</li>
+                    <li><strong>O(log n) — Logarithmic:</strong> binary search halves the remaining search space on every step.</li>
+                    <li><strong>O(n) — Linear:</strong> scanning an unsorted list once grows directly with the number of items.</li>
+                    <li><strong>O(n log n) — Linearithmic:</strong> efficient comparison sorts such as merge sort and heapsort.</li>
+                    <li><strong>O(n²) — Quadratic:</strong> nested loops comparing every pair of items quickly become slow on large datasets.</li>
+                </ul>
+
+                <h2>Drop constants and lower-order terms</h2>
+                <p>If an algorithm performs <code>3n² + 20n + 5</code> steps, its Big-O class is simply <code>O(n²)</code>. For large inputs, the highest-order term overwhelms both constant multipliers and smaller terms.</p>
+                <pre><code>// Linear search: O(n) worst case
+                for (item of items) {
+                    if (item === target) return true;
+                }
+
+                // Binary search on a sorted array: O(log n)
+                while (low <= high) {
+                    mid = Math.floor((low + high) / 2);
+                    if (items[mid] === target) return true;
+                    if (items[mid] < target) low = mid + 1;
+                    else high = mid - 1;
+                }</code></pre>
+
+                <h2>Time vs. space trade-offs</h2>
+                <p>Algorithms also consume memory, described by space complexity. Caching computed results (memoisation) or storing a lookup map often trades O(n) extra memory to turn an O(n²) loop into O(n) time.</p>
+                <blockquote>Rule of thumb: always check the worst-case growth rate when inputs come from users or external systems, not just the happy path.</blockquote>
+
+                <h2>Key takeaways</h2>
+                <ul>
+                    <li>Big-O describes how work scales with input size, independent of hardware.</li>
+                    <li>Drop constant factors and lower-order terms to focus on the dominant term.</li>
+                    <li>Binary search achieves O(log n) by halving a sorted search space each step.</li>
+                    <li>Extra memory can often buy dramatically faster runtime.</li>
+                </ul>
+                HTML,
+            'core-data-structures' => <<<'HTML'
+                <h2>Memory layout drives performance</h2>
+                <p>A data structure is not just a container — it is a contract for how data is laid out in memory and which operations are cheap. Picking the right structure often simplifies your algorithm more than micro-optimising code.</p>
+                <figure>
+                    <img src="/images/lessons/cs-foundations/core-data-structures.svg" alt="Diagram showing memory layouts for an Array, Linked List, Hash Table, and Binary Search Tree" loading="lazy">
+                    <figcaption>Contiguous arrays give instant indexed reads, linked lists rewire pointers, hash tables jump straight to buckets, and trees maintain sorted order.</figcaption>
+                </figure>
+
+                <h2>Arrays vs. linked lists</h2>
+                <p>An <strong>array</strong> stores elements side by side in contiguous memory, so jumping to index <code>i</code> is O(1). Inserting in the middle costs O(n) because later elements must shift.</p>
+                <p>A <strong>linked list</strong> stores each value in a node pointing to the next node. Inserting or removing at the head is O(1) by updating a pointer, but reaching the <em>k</em>-th element requires walking from the start in O(n).</p>
+
+                <h2>Stacks and queues</h2>
+                <ul>
+                    <li><strong>Stack (LIFO):</strong> last in, first out — powers function call stacks, undo history, and bracket matching.</li>
+                    <li><strong>Queue (FIFO):</strong> first in, first out — powers task queues, print spoolers, and breadth-first search.</li>
+                </ul>
+
+                <h2>Hash tables and binary search trees</h2>
+                <p>A <strong>hash table</strong> runs a key through a hash function to compute a bucket index, delivering O(1) average lookup and insertion. Collisions occur when two keys map to the same bucket and are resolved via chaining or open addressing.</p>
+                <p>A <strong>binary search tree (BST)</strong> keeps smaller keys in the left subtree and larger keys in the right subtree. When balanced, searching, inserting, and finding ranges all run in O(log n).</p>
+                <blockquote>Choose a hash table when you need fast exact-key lookups, and a balanced tree when you also need sorted order or range queries.</blockquote>
+
+                <h2>Key takeaways</h2>
+                <ul>
+                    <li>Arrays excel at O(1) indexed access and cache locality; linked lists excel at O(1) head updates.</li>
+                    <li>Stacks are LIFO; queues are FIFO.</li>
+                    <li>Hash tables offer O(1) average lookup by mapping keys directly to buckets.</li>
+                    <li>Balanced binary search trees maintain sorted order with O(log n) operations.</li>
+                </ul>
+                HTML,
+            'operating-systems-and-memory' => <<<'HTML'
+                <h2>What an operating system manages</h2>
+                <p>The operating system sits between your applications and physical hardware. It shares CPU cores fairly across running programs, isolates each program’s memory so a crash in one app cannot corrupt another, and coordinates disk and network I/O.</p>
+                <figure>
+                    <img src="/images/lessons/cs-foundations/os-memory-hierarchy.svg" alt="Pyramid of the computer memory hierarchy from CPU registers and caches down to RAM and SSD beside an operating system process state diagram" loading="lazy">
+                    <figcaption>Faster memory sits closer to the CPU in smaller quantities, while the OS scheduler moves processes between Ready, Running, and Waiting states.</figcaption>
+                </figure>
+
+                <h2>Processes vs. threads</h2>
+                <p>A <strong>process</strong> is a running program with its own isolated virtual address space, file handles, and resources. A <strong>thread</strong> is an execution path inside a process: threads in the same process share memory, which makes communication fast but requires locks or synchronisation to avoid race conditions.</p>
+
+                <h2>Scheduling and process states</h2>
+                <ol>
+                    <li><strong>Ready:</strong> waiting in the scheduler queue for a CPU core.</li>
+                    <li><strong>Running:</strong> actively executing instructions on a core.</li>
+                    <li><strong>Waiting (Blocked):</strong> paused until an I/O event (disk read, network packet, timer) completes.</li>
+                </ol>
+                <p>Switching a core from one process to another is a <strong>context switch</strong>: the kernel saves registers and program state for the outgoing process and restores the next one.</p>
+
+                <h2>The memory hierarchy and virtual memory</h2>
+                <p>CPU registers respond in under a nanosecond, L1/L2/L3 caches in a few nanoseconds, RAM in roughly 100 nanoseconds, and SSDs in microseconds to milliseconds. Because hardware prefetches nearby bytes into cache lines, sequential memory access is dramatically faster than jumping randomly across memory.</p>
+                <p><strong>Virtual memory</strong> gives every process the illusion of its own private, contiguous address space. The OS and CPU Memory Management Unit (MMU) translate virtual pages to physical RAM frames on the fly.</p>
+                <blockquote>Threads share memory by default; processes do not. That isolation is why modern web browsers run tabs in separate processes.</blockquote>
+
+                <h2>Key takeaways</h2>
+                <ul>
+                    <li>Processes isolate memory; threads share a process’s memory space.</li>
+                    <li>The OS scheduler cycles processes through Ready, Running, and Waiting states via context switches.</li>
+                    <li>Registers and CPU caches are tiny and blazing fast; RAM and SSDs trade speed for capacity.</li>
+                    <li>Virtual memory protects processes from each other using page tables managed by the OS and MMU.</li>
+                </ul>
+                HTML,
+            'hashing-encryption-and-web-security' => <<<'HTML'
+                <h2>Encoding, hashing, and encryption are not the same</h2>
+                <p>Many security bugs come from mixing up three different tools. <strong>Encoding</strong> (like Base64 or URL encoding) transforms data for safe transport with no secret key — anyone can reverse it. <strong>Hashing</strong> produces a fixed-length fingerprint that cannot be reversed. <strong>Encryption</strong> scrambles data with a key so only authorised parties can decrypt it.</p>
+                <figure>
+                    <img src="/images/lessons/cs-foundations/hashing-vs-encryption.svg" alt="Flow diagram comparing one-way password hashing with Argon2/SHA, symmetric AES encryption with a shared secret key, and asymmetric public/private key encryption" loading="lazy">
+                    <figcaption>Hashing is one-way verification; symmetric encryption uses one shared key; asymmetric encryption separates public encryption from private decryption.</figcaption>
+                </figure>
+
+                <h2>Password hashing and salts</h2>
+                <p>Never store plaintext or reversibly encrypted passwords. Instead, hash each password with a slow, memory-hard algorithm such as <strong>Argon2id</strong> or <strong>bcrypt</strong> combined with a unique random <strong>salt</strong>. A salt guarantees that two users with the same password produce completely different hashes and defeats precomputed rainbow tables.</p>
+
+                <h2>Symmetric vs. asymmetric encryption and HTTPS</h2>
+                <ul>
+                    <li><strong>Symmetric encryption (AES):</strong> fast and ideal for bulk data, using the same secret key on both ends.</li>
+                    <li><strong>Asymmetric encryption (RSA / Elliptic Curve):</strong> uses a public key to encrypt or verify signatures and a private key kept secret by its owner.</li>
+                </ul>
+                <p><strong>HTTPS (TLS)</strong> combines both: during the handshake, asymmetric cryptography verifies the server’s certificate and safely agrees on a fresh session key, and then fast symmetric encryption protects the rest of the HTTP traffic.</p>
+
+                <h2>Three classic web vulnerabilities</h2>
+                <ul>
+                    <li><strong>SQL Injection:</strong> untrusted input alters a database query. Prevent it with parameterised queries / prepared statements.</li>
+                    <li><strong>Cross-Site Scripting (XSS):</strong> attacker-supplied HTML or JavaScript runs in another user’s browser. Prevent it by escaping output and sanitising rich HTML.</li>
+                    <li><strong>CSRF:</strong> a malicious site tricks a logged-in browser into submitting a state-changing request. Prevent it with CSRF tokens and <code>SameSite</code> cookies.</li>
+                </ul>
+                <blockquote>Use parameterised queries for SQL, output escaping for HTML, and Argon2id/bcrypt with per-user salts for passwords.</blockquote>
+
+                <h2>Key takeaways</h2>
+                <ul>
+                    <li>Encoding is for formatting, hashing is one-way verification, and encryption protects confidentiality.</li>
+                    <li>Always hash passwords with a per-user salt and a slow password-hashing algorithm.</li>
+                    <li>HTTPS uses asymmetric crypto for trust and key exchange, then symmetric crypto for speed.</li>
+                    <li>Parameterised queries, output escaping, and CSRF tokens block the most common web attacks.</li>
                 </ul>
                 HTML,
             default => '',
@@ -443,6 +612,58 @@ class StudyDeckSeeder extends Seeder
                     'Join types control how unmatched rows are kept or discarded.',
                     'Indexes speed up reads at the cost of extra disk space and write maintenance.',
                     'Check EXPLAIN plans whenever a query or join runs slower than expected.',
+                ],
+            ],
+            'big-o-and-algorithm-analysis' => [
+                'objectives' => [
+                    'Interpret common Big-O complexity classes from O(1) to O(n²).',
+                    'Simplify operation counts by dropping constants and lower-order terms.',
+                    'Contrast linear search with binary search and evaluate time-vs-space trade-offs.',
+                ],
+                'estimated_minutes' => 15,
+                'key_takeaways' => [
+                    'Big-O captures how runtime or memory grows as input size increases.',
+                    'Halving a sorted search space each step produces O(log n) behaviour.',
+                    'Caching or lookup maps often trade O(n) space for faster runtime.',
+                ],
+            ],
+            'core-data-structures' => [
+                'objectives' => [
+                    'Compare arrays and linked lists by memory layout, indexing, and insertion cost.',
+                    'Distinguish LIFO stacks from FIFO queues and identify real-world uses.',
+                    'Explain how hash tables achieve O(1) average lookup and when balanced trees are preferred.',
+                ],
+                'estimated_minutes' => 15,
+                'key_takeaways' => [
+                    'Arrays offer O(1) indexed access; linked lists offer O(1) head insertion.',
+                    'Stacks follow LIFO ordering while queues follow FIFO ordering.',
+                    'Hash tables optimise exact lookups; balanced BSTs preserve sorted order.',
+                ],
+            ],
+            'operating-systems-and-memory' => [
+                'objectives' => [
+                    'Distinguish isolated processes from shared-memory threads.',
+                    'Trace how the OS scheduler moves processes across Ready, Running, and Waiting states.',
+                    'Explain the speed-versus-capacity trade-off across registers, caches, RAM, and SSDs.',
+                ],
+                'estimated_minutes' => 15,
+                'key_takeaways' => [
+                    'Processes have isolated virtual address spaces; threads share memory inside a process.',
+                    'Context switches let the OS multiplex many processes across finite CPU cores.',
+                    'Memory closer to the CPU is smaller and orders of magnitude faster.',
+                ],
+            ],
+            'hashing-encryption-and-web-security' => [
+                'objectives' => [
+                    'Differentiate encoding, one-way hashing, symmetric encryption, and asymmetric encryption.',
+                    'Explain why passwords require salted, memory-hard hashing rather than plain encryption.',
+                    'Identify how HTTPS uses TLS and how to prevent SQL injection, XSS, and CSRF.',
+                ],
+                'estimated_minutes' => 15,
+                'key_takeaways' => [
+                    'Encoding is reversible without a secret; hashing is one-way; encryption uses keys.',
+                    'Per-user salts and Argon2id/bcrypt protect stored password hashes.',
+                    'Parameterised queries, HTML escaping, and CSRF tokens prevent common web exploits.',
                 ],
             ],
             default => [],
@@ -649,6 +870,174 @@ class StudyDeckSeeder extends Seeder
                         'type' => StudyCardType::Basic,
                         'front' => 'What does a primary key guarantee?',
                         'back' => 'Each row has a unique, non-null identifier within the table.',
+                    ],
+                ],
+            ],
+            [
+                'slug' => 'big-o-and-algorithm-analysis',
+                'title' => 'Big-O & Algorithm Analysis',
+                'lesson_title' => 'Big-O Notation: Measuring How Code Scales',
+                'description' => 'Reason about O(1), O(log n), O(n), O(n log n) and O(n²) growth curves and time-versus-space trade-offs.',
+                'subject' => 'Computer Science',
+                'category' => 'algorithms',
+                'estimated_minutes' => 30,
+                'cards' => [
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What does Big-O notation describe?',
+                        'back' => 'How an algorithm’s runtime or memory usage grows as the input size n becomes large, independent of specific hardware.',
+                    ],
+                    [
+                        'type' => StudyCardType::MultipleChoice,
+                        'front' => 'What is the worst-case time complexity of binary search on a sorted array of n items?',
+                        'options' => [
+                            ['label' => 'A', 'text' => 'O(log n)', 'is_correct' => true],
+                            ['label' => 'B', 'text' => 'O(n)', 'is_correct' => false],
+                            ['label' => 'C', 'text' => 'O(1)', 'is_correct' => false],
+                        ],
+                        'answer_text' => 'A',
+                        'explanation' => 'Binary search cuts the remaining search interval in half on every comparison.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'How do you simplify 4n² + 15n + 8 in Big-O notation?',
+                        'back' => 'O(n²), by dropping constant factors and lower-order terms.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'Give an example of an O(1) constant-time operation.',
+                        'back' => 'Reading an array element by its numeric index or looking up a key in a hash table on average.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What is a time-space trade-off?',
+                        'back' => 'Using extra memory (such as a cache or lookup map) to reduce the number of computation steps needed.',
+                    ],
+                ],
+            ],
+            [
+                'slug' => 'core-data-structures',
+                'title' => 'Core Data Structures',
+                'lesson_title' => 'Data Structures: Arrays, Lists, Hash Maps, and Trees',
+                'description' => 'Compare contiguous arrays, pointer-based linked lists, stacks, queues, hash tables and binary search trees.',
+                'subject' => 'Computer Science',
+                'category' => 'data-structures',
+                'estimated_minutes' => 35,
+                'cards' => [
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'Why is accessing an array element by index O(1)?',
+                        'back' => 'Elements are stored contiguously in memory, so the address is computed directly as base + index × element size.',
+                    ],
+                    [
+                        'type' => StudyCardType::MultipleChoice,
+                        'front' => 'Which data structure follows First-In, First-Out (FIFO) ordering?',
+                        'options' => [
+                            ['label' => 'A', 'text' => 'Queue', 'is_correct' => true],
+                            ['label' => 'B', 'text' => 'Stack', 'is_correct' => false],
+                            ['label' => 'C', 'text' => 'Binary search tree', 'is_correct' => false],
+                        ],
+                        'answer_text' => 'A',
+                        'explanation' => 'A queue removes items in the same order they were added (FIFO), whereas a stack is LIFO.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What is a hash collision in a hash table?',
+                        'back' => 'When two different keys hash to the same bucket index and must be resolved via chaining or open addressing.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'When is inserting at the head faster in a linked list than in an array?',
+                        'back' => 'A linked list updates one pointer in O(1), whereas an array must shift all existing elements in O(n).',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What ordering rule does a binary search tree maintain?',
+                        'back' => 'All keys in the left subtree are smaller than the node’s key, and all keys in the right subtree are larger.',
+                    ],
+                ],
+            ],
+            [
+                'slug' => 'operating-systems-and-memory',
+                'title' => 'Operating Systems & Memory Hierarchy',
+                'lesson_title' => 'Operating Systems: Processes, Threads, and Memory',
+                'description' => 'Understand processes, threads, CPU scheduling, caches, RAM and virtual memory.',
+                'subject' => 'Computer Science',
+                'category' => 'computer-systems',
+                'estimated_minutes' => 35,
+                'cards' => [
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What is the key memory difference between a process and a thread?',
+                        'back' => 'Each process has its own isolated virtual address space, while threads inside the same process share memory.',
+                    ],
+                    [
+                        'type' => StudyCardType::MultipleChoice,
+                        'front' => 'Which memory tier is fastest and closest to the CPU?',
+                        'options' => [
+                            ['label' => 'A', 'text' => 'CPU registers', 'is_correct' => true],
+                            ['label' => 'B', 'text' => 'Main memory (RAM)', 'is_correct' => false],
+                            ['label' => 'C', 'text' => 'NVMe SSD', 'is_correct' => false],
+                        ],
+                        'answer_text' => 'A',
+                        'explanation' => 'CPU registers respond in under a nanosecond, faster than L1/L2/L3 caches, RAM, or SSDs.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What happens during an OS context switch?',
+                        'back' => 'The kernel saves the outgoing process’s registers and execution state and restores another ready process onto the CPU core.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'Why does a running process move into the Waiting (Blocked) state?',
+                        'back' => 'It is waiting for an external event such as disk I/O, a network packet, or a timer to complete.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What problem does virtual memory solve?',
+                        'back' => 'It gives each process a private address space and isolates processes from reading or corrupting each other’s memory.',
+                    ],
+                ],
+            ],
+            [
+                'slug' => 'hashing-encryption-and-web-security',
+                'title' => 'Hashing, Encryption & Web Security',
+                'lesson_title' => 'Cryptography Basics: Hashing, Encryption, and HTTPS',
+                'description' => 'Separate encoding, salted password hashing, symmetric/asymmetric encryption, TLS and core web defences.',
+                'subject' => 'Computer Science',
+                'category' => 'security',
+                'estimated_minutes' => 35,
+                'cards' => [
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'Why should passwords be hashed with a unique random salt?',
+                        'back' => 'A unique salt ensures identical passwords produce different hashes and prevents precomputed rainbow-table attacks.',
+                    ],
+                    [
+                        'type' => StudyCardType::MultipleChoice,
+                        'front' => 'Which defence directly prevents SQL injection?',
+                        'options' => [
+                            ['label' => 'A', 'text' => 'Parameterised queries (prepared statements)', 'is_correct' => true],
+                            ['label' => 'B', 'text' => 'Base64 encoding user input', 'is_correct' => false],
+                            ['label' => 'C', 'text' => 'Minifying JavaScript bundles', 'is_correct' => false],
+                        ],
+                        'answer_text' => 'A',
+                        'explanation' => 'Parameterised queries separate SQL structure from bound data values so user input cannot alter the query.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'How does symmetric encryption differ from asymmetric encryption?',
+                        'back' => 'Symmetric encryption uses one shared secret key to encrypt and decrypt; asymmetric encryption uses a linked public and private key pair.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'Why is Base64 not encryption?',
+                        'back' => 'Base64 is a reversible encoding format with no secret key; anyone can decode it immediately.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'How does HTTPS (TLS) combine asymmetric and symmetric cryptography?',
+                        'back' => 'It uses asymmetric cryptography during the handshake to verify identity and agree on a session key, then fast symmetric encryption for traffic.',
                     ],
                 ],
             ],

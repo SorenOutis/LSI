@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 380" role="img" aria-label="Comparison of One-Way Hashing, Symmetric Encryption, and Asymmetric Encryption">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font: 700 18px system-ui, -apple-system, sans-serif; fill: #0f172a; }
+      .sub { font: 500 13px system-ui, -apple-system, sans-serif; fill: #475569; }
+      .row { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1.5; }
+      .h3 { font: 700 14px system-ui, -apple-system, sans-serif; fill: #0f172a; }
+      .cap { font: 500 11.5px system-ui, -apple-system, sans-serif; fill: #64748b; }
+      .mono { font: 700 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+    </style>
+  </defs>
+  <rect class="bg" width="800" height="380" rx="16"/>
+
+  <text x="36" y="40" class="title">Hashing vs. Symmetric vs. Asymmetric Cryptography</text>
+  <text x="36" y="62" class="sub">Pick the primitive that matches the goal: verification (hashing), bulk secrecy (symmetric), or key exchange (asymmetric).</text>
+
+  <!-- Row 1: Hashing -->
+  <rect class="row" x="28" y="84" width="744" height="82" rx="12"/>
+  <text x="46" y="109" class="h3" fill="#4338ca">1. One-Way Hashing</text>
+  <text x="46" y="129" class="cap">Not reversible · Salted for passwords</text>
+  <rect x="268" y="106" width="110" height="36" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="323" y="129" text-anchor="middle" class="mono" fill="#0f172a">Password</text>
+  <line x1="378" y1="124" x2="420" y2="124" stroke="#6366f1" stroke-width="2"/>
+  <polygon points="426,124 417,119 417,129" fill="#6366f1"/>
+  <rect x="428" y="106" width="126" height="36" rx="8" fill="#6366f1"/>
+  <text x="491" y="129" text-anchor="middle" class="mono" fill="#ffffff">Argon2 / SHA</text>
+  <line x1="554" y1="124" x2="596" y2="124" stroke="#6366f1" stroke-width="2"/>
+  <polygon points="602,124 593,119 593,129" fill="#6366f1"/>
+  <rect x="604" y="106" width="148" height="36" rx="8" fill="#eef2ff" stroke="#6366f1" stroke-width="1.6"/>
+  <text x="678" y="129" text-anchor="middle" class="mono" fill="#312e81">9f86d0... (fixed)</text>
+
+  <!-- Row 2: Symmetric Encryption -->
+  <rect class="row" x="28" y="180" width="744" height="82" rx="12"/>
+  <text x="46" y="205" class="h3" fill="#047857">2. Symmetric (AES)</text>
+  <text x="46" y="225" class="cap">Same secret key locks &amp; unlocks</text>
+  <rect x="268" y="202" width="96" height="36" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="316" y="225" text-anchor="middle" class="mono" fill="#0f172a">Plaintext</text>
+  <line x1="364" y1="220" x2="394" y2="220" stroke="#10b981" stroke-width="2"/>
+  <polygon points="400,220 391,215 391,225" fill="#10b981"/>
+  <rect x="402" y="202" width="104" height="36" rx="8" fill="#059669"/>
+  <text x="454" y="225" text-anchor="middle" class="mono" fill="#ffffff">Secret Key</text>
+  <line x1="506" y1="220" x2="536" y2="220" stroke="#10b981" stroke-width="2"/>
+  <polygon points="542,220 533,215 533,225" fill="#10b981"/>
+  <rect x="544" y="202" width="96" height="36" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6"/>
+  <text x="592" y="225" text-anchor="middle" class="mono" fill="#065f46">Ciphertext</text>
+  <line x1="640" y1="220" x2="664" y2="220" stroke="#10b981" stroke-width="2"/>
+  <polygon points="670,220 661,215 661,225" fill="#10b981"/>
+  <rect x="672" y="202" width="80" height="36" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="712" y="225" text-anchor="middle" class="mono" fill="#0f172a">Plaintext</text>
+
+  <!-- Row 3: Asymmetric Encryption -->
+  <rect class="row" x="28" y="276" width="744" height="82" rx="12"/>
+  <text x="46" y="301" class="h3" fill="#1d4ed8">3. Asymmetric (TLS)</text>
+  <text x="46" y="321" class="cap">Public key encrypts · Private key decrypts</text>
+  <rect x="268" y="298" width="96" height="36" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="316" y="321" text-anchor="middle" class="mono" fill="#0f172a">Message</text>
+  <line x1="364" y1="316" x2="394" y2="316" stroke="#3b82f6" stroke-width="2"/>
+  <polygon points="400,316 391,311 391,321" fill="#3b82f6"/>
+  <rect x="402" y="298" width="104" height="36" rx="8" fill="#3b82f6"/>
+  <text x="454" y="321" text-anchor="middle" class="mono" fill="#ffffff">Public Key</text>
+  <line x1="506" y1="316" x2="536" y2="316" stroke="#3b82f6" stroke-width="2"/>
+  <polygon points="542,316 533,311 533,321" fill="#3b82f6"/>
+  <rect x="544" y="298" width="104" height="36" rx="8" fill="#1e293b"/>
+  <text x="596" y="321" text-anchor="middle" class="mono" fill="#ffffff">Private Key</text>
+  <line x1="648" y1="316" x2="666" y2="316" stroke="#3b82f6" stroke-width="2"/>
+  <polygon points="672,316 663,311 663,321" fill="#3b82f6"/>
+  <rect x="674" y="298" width="78" height="36" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.6"/>
+  <text x="713" y="321" text-anchor="middle" class="mono" fill="#1e40af">Message</text>
+</svg>
