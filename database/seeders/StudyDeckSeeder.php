@@ -297,24 +297,23 @@ class StudyDeckSeeder extends Seeder
                 <h2>Why sorting matters</h2>
                 <p>Sorting puts data in a predictable order so that later steps can search it, compare it, or display it consistently. The algorithm you choose controls how the work grows as the input gets larger.</p>
 
-                <h3>Three questions to ask first</h3>
+                <h2>Three questions to ask first</h2>
                 <ol>
                     <li><strong>How much data?</strong> A few dozen items can use a simple algorithm. Millions of rows need one that scales.</li>
                     <li><strong>Do you need stability?</strong> A stable sort keeps equal items in their original order, which matters when sorting by several keys.</li>
                     <li><strong>What can you spend?</strong> Some algorithms trade extra memory for speed; others sort in place.</li>
                 </ol>
 
-                <h3>Meet the classics</h3>
+                <h2>Meet the classics</h2>
                 <p><strong>Merge sort</strong> splits the input in half until each piece has one item, then merges the sorted pieces. It always runs in O(n log n), is stable, and needs O(n) extra space.</p>
                 <p><strong>Quicksort</strong> picks a pivot and partitions the remaining items around it. Its average time is O(n log n) and it sorts in place, but a consistently bad pivot can push it to O(n²).</p>
                 <p><strong>Selection sort</strong> repeatedly finds the smallest remaining item and swaps it into place. It is easy to reason about but always costs O(n²), so it is mainly a teaching example.</p>
 
-                <h3>Worked example</h3>
+                <h2>Worked example</h2>
                 <p>Imagine sorting the cards <code>7, 3, 9, 1</code>. Merge sort splits them into <code>7, 3</code> and <code>9, 1</code>, sorts each pair, then merges both sorted pairs. The merge step is where the order is rebuilt, so the algorithm spends most of its effort combining results rather than comparing everything with everything.</p>
-
                 <blockquote>Rule of thumb: if you need a guaranteed O(n log n) and stability, reach for merge sort. If memory is tight and you can defend against bad pivots, quicksort is usually a strong choice.</blockquote>
 
-                <h3>Key takeaways</h3>
+                <h2>Key takeaways</h2>
                 <ul>
                     <li>O(n log n) is the practical target for comparison sorting on large inputs.</li>
                     <li>Stability matters when multiple keys are sorted in stages.</li>
@@ -325,7 +324,7 @@ class StudyDeckSeeder extends Seeder
                 <h2>One request, four layers</h2>
                 <p>When you open a web page, the browser, operating system and network hardware cooperate. The TCP/IP model breaks that cooperation into layers, and each layer adds the information the next one needs.</p>
 
-                <h3>The layers at a glance</h3>
+                <h2>The layers at a glance</h2>
                 <ul>
                     <li><strong>Application:</strong> HTTP, DNS and other protocols that give data meaning.</li>
                     <li><strong>Transport:</strong> TCP and UDP decide how two applications exchange data.</li>
@@ -333,10 +332,10 @@ class StudyDeckSeeder extends Seeder
                     <li><strong>Link:</strong> Ethernet or Wi-Fi carries the packet across one physical hop.</li>
                 </ul>
 
-                <h3>What TCP adds</h3>
+                <h2>What TCP adds</h2>
                 <p>TCP opens a connection with a three-way handshake, numbers the bytes it sends, acknowledges what arrives, and retransmits anything that goes missing. That is why a browser can receive a complete file over an unreliable network.</p>
 
-                <h3>Walk through a request</h3>
+                <h2>Walk through a request</h2>
                 <ol>
                     <li>DNS turns <code>example.com</code> into an IP address.</li>
                     <li>HTTP creates the request text.</li>
@@ -345,10 +344,9 @@ class StudyDeckSeeder extends Seeder
                     <li>The link layer frames the packet for the next hop.</li>
                 </ol>
                 <p>At the receiving end, the layers unwrap the message in reverse order. Each layer only reads the header it understands and passes the remaining payload upward.</p>
-
                 <blockquote>TCP is reliable and connection-oriented. UDP is connectionless and does not guarantee delivery, which makes it useful when speed matters more than a perfect copy.</blockquote>
 
-                <h3>Key takeaways</h3>
+                <h2>Key takeaways</h2>
                 <ul>
                     <li>Each layer has a job and adds its own header.</li>
                     <li>DNS resolves names; TCP guarantees delivery; IP routes packets.</li>
@@ -359,7 +357,7 @@ class StudyDeckSeeder extends Seeder
                 <h2>Joins answer a set question</h2>
                 <p>A join combines rows from two tables using a related column. The join type decides what happens when that relationship is missing on one side.</p>
 
-                <h3>The four joins you will use most</h3>
+                <h2>The four joins you will use most</h2>
                 <ul>
                     <li><strong>INNER JOIN:</strong> keep only rows that match in both tables.</li>
                     <li><strong>LEFT JOIN:</strong> keep every row from the left table and fill missing right-side values with null.</li>
@@ -367,18 +365,17 @@ class StudyDeckSeeder extends Seeder
                     <li><strong>FULL OUTER JOIN:</strong> keep unmatched rows from both sides.</li>
                 </ul>
 
-                <h3>How the database actually answers</h3>
+                <h2>How the database actually answers</h2>
                 <p>An INNER JOIN is a filtered Cartesian product at heart: every row on the left is paired with every row on the right, then pairs that fail the condition are discarded. Real optimisers choose a nested loop, hash join or merge join so they do not compare every pair literally.</p>
 
-                <h3>Indexes are sorted lookup tables</h3>
+                <h2>Indexes are sorted lookup tables</h2>
                 <p>An index stores key values in a structure the database can search quickly, usually a B-tree. A lookup that would scan a million rows can often become a few page reads. The trade-off is that every insert, update or delete must also maintain the index, and each index takes disk space.</p>
 
-                <h3>Read the plan</h3>
+                <h2>Read the plan</h2>
                 <p>Use <code>EXPLAIN</code> to see whether the database scans a table or seeks through an index. If a join column has no useful index, start there. If an index exists but is ignored, check the column order, data types and whether the query wraps the column in a function.</p>
-
                 <blockquote>Index for the queries you actually run. A join can only use an index when the join condition and the index agree on columns and data types.</blockquote>
 
-                <h3>Key takeaways</h3>
+                <h2>Key takeaways</h2>
                 <ul>
                     <li>Join type controls which unmatched rows survive.</li>
                     <li>The optimiser turns a logical join into a physical strategy.</li>
@@ -394,24 +391,62 @@ class StudyDeckSeeder extends Seeder
      */
     private function lessonMetadata(string $slug): array
     {
-        if ($slug !== 'binary-numbers-data-representation') {
-            return [];
-        }
-
-        return [
-            'objectives' => [
-                'Read binary place values and convert between binary and decimal.',
-                'Add binary numbers and explain how carries work.',
-                'Use two’s complement to represent signed integers and identify overflow.',
-                'Convert between binary and hexadecimal and explain how bits represent other data.',
+        return match ($slug) {
+            'binary-numbers-data-representation' => [
+                'objectives' => [
+                    'Read binary place values and convert between binary and decimal.',
+                    'Add binary numbers and explain how carries work.',
+                    'Use two’s complement to represent signed integers and identify overflow.',
+                    'Convert between binary and hexadecimal and explain how bits represent other data.',
+                ],
+                'estimated_minutes' => 15,
+                'key_takeaways' => [
+                    'Binary place values are powers of two.',
+                    'Two’s-complement range depends on the fixed bit width.',
+                    'Hexadecimal is a compact way to write groups of four bits.',
+                ],
             ],
-            'estimated_minutes' => 15,
-            'key_takeaways' => [
-                'Binary place values are powers of two.',
-                'Two’s-complement range depends on the fixed bit width.',
-                'Hexadecimal is a compact way to write groups of four bits.',
+            'sorting-algorithms-deep-dive' => [
+                'objectives' => [
+                    'Compare merge sort, quicksort, and selection sort by time and space complexity.',
+                    'Identify when algorithm stability matters for multi-key sorting.',
+                    'Explain why pivot choice controls quicksort worst-case behaviour.',
+                ],
+                'estimated_minutes' => 15,
+                'key_takeaways' => [
+                    'O(n log n) is the practical target for comparison sorting on large inputs.',
+                    'Merge sort guarantees O(n log n) and stability with O(n) extra space.',
+                    'Quicksort sorts in place but can degrade to O(n²) with poor pivots.',
+                ],
             ],
-        ];
+            'the-tcp-ip-journey' => [
+                'objectives' => [
+                    'Describe the four layers of the TCP/IP model and each layer’s responsibility.',
+                    'Explain how the TCP three-way handshake and sequence numbers guarantee delivery.',
+                    'Compare connection-oriented TCP with connectionless UDP.',
+                ],
+                'estimated_minutes' => 15,
+                'key_takeaways' => [
+                    'Each layer adds its own header on send and unwraps it on receive.',
+                    'DNS resolves names, TCP guarantees delivery, and IP routes packets.',
+                    'Use TCP for reliability and UDP when low latency matters more.',
+                ],
+            ],
+            'sql-joins-and-indexes' => [
+                'objectives' => [
+                    'Choose between INNER, LEFT, RIGHT, and FULL OUTER joins for relational queries.',
+                    'Explain how B-tree indexes accelerate lookups while adding write overhead.',
+                    'Use EXPLAIN to verify whether a query uses an index or scans a table.',
+                ],
+                'estimated_minutes' => 15,
+                'key_takeaways' => [
+                    'Join types control how unmatched rows are kept or discarded.',
+                    'Indexes speed up reads at the cost of extra disk space and write maintenance.',
+                    'Check EXPLAIN plans whenever a query or join runs slower than expected.',
+                ],
+            ],
+            default => [],
+        };
     }
 
     /**

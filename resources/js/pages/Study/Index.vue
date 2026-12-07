@@ -718,14 +718,7 @@ const courseInitials = (name: string): string =>
                     </div>
 
                     <div
-                        class="grid grid-cols-1 gap-5"
-                        :class="
-                            props.courses.length >= 3
-                                ? 'md:grid-cols-2 lg:grid-cols-3'
-                                : props.courses.length === 2
-                                  ? 'md:grid-cols-2'
-                                  : ''
-                        "
+                        class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
                     >
                         <article
                             v-for="course in props.courses"
@@ -736,7 +729,7 @@ const courseInitials = (name: string): string =>
                                 <!-- Google Certifications-style Cover Banner -->
                                 <Link
                                     :href="courseShow(course.id).url"
-                                    class="relative block aspect-[16/7] w-full overflow-hidden border-b border-border/50 bg-muted/40"
+                                    class="relative block aspect-[16/9] w-full overflow-hidden border-b border-border/50 bg-muted/40"
                                 >
                                     <img
                                         v-if="course.cover_photo"

@@ -1096,17 +1096,8 @@ watch(showResult, (val) => {
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
             <div
-                class="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:items-start lg:gap-8"
+                class="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[minmax(0,1fr)_16.5rem] lg:items-start lg:gap-8"
             >
-                <LessonCourseSidebar
-                    :course="course"
-                    :modules="modules"
-                    :active-lesson-id="lesson.id"
-                    :course-progress="courseProgress"
-                    :mobile-open="syllabusOpen"
-                    @close="syllabusOpen = false"
-                />
-
                 <div
                     class="mx-auto w-full min-w-0"
                     :class="items.length ? 'max-w-3xl' : 'max-w-5xl'"
@@ -2306,6 +2297,15 @@ watch(showResult, (val) => {
                     />
                 </div>
             </div>
+
+                <LessonCourseSidebar
+                    :course="course"
+                    :modules="modules"
+                    :active-lesson-id="lesson.id"
+                    :course-progress="courseProgress"
+                    :mobile-open="syllabusOpen"
+                    @close="syllabusOpen = false"
+                />
             </div>
 
             <!-- Item completion toast -->
