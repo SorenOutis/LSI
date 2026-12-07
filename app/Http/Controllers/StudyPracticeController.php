@@ -115,6 +115,7 @@ class StudyPracticeController extends Controller
 
                 if ($deck !== null) {
                     $this->progress->completePracticeItem($request->user(), $deck, $now);
+                    $this->progress->completeReviewedDeckItem($request->user(), $deck, $now);
                 }
             }
         }

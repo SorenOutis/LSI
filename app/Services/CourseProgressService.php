@@ -53,13 +53,19 @@ class CourseProgressService
                 return ['newly_completed' => false, 'lesson_newly_completed' => false, 'xp_awarded' => 0];
             }
 
+            $attributes = [
+                'status' => LessonItemProgress::STATUS_COMPLETED,
+                'completed_at' => $progress?->completed_at ?? $now,
+            ];
+
+            if ($item->type === LessonItemType::StudyDeck) {
+                $attributes['reviewed_at'] = $progress?->reviewed_at ?? $now;
+            }
+
             LessonItemProgress::query()->updateOrCreate([
                 'user_id' => $user->id,
                 'lesson_item_id' => $item->id,
-            ], [
-                'status' => LessonItemProgress::STATUS_COMPLETED,
-                'completed_at' => $progress?->completed_at ?? $now,
-            ]);
+            ], $attributes);
 
             $lessonResult = $this->syncLessonFromItems($user, $lesson, $now);
 
@@ -93,6 +99,50 @@ class CourseProgressService
     public function completePracticeItem(User $user, StudyDeck $deck, CarbonImmutable $now): void
     {
         $this->completeDeckItemsOfType($user, $deck, $now, [LessonItemType::Practice]);
+    }
+
+    /**
+     * Complete any study-deck lesson item for this deck that the student has
+     * already reviewed (reviewed_at set), so finishing the Answer Cards
+     * practice drill also completes the deck step without bypassing the review
+     * gate for unreviewed decks.
+     */
+    public function completeReviewedDeckItem(User $user, StudyDeck $deck, CarbonImmutable $now): void
+    {
+        $items = LessonItem::query()
+            ->where('study_deck_id', $deck->id)
+            ->where('type', LessonItemType::StudyDeck->value)
+            ->whereHas('progress', fn (Builder $progress) => $progress
+                ->where('user_id', $user->id)
+                ->whereNotNull('reviewed_at'))
+            ->with(['lesson.module.course:id,name,workspace_id'])
+            ->get();
+
+        foreach ($items as $item) {
+            $lesson = $item->lesson;
+            $course = $lesson?->module?->course;
+
+            if ($lesson === null || $course === null) {
+                continue;
+            }
+
+            $isDirectlyEnrolled = $course->users()->whereKey($user->id)->exists();
+            $hasSectionAccess = $deck->sections()
+                ->where('sections.workspace_id', $deck->workspace_id)
+                ->whereIn('sections.id', $user->sections()
+                    ->where('sections.workspace_id', $deck->workspace_id)
+                    ->select('sections.id'))
+                ->exists();
+
+            if (
+                (int) $course->workspace_id !== (int) $deck->workspace_id
+                || (! $isDirectlyEnrolled && ! $hasSectionAccess)
+            ) {
+                continue;
+            }
+
+            $this->completeItem($user, $lesson, $item, $now);
+        }
     }
 
     /**

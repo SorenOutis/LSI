@@ -44,9 +44,6 @@ class DatabaseSeeder extends Seeder
 
         $this->call(BadgeSeeder::class);
         $this->call(TowerDefenseSeeder::class);
-        $this->call(CourseSeeder::class);
-        $this->call(CourseUserPivotSeeder::class);
-        $this->call(LessonProgressSeeder::class);
         $this->call(StudyDeckSeeder::class);
         $this->call(MerchSeeder::class);
         $this->call(AiBotRosterSeeder::class);

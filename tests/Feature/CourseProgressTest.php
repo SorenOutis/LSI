@@ -394,3 +394,33 @@ it('lets a lesson complete flip quiz review mode without regressing the answer k
             ->component('Courses/Lesson')
             ->has('quiz.questions.0.options.0.is_correct'));
 });
+
+it('reports accurate courseProgress and serializes legacy question prompts on the lesson page', function () {
+    $course = courseFixture();
+    $lessonA = lessonFixture($course, ['title' => 'Lesson A']);
+    $lessonB = lessonFixture($course, ['title' => 'Lesson B']);
+    LessonQuiz::factory()->create([
+        'lesson_id' => $lessonB->id,
+        'questions' => [
+            ['question' => 'Legacy seeded prompt?', 'options' => [
+                ['text' => 'Yes', 'is_correct' => true],
+                ['text' => 'No', 'is_correct' => false],
+            ]],
+        ],
+        'pass_score' => 70,
+        'allowed_attempts' => 0,
+    ]);
+    $this->student->courses()->attach($course->id);
+
+    $this->post(route('courses.lesson.complete', [$course, $lessonA]))->assertRedirect();
+
+    $this->get(route('courses.lesson', [$course, $lessonB]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Courses/Lesson')
+            ->where('courseProgress.totalLessons', 2)
+            ->where('courseProgress.completedLessons', 1)
+            ->where('courseProgress.progress', 50)
+            ->where('quiz.questions.0.text', 'Legacy seeded prompt?')
+            ->where('quiz.questions.0.question', 'Legacy seeded prompt?'));
+});

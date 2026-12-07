@@ -26,7 +26,7 @@ describe('study mobile layout', () => {
         }
     });
 
-    it('keeps the study hub to one heading and one focus card', () => {
+    it('keeps the study hub to one heading and focused hero cards', () => {
         const index = studyPage('Index');
         const show = studyPage('Show');
 
@@ -35,27 +35,22 @@ describe('study mobile layout', () => {
             'text-3xl font-semibold tracking-tight sm:text-4xl',
         );
         expect(index).toContain('data-tour="study-today"');
-        expect(index).toContain('max-w-4xl');
+        expect(index).toContain('data-testid="study-resume-hero"');
+        expect(index).toContain('max-w-6xl');
         expect(index).toContain('FoxCompanion');
         expect(index.match(/mascot="library"/g)).toHaveLength(1);
-        expect(index).not.toContain('Review forecast');
-        expect(index).not.toContain('Deck mastery');
-        expect(index).not.toContain('Study streak');
-        expect(index).not.toContain('New today');
-        expect(index).not.toContain('All categories');
         expect(show).toContain('hidden grid-cols-3');
         expect(show).toContain('v-if="props.practice_count > 0"');
     });
 
-    it('uses plain rows for courses and decks instead of stat chips', () => {
+    it('renders structured course cards and clickable deck cards', () => {
         const index = studyPage('Index');
 
-        expect(index).toContain('surface-card divide-y divide-border/70');
+        expect(index).toContain('Courses &amp; Learning Paths');
         expect(index).toContain('{{ deckMeta(deck) }}');
-        expect(index).not.toContain('course.xpEarned');
-        expect(index).not.toContain('course.modulesCount');
-        expect(index).not.toContain('deck.description');
-        expect(index).not.toContain('Overview');
+        expect(index).toContain('studyShow(deck.id).url');
+        expect(index).toContain('course.modulesCount');
+        expect(index).toContain('course.nextLesson');
     });
 
     it('does not repeat the Study hub action when the next step returns there', () => {
@@ -112,19 +107,18 @@ describe('study mobile layout', () => {
         expect(normalizedIndex).toContain('studyStart(deck.id).url');
     });
 
-    it('keeps a calm empty deck state without filter chrome', () => {
+    it('keeps a calm empty deck state and supports instant deck filtering when decks exist', () => {
         const index = studyPage('Index');
 
         expect(index).toContain(
             'const hasDecks = computed(() => props.decks.length > 0);',
         );
-        expect(index.match(/v-if="hasDecks"/g)).toHaveLength(3);
         expect(index).toContain('No study decks available yet');
         expect(index.replace(/\s+/g, ' ')).toContain(
             'When your instructor shares a study deck with your section, it will appear here.',
         );
-        expect(index).not.toContain('Clear filters');
-        expect(index).not.toContain('Search decks');
+        expect(index).toContain('Search decks');
+        expect(index).toContain('Clear filters');
     });
 
     it('keeps review and practice controls finger-sized on phones', () => {

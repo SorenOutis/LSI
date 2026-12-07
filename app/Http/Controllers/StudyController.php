@@ -14,9 +14,11 @@ use App\Models\StudySessionItem;
 use App\Models\User;
 use App\Services\AiQuestionGeneratorService;
 use App\Services\CourseCatalogService;
+use App\Services\CourseResumeService;
 use App\Services\StreakService;
 use App\Study\StudyDailyLimits;
 use App\Study\StudyDeckPath;
+use App\Study\StudyPracticeService;
 use App\Study\StudySessionService;
 use App\Study\StudyXpService;
 use App\Support\StudentPageRegistry;
@@ -35,13 +37,22 @@ use Throwable;
 
 class StudyController extends Controller
 {
-    public function index(Request $request, StudyDailyLimits $dailyLimits, CourseCatalogService $courses): Response
-    {
+    public function index(
+        Request $request,
+        StudyDailyLimits $dailyLimits,
+        CourseCatalogService $courses,
+        CourseResumeService $courseResume,
+        StudyPracticeService $practice,
+    ): Response {
         $user = $request->user();
         $now = CarbonImmutable::now();
-        $courseCards = StudentPageRegistry::controlFor('courses')['mode'] === StudentPageRegistry::MODE_DISABLED
+        $coursesDisabled = StudentPageRegistry::controlFor('courses')['mode'] === StudentPageRegistry::MODE_DISABLED;
+        $courseCards = $coursesDisabled
             ? collect()
             : $courses->forUser($user);
+        $resumeCourse = $coursesDisabled
+            ? null
+            : $courseResume->forUser($user);
         $sectionIds = $user->sections()->pluck('sections.id')->all();
 
         $search = trim((string) $request->query('search', ''));
@@ -79,7 +90,11 @@ class StudyController extends Controller
             ->values();
 
         $decks = $base
-            ->with('sections:id,name', 'category:id,name,slug')
+            ->with([
+                'sections:id,name',
+                'category:id,name,slug',
+                'cards:id,study_deck_id,type,front,back,options,answer_text,position',
+            ])
             ->withCount([
                 'cards',
                 'cards as new_cards_count' => fn (Builder $cards) => $cards
@@ -121,7 +136,7 @@ class StudyController extends Controller
             ->get()
             ->keyBy('study_deck_id');
 
-        $payload = $decks->map(function (StudyDeck $deck) use ($activeSessions, $remaining): array {
+        $payload = $decks->map(function (StudyDeck $deck) use ($activeSessions, $remaining, $practice): array {
             $deckRemaining = $remaining[$deck->id] ?? ['new' => 0, 'reviews' => 0];
             $totalNew = (int) $deck->new_cards_count;
             $totalDue = (int) $deck->due_cards_count;
@@ -142,6 +157,7 @@ class StudyController extends Controller
                     'slug' => $deck->category->slug,
                 ] : null,
                 'cards_count' => (int) $deck->cards_count,
+                'practice_count' => $practice->answerableCount($deck),
                 'new_count' => $newCount,
                 'due_count' => $dueCount,
                 'total_new' => $totalNew,
@@ -162,6 +178,7 @@ class StudyController extends Controller
 
         return Inertia::render('Study/Index', [
             'courses' => $courseCards,
+            'resume' => $resumeCourse,
             'decks' => $payload,
             'subjects' => $subjects,
             'categories' => $categories,
@@ -328,7 +345,12 @@ class StudyController extends Controller
         $user = $request->user();
         $this->ensureDeckIsVisible($deck, $user);
 
-        $session = $sessions->openLearn($deck, $user, CarbonImmutable::now());
+        $session = $sessions->openLearn(
+            $deck,
+            $user,
+            CarbonImmutable::now(),
+            $request->boolean('review'),
+        );
 
         if ($session === null) {
             return redirect()->route('study.show', ['deck' => $deck, 'empty' => 1]);
@@ -612,6 +634,26 @@ class StudyController extends Controller
             ->value('xp_awarded') ?? 0);
         $owner = $user ?? User::query()->findOrFail($session->user_id);
 
+        $nextStep = $this->nextStepForSession($session, $owner);
+        $courseReturn = null;
+
+        if (($nextStep['kind'] ?? null) === 'practice') {
+            $deck = StudyDeck::query()
+                ->with('sourceLesson.module.course:id,name,workspace_id')
+                ->find($session->study_deck_id);
+
+            if ($deck !== null) {
+                $context = app(StudyDeckPath::class)->courseContext($deck, $owner);
+
+                if ($context !== null) {
+                    $courseReturn = [
+                        'label' => 'Back to lesson',
+                        'url' => $context['lesson_url'],
+                    ];
+                }
+            }
+        }
+
         return [
             'completed' => $session->cards_completed,
             'reviewed' => $logs->pluck('study_card_id')->unique()->count(),
@@ -627,7 +669,8 @@ class StudyController extends Controller
                 ])
                 ->all(),
             'hardest' => $this->hardestCards($session),
-            'next_step' => $this->nextStepForSession($session, $owner),
+            'next_step' => $nextStep,
+            'course_return' => $courseReturn,
         ];
     }
 

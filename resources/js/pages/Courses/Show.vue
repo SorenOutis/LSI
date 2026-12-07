@@ -1,16 +1,25 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
+    ArrowLeft,
+    BookOpen,
     CheckCircle2,
+    ChevronDown,
     ChevronRight,
+    Clock,
     GraduationCap,
     Layers,
     PlayCircle,
+    Sparkles,
 } from 'lucide-vue-next';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dashboard } from '@/routes';
-import { start as studyStart } from '@/routes/study';
+import {
+    index as studyIndex,
+    show as studyShow,
+    start as studyStart,
+} from '@/routes/study';
 import { start as studyPracticeStart } from '@/routes/study/practice';
 import type { BreadcrumbItem } from '@/types';
 
@@ -21,6 +30,7 @@ interface Lesson {
     completed: boolean;
     quizScore: number | null;
     hasQuiz: boolean;
+    estimatedMinutes?: number | null;
 }
 
 interface Module {
@@ -57,7 +67,7 @@ const props = defineProps<{
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
-    { title: 'Study', href: '/study' },
+    { title: 'Study', href: studyIndex().url },
     { title: props.course.name, href: `/courses/${props.course.id}` },
 ];
 
@@ -81,6 +91,35 @@ const startPractice = (deckId: number): void => {
     router.post(studyPracticeStart(deckId).url);
 };
 
+const collapsedModules = ref<Set<number>>(new Set());
+
+const isModuleExpanded = (moduleId: number): boolean =>
+    !collapsedModules.value.has(moduleId);
+
+const toggleModule = (moduleId: number): void => {
+    const next = new Set(collapsedModules.value);
+
+    if (next.has(moduleId)) {
+        next.delete(moduleId);
+    } else {
+        next.add(moduleId);
+    }
+
+    collapsedModules.value = next;
+};
+
+const moduleCompletedCount = (mod: Module): number =>
+    mod.lessons.filter((lesson) => lesson.completed).length;
+
+const RING_RADIUS = 26;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+const ringDashOffset = computed(
+    () =>
+        RING_CIRCUMFERENCE *
+        (1 - Math.min(100, Math.max(0, props.course.progress)) / 100),
+);
+
 const deckMeta = (deck: CourseDeck): string => {
     const parts = [`${deck.cards_count} cards`];
 
@@ -99,35 +138,181 @@ const deckMeta = (deck: CourseDeck): string => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="student-ui w-full bg-background p-4 sm:p-6 md:p-8">
-            <div class="mx-auto w-full max-w-3xl">
-                <header class="flex flex-col gap-5">
-                    <div
-                        class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+            <div class="mx-auto w-full max-w-4xl space-y-8">
+                <!-- Back link -->
+                <div>
+                    <Link
+                        :href="studyIndex().url"
+                        class="-ml-2 inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
-                        <div class="min-w-0">
-                            <p
-                                class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
-                            >
-                                Course
-                            </p>
+                        <ArrowLeft class="h-4 w-4" />
+                        Study hub
+                    </Link>
+                </div>
+
+                <!-- Course Roadmap Hero -->
+                <header class="surface-card overflow-hidden p-5 sm:p-7">
+                    <div
+                        class="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between"
+                    >
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold text-brand"
+                                >
+                                    <GraduationCap class="h-3.5 w-3.5" />
+                                    Learning path
+                                </span>
+                                <span
+                                    v-if="course.progress >= 100"
+                                    class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                                >
+                                    <CheckCircle2 class="h-3 w-3" />
+                                    Completed
+                                </span>
+                            </div>
+
                             <h1
-                                class="mt-1 text-2xl font-semibold tracking-tight text-balance md:text-3xl"
+                                class="mt-2.5 text-2xl font-semibold tracking-tight text-balance sm:text-3xl"
                             >
                                 {{ course.name }}
                             </h1>
+
                             <p
                                 v-if="course.description"
-                                class="mt-2 max-w-xl text-sm leading-6 text-muted-foreground"
+                                class="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground"
                             >
                                 {{ course.description }}
                             </p>
+
+                            <div
+                                class="mt-4 flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground tabular-nums"
+                            >
+                                <span
+                                    class="inline-flex items-center gap-1.5 rounded-lg bg-muted/70 px-2.5 py-1"
+                                >
+                                    <BookOpen class="h-3.5 w-3.5" />
+                                    {{ modules.length }}
+                                    {{
+                                        modules.length === 1
+                                            ? 'module'
+                                            : 'modules'
+                                    }}
+                                </span>
+                                <span
+                                    class="inline-flex items-center gap-1.5 rounded-lg bg-muted/70 px-2.5 py-1"
+                                >
+                                    {{ course.completedLessons }}/{{
+                                        course.totalLessons
+                                    }}
+                                    lessons complete
+                                </span>
+                                <span
+                                    v-if="decks.length > 0"
+                                    class="inline-flex items-center gap-1.5 rounded-lg bg-muted/70 px-2.5 py-1"
+                                >
+                                    <Layers class="h-3.5 w-3.5" />
+                                    {{ decks.length }} practice
+                                    {{ decks.length === 1 ? 'deck' : 'decks' }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Circular Progress Ring -->
+                        <div
+                            class="relative flex h-20 w-20 shrink-0 items-center justify-center self-start"
+                            :aria-label="`${course.progress}% complete`"
+                        >
+                            <svg
+                                viewBox="0 0 68 68"
+                                class="h-20 w-20 -rotate-90"
+                                aria-hidden="true"
+                            >
+                                <circle
+                                    cx="34"
+                                    cy="34"
+                                    :r="RING_RADIUS"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="5"
+                                    class="text-muted"
+                                />
+                                <circle
+                                    cx="34"
+                                    cy="34"
+                                    :r="RING_RADIUS"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="5"
+                                    stroke-linecap="round"
+                                    class="transition-[stroke-dashoffset] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+                                    :class="
+                                        course.progress >= 100
+                                            ? 'text-emerald-500'
+                                            : 'text-brand'
+                                    "
+                                    :stroke-dasharray="RING_CIRCUMFERENCE"
+                                    :stroke-dashoffset="ringDashOffset"
+                                />
+                            </svg>
+                            <span
+                                class="absolute text-sm font-bold tracking-tight tabular-nums"
+                            >
+                                {{ course.progress }}%
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Progress bar + Next Lesson CTA Strip -->
+                    <div
+                        class="mt-6 flex flex-col gap-4 rounded-2xl bg-muted/45 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                        <div class="min-w-0 flex-1">
+                            <p
+                                class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+                            >
+                                {{
+                                    nextLesson
+                                        ? course.completedLessons > 0
+                                            ? 'Up next in your path'
+                                            : 'Start here'
+                                        : 'Course complete'
+                                }}
+                            </p>
+                            <p
+                                class="mt-0.5 truncate text-sm font-semibold text-foreground"
+                            >
+                                {{
+                                    nextLesson
+                                        ? `Lesson ${lessonPosition(nextLesson.id)}: ${nextLesson.title}`
+                                        : 'You finished every lesson in this course.'
+                                }}
+                            </p>
+                            <div
+                                class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted"
+                                role="progressbar"
+                                :aria-valuenow="course.progress"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                                :aria-label="`${course.name} progress`"
+                            >
+                                <div
+                                    class="h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+                                    :class="
+                                        course.progress >= 100
+                                            ? 'bg-emerald-500'
+                                            : 'bg-brand'
+                                    "
+                                    :style="{ width: `${course.progress}%` }"
+                                ></div>
+                            </div>
                         </div>
 
                         <Link
                             v-if="nextLesson"
                             :href="lessonHref(nextLesson.id)"
                             data-testid="course-continue"
-                            class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 self-start rounded-full bg-foreground px-5 text-sm font-semibold text-background transition-colors hover:bg-foreground/90"
+                            class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
                         >
                             <PlayCircle class="h-4 w-4" />
                             {{
@@ -138,114 +323,204 @@ const deckMeta = (deck: CourseDeck): string => {
                             <ChevronRight class="h-4 w-4" />
                         </Link>
                     </div>
-
-                    <div class="rounded-2xl bg-muted/40 p-4">
-                        <div
-                            class="flex items-center justify-between text-xs font-medium"
-                        >
-                            <span class="text-muted-foreground">
-                                {{ course.completedLessons }} of
-                                {{ course.totalLessons }} lessons complete
-                            </span>
-                            <span class="font-semibold tabular-nums">
-                                {{ course.progress }}%
-                            </span>
-                        </div>
-                        <div
-                            class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
-                        >
-                            <div
-                                class="h-full rounded-full bg-foreground transition-[width] duration-500"
-                                :style="{ width: `${course.progress}%` }"
-                            ></div>
-                        </div>
-                    </div>
                 </header>
 
-                <section class="mt-8" data-testid="course-lessons">
-                    <h2 class="text-sm font-bold tracking-tight">Lessons</h2>
+                <!-- Syllabus / Module Accordions with Step-Spine -->
+                <section class="space-y-4" data-testid="course-lessons">
+                    <div class="flex items-center justify-between gap-3">
+                        <h2 class="text-base font-semibold tracking-tight">
+                            Course Syllabus
+                        </h2>
+                        <span
+                            class="text-xs font-medium text-muted-foreground tabular-nums"
+                        >
+                            {{ course.completedLessons }} of
+                            {{ course.totalLessons }} completed
+                        </span>
+                    </div>
 
                     <div
                         v-for="(mod, mIdx) in modules"
                         :key="mod.id"
-                        class="mt-4"
+                        class="surface-card overflow-hidden"
                     >
-                        <p
-                            class="px-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                        <button
+                            type="button"
+                            class="flex w-full cursor-pointer items-start justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-muted/35"
+                            :aria-expanded="isModuleExpanded(mod.id)"
+                            @click="toggleModule(mod.id)"
                         >
-                            Module {{ mIdx + 1 }} · {{ mod.title }}
-                        </p>
-                        <div class="mt-2 space-y-1.5">
-                            <Link
-                                v-for="lesson in mod.lessons"
-                                :key="lesson.id"
-                                :href="lessonHref(lesson.id)"
-                                :data-testid="`course-lesson-${lesson.id}`"
-                                class="group flex items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50"
-                                :class="{
-                                    'bg-muted/60': nextLesson?.id === lesson.id,
-                                }"
-                            >
-                                <span
-                                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums"
-                                    :class="[
-                                        lesson.completed
-                                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                                            : nextLesson?.id === lesson.id
-                                              ? 'bg-foreground text-background'
-                                              : 'bg-muted text-muted-foreground',
-                                    ]"
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span
+                                        class="rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                                    >
+                                        Module {{ mIdx + 1 }}
+                                    </span>
+                                    <span
+                                        class="text-xs font-semibold tabular-nums"
+                                        :class="
+                                            mod.lessons.length > 0 &&
+                                            moduleCompletedCount(mod) ===
+                                                mod.lessons.length
+                                                ? 'text-emerald-600 dark:text-emerald-400'
+                                                : 'text-muted-foreground'
+                                        "
+                                    >
+                                        {{ moduleCompletedCount(mod) }}/{{
+                                            mod.lessons.length
+                                        }}
+                                        done
+                                    </span>
+                                </div>
+                                <h3
+                                    class="mt-1.5 text-base font-semibold tracking-tight text-foreground"
                                 >
-                                    <CheckCircle2
-                                        v-if="lesson.completed"
-                                        class="h-4 w-4"
+                                    {{ mod.title }}
+                                </h3>
+                                <p
+                                    v-if="mod.description"
+                                    class="mt-1 text-xs leading-relaxed text-muted-foreground"
+                                >
+                                    {{ mod.description }}
+                                </p>
+                            </div>
+                            <ChevronDown
+                                class="mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                                :class="
+                                    isModuleExpanded(mod.id) ? 'rotate-180' : ''
+                                "
+                            />
+                        </button>
+
+                        <div
+                            v-show="isModuleExpanded(mod.id)"
+                            class="border-t border-border/60 px-3 py-3 sm:px-4"
+                        >
+                            <div class="relative space-y-1">
+                                <Link
+                                    v-for="(lesson, lIdx) in mod.lessons"
+                                    :key="lesson.id"
+                                    :href="lessonHref(lesson.id)"
+                                    :data-testid="`course-lesson-${lesson.id}`"
+                                    class="group relative flex items-center gap-3.5 rounded-xl px-3 py-3 transition-[background-color,border-color] duration-150 hover:bg-muted/55"
+                                    :class="
+                                        nextLesson?.id === lesson.id
+                                            ? 'bg-brand/[0.06] ring-1 ring-brand/25'
+                                            : ''
+                                    "
+                                >
+                                    <!-- Vertical spine connector -->
+                                    <span
+                                        v-if="lIdx < mod.lessons.length - 1"
+                                        class="pointer-events-none absolute top-11 bottom-[-0.75rem] left-[1.6rem] w-px"
+                                        :class="
+                                            lesson.completed
+                                                ? 'bg-emerald-500/40'
+                                                : 'bg-border/70'
+                                        "
+                                        aria-hidden="true"
+                                    ></span>
+
+                                    <!-- Step node -->
+                                    <span
+                                        class="relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums"
+                                        :class="[
+                                            lesson.completed
+                                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                                : nextLesson?.id === lesson.id
+                                                  ? 'bg-brand text-white shadow-sm'
+                                                  : 'bg-muted text-muted-foreground',
+                                        ]"
+                                    >
+                                        <CheckCircle2
+                                            v-if="lesson.completed"
+                                            class="h-4 w-4"
+                                        />
+                                        <template v-else>
+                                            {{ lessonPosition(lesson.id) }}
+                                        </template>
+                                    </span>
+
+                                    <!-- Lesson title & metadata -->
+                                    <div class="min-w-0 flex-1">
+                                        <p
+                                            class="text-sm leading-snug font-medium"
+                                            :class="
+                                                lesson.completed
+                                                    ? 'text-muted-foreground'
+                                                    : 'text-foreground'
+                                            "
+                                        >
+                                            {{ lesson.title }}
+                                        </p>
+                                        <div
+                                            class="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground"
+                                        >
+                                            <span
+                                                v-if="lesson.estimatedMinutes"
+                                                class="inline-flex items-center gap-1 tabular-nums"
+                                            >
+                                                <Clock class="h-3 w-3" />
+                                                {{ lesson.estimatedMinutes }}
+                                                min
+                                            </span>
+                                            <span
+                                                v-if="
+                                                    lesson.completed &&
+                                                    lesson.quizScore !== null
+                                                "
+                                                class="inline-flex items-center gap-1 font-semibold text-emerald-600 tabular-nums dark:text-emerald-400"
+                                            >
+                                                <Sparkles class="h-3 w-3" />
+                                                Quiz {{ lesson.quizScore }}%
+                                            </span>
+                                            <span
+                                                v-else-if="lesson.hasQuiz"
+                                                class="inline-flex items-center gap-1"
+                                            >
+                                                <Sparkles class="h-3 w-3" />
+                                                Quiz included
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <span
+                                        v-if="nextLesson?.id === lesson.id"
+                                        class="hidden shrink-0 rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold text-brand sm:inline-flex"
+                                    >
+                                        Up next
+                                    </span>
+                                    <ChevronRight
+                                        class="h-4 w-4 shrink-0 text-muted-foreground/50 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground"
                                     />
-                                    <template v-else>
-                                        {{ lessonPosition(lesson.id) }}
-                                    </template>
-                                </span>
-                                <span
-                                    class="min-w-0 flex-1 text-sm leading-snug font-medium sm:truncate"
-                                    :class="{
-                                        'text-muted-foreground':
-                                            lesson.completed,
-                                    }"
-                                >
-                                    {{ lesson.title }}
-                                </span>
-                                <span
-                                    v-if="nextLesson?.id === lesson.id"
-                                    class="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase sm:inline-flex"
-                                >
-                                    Next
-                                </span>
-                                <ChevronRight
-                                    class="h-4 w-4 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
-                                />
-                            </Link>
+                                </Link>
+                            </div>
                         </div>
                     </div>
 
                     <p
                         v-if="!flatLessons.length"
-                        class="mt-3 rounded-xl border border-dashed border-border/60 px-4 py-6 text-center text-sm text-muted-foreground"
+                        class="rounded-xl border border-dashed border-border/60 px-4 py-8 text-center text-sm text-muted-foreground"
                     >
                         This course has no lessons yet.
                     </p>
                 </section>
 
+                <!-- Companion Flashcards & Practice Decks -->
                 <section
                     v-if="decks.length"
-                    class="mt-10"
+                    class="space-y-4"
                     data-testid="course-practice-decks"
                 >
                     <div class="flex items-end justify-between gap-3">
                         <div>
-                            <h2 class="text-sm font-bold tracking-tight">
-                                Practice
+                            <h2 class="text-base font-semibold tracking-tight">
+                                Flashcards &amp; Practice Drills
                             </h2>
-                            <p class="mt-1 text-xs text-muted-foreground">
-                                Flashcards and drills that match these lessons.
+                            <p class="mt-0.5 text-xs text-muted-foreground">
+                                Spaced-repetition decks and instant-feedback
+                                drills paired with this course.
                             </p>
                         </div>
                         <GraduationCap
@@ -253,34 +528,45 @@ const deckMeta = (deck: CourseDeck): string => {
                         />
                     </div>
 
-                    <div class="mt-3 space-y-1.5">
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div
                             v-for="deck in decks"
                             :key="deck.id"
-                            class="flex flex-wrap items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50"
+                            class="surface-card flex flex-col justify-between gap-4 p-4"
                         >
-                            <span
-                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground"
-                            >
-                                <Layers class="h-4 w-4" />
-                            </span>
-                            <div class="min-w-0 flex-1">
-                                <p class="truncate text-sm font-medium">
-                                    {{ deck.title }}
-                                </p>
-                                <p
-                                    class="truncate text-xs text-muted-foreground"
+                            <div class="flex items-start gap-3">
+                                <span
+                                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground"
                                 >
-                                    {{ deckMeta(deck) }}
-                                    <template v-if="deck.lesson_title">
-                                        · {{ deck.lesson_title }}
-                                    </template>
-                                </p>
+                                    <Layers class="h-4 w-4" />
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <Link
+                                        :href="studyShow(deck.id).url"
+                                        class="block truncate text-sm font-semibold text-foreground transition-colors hover:text-brand"
+                                    >
+                                        {{ deck.title }}
+                                    </Link>
+                                    <p
+                                        class="mt-0.5 truncate text-xs text-muted-foreground"
+                                    >
+                                        {{ deckMeta(deck) }}
+                                    </p>
+                                    <p
+                                        v-if="deck.lesson_title"
+                                        class="mt-1 truncate text-[11px] font-medium text-muted-foreground/80"
+                                    >
+                                        From: {{ deck.lesson_title }}
+                                    </p>
+                                </div>
                             </div>
-                            <div class="flex shrink-0 items-center gap-1.5">
+
+                            <div
+                                class="flex items-center justify-end gap-2 border-t border-border/60 pt-3"
+                            >
                                 <button
                                     type="button"
-                                    class="inline-flex min-h-11 items-center rounded-full px-3.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:min-h-9"
+                                    class="inline-flex min-h-10 cursor-pointer items-center rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
                                     @click="startReview(deck.id)"
                                 >
                                     Review
@@ -288,7 +574,7 @@ const deckMeta = (deck: CourseDeck): string => {
                                 <button
                                     v-if="deck.practice_count > 0"
                                     type="button"
-                                    class="inline-flex min-h-11 items-center rounded-full bg-foreground px-3.5 text-xs font-semibold text-background transition-colors hover:bg-foreground/90 sm:min-h-9"
+                                    class="inline-flex min-h-10 cursor-pointer items-center rounded-xl bg-foreground px-3.5 text-xs font-semibold text-background transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]"
                                     @click="startPractice(deck.id)"
                                 >
                                     Practice

@@ -125,7 +125,7 @@ final class StudyDeckPath
         if ($context === 'review' && $this->practiceCount($deck) > 0) {
             return [
                 'kind' => 'practice',
-                'label' => 'Practice this deck',
+                'label' => 'Answer cards',
                 'url' => route('study.practice.start', $deck),
             ];
         }
@@ -148,9 +148,6 @@ final class StudyDeckPath
 
     public function practiceCount(StudyDeck $deck): int
     {
-        return min(
-            (clone $deck->cards())->whereIn('type', $this->practice->gradableTypes())->count(),
-            StudyPracticeService::MAX_QUESTIONS,
-        );
+        return $this->practice->answerableCount($deck);
     }
 }

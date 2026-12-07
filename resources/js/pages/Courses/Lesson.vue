@@ -17,9 +17,11 @@ import {
     Play,
     BookOpen,
     LockKeyhole,
+    ListTree,
+    ArrowLeft,
 } from 'lucide-vue-next';
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
-import LessonDeckReviewModal from '@/components/lesson/LessonDeckReviewModal.vue';
+import LessonCourseSidebar from '@/components/lesson/LessonCourseSidebar.vue';
 import LessonOutline from '@/components/lesson/LessonOutline.vue';
 import LessonProse from '@/components/lesson/LessonProse.vue';
 import LessonReadingCompleteModal from '@/components/lesson/LessonReadingCompleteModal.vue';
@@ -39,7 +41,6 @@ import {
 import {
     complete as completeItemRoute,
     note as saveItemNoteRoute,
-    review as reviewItemRoute,
 } from '@/routes/courses/lesson/items';
 import { start as studyStart } from '@/routes/study';
 import { start as studyLearnStart } from '@/routes/study/learn';
@@ -55,8 +56,9 @@ interface QuizResult {
 }
 
 interface QuizQuestion {
-    question: string;
-    options: Array<{ text: string; is_correct: boolean }>;
+    text?: string;
+    question?: string;
+    options: Array<{ text: string; is_correct?: boolean }>;
 }
 
 interface QuizData {
@@ -96,6 +98,7 @@ interface LessonItemData {
         unseen: number;
         learnable: boolean;
         reviewed: boolean;
+        practice_count?: number;
         cards: Array<{
             id: number;
             front: string;
@@ -129,6 +132,7 @@ interface ModuleLesson {
     completed: boolean;
     quizScore: number | null;
     hasQuiz: boolean;
+    estimatedMinutes?: number | null;
 }
 
 interface ModuleData {
@@ -160,13 +164,18 @@ const props = defineProps<{
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
-    { title: 'Courses', href: '/courses' },
+    { title: 'Study', href: '/study' },
     { title: props.course.name, href: `/courses/${props.course.id}` },
     {
         title: props.lesson.title,
         href: `/courses/${props.course.id}/lessons/${props.lesson.id}`,
     },
 ];
+
+const syllabusOpen = ref(false);
+const reviewCompletedQuiz = ref(false);
+
+const optionLetters = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 // ─── Position in course ───
 const lessonNumber = computed(() => {
@@ -536,12 +545,8 @@ const startActivePractice = (item: LessonItemData): void => {
     router.post(studyPracticeStart(item.deck.id).url);
 };
 
-const reviewingDeckItem = ref<LessonItemData | null>(null);
-const reviewProcessing = ref(false);
-const reviewedDeckItemIds = ref<number[]>([]);
-
 const isDeckReviewed = (item: LessonItemData): boolean =>
-    Boolean(item.deck?.reviewed) || reviewedDeckItemIds.value.includes(item.id);
+    Boolean(item.deck?.reviewed);
 
 const isDeckAnswerLocked = (item: LessonItemData): boolean =>
     Boolean(item.deck?.learnable) && !isDeckReviewed(item);
@@ -549,61 +554,23 @@ const isDeckAnswerLocked = (item: LessonItemData): boolean =>
 const openDeckReview = (item: LessonItemData): void => {
     if (!item.deck) return;
 
-    if (item.deck.cards.length === 0) {
-        startActiveDeck(item);
-
-        return;
-    }
-
-    reviewingDeckItem.value = item;
+    router.post(studyLearnStart(item.deck.id, { query: { review: 1 } }).url);
 };
 
-const closeDeckReview = (): void => {
-    if (!reviewProcessing.value) {
-        reviewingDeckItem.value = null;
-    }
-};
-
-const passDeckReview = (): void => {
-    const item = reviewingDeckItem.value;
-
-    if (!item || reviewProcessing.value) return;
-
-    reviewProcessing.value = true;
-
-    router.post(
-        reviewItemRoute({
-            course: props.course.id,
-            lesson: props.lesson.id,
-            item: item.id,
-        }).url,
-        {},
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                if (!reviewedDeckItemIds.value.includes(item.id)) {
-                    reviewedDeckItemIds.value = [
-                        ...reviewedDeckItemIds.value,
-                        item.id,
-                    ];
-                }
-
-                reviewingDeckItem.value = null;
-            },
-            onFinish: () => {
-                reviewProcessing.value = false;
-            },
-        },
-    );
-};
-
-// Deck steps open their session directly, so one click starts the step
-// instead of sending the student to the deck page first.
+// Deck steps open their session directly: Review cards launches the full
+// flashcard review session (Study/Session), and once reviewed, Start to answer
+// launches the auto-graded Practice drill (Study/Practice).
 const startActiveDeck = (item: LessonItemData): void => {
     if (!item.deck) return;
 
     if (isDeckAnswerLocked(item)) {
         openDeckReview(item);
+
+        return;
+    }
+
+    if ((item.deck.practice_count ?? 0) > 0) {
+        router.post(studyPracticeStart(item.deck.id).url);
 
         return;
     }
@@ -890,6 +857,58 @@ const advanceToStep = (nextStep: LessonStep): void => {
     });
 };
 
+const hasInlineTakeawaysTopic = computed(() =>
+    topics.value.some((topic) => /^key\s+takeaways$/i.test(topic.title.trim())),
+);
+
+const showKeyTakeaways = computed(() => {
+    if (
+        !props.lesson.keyTakeaways.length ||
+        hasInlineTakeawaysTopic.value
+    ) {
+        return false;
+    }
+
+    if (topics.value.length > 1 && !props.userProgress.completed) {
+        return activeTopicIndex.value >= topics.value.length - 1;
+    }
+
+    return true;
+});
+
+const completeReadingStepIfNeeded = (afterComplete?: () => void): void => {
+    const current = activeItem.value;
+
+    if (
+        current &&
+        current.type === 'reading' &&
+        !current.completed &&
+        completingItemId.value === null
+    ) {
+        completingItemId.value = current.id;
+        router.post(
+            completeItemRoute({
+                course: props.course.id,
+                lesson: props.lesson.id,
+                item: current.id,
+            }).url,
+            {},
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onFinish: () => {
+                    completingItemId.value = null;
+                    afterComplete?.();
+                },
+            },
+        );
+
+        return;
+    }
+
+    afterComplete?.();
+};
+
 const goToNextStep = (): boolean => {
     const currentIndex = displaySteps.value.findIndex(
         (step) => step.id === activeStepId.value,
@@ -913,7 +932,7 @@ const goToNextStep = (): boolean => {
         return true;
     }
 
-    advanceToStep(nextStep);
+    completeReadingStepIfNeeded(() => advanceToStep(nextStep));
 
     return true;
 };
@@ -929,7 +948,7 @@ const startPendingDeck = (): void => {
     if (!step) return;
 
     dismissReadingComplete();
-    advanceToStep(step);
+    completeReadingStepIfNeeded(() => advanceToStep(step));
 };
 
 const nextTopic = (): void => {
@@ -1050,20 +1069,77 @@ watch(showResult, (val) => {
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
             <div
-                class="mx-auto w-full"
-                :class="items.length ? 'max-w-3xl' : 'max-w-5xl'"
+                class="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:items-start lg:gap-8"
             >
-                <div
-                    :class="
-                        items.length
-                            ? ''
-                            : 'xl:grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start xl:gap-10'
-                    "
-                >
-                    <div class="min-w-0" data-lesson-article>
-                        <LessonReadingProgress />
+                <LessonCourseSidebar
+                    :course="course"
+                    :modules="modules"
+                    :active-lesson-id="lesson.id"
+                    :course-progress="courseProgress"
+                    :mobile-open="syllabusOpen"
+                    @close="syllabusOpen = false"
+                />
 
-                        <!-- ─── Lesson Header ─── -->
+                <div
+                    class="mx-auto w-full min-w-0"
+                    :class="items.length ? 'max-w-3xl' : 'max-w-5xl'"
+                >
+                    <div
+                        :class="
+                            items.length
+                                ? ''
+                                : 'xl:grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start xl:gap-10'
+                        "
+                    >
+                        <div class="min-w-0" data-lesson-article>
+                            <LessonReadingProgress />
+
+                            <!-- Codelab Top Context Bar -->
+                            <div
+                                class="mt-3 mb-4 flex flex-wrap items-center justify-between gap-2"
+                            >
+                                <div class="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-border/70 bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted lg:hidden"
+                                        @click="syllabusOpen = true"
+                                    >
+                                        <ListTree class="h-3.5 w-3.5 text-brand" />
+                                        Syllabus
+                                        <span
+                                            class="text-muted-foreground tabular-nums"
+                                        >
+                                            ({{
+                                                courseProgress.completedLessons
+                                            }}/{{
+                                                courseProgress.totalLessons
+                                            }})
+                                        </span>
+                                    </button>
+                                    <Link
+                                        :href="`/courses/${course.id}`"
+                                        class="hidden items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:inline-flex"
+                                    >
+                                        <ArrowLeft class="h-3.5 w-3.5" />
+                                        {{ course.name }}
+                                    </Link>
+                                </div>
+                                <span
+                                    class="hidden items-center gap-1.5 text-[11px] font-medium text-muted-foreground sm:inline-flex"
+                                >
+                                    <kbd
+                                        class="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px]"
+                                        >←</kbd
+                                    >
+                                    <kbd
+                                        class="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px]"
+                                        >→</kbd
+                                    >
+                                    navigate
+                                </span>
+                            </div>
+
+                            <!-- ─── Lesson Header ─── -->
                         <div>
                             <div
                                 class="flex flex-wrap items-start justify-between gap-4"
@@ -1128,11 +1204,39 @@ watch(showResult, (val) => {
                             @select="onOutlineSelect"
                         />
 
+                        <!-- What you'll learn (Objectives) -->
+                        <div
+                            v-if="lesson.objectives.length"
+                            class="surface-card mt-6 p-4 sm:p-5"
+                        >
+                            <p
+                                class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                            >
+                                What you'll learn
+                            </p>
+                            <ul
+                                class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2"
+                            >
+                                <li
+                                    v-for="(
+                                        objective, oIdx
+                                    ) in lesson.objectives"
+                                    :key="oIdx"
+                                    class="flex items-start gap-2 text-sm leading-snug text-foreground/90"
+                                >
+                                    <CheckCircle2
+                                        class="mt-0.5 h-4 w-4 shrink-0 text-brand"
+                                    />
+                                    <span>{{ objective }}</span>
+                                </li>
+                            </ul>
+                        </div>
+
                         <!-- Lesson steps -->
                         <div
                             v-if="displaySteps.length > 0"
                             data-testid="lesson-steps"
-                            class="mt-8"
+                            class="surface-card mt-6 p-4"
                         >
                             <div
                                 class="flex items-center justify-between gap-3"
@@ -1140,23 +1244,27 @@ watch(showResult, (val) => {
                                 <p
                                     class="text-xs font-medium text-muted-foreground"
                                 >
-                                    Steps
+                                    Lesson steps
                                 </p>
-                                <span class="text-xs text-muted-foreground">
+                                <span
+                                    class="text-xs font-semibold text-muted-foreground tabular-nums"
+                                >
                                     {{ doneStepCount }} of
                                     {{ displaySteps.length }} done
                                 </span>
                             </div>
-                            <div class="mt-3 flex flex-wrap gap-1.5">
+                            <div class="mt-3 flex flex-wrap gap-2">
                                 <button
-                                    v-for="step in displaySteps"
+                                    v-for="(step, sIdx) in displaySteps"
                                     :key="step.id"
                                     type="button"
-                                    class="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-xs font-medium transition-colors sm:min-h-9"
+                                    class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3.5 text-xs font-semibold transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] sm:min-h-9"
                                     :class="
                                         step.id === activeStepId
-                                            ? 'bg-foreground/10 text-foreground'
-                                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                                            ? 'bg-foreground text-background shadow-xs'
+                                            : step.completed
+                                              ? 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
+                                              : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'
                                     "
                                     :aria-current="
                                         step.id === activeStepId
@@ -1167,12 +1275,27 @@ watch(showResult, (val) => {
                                 >
                                     <CheckCircle2
                                         v-if="step.completed"
-                                        class="h-3.5 w-3.5 text-emerald-500"
+                                        class="h-3.5 w-3.5"
+                                        :class="
+                                            step.id === activeStepId
+                                                ? 'text-emerald-300 dark:text-emerald-600'
+                                                : 'text-emerald-600 dark:text-emerald-400'
+                                        "
                                     />
+                                    <span
+                                        v-else
+                                        class="inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold tabular-nums"
+                                        :class="
+                                            step.id === activeStepId
+                                                ? 'bg-background/20 text-background'
+                                                : 'bg-background/80 text-muted-foreground'
+                                        "
+                                    >
+                                        {{ sIdx + 1 }}
+                                    </span>
                                     <component
                                         :is="itemIcon(step.type)"
-                                        v-else
-                                        class="h-3.5 w-3.5"
+                                        class="h-3.5 w-3.5 opacity-80"
                                     />
                                     <span>{{ step.title }}</span>
                                 </button>
@@ -1328,7 +1451,7 @@ watch(showResult, (val) => {
                                                 "
                                             >
                                                 <BookOpen class="h-4 w-4" />
-                                                Review
+                                                Review cards
                                             </button>
                                             <button
                                                 type="button"
@@ -1617,7 +1740,7 @@ watch(showResult, (val) => {
 
                         <!-- Key takeaways -->
                         <div
-                            v-if="lesson.keyTakeaways.length"
+                            v-if="showKeyTakeaways"
                             data-testid="lesson-takeaways"
                             class="mt-10 border-t border-border/40 pt-6"
                         >
@@ -1842,10 +1965,13 @@ watch(showResult, (val) => {
                                     >
                                         <p class="text-sm font-semibold">
                                             <span
-                                                class="text-muted-foreground/50"
+                                                class="mr-1 text-muted-foreground/60 tabular-nums"
                                                 >{{ qIdx + 1 }}.</span
                                             >
-                                            {{ question.question }}
+                                            {{
+                                                question.text ||
+                                                question.question
+                                            }}
                                         </p>
                                         <div
                                             class="grid grid-cols-1 gap-2 md:grid-cols-2"
@@ -1855,35 +1981,32 @@ watch(showResult, (val) => {
                                                     option, oIdx
                                                 ) in question.options"
                                                 :key="oIdx"
+                                                type="button"
                                                 @click="
                                                     selectedAnswers[qIdx] = oIdx
                                                 "
-                                                class="group flex items-center gap-3 rounded-xl border p-3.5 text-left text-sm transition-all"
+                                                class="group flex cursor-pointer items-center gap-3 rounded-xl border p-3.5 text-left text-sm transition-[transform,border-color,background-color] duration-150 active:scale-[0.99]"
                                                 :class="
                                                     selectedAnswers[qIdx] ===
                                                     oIdx
-                                                        ? 'border-foreground/50 bg-muted/60'
-                                                        : 'border-border/40 hover:border-foreground/20 hover:bg-muted/20'
+                                                        ? 'border-foreground bg-muted/70'
+                                                        : 'border-border/50 bg-card hover:border-foreground/25 hover:bg-muted/30'
                                                 "
                                             >
                                                 <div
-                                                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-all"
+                                                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-bold transition-colors"
                                                     :class="
                                                         selectedAnswers[
                                                             qIdx
                                                         ] === oIdx
-                                                            ? 'border-foreground bg-foreground text-background'
-                                                            : 'border-muted-foreground/30'
+                                                            ? 'bg-foreground text-background'
+                                                            : 'bg-muted text-muted-foreground'
                                                     "
                                                 >
-                                                    <div
-                                                        v-if="
-                                                            selectedAnswers[
-                                                                qIdx
-                                                            ] === oIdx
-                                                        "
-                                                        class="h-2 w-2 rounded-full bg-current"
-                                                    ></div>
+                                                    {{
+                                                        optionLetters[oIdx] ??
+                                                        oIdx + 1
+                                                    }}
                                                 </div>
                                                 <span>{{ option.text }}</span>
                                             </button>
@@ -1932,6 +2055,84 @@ watch(showResult, (val) => {
                                                 }}
                                             </span>
                                         </button>
+                                    </div>
+                                </div>
+
+                                <!-- Completed Quiz Review Disclosure -->
+                                <div
+                                    v-else-if="
+                                        userProgress.completed &&
+                                        quiz.questions.length
+                                    "
+                                    class="border-t border-border/50 pt-4"
+                                >
+                                    <button
+                                        type="button"
+                                        class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+                                        :aria-expanded="reviewCompletedQuiz"
+                                        @click="
+                                            reviewCompletedQuiz =
+                                                !reviewCompletedQuiz
+                                        "
+                                    >
+                                        {{
+                                            reviewCompletedQuiz
+                                                ? 'Hide quiz answers'
+                                                : 'Review quiz answers'
+                                        }}
+                                        <ChevronRight
+                                            class="h-3.5 w-3.5 transition-transform"
+                                            :class="
+                                                reviewCompletedQuiz
+                                                    ? 'rotate-90'
+                                                    : ''
+                                            "
+                                        />
+                                    </button>
+                                    <div
+                                        v-if="reviewCompletedQuiz"
+                                        class="mt-4 space-y-5"
+                                    >
+                                        <div
+                                            v-for="(
+                                                question, qIdx
+                                            ) in quiz.questions"
+                                            :key="qIdx"
+                                            class="space-y-2"
+                                        >
+                                            <p class="text-sm font-semibold">
+                                                <span
+                                                    class="mr-1 text-muted-foreground/60 tabular-nums"
+                                                    >{{ qIdx + 1 }}.</span
+                                                >
+                                                {{
+                                                    question.text ||
+                                                    question.question
+                                                }}
+                                            </p>
+                                            <ul class="space-y-1.5">
+                                                <li
+                                                    v-for="(
+                                                        option, oIdx
+                                                    ) in question.options"
+                                                    :key="oIdx"
+                                                    class="flex items-center gap-2 rounded-xl border px-3 py-2 text-xs"
+                                                    :class="
+                                                        option.is_correct
+                                                            ? 'border-emerald-500/35 bg-emerald-500/10 font-semibold text-emerald-700 dark:text-emerald-300'
+                                                            : 'border-border/50 text-muted-foreground'
+                                                    "
+                                                >
+                                                    <CheckCircle2
+                                                        v-if="option.is_correct"
+                                                        class="h-3.5 w-3.5 shrink-0"
+                                                    />
+                                                    <span>{{
+                                                        option.text
+                                                    }}</span>
+                                                </li>
+                                            </ul>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -2051,6 +2252,7 @@ watch(showResult, (val) => {
                     />
                 </div>
             </div>
+            </div>
 
             <!-- Item completion toast -->
             <Transition
@@ -2079,15 +2281,6 @@ watch(showResult, (val) => {
                 :deck="pendingDeck"
                 @close="dismissReadingComplete"
                 @start="startPendingDeck"
-            />
-
-            <LessonDeckReviewModal
-                :open="reviewingDeckItem !== null"
-                :deck-title="reviewingDeckItem?.deck?.title ?? ''"
-                :cards="reviewingDeckItem?.deck?.cards ?? []"
-                :processing="reviewProcessing"
-                @close="closeDeckReview"
-                @pass="passDeckReview"
             />
         </div>
     </AppLayout>

@@ -34,4 +34,21 @@ final class ClozeText
     {
         return (string) preg_replace(self::PATTERN, '$1', $text);
     }
+
+    /**
+     * Extract all cloze target answers in order of appearance.
+     *
+     * @return array<int, string>
+     */
+    public static function answers(string $text): array
+    {
+        if (! preg_match_all(self::PATTERN, $text, $matches)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            array_map(static fn (string $answer): string => trim($answer), $matches[1]),
+            static fn (string $answer): bool => $answer !== '',
+        ));
+    }
 }

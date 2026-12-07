@@ -63,7 +63,7 @@ class StudySessionService
      * Learn mode is the first pass through unseen cards; it never touches
      * SRS state until the student answers "Got it".
      */
-    public function openLearn(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
+    public function openLearn(StudyDeck $deck, User $user, CarbonImmutable $now, bool $includeSeenFallback = false): ?StudySession
     {
         $existing = StudySession::query()
             ->where('user_id', $user->id)
@@ -83,11 +83,11 @@ class StudySessionService
             }
         }
 
-        return $this->startLearn($deck, $user, $now);
+        return $this->startLearn($deck, $user, $now, $includeSeenFallback);
     }
 
     /** Queue only the cards the student has never seen, within the daily new-card allowance. */
-    public function startLearn(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
+    public function startLearn(StudyDeck $deck, User $user, CarbonImmutable $now, bool $includeSeenFallback = false): ?StudySession
     {
         $remaining = $this->dailyLimits->forDeck($deck, $user, $now);
 
@@ -98,6 +98,15 @@ class StudySessionService
             ->orderBy('id')
             ->limit(max(0, $remaining['new']))
             ->pluck('id');
+
+        if ($cardIds->isEmpty() && $includeSeenFallback) {
+            $cardIds = StudyCard::query()
+                ->where('study_deck_id', $deck->id)
+                ->orderBy('position')
+                ->orderBy('id')
+                ->limit(max(1, (int) ($deck->new_cards_per_day ?: 20)))
+                ->pluck('id');
+        }
 
         if ($cardIds->isEmpty()) {
             return null;

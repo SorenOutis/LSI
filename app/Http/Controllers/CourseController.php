@@ -13,6 +13,7 @@ use App\Models\StudyDeck;
 use App\Services\AiQuestionGeneratorService;
 use App\Services\CourseProgressService;
 use App\Study\StudyDeckPath;
+use App\Study\StudyPracticeService;
 use App\Support\StudentPageRegistry;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -79,6 +80,7 @@ class CourseController extends Controller
                         'completed' => $progress?->completed ?? false,
                         'quizScore' => $progress?->quiz_score,
                         'hasQuiz' => $lesson->relationLoaded('quiz') && $lesson->quiz !== null,
+                        'estimatedMinutes' => $lesson->estimated_minutes,
                     ];
                 })->values(),
             ];
@@ -93,7 +95,10 @@ class CourseController extends Controller
                 ->pluck('study_deck_id'))
             ->published()
             ->visibleToSections($user->sections()->pluck('sections.id')->all())
-            ->with('sourceLesson:id,title')
+            ->with([
+                'sourceLesson:id,title',
+                'cards:id,study_deck_id,type,front,back,options,answer_text,position',
+            ])
             ->withCount('cards')
             ->orderBy('title')
             ->get()
@@ -150,7 +155,6 @@ class CourseController extends Controller
         $lesson->load(['items.deck', 'items.material', 'items.notes' => fn ($notes) => $notes->where('user_id', $user->id)]);
 
         $totalLessons = $progressService->totalLessons($course);
-        $completedLessons = $course->pivot->completed_lessons ?? 0;
 
         // Pre-load all user progress for this course's lessons (N+1 prevention)
         $lessonIds = $course->modules->pluck('lessons.*.id')->flatten();
@@ -158,6 +162,8 @@ class CourseController extends Controller
             ->whereIn('lesson_id', $lessonIds)
             ->get()
             ->keyBy('lesson_id');
+
+        $completedLessons = $allProgress->where('completed', true)->count();
 
         // Build modules for sidebar
         $modules = $course->modules->map(function ($module) use ($allProgress) {
@@ -176,6 +182,7 @@ class CourseController extends Controller
                         'completed' => $progress?->completed ?? false,
                         'quizScore' => $progress?->quiz_score,
                         'hasQuiz' => $l->relationLoaded('quiz') && $l->quiz !== null,
+                        'estimatedMinutes' => $l->estimated_minutes,
                     ];
                 })->values(),
             ];
@@ -340,6 +347,7 @@ class CourseController extends Controller
             'unseen' => $unseen,
             'learnable' => $unseen > 0,
             'reviewed' => $reviewed,
+            'practice_count' => app(StudyPracticeService::class)->answerableCount($deck),
             'cards' => $cards,
         ];
     }
@@ -374,8 +382,10 @@ class CourseController extends Controller
         }
 
         return collect($questions)->map(function ($question) use ($revealAnswers) {
+            $prompt = (string) ($question['text'] ?? $question['question'] ?? '');
             $safe = [
-                'text' => $question['text'] ?? '',
+                'text' => $prompt,
+                'question' => $prompt,
                 'type' => $question['type'] ?? 'multiple_choice',
                 'points' => $question['points'] ?? null,
             ];
