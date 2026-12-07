@@ -79,10 +79,28 @@ class StudyDecksTable
                     ->counts('sections')
                     ->label('Audience')
                     ->badge()
-                    ->formatStateUsing(fn (int $state): string => $state > 0
-                        ? $state.' '.($state === 1 ? 'section' : 'sections')
-                        : 'Everyone')
-                    ->color(fn (int $state): string => $state > 0 ? 'info' : 'warning'),
+                    ->formatStateUsing(function (int $state, StudyDeck $record): string {
+                        if ($state > 0) {
+                            return $state.' '.($state === 1 ? 'section' : 'sections');
+                        }
+
+                        $courseSections = $record->sourceLesson?->module?->course?->sections()->count() ?? 0;
+
+                        if ($courseSections > 0) {
+                            return 'Course ('.$courseSections.' '.($courseSections === 1 ? 'section' : 'sections').')';
+                        }
+
+                        return 'Everyone';
+                    })
+                    ->color(function (int $state, StudyDeck $record): string {
+                        if ($state > 0) {
+                            return 'info';
+                        }
+
+                        $courseSections = $record->sourceLesson?->module?->course?->sections()->count() ?? 0;
+
+                        return $courseSections > 0 ? 'info' : 'warning';
+                    }),
                 TextColumn::make('status')
                     ->badge()
                     ->sortable(),

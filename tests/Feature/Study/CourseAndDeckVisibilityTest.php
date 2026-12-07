@@ -143,31 +143,49 @@ it('restricts course visibility to assigned sections when sections are selected 
 
     $course = Course::factory()->forWorkspace($workspace)->create(['is_published' => true, 'name' => 'Section A Only Course']);
     $module = CourseModule::factory()->forCourse($course)->create(['workspace_id' => $workspace->id]);
-    Lesson::factory()->forModule($module)->create(['workspace_id' => $workspace->id, 'is_published' => true]);
+    $lesson = Lesson::factory()->forModule($module)->create(['workspace_id' => $workspace->id, 'is_published' => true]);
+    $deck = StudyDeck::factory()->create([
+        'workspace_id' => $workspace->id,
+        'source_lesson_id' => $lesson->id,
+        'status' => StudyDeckStatus::Published,
+        'published_at' => now(),
+    ]);
+    StudyCard::factory()->create(['study_deck_id' => $deck->id]);
 
     $course->sections()->sync([$sectionA->id]);
 
     $this->withoutVite();
 
-    // Student in Section A sees the course on /study and can open it.
+    // Student in Section A sees the course and its linked study deck on /study and can open both.
     $this->actingAs($studentA)
         ->get(route('study.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('courses', 1)
-            ->where('courses.0.name', 'Section A Only Course'));
+            ->where('courses.0.name', 'Section A Only Course')
+            ->has('decks', 1));
 
     $this->actingAs($studentA)
         ->get(route('courses.show', $course))
         ->assertOk();
 
-    // Student in Section B does not see the course on /study and gets 403 on direct access.
+    $this->actingAs($studentA)
+        ->get(route('study.show', $deck))
+        ->assertOk();
+
+    // Student in Section B does not see the course OR its linked study deck on /study and gets 403 on both.
     $this->actingAs($studentB)
         ->get(route('study.index'))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->has('courses', 0));
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('courses', 0)
+            ->has('decks', 0));
 
     $this->actingAs($studentB)
         ->get(route('courses.show', $course))
+        ->assertForbidden();
+
+    $this->actingAs($studentB)
+        ->get(route('study.show', $deck))
         ->assertForbidden();
 });

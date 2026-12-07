@@ -135,7 +135,9 @@ class StudyDeck extends Model
 
     /**
      * Decks with no sections are open to the whole workspace; targeted decks
-     * only reach students enrolled in one of their sections.
+     * only reach students enrolled in one of their sections. Decks linked to a
+     * course lesson also inherit the lesson's published flag and the parent
+     * course's published flag and section restrictions.
      *
      * @param  Builder<StudyDeck>  $query
      * @param  array<int, int|string>  $sectionIds
@@ -149,6 +151,29 @@ class StudyDeck extends Model
                 $visible->orWhereHas('sections', fn (Builder $sections) => $sections->whereKey($sectionIds));
             }
         });
+
+        $query->where(function (Builder $courseGate) use ($sectionIds): void {
+            $courseGate
+                ->whereNull('study_decks.source_lesson_id')
+                ->orWhereHas('sourceLesson', function (Builder $lessonQuery) use ($sectionIds): void {
+                    $lessonQuery
+                        ->where('lessons.is_published', true)
+                        ->whereHas('module.course', function (Builder $courseQuery) use ($sectionIds): void {
+                            $courseQuery
+                                ->where('courses.is_published', true)
+                                ->where(function (Builder $courseSections) use ($sectionIds): void {
+                                    $courseSections->whereDoesntHave('sections');
+
+                                    if ($sectionIds !== []) {
+                                        $courseSections->orWhereHas(
+                                            'sections',
+                                            fn (Builder $sections) => $sections->whereKey($sectionIds),
+                                        );
+                                    }
+                                });
+                        });
+                });
+        });
     }
 
     public function isVisibleTo(User $user): bool
@@ -159,6 +184,22 @@ class StudyDeck extends Model
 
         if (! $this->isPublished()) {
             return false;
+        }
+
+        if ($this->source_lesson_id !== null) {
+            $lesson = $this->sourceLesson()->with('module.course')->first();
+
+            if ($lesson !== null) {
+                if ($lesson->is_published === false) {
+                    return false;
+                }
+
+                $course = $lesson->module?->course;
+
+                if ($course !== null && ! $course->isVisibleTo($user)) {
+                    return false;
+                }
+            }
         }
 
         if (! $this->sections()->exists()) {
