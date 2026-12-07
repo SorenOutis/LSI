@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\Course;
 use App\Models\CourseCertificate;
+use chillerlan\QRCode\Output\QROutputInterface;
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
 use GdImage;
 use Illuminate\Support\Facades\Storage;
 
@@ -208,7 +211,16 @@ class CertificateImageRenderer
             }
         }
 
-        // 4. Certificate ID + Verify ID
+        // 4. Scannable QR Code (lower center by default — cleanly replaces template QR placeholder)
+        if ((bool) ($config['show_qr'] ?? true)) {
+            $qrCenterX = (int) round(($width * (int) ($config['qr_x'] ?? 50)) / 100);
+            $qrCenterY = (int) round(($height * (int) ($config['qr_y'] ?? 83)) / 100);
+            $qrPixelSize = max(64, (int) round(($height * (int) ($config['qr_size'] ?? 13)) / 100));
+
+            $this->drawVerificationQrCode($canvas, $certificate, $qrCenterX, $qrCenterY, $qrPixelSize);
+        }
+
+        // 5. Certificate ID + Verify ID
         if ((bool) ($config['show_code'] ?? true)) {
             $parts = ['ID: '.$certificate->certificate_code];
 
@@ -327,6 +339,11 @@ class CertificateImageRenderer
             380,
         );
 
+        // Lower-center scannable QR code on built-in certificate
+        if ((bool) ($config['show_qr'] ?? true)) {
+            $this->drawVerificationQrCode($canvas, $certificate, 800, 885, 138);
+        }
+
         // Footer IDs
         $idParts = ['Certificate ID: '.$certificate->certificate_code];
 
@@ -337,6 +354,65 @@ class CertificateImageRenderer
         $this->drawCenteredText($canvas, implode('   |   ', $idParts), 800, 1040, 15.0, $sansRegular, $muted, 1360);
 
         return $canvas;
+    }
+
+    private function drawVerificationQrCode(
+        GdImage $canvas,
+        CourseCertificate $certificate,
+        int $centerX,
+        int $centerY,
+        int $size,
+    ): void {
+        $url = filled($certificate->uuid)
+            ? route('certificate.public', ['uuid' => $certificate->uuid])
+            : route('certificates.verify', ['code' => $certificate->verification_code ?: $certificate->certificate_code]);
+
+        try {
+            $options = new QROptions([
+                'outputType' => QROutputInterface::GDIMAGE_PNG,
+                'outputBase64' => false,
+                'scale' => 6,
+                'quietzoneSize' => 2,
+                'imageTransparent' => false,
+            ]);
+
+            $qrPng = (new QRCode($options))->render($url);
+
+            if (! is_string($qrPng) || $qrPng === '') {
+                return;
+            }
+
+            $qrImg = @imagecreatefromstring($qrPng);
+
+            if (! $qrImg instanceof GdImage) {
+                return;
+            }
+
+            $pad = max(4, (int) round($size * 0.06));
+            $boxSize = $size + ($pad * 2);
+            $left = (int) round($centerX - ($boxSize / 2));
+            $top = (int) round($centerY - ($boxSize / 2));
+
+            $white = imagecolorallocate($canvas, 255, 255, 255);
+            imagefilledrectangle($canvas, $left, $top, $left + $boxSize, $top + $boxSize, $white);
+
+            imagecopyresampled(
+                $canvas,
+                $qrImg,
+                $left + $pad,
+                $top + $pad,
+                0,
+                0,
+                $size,
+                $size,
+                imagesx($qrImg),
+                imagesy($qrImg),
+            );
+
+            imagedestroy($qrImg);
+        } catch (\Throwable) {
+            // Never fail certificate rendering if QR generation encounters an unexpected error.
+        }
     }
 
     private function drawCenteredText(

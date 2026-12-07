@@ -12,13 +12,19 @@ export interface CertificateConfig {
     date_y: number;
     signature_x?: number;
     signature_y?: number;
+    show_qr?: boolean;
+    qr_x?: number;
+    qr_y?: number;
+    qr_size?: number;
     show_code: boolean;
 }
 
 export interface CertificateRecord {
     id: number;
+    uuid?: string;
     certificate_code: string;
     verification_code: string;
+    public_url?: string;
     verify_url?: string;
     render_url: string;
     download_url: string;

@@ -67,8 +67,8 @@ class CourseResumeService
         }
 
         $lessonUrl = route('courses.lesson', [
-            'course' => $course->id,
-            'lesson' => $lesson->id,
+            'course' => $course,
+            'lesson' => $lesson,
         ]);
 
         // Surface the first unfinished step when the lesson is a sequence of
@@ -90,8 +90,8 @@ class CourseResumeService
             );
 
         return [
-            'course' => ['id' => (int) $course->id, 'name' => (string) $course->name],
-            'lesson' => ['id' => (int) $lesson->id, 'title' => (string) $lesson->title, 'url' => $lessonUrl],
+            'course' => ['id' => (int) $course->id, 'uuid' => (string) $course->uuid, 'name' => (string) $course->name],
+            'lesson' => ['id' => (int) $lesson->id, 'uuid' => (string) $lesson->uuid, 'title' => (string) $lesson->title, 'url' => $lessonUrl],
             'item' => $item !== null
                 ? [
                     'title' => (string) ($item->title ?? $item->type->label()),

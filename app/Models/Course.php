@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToWorkspace;
+use App\Models\Concerns\HasPublicUuid;
 use App\Support\PublicFileUrl;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Course extends Model
 {
-    use BelongsToWorkspace, HasFactory;
+    use BelongsToWorkspace, HasFactory, HasPublicUuid;
 
     public const CERTIFICATE_ENABLED = 'enabled';
 
@@ -19,6 +20,7 @@ class Course extends Model
     public const CERTIFICATE_DISABLED = 'disabled';
 
     protected $fillable = [
+        'uuid',
         'name',
         'description',
         'total_lessons',
@@ -90,9 +92,9 @@ class Course extends Model
     }
 
     /**
-     * Default certificate text/signature overlay configuration.
+     * Default certificate text/signature/QR overlay configuration.
      *
-     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_code: bool}
+     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_qr: bool, qr_x: int, qr_y: int, qr_size: int, show_code: bool}
      */
     public static function defaultCertificateConfig(): array
     {
@@ -106,15 +108,20 @@ class Course extends Model
             'date_y' => 82,
             'signature_x' => 74,
             'signature_y' => 82,
+            'show_qr' => true,
+            'qr_x' => 50,
+            'qr_y' => 83,
+            'qr_size' => 13,
             'show_code' => true,
         ];
     }
 
     /**
      * Normalized overlay settings for placing the student's account name,
-     * completion date, and authorized signature on the certificate template.
+     * completion date, authorized signature, and verification QR code on the
+     * certificate template.
      *
-     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_code: bool}
+     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_qr: bool, qr_x: int, qr_y: int, qr_size: int, show_code: bool}
      */
     public function normalizedCertificateConfig(): array
     {
@@ -138,6 +145,10 @@ class Course extends Model
             'date_y' => max(15, min(95, (int) ($config['date_y'] ?? $defaults['date_y']))),
             'signature_x' => max(10, min(90, (int) ($config['signature_x'] ?? $defaults['signature_x']))),
             'signature_y' => max(15, min(95, (int) ($config['signature_y'] ?? $defaults['signature_y']))),
+            'show_qr' => (bool) ($config['show_qr'] ?? $defaults['show_qr']),
+            'qr_x' => max(10, min(90, (int) ($config['qr_x'] ?? $defaults['qr_x']))),
+            'qr_y' => max(15, min(95, (int) ($config['qr_y'] ?? $defaults['qr_y']))),
+            'qr_size' => max(6, min(28, (int) ($config['qr_size'] ?? $defaults['qr_size']))),
             'show_code' => (bool) ($config['show_code'] ?? $defaults['show_code']),
         ];
     }

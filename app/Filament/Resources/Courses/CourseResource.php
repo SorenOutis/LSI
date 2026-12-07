@@ -25,6 +25,8 @@ class CourseResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'no';
 
+    protected static ?string $recordRouteKeyName = 'id';
+
     public static function form(Schema $schema): Schema
     {
         return CourseForm::configure($schema);

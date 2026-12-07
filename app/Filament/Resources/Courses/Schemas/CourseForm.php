@@ -173,6 +173,37 @@ class CourseForm
                                     ->default(82)
                                     ->columnSpan(1),
                             ]),
+                        Grid::make(4)
+                            ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
+                            ->columnSpanFull()
+                            ->schema([
+                                Toggle::make('certificate_config.show_qr')
+                                    ->label('Render verification QR code')
+                                    ->default(true)
+                                    ->helperText('Replaces the lower-center QR code with a live scan link to /certificate/{uuid}.')
+                                    ->columnSpan(1),
+                                TextInput::make('certificate_config.qr_x')
+                                    ->label('QR X position (%)')
+                                    ->numeric()
+                                    ->minValue(10)
+                                    ->maxValue(90)
+                                    ->default(50)
+                                    ->columnSpan(1),
+                                TextInput::make('certificate_config.qr_y')
+                                    ->label('QR Y position (%)')
+                                    ->numeric()
+                                    ->minValue(15)
+                                    ->maxValue(95)
+                                    ->default(83)
+                                    ->columnSpan(1),
+                                TextInput::make('certificate_config.qr_size')
+                                    ->label('QR size (% of height)')
+                                    ->numeric()
+                                    ->minValue(6)
+                                    ->maxValue(28)
+                                    ->default(13)
+                                    ->columnSpan(1),
+                            ]),
                         Grid::make(2)
                             ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
                             ->columnSpanFull()

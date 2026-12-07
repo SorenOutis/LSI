@@ -6,6 +6,7 @@ use App\Filament\Resources\CourseCertificates\Pages\ListCourseCertificates;
 use App\Models\Course;
 use App\Models\CourseCertificate;
 use App\Models\CourseModule;
+use App\Models\Exam;
 use App\Models\Lesson;
 use App\Models\Season;
 use App\Models\Section;
@@ -14,6 +15,7 @@ use App\Models\Workspace;
 use App\Support\WorkspaceContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Livewire\Livewire;
 
@@ -122,35 +124,66 @@ it('issues a certificate with mixed alphanumeric IDs, hides blank templates, and
             ->where('certificates.0.signatory_name', 'Dr. Maria Santos')
             ->where('certificates.0.config.name_color', '#FFFFFF')
             ->missing('certificates.0.template_image_url')
-            ->where('certificates.0.render_url', route('study.certificates.render', ['certificate' => $cert->id]))
-            ->where('certificates.0.download_url', route('study.certificates.download', ['certificate' => $cert->id]))
+            ->where('certificates.0.uuid', $cert->uuid)
+            ->where('certificates.0.public_url', route('certificate.public', ['uuid' => $cert->uuid]))
+            ->where('certificates.0.render_url', route('study.certificates.render', ['certificate' => $cert->uuid]))
+            ->where('certificates.0.download_url', route('study.certificates.download', ['certificate' => $cert->uuid]))
             ->where('certificates.0.learner_badge.name', 'CS Foundations Graduate')
             ->where('certificates.0.learner_badge.image_url', fn ($url) => is_string($url) && str_contains($url, 'course-learner-badges/cs-badge.png'))
             ->has('inProgressCourses', 0));
 
-    // Server-side render and download return valid PNG binaries.
-    $renderResponse = $this->get(route('study.certificates.render', ['certificate' => $cert->id]))
+    // Server-side render and download use UUIDs and return valid PNG binaries (with lower-center QR code).
+    $renderResponse = $this->get(route('study.certificates.render', ['certificate' => $cert->uuid]))
         ->assertOk()
         ->assertHeader('Content-Type', 'image/png');
     expect(substr($renderResponse->getContent(), 0, 8))->toBe("\x89PNG\r\n\x1a\n");
 
-    $downloadResponse = $this->get(route('study.certificates.download', ['certificate' => $cert->id]))
+    // Numeric ID is rejected on certificate render/download.
+    $this->get('/study/certificates/'.$cert->id.'/render')->assertNotFound();
+
+    $downloadResponse = $this->get(route('study.certificates.download', ['certificate' => $cert->uuid]))
         ->assertOk()
         ->assertHeader('Content-Type', 'image/png');
     expect($downloadResponse->headers->get('Content-Disposition'))->toContain('attachment;');
 
-    // Public verification endpoint validates both verification_code and certificate_code.
-    $this->get(route('certificates.verify', ['code' => $cert->verification_code]))
+    // Public QR scan URL /certificate/{uuid} verifies the certificate.
+    $this->get(route('certificate.public', ['uuid' => $cert->uuid]))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Certificates/Verify')
             ->where('valid', true)
+            ->where('certificate.uuid', $cert->uuid)
             ->where('certificate.student_name', 'Ada Lovelace')
             ->where('certificate.course_name', 'Computer Science Foundations')
             ->where('certificate.certificate_code', $cert->certificate_code)
             ->where('certificate.verification_code', $cert->verification_code)
             ->where('certificate.signatory_name', 'Dr. Maria Santos')
             ->where('certificate.sections.0', 'BSCS-3A'));
+
+    // Public verification endpoint also validates verification_code.
+    $this->get(route('certificates.verify', ['code' => $cert->verification_code]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Certificates/Verify')
+            ->where('valid', true)
+            ->where('certificate.student_name', 'Ada Lovelace'));
+
+    // Courses, lessons, and exams all use UUIDs in generated URLs and reject sequential numeric IDs.
+    $exam = Exam::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'section_id' => $this->section->id,
+        'status' => 'published',
+    ]);
+    expect(Str::isUuid($course->uuid))->toBeTrue()
+        ->and(Str::isUuid($lesson1->uuid))->toBeTrue()
+        ->and(Str::isUuid($exam->uuid))->toBeTrue()
+        ->and(Str::isUuid($cert->uuid))->toBeTrue()
+        ->and(route('courses.lesson', [$course, $lesson1]))->toContain($course->uuid)->toContain($lesson1->uuid)
+        ->and(route('exams.show', $exam))->toContain($exam->uuid)
+        ->and(route('certificate.public', ['uuid' => $cert->uuid]))->toContain('/certificate/'.$cert->uuid);
+
+    $this->get('/courses/'.$course->id)->assertNotFound();
+    $this->get('/exams/'.$exam->id)->assertNotFound();
 
     $this->get(route('certificates.verify', ['code' => 'VRF-DOESNOTEXIST']))
         ->assertOk()
@@ -185,8 +218,8 @@ it('keeps certificates and rendered PNGs private to the owning student', functio
             ->where('inProgressCourses.0.name', 'Algorithms Track'));
 
     // Another student cannot access the render or download endpoints.
-    $this->get(route('study.certificates.render', ['certificate' => $otherCert->id]))->assertForbidden();
-    $this->get(route('study.certificates.download', ['certificate' => $otherCert->id]))->assertForbidden();
+    $this->get(route('study.certificates.render', ['certificate' => $otherCert->uuid]))->assertForbidden();
+    $this->get(route('study.certificates.download', ['certificate' => $otherCert->uuid]))->assertForbidden();
 });
 
 it('skips issuing certificates and blocks rendering when a course certificate is coming_soon or disabled', function (string $status): void {
@@ -221,7 +254,7 @@ it('skips issuing certificates and blocks rendering when a course certificate is
         'course_id' => $course->id,
     ]);
 
-    $this->get(route('study.certificates.render', ['certificate' => $manualCert->id]))->assertForbidden();
+    $this->get(route('study.certificates.render', ['certificate' => $manualCert->uuid]))->assertForbidden();
 })->with([
     'coming soon' => Course::CERTIFICATE_COMING_SOON,
     'disabled' => Course::CERTIFICATE_DISABLED,

@@ -60,7 +60,7 @@ class StudyCertificateController extends Controller
                 'totalLessons' => $course['totalLessons'],
                 'completedLessons' => $course['completedLessons'],
                 'progress' => $course['progress'],
-                'url' => $course['nextLesson']['url'] ?? route('courses.show', $course['id']),
+                'url' => $course['nextLesson']['url'] ?? route('courses.show', $course['uuid'] ?? $course['id']),
                 'learner_badge_name' => $course['learnerBadgeName'] ?? null,
                 'learner_badge_image_url' => $course['learnerBadgeImageUrl'] ?? null,
             ])
@@ -79,7 +79,7 @@ class StudyCertificateController extends Controller
 
     public function render(
         Request $request,
-        int $certificate,
+        string $certificate,
         CourseCertificateService $certificateService,
         CertificateImageRenderer $renderer,
     ): HttpResponse {
@@ -98,7 +98,7 @@ class StudyCertificateController extends Controller
 
     public function download(
         Request $request,
-        int $certificate,
+        string $certificate,
         CourseCertificateService $certificateService,
         CertificateImageRenderer $renderer,
     ): HttpResponse {
@@ -117,22 +117,50 @@ class StudyCertificateController extends Controller
         ]);
     }
 
+    public function publicShow(string $uuid, CourseCertificateService $certificateService): Response
+    {
+        $trimmed = trim($uuid);
+
+        $certificate = Str::isUuid($trimmed)
+            ? CourseCertificate::withoutGlobalScopes()
+                ->with(['user.sections', 'course'])
+                ->where('uuid', $trimmed)
+                ->first()
+            : null;
+
+        return $this->renderVerificationPage($trimmed, $certificate, $certificateService);
+    }
+
     public function verify(string $code, CourseCertificateService $certificateService): Response
     {
-        $normalized = strtoupper(trim($code));
+        $trimmed = trim($code);
+        $normalized = strtoupper($trimmed);
 
         $certificate = CourseCertificate::withoutGlobalScopes()
             ->with(['user.sections', 'course'])
-            ->where(function ($query) use ($normalized): void {
+            ->where(function ($query) use ($trimmed, $normalized): void {
                 $query->where('verification_code', $normalized)
                     ->orWhere('certificate_code', $normalized);
+
+                if (Str::isUuid($trimmed)) {
+                    $query->orWhere('uuid', $trimmed);
+                }
             })
             ->first();
 
+        return $this->renderVerificationPage($normalized, $certificate, $certificateService);
+    }
+
+    private function renderVerificationPage(
+        string $queryCode,
+        ?CourseCertificate $certificate,
+        CourseCertificateService $certificateService,
+    ): Response {
         return Inertia::render('Certificates/Verify', [
-            'queryCode' => $normalized,
+            'queryCode' => $queryCode,
             'valid' => $certificate !== null,
             'certificate' => $certificate !== null ? [
+                'uuid' => (string) $certificate->uuid,
                 'certificate_code' => (string) $certificate->certificate_code,
                 'verification_code' => (string) $certificate->verification_code,
                 'student_name' => $certificateService->resolveDisplayStudentName($certificate),
@@ -145,11 +173,15 @@ class StudyCertificateController extends Controller
         ]);
     }
 
-    private function resolveAuthorizedCertificate(User $user, int $certificateId): CourseCertificate
+    private function resolveAuthorizedCertificate(User $user, string $certificateKey): CourseCertificate
     {
+        if (! Str::isUuid($certificateKey)) {
+            abort(404);
+        }
+
         $record = CourseCertificate::withoutGlobalScopes()
             ->with(['course', 'user'])
-            ->whereKey($certificateId)
+            ->where('uuid', $certificateKey)
             ->firstOrFail();
 
         if ($user->is_admin) {

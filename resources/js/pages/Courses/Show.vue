@@ -27,6 +27,7 @@ import type { BreadcrumbItem } from '@/types';
 
 interface Lesson {
     id: number;
+    uuid?: string;
     title: string;
     sortOrder: number;
     completed: boolean;
@@ -45,6 +46,7 @@ interface Module {
 
 interface CourseData {
     id: number;
+    uuid?: string;
     name: string;
     description: string | null;
     cover_photo: string | null;
@@ -69,10 +71,12 @@ const props = defineProps<{
     decks: CourseDeck[];
 }>();
 
+const courseRouteKey = computed(() => props.course.uuid ?? props.course.id);
+
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
     { title: 'Study', href: studyIndex().url },
-    { title: props.course.name, href: `/courses/${props.course.id}` },
+    { title: props.course.name, href: `/courses/${courseRouteKey.value}` },
 ];
 
 const flatLessons = computed(() => props.modules.flatMap((mod) => mod.lessons));
@@ -84,8 +88,12 @@ const nextLesson = computed(
     () => flatLessons.value.find((lesson) => !lesson.completed) ?? null,
 );
 
-const lessonHref = (lessonId: number): string =>
-    `/courses/${props.course.id}/lessons/${lessonId}`;
+const lessonHref = (lessonId: number): string => {
+    const match = flatLessons.value.find((lesson) => lesson.id === lessonId);
+    const lessonKey = match?.uuid ?? lessonId;
+
+    return `/courses/${courseRouteKey.value}/lessons/${lessonKey}`;
+};
 
 const startReview = (deckId: number): void => {
     router.post(studyStart(deckId).url);

@@ -88,12 +88,12 @@ class CourseCertificatesTable
                 Action::make('download')
                     ->label('PNG')
                     ->icon('heroicon-o-arrow-down-tray')
-                    ->url(fn (CourseCertificate $record): string => route('study.certificates.download', ['certificate' => $record->id]))
+                    ->url(fn (CourseCertificate $record): string => route('study.certificates.download', ['certificate' => $record->uuid]))
                     ->openUrlInNewTab(),
                 Action::make('verify')
                     ->label('Verify')
                     ->icon('heroicon-o-shield-check')
-                    ->url(fn (CourseCertificate $record): string => route('certificates.verify', ['code' => $record->verification_code ?: $record->certificate_code]))
+                    ->url(fn (CourseCertificate $record): string => route('certificate.public', ['uuid' => $record->uuid]))
                     ->openUrlInNewTab(),
                 EditAction::make(),
                 DeleteAction::make(),

@@ -76,6 +76,9 @@ Route::get('/privacy', PrivacyPolicyController::class)->name('privacy');
 Route::get('/terms', TermsController::class)->name('terms');
 Route::get('/cookies', CookiePolicyController::class)->name('cookies');
 Route::get('/blog/assessment-to-next-lesson', [BlogController::class, 'pillar'])->name('blog.pillar');
+Route::get('/certificate/{uuid}', [StudyCertificateController::class, 'publicShow'])
+    ->middleware('throttle:60,1')
+    ->name('certificate.public');
 Route::get('/certificates/verify/{code}', [StudyCertificateController::class, 'verify'])
     ->middleware('throttle:60,1')
     ->name('certificates.verify');
@@ -467,10 +470,8 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
         ->middleware('student.page:study')
         ->name('study.certificates');
     Route::get('study/certificates/{certificate}/render', [StudyCertificateController::class, 'render'])
-        ->whereNumber('certificate')
         ->name('study.certificates.render');
     Route::get('study/certificates/{certificate}/download', [StudyCertificateController::class, 'download'])
-        ->whereNumber('certificate')
         ->name('study.certificates.download');
     Route::get('study/decks/{deck}', [StudyController::class, 'show'])
         ->middleware('student.page:study')

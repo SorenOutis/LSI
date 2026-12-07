@@ -141,6 +141,7 @@ class CourseCatalogService
 
                 return [
                     'id' => (int) $course->id,
+                    'uuid' => (string) $course->uuid,
                     'name' => (string) $course->name,
                     'description' => $course->description,
                     'cover_photo' => $course->cover_photo_url,
@@ -158,10 +159,11 @@ class CourseCatalogService
                     'learnerBadgeImageUrl' => $course->learner_badge_image_url,
                     'nextLesson' => $nextLesson !== null ? [
                         'id' => (int) $nextLesson->id,
+                        'uuid' => (string) $nextLesson->uuid,
                         'title' => (string) $nextLesson->title,
                         'url' => route('courses.lesson', [
-                            'course' => $course->id,
-                            'lesson' => $nextLesson->id,
+                            'course' => $course,
+                            'lesson' => $nextLesson,
                         ]),
                     ] : null,
                 ];

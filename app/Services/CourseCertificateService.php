@@ -147,14 +147,17 @@ class CourseCertificateService
         $studentName = $this->resolveDisplayStudentName($certificate, $user);
         $courseName = (string) ($course?->name ?? $meta['course_name'] ?? 'Course');
         $verificationCode = (string) $certificate->verification_code;
+        $certificateUuid = (string) $certificate->uuid;
 
         return [
             'id' => (int) $certificate->id,
+            'uuid' => $certificateUuid,
             'certificate_code' => (string) $certificate->certificate_code,
             'verification_code' => $verificationCode,
-            'verify_url' => route('certificates.verify', ['code' => $verificationCode]),
-            'render_url' => route('study.certificates.render', ['certificate' => $certificate->id]),
-            'download_url' => route('study.certificates.download', ['certificate' => $certificate->id]),
+            'public_url' => route('certificate.public', ['uuid' => $certificateUuid]),
+            'verify_url' => route('certificate.public', ['uuid' => $certificateUuid]),
+            'render_url' => route('study.certificates.render', ['certificate' => $certificateUuid]),
+            'download_url' => route('study.certificates.download', ['certificate' => $certificateUuid]),
             'issued_at' => $certificate->issued_at->toIso8601String(),
             'issued_date_label' => $certificate->issued_at->format('F j, Y'),
             'student_name' => $studentName,

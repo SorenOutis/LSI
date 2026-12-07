@@ -31,6 +31,8 @@ class CourseCertificateResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'certificate_code';
 
+    protected static ?string $recordRouteKeyName = 'id';
+
     public static function form(Schema $schema): Schema
     {
         return CourseCertificateForm::configure($schema);
