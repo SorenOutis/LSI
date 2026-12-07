@@ -19,7 +19,7 @@ class CoursesAdminTool implements Tool
 
     public function description(): Stringable|string
     {
-        return 'List courses in the active workspace with course ID, title, description, module count, and total lessons. Supports text search and limit; the response always states the true total and whether the list is complete.';
+        return 'List courses in the active workspace with course ID, title, description, published state, assigned sections, module count, and total lessons. Supports text search and limit; the response always states the true total and whether the list is complete.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -40,6 +40,7 @@ class CoursesAdminTool implements Tool
         $query = Course::query()
             ->withoutGlobalScope('workspace')
             ->where('workspace_id', $workspaceId)
+            ->with('sections:id,name')
             ->withCount('modules')
             ->when($search !== '', fn ($builder) => $builder
                 ->where(fn ($inner) => $inner
@@ -56,6 +57,11 @@ class CoursesAdminTool implements Tool
                 'id' => $course->id,
                 'name' => $course->name,
                 'description' => $course->description,
+                'is_published' => (bool) ($course->is_published ?? true),
+                'sections' => $course->sections
+                    ->map(fn ($section): array => ['id' => (int) $section->id, 'name' => (string) $section->name])
+                    ->values()
+                    ->all(),
                 'modules_count' => $course->modules_count,
                 'total_lessons' => (int) ($course->total_lessons ?? 0),
             ])

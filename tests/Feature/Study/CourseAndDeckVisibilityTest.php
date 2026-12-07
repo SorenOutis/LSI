@@ -1,21 +1,27 @@
 <?php
 
+use App\Ai\Tools\CoursesAdminTool;
+use App\Ai\Tools\CreateCourseTool;
+use App\Ai\Tools\UpdateCourseTool;
 use App\Enums\StudyDeckStatus;
 use App\Filament\Resources\StudyDecks\Pages\ListStudyDecks;
 use App\Models\Course;
 use App\Models\CourseModule;
 use App\Models\Lesson;
+use App\Models\PendingAiAction;
 use App\Models\Season;
 use App\Models\Section;
 use App\Models\StudyCard;
 use App\Models\StudyDeck;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\AiActionExecutor;
 use App\Support\WorkspaceContext;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Ai\Tools\Request as AiToolRequest;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -188,4 +194,58 @@ it('restricts course visibility to assigned sections when sections are selected 
     $this->actingAs($studentB)
         ->get(route('study.show', $deck))
         ->assertForbidden();
+});
+
+it('lets Echo AI assign sections and published state via create_course, update_course, and courses_admin', function (): void {
+    $workspace = Workspace::factory()->create();
+    $season = Season::factory()->active()->create(['workspace_id' => $workspace->id]);
+    $drinks = Section::factory()->forSeason($season)->create(['workspace_id' => $workspace->id, 'name' => 'Drinks']);
+    $snacks = Section::factory()->forSeason($season)->create(['workspace_id' => $workspace->id, 'name' => 'Snacks']);
+
+    $admin = User::factory()->superAdmin()->create(['current_workspace_id' => $workspace->id]);
+    $admin->workspaces()->attach($workspace->id, ['role' => Workspace::ROLE_ADMIN]);
+
+    $this->actingAs($admin);
+    app(WorkspaceContext::class)->set($workspace->id);
+
+    // 1. Create a course scoped to Drinks via Echo AI.
+    $createTool = new CreateCourseTool;
+    $createOutput = (string) $createTool->handle(new AiToolRequest([
+        'name' => 'Data Engineering 101',
+        'description' => 'Pipelines and warehouses.',
+        'total_lessons' => 12,
+        'is_published' => true,
+        'section_ids' => [$drinks->id],
+    ]));
+
+    expect($createOutput)->toContain('PENDING HUMAN APPROVAL');
+
+    $createAction = PendingAiAction::query()->where('action_type', 'create_course')->latest('id')->firstOrFail();
+    app(AiActionExecutor::class)->prepare($createAction)();
+
+    $course = Course::withoutGlobalScopes()->where('name', 'Data Engineering 101')->firstOrFail();
+    expect($course->is_published)->toBeTrue()
+        ->and($course->sections()->pluck('sections.id')->all())->toBe([$drinks->id]);
+
+    // 2. Update the course to assign both Drinks and Snacks and hide it.
+    $updateTool = new UpdateCourseTool;
+    $updateOutput = (string) $updateTool->handle(new AiToolRequest([
+        'course_id' => $course->id,
+        'section_ids' => [$drinks->id, $snacks->id],
+        'is_published' => false,
+    ]));
+
+    expect($updateOutput)->toContain('PENDING HUMAN APPROVAL');
+
+    $updateAction = PendingAiAction::query()->where('action_type', 'update_course')->latest('id')->firstOrFail();
+    app(AiActionExecutor::class)->prepare($updateAction)();
+
+    $course->refresh();
+    expect($course->is_published)->toBeFalse()
+        ->and($course->sections()->pluck('sections.id')->sort()->values()->all())->toBe([$drinks->id, $snacks->id]);
+
+    // 3. CoursesAdminTool reports is_published and sections back to Echo.
+    $listJson = json_decode((string) (new CoursesAdminTool)->handle(new AiToolRequest(['search' => 'Data Engineering'])), true);
+    expect($listJson['courses'][0]['is_published'])->toBeFalse()
+        ->and(collect($listJson['courses'][0]['sections'])->pluck('name')->sort()->values()->all())->toBe(['Drinks', 'Snacks']);
 });

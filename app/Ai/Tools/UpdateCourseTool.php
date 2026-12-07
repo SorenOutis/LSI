@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Models\Course;
+use App\Models\Section;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -17,7 +18,7 @@ class UpdateCourseTool extends PendingWriteTool implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Prepare updates to an existing course in the active workspace for human review. This tool never updates the course directly; only the administrator approving in the UI can execute it.';
+        return 'Prepare updates to an existing course in the active workspace (name, description, total_lessons, is_published, or assigned section_ids) for human review. Assigning section_ids also scopes the course’s linked study decks to those sections. This tool never updates the course directly; only the administrator approving in the UI can execute it.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -26,11 +27,13 @@ class UpdateCourseTool extends PendingWriteTool implements Tool
             return $error;
         }
 
+        $workspaceId = $this->workspaceId();
         $courseId = (int) ($request['course_id'] ?? 0);
         $course = Course::query()
             ->withoutGlobalScope('workspace')
+            ->with('sections:id,name')
             ->whereKey($courseId)
-            ->where('workspace_id', $this->workspaceId())
+            ->where('workspace_id', $workspaceId)
             ->first();
 
         if (! $course) {
@@ -64,6 +67,52 @@ class UpdateCourseTool extends PendingWriteTool implements Tool
             }
         }
 
+        if (array_key_exists('is_published', $request->all())) {
+            $newPublished = (bool) $request['is_published'];
+            if ($newPublished !== (bool) ($course->is_published ?? true)) {
+                $changes['is_published'] = $newPublished;
+                $preview[] = [
+                    'field' => 'Published',
+                    'before' => ($course->is_published ?? true) ? 'Yes' : 'No (hidden)',
+                    'after' => $newPublished ? 'Yes' : 'No (hidden)',
+                ];
+            }
+        }
+
+        if (array_key_exists('section_ids', $request->all())) {
+            $requestedSectionIds = collect(is_array($request['section_ids']) ? $request['section_ids'] : [])
+                ->map(static fn ($id): int => (int) $id)
+                ->filter(static fn (int $id): bool => $id > 0)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            $validSections = $requestedSectionIds !== []
+                ? Section::query()
+                    ->withoutGlobalScope('workspace')
+                    ->where('workspace_id', $workspaceId)
+                    ->whereIn('id', $requestedSectionIds)
+                    ->get(['id', 'name'])
+                : collect();
+
+            if ($validSections->count() !== count($requestedSectionIds)) {
+                return 'Error: one or more section_ids do not belong to the active workspace. Check sections_admin for valid section IDs.';
+            }
+
+            $currentIds = $course->sections->pluck('id')->map(static fn ($id): int => (int) $id)->sort()->values()->all();
+            if ($requestedSectionIds !== $currentIds) {
+                $changes['section_ids'] = $requestedSectionIds;
+                $beforeNames = $course->sections->pluck('name')->values()->all();
+                $afterNames = $validSections->pluck('name')->values()->all();
+                $preview[] = [
+                    'field' => 'Visible to sections',
+                    'before' => $beforeNames !== [] ? implode(', ', $beforeNames) : 'Everyone in workspace',
+                    'after' => $afterNames !== [] ? implode(', ', $afterNames) : 'Everyone in workspace',
+                ];
+            }
+        }
+
         if ($changes === []) {
             return "No changes were specified for course \"{$course->name}\" (#{$course->id}).";
         }
@@ -90,6 +139,8 @@ class UpdateCourseTool extends PendingWriteTool implements Tool
             'name' => $schema->string()->description('Optional updated course name.'),
             'description' => $schema->string()->description('Optional updated course description.'),
             'total_lessons' => $schema->integer()->description('Optional updated lesson count.'),
+            'is_published' => $schema->boolean()->description('Optional published flag (false hides the course and its linked study decks from students).'),
+            'section_ids' => $schema->array()->items($schema->integer())->description('Optional complete list of target workspace section IDs allowed to access this course (empty array = open to everyone in the workspace).'),
         ];
     }
 }

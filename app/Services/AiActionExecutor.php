@@ -946,7 +946,27 @@ class AiActionExecutor
                 'name' => $payload['name'],
                 'description' => $payload['description'] ?? null,
                 'total_lessons' => (int) ($payload['total_lessons'] ?? 1),
+                'is_published' => array_key_exists('is_published', $payload) ? (bool) $payload['is_published'] : true,
             ]);
+
+            $sectionIds = collect((array) ($payload['section_ids'] ?? []))
+                ->map(static fn ($id): int => (int) $id)
+                ->filter(static fn (int $id): bool => $id > 0)
+                ->unique()
+                ->values()
+                ->all();
+
+            if ($sectionIds !== []) {
+                $validSectionIds = Section::query()
+                    ->withoutGlobalScope('workspace')
+                    ->where('workspace_id', $action->workspace_id)
+                    ->whereIn('id', $sectionIds)
+                    ->pluck('id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->values()
+                    ->all();
+                $course->sections()->sync($validSectionIds);
+            }
 
             return "Course created: \"{$course->name}\" (ID {$course->id}).";
         };
@@ -973,6 +993,20 @@ class AiActionExecutor
                 } elseif ($field === 'total_lessons') {
                     $course->total_lessons = (int) $value;
                     $changes[] = "total_lessons → {$value}";
+                } elseif ($field === 'is_published') {
+                    $course->is_published = (bool) $value;
+                    $changes[] = 'published → '.($course->is_published ? 'yes' : 'no');
+                } elseif ($field === 'section_ids' && is_array($value)) {
+                    $validSectionIds = Section::query()
+                        ->withoutGlobalScope('workspace')
+                        ->where('workspace_id', $action->workspace_id)
+                        ->whereIn('id', array_map('intval', $value))
+                        ->pluck('id')
+                        ->map(static fn ($id): int => (int) $id)
+                        ->values()
+                        ->all();
+                    $course->sections()->sync($validSectionIds);
+                    $changes[] = $validSectionIds === [] ? 'sections → everyone' : 'sections updated ('.count($validSectionIds).')';
                 }
             }
             $course->save();
