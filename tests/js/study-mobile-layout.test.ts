@@ -43,14 +43,13 @@ describe('study mobile layout', () => {
         expect(show).toContain('v-if="props.practice_count > 0"');
     });
 
-    it('renders structured course cards and clickable deck cards', () => {
+    it('renders structured course cards without the standalone study decks grid', () => {
         const index = studyPage('Index');
 
         expect(index).toContain('Courses &amp; Learning Paths');
-        expect(index).toContain('{{ deckMeta(deck) }}');
-        expect(index).toContain('studyShow(deck.id).url');
         expect(index).toContain('course.modulesCount');
         expect(index).toContain('course.nextLesson');
+        expect(index).not.toContain('data-tour="study-decks"');
     });
 
     it('does not repeat the Study hub action when the next step returns there', () => {
@@ -103,22 +102,21 @@ describe('study mobile layout', () => {
         expect(index).toContain('focusDeck');
         expect(normalizedIndex).toContain('studyLearnStart(focusDeck.id).url');
         expect(normalizedIndex).toContain('studyStart(focusDeck.id).url');
-        expect(index).toContain('studySession(deck.active_session_id).url');
-        expect(normalizedIndex).toContain('studyStart(deck.id).url');
+        expect(normalizedIndex).toContain(
+            'studySession(focusDeck.active_session_id)',
+        );
     });
 
-    it('keeps a calm empty deck state and supports instant deck filtering when decks exist', () => {
+    it('keeps a calm empty course state when no courses exist', () => {
         const index = studyPage('Index');
 
         expect(index).toContain(
             'const hasDecks = computed(() => props.decks.length > 0);',
         );
-        expect(index).toContain('No study decks available yet');
+        expect(index).toContain('No courses available yet');
         expect(index.replace(/\s+/g, ' ')).toContain(
-            'When your instructor shares a study deck with your section, it will appear here.',
+            'When your instructor enrolls you in a course, it will appear here.',
         );
-        expect(index).toContain('Search decks');
-        expect(index).toContain('Clear filters');
     });
 
     it('keeps review and practice controls finger-sized on phones', () => {

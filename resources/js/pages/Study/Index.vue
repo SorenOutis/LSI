@@ -2,17 +2,13 @@
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     ArrowRight,
-    BookOpen,
     CheckCircle2,
     Clock,
     Compass,
     Flame,
     GraduationCap,
-    Layers,
     Play,
-    Search,
     Sparkles,
-    X,
 } from 'lucide-vue-next';
 import { computed, onMounted, ref } from 'vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
@@ -121,9 +117,6 @@ const page = usePage();
 const showWelcomeShowcase = ref(false);
 const studyTourRef = ref<InstanceType<typeof OnboardingTour> | null>(null);
 
-const searchQuery = ref(props.filters?.search ?? '');
-const selectedCategory = ref(props.filters?.category ?? '');
-
 const studyTourSteps: TourStep[] = [
     {
         id: 'study-welcome',
@@ -145,10 +138,10 @@ const studyTourSteps: TourStep[] = [
         },
     },
     {
-        id: 'study-decks',
-        target: 'study-decks',
-        title: '3. Start with any deck',
-        body: 'Every deck holds review cards and a practice drill. Pick one to jump straight in or explore its full path.',
+        id: 'study-courses',
+        target: 'study-courses',
+        title: '3. Follow your courses',
+        body: 'Open any course to read lessons, review flashcards, and practice what you learned.',
         visual: {
             kind: 'practice-drill',
             image: '/images/onboarding/study-practice.png',
@@ -292,80 +285,6 @@ const maxForecastCount = computed(() =>
     Math.max(1, ...props.forecast.map((day) => day.count)),
 );
 
-const filterChips = computed(() => {
-    if (props.categories.length > 0) {
-        return props.categories.map((cat) => ({
-            key: cat.slug,
-            label: cat.name,
-            count: cat.decks_count,
-        }));
-    }
-
-    return props.subjects.map((subject) => ({
-        key: `subject:${subject}`,
-        label: subject,
-        count: props.decks.filter((deck) => deck.subject === subject).length,
-    }));
-});
-
-const filteredDecks = computed(() => {
-    const query = searchQuery.value.trim().toLowerCase();
-    const filter = selectedCategory.value;
-
-    return props.decks.filter((deck) => {
-        if (filter !== '') {
-            if (filter.startsWith('subject:')) {
-                if (deck.subject !== filter.slice(8)) return false;
-            } else if (deck.category?.slug !== filter) {
-                return false;
-            }
-        }
-
-        if (query === '') return true;
-
-        return [
-            deck.title,
-            deck.description ?? '',
-            deck.subject ?? '',
-            deck.category?.name ?? '',
-        ]
-            .join(' ')
-            .toLowerCase()
-            .includes(query);
-    });
-});
-
-const hasActiveFilters = computed(
-    () => searchQuery.value.trim() !== '' || selectedCategory.value !== '',
-);
-
-const clearFilters = (): void => {
-    searchQuery.value = '';
-    selectedCategory.value = '';
-};
-
-const deckMeta = (deck: Deck): string => {
-    const parts: string[] = [
-        deck.cards_count === 1 ? '1 card' : deck.cards_count + ' cards',
-    ];
-
-    if (deck.estimated_minutes && deck.estimated_minutes > 0) {
-        parts.push(`≈ ${deck.estimated_minutes} min`);
-    }
-
-    if (deck.due_count > 0) {
-        parts.push(deck.due_count + ' due');
-    } else if (deck.new_count > 0) {
-        parts.push(deck.new_count + ' new');
-    } else if (deck.daily_limit_reached) {
-        parts.push('Daily limit reached');
-    } else {
-        parts.push('All caught up');
-    }
-
-    return parts.join(' · ');
-};
-
 const courseActionLabel = (course: Course): string => {
     if (course.progress >= 100) return 'Review course';
     if (course.progress > 0) return 'Continue';
@@ -456,7 +375,7 @@ const courseInitials = (name: string): string =>
                             How it works
                         </button>
                         <button
-                            v-if="hasDecks"
+                            v-if="hasDecks || props.courses.length > 0"
                             type="button"
                             data-testid="study-replay-tour"
                             class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -967,263 +886,20 @@ const courseInitials = (name: string): string =>
                     </div>
                 </section>
 
-                <!-- Study Decks & Practice -->
-                <section data-tour="study-decks" class="space-y-4">
-                    <template v-if="hasDecks">
-                        <div
-                            class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                            <div class="flex items-center gap-2">
-                                <Layers class="h-4 w-4 text-muted-foreground" />
-                                <h2
-                                    class="text-base font-semibold tracking-tight"
-                                >
-                                    Study Decks
-                                </h2>
-                                <span
-                                    class="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground tabular-nums"
-                                >
-                                    {{ filteredDecks.length }}
-                                </span>
-                            </div>
-
-                            <div class="relative w-full sm:w-64">
-                                <Search
-                                    class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                                />
-                                <input
-                                    v-model="searchQuery"
-                                    type="search"
-                                    placeholder="Search decks…"
-                                    aria-label="Search decks"
-                                    class="h-10 w-full rounded-xl border border-border bg-card pr-8 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:border-foreground/40 focus:outline-none"
-                                />
-                                <button
-                                    v-if="searchQuery"
-                                    type="button"
-                                    aria-label="Clear search"
-                                    class="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
-                                    @click="searchQuery = ''"
-                                >
-                                    <X class="h-3.5 w-3.5" />
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Category / Subject filter pills -->
-                        <div
-                            v-if="filterChips.length > 0"
-                            class="flex flex-wrap items-center gap-1.5"
-                            role="group"
-                            aria-label="Filter decks by category"
-                        >
-                            <button
-                                type="button"
-                                class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97] sm:min-h-9 sm:px-3"
-                                :class="
-                                    selectedCategory === ''
-                                        ? 'bg-foreground text-background'
-                                        : 'border border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
-                                "
-                                @click="selectedCategory = ''"
-                            >
-                                All
-                                <span class="opacity-70 tabular-nums">
-                                    {{ props.decks.length }}
-                                </span>
-                            </button>
-                            <button
-                                v-for="chip in filterChips"
-                                :key="chip.key"
-                                type="button"
-                                class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97] sm:min-h-9 sm:px-3"
-                                :class="
-                                    selectedCategory === chip.key
-                                        ? 'bg-foreground text-background'
-                                        : 'border border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
-                                "
-                                @click="selectedCategory = chip.key"
-                            >
-                                {{ chip.label }}
-                                <span class="opacity-70 tabular-nums">
-                                    {{ chip.count }}
-                                </span>
-                            </button>
-                        </div>
-
-                        <!-- Deck Grid -->
-                        <div
-                            v-if="filteredDecks.length > 0"
-                            class="grid grid-cols-1 gap-3.5 md:grid-cols-2"
-                        >
-                            <article
-                                v-for="deck in filteredDecks"
-                                :key="deck.id"
-                                class="surface-card group flex flex-col justify-between gap-4 p-4 transition-[border-color] duration-150 hover:border-foreground/20 sm:p-5"
-                            >
-                                <div>
-                                    <div
-                                        class="flex items-start justify-between gap-3"
-                                    >
-                                        <div
-                                            class="flex flex-wrap items-center gap-1.5"
-                                        >
-                                            <span
-                                                v-if="
-                                                    deck.category?.name ||
-                                                    deck.subject
-                                                "
-                                                class="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground"
-                                            >
-                                                {{
-                                                    deck.category?.name ??
-                                                    deck.subject
-                                                }}
-                                            </span>
-                                            <span
-                                                v-if="deck.due_count > 0"
-                                                class="rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold text-brand tabular-nums"
-                                            >
-                                                {{ deck.due_count }} due
-                                            </span>
-                                            <span
-                                                v-else-if="deck.new_count > 0"
-                                                class="rounded-full bg-sky-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 tabular-nums dark:text-sky-300"
-                                            >
-                                                {{ deck.new_count }} new
-                                            </span>
-                                            <span
-                                                v-else-if="
-                                                    deck.daily_limit_reached
-                                                "
-                                                class="rounded-full bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
-                                            >
-                                                Limit reached
-                                            </span>
-                                            <span
-                                                v-else
-                                                class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
-                                            >
-                                                <CheckCircle2 class="h-3 w-3" />
-                                                Caught up
-                                            </span>
-                                        </div>
-
-                                        <span
-                                            v-if="(deck.practice_count ?? 0) > 0"
-                                            class="shrink-0 text-[11px] font-medium text-muted-foreground tabular-nums"
-                                        >
-                                            {{ deck.practice_count }} practice
-                                        </span>
-                                    </div>
-
-                                    <Link
-                                        :href="studyShow(deck.id).url"
-                                        class="mt-2.5 block"
-                                    >
-                                        <h3
-                                            class="line-clamp-2 text-base leading-snug font-semibold tracking-tight text-foreground transition-colors group-hover:text-brand"
-                                        >
-                                            {{ deck.title }}
-                                        </h3>
-                                    </Link>
-
-                                    <p
-                                        class="mt-1 text-xs text-muted-foreground"
-                                    >
-                                        {{ deckMeta(deck) }}
-                                    </p>
-                                </div>
-
-                                <div
-                                    class="flex items-center justify-between gap-2 border-t border-border/60 pt-3"
-                                >
-                                    <Link
-                                        :href="studyShow(deck.id).url"
-                                        class="inline-flex min-h-10 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                    >
-                                        <BookOpen class="h-3.5 w-3.5" />
-                                        Deck path
-                                    </Link>
-
-                                    <Link
-                                        v-if="deck.active_session_id"
-                                        :href="studySession(deck.active_session_id).url"
-                                        class="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-foreground px-3.5 text-xs font-semibold text-background transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]"
-                                    >
-                                        Continue
-                                        <ArrowRight class="h-3.5 w-3.5" />
-                                    </Link>
-                                    <button
-                                        v-else-if="deck.due_count > 0"
-                                        type="button"
-                                        class="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-foreground px-3.5 text-xs font-semibold text-background transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]"
-                                        @click="
-                                            router.post(studyStart(deck.id).url)
-                                        "
-                                    >
-                                        Review
-                                        <ArrowRight class="h-3.5 w-3.5" />
-                                    </button>
-                                    <button
-                                        v-else-if="deck.new_count > 0"
-                                        type="button"
-                                        class="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-foreground px-3.5 text-xs font-semibold text-background transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]"
-                                        @click="
-                                            router.post(
-                                                studyLearnStart(deck.id).url,
-                                            )
-                                        "
-                                    >
-                                        Learn
-                                        <ArrowRight class="h-3.5 w-3.5" />
-                                    </button>
-                                    <Link
-                                        v-else
-                                        :href="studyShow(deck.id).url"
-                                        class="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 hover:bg-muted active:scale-[0.98]"
-                                    >
-                                        Open deck
-                                        <ArrowRight class="h-3.5 w-3.5" />
-                                    </Link>
-                                </div>
-                            </article>
-                        </div>
-
-                        <div
-                            v-else-if="hasActiveFilters"
-                            class="surface-card px-5 py-10 text-center"
-                        >
-                            <p class="text-sm font-semibold">
-                                No matching decks found
-                            </p>
-                            <p
-                                class="mx-auto mt-1 max-w-sm text-sm text-muted-foreground"
-                            >
-                                Try another search term or clear the category
-                                filter.
-                            </p>
-                            <button
-                                type="button"
-                                class="mt-4 inline-flex min-h-10 cursor-pointer items-center rounded-xl border border-border bg-card px-4 text-xs font-semibold text-foreground hover:bg-muted"
-                                @click="clearFilters"
-                            >
-                                Clear filters
-                            </button>
-                        </div>
-                    </template>
-
-                    <div v-else class="surface-card px-5 py-10 text-center">
-                        <p class="text-sm font-semibold">
-                            No study decks available yet
-                        </p>
-                        <p
-                            class="mx-auto mt-1 max-w-sm text-sm text-muted-foreground"
-                        >
-                            When your instructor shares a study deck with your
-                            section, it will appear here.
-                        </p>
-                    </div>
+                <section
+                    v-else
+                    data-tour="study-courses"
+                    class="surface-card px-5 py-10 text-center"
+                >
+                    <p class="text-sm font-semibold">
+                        No courses available yet
+                    </p>
+                    <p
+                        class="mx-auto mt-1 max-w-sm text-sm text-muted-foreground"
+                    >
+                        When your instructor enrolls you in a course, it will
+                        appear here.
+                    </p>
                 </section>
             </div>
         </div>
