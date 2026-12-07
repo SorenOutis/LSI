@@ -15,6 +15,7 @@ class Course extends Model
         'name',
         'description',
         'total_lessons',
+        'is_published',
         'cover_photo',
         'certificate_template_image',
         'certificate_config',
@@ -27,6 +28,7 @@ class Course extends Model
 
     protected $casts = [
         'total_lessons' => 'integer',
+        'is_published' => 'boolean',
         'certificate_config' => 'array',
     ];
 
@@ -107,6 +109,10 @@ class Course extends Model
     {
         if ($user->is_admin) {
             return true;
+        }
+
+        if ($this->is_published === false) {
+            return false;
         }
 
         if ($this->users()->whereKey($user->id)->exists()) {

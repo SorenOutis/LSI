@@ -4,17 +4,22 @@ namespace App\Filament\Resources\StudyDecks\Tables;
 
 use App\Enums\StudyDeckStatus;
 use App\Filament\Support\WorkspaceTable;
+use App\Models\Course;
 use App\Models\StudyDeck;
 use App\Study\StudyDeckDuplicator;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 class StudyDecksTable
 {
@@ -27,6 +32,20 @@ class StudyDecksTable
                 TextColumn::make('title')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('sourceLesson.module.course.name')
+                    ->label('Course')
+                    ->badge()
+                    ->color('primary')
+                    ->placeholder('Standalone')
+                    ->searchable(),
+                TextColumn::make('sourceLesson.title')
+                    ->label('Linked lesson')
+                    ->placeholder('—')
+                    ->limit(36)
+                    ->description(fn (StudyDeck $record): ?string => $record->sourceLesson
+                        ? ($record->sourceLesson->is_published === false ? 'Lesson disabled' : 'Lesson live')
+                        : null)
+                    ->toggleable(),
                 TextColumn::make('subject')
                     ->label('Subject')
                     ->badge()
@@ -108,6 +127,15 @@ class StudyDecksTable
                 WorkspaceTable::filter(),
                 SelectFilter::make('status')
                     ->options(StudyDeckStatus::class),
+                SelectFilter::make('course')
+                    ->label('Course')
+                    ->options(fn (): array => Course::query()
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null)
+                        ? $query->whereHas('sourceLesson.module', fn (Builder $moduleQuery): Builder => $moduleQuery->where('course_id', (int) $data['value']))
+                        : $query),
                 SelectFilter::make('subject')
                     ->options(fn (): array => StudyDeck::query()
                         ->whereNotNull('subject')
@@ -147,16 +175,25 @@ class StudyDecksTable
                     ->requiresConfirmation()
                     ->modalHeading('Publish this deck?')
                     ->modalDescription('Published decks appear in the student Study hub for their audience.')
+                    ->schema(fn (StudyDeck $record): array => $record->sourceLesson ? [
+                        Checkbox::make('sync_lesson')
+                            ->label('Also enable the linked lesson ("'.$record->sourceLesson->title.'")')
+                            ->default(true),
+                    ] : [])
                     ->visible(fn (StudyDeck $record): bool => $record->status !== StudyDeckStatus::Published)
                     ->disabled(fn (StudyDeck $record): bool => ! $record->cards()->exists())
                     ->tooltip(fn (StudyDeck $record): ?string => $record->cards()->exists()
                         ? null
                         : 'Add at least one card before publishing.')
-                    ->action(function (StudyDeck $record): void {
+                    ->action(function (StudyDeck $record, array $data): void {
                         $record->forceFill([
                             'status' => StudyDeckStatus::Published,
                             'published_at' => now(),
                         ])->save();
+
+                        if (($data['sync_lesson'] ?? false) && $record->sourceLesson !== null) {
+                            $record->sourceLesson->forceFill(['is_published' => true])->save();
+                        }
 
                         Notification::make()
                             ->title('Deck published')
@@ -170,12 +207,21 @@ class StudyDecksTable
                     ->requiresConfirmation()
                     ->modalHeading('Move this deck back to draft?')
                     ->modalDescription('Students will lose access immediately. Existing sessions stay readable.')
+                    ->schema(fn (StudyDeck $record): array => $record->sourceLesson ? [
+                        Checkbox::make('sync_lesson')
+                            ->label('Also disable the linked lesson ("'.$record->sourceLesson->title.'")')
+                            ->default(true),
+                    ] : [])
                     ->visible(fn (StudyDeck $record): bool => $record->status === StudyDeckStatus::Published)
-                    ->action(function (StudyDeck $record): void {
+                    ->action(function (StudyDeck $record, array $data): void {
                         $record->forceFill([
                             'status' => StudyDeckStatus::Draft,
                             'published_at' => null,
                         ])->save();
+
+                        if (($data['sync_lesson'] ?? false) && $record->sourceLesson !== null) {
+                            $record->sourceLesson->forceFill(['is_published' => false])->save();
+                        }
 
                         Notification::make()
                             ->title('Deck moved to draft')
@@ -185,6 +231,76 @@ class StudyDecksTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    BulkAction::make('bulkPublish')
+                        ->label('Publish selected')
+                        ->icon('heroicon-o-check-circle')
+                        ->color('success')
+                        ->requiresConfirmation()
+                        ->schema([
+                            Checkbox::make('sync_lessons')
+                                ->label('Also enable their linked lessons')
+                                ->default(true),
+                        ])
+                        ->action(function (Collection $records, array $data): void {
+                            $count = 0;
+
+                            /** @var StudyDeck $deck */
+                            foreach ($records as $deck) {
+                                if (! $deck->cards()->exists()) {
+                                    continue;
+                                }
+
+                                $deck->forceFill([
+                                    'status' => StudyDeckStatus::Published,
+                                    'published_at' => $deck->published_at ?? now(),
+                                ])->save();
+
+                                if (($data['sync_lessons'] ?? false) && $deck->sourceLesson !== null) {
+                                    $deck->sourceLesson->forceFill(['is_published' => true])->save();
+                                }
+
+                                $count++;
+                            }
+
+                            Notification::make()
+                                ->title("Published {$count} ".($count === 1 ? 'deck' : 'decks'))
+                                ->success()
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    BulkAction::make('bulkUnpublish')
+                        ->label('Unpublish selected')
+                        ->icon('heroicon-o-arrow-uturn-left')
+                        ->color('warning')
+                        ->requiresConfirmation()
+                        ->schema([
+                            Checkbox::make('sync_lessons')
+                                ->label('Also disable their linked lessons')
+                                ->default(true),
+                        ])
+                        ->action(function (Collection $records, array $data): void {
+                            $count = 0;
+
+                            /** @var StudyDeck $deck */
+                            foreach ($records as $deck) {
+                                $deck->forceFill([
+                                    'status' => StudyDeckStatus::Draft,
+                                    'published_at' => null,
+                                ])->save();
+
+                                if (($data['sync_lessons'] ?? false) && $deck->sourceLesson !== null) {
+                                    $deck->sourceLesson->forceFill(['is_published' => false])->save();
+                                }
+
+                                $count++;
+                            }
+
+                            Notification::make()
+                                ->title("Moved {$count} ".($count === 1 ? 'deck' : 'decks').' to draft')
+                                ->success()
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
                     DeleteBulkAction::make(),
                 ]),
             ]);

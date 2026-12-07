@@ -8,6 +8,8 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ToggleColumn;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 
 class CoursesTable
@@ -33,6 +35,10 @@ class CoursesTable
                     ->counts('modules')
                     ->numeric()
                     ->sortable(),
+                ToggleColumn::make('is_published')
+                    ->label('Published')
+                    ->tooltip('Toggle whether students can see and access this course.')
+                    ->sortable(),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
@@ -44,7 +50,10 @@ class CoursesTable
             ])
             ->filters([
                 WorkspaceTable::filter(),
-                //
+                TernaryFilter::make('is_published')
+                    ->label('Published')
+                    ->trueLabel('Published only')
+                    ->falseLabel('Hidden / disabled only'),
             ])
             ->recordActions([
                 EditAction::make(),

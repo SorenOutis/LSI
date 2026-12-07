@@ -37,7 +37,7 @@ class CourseResumeService
         $courses = Course::query()
             ->whereIn('courses.id', $courseIds)
             ->orderByDesc('courses.updated_at')
-            ->with('modules.lessons')
+            ->with(['modules.lessons' => fn ($query) => $query->published()])
             ->get()
             ->filter(fn (Course $candidate): bool => $candidate->isVisibleTo($user) && $this->totalLessons($candidate) > 0);
 

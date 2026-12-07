@@ -82,9 +82,12 @@ class CourseCatalogService
         $courses = Course::query()
             ->whereIn('courses.id', $courseIds)
             ->withCount('modules')
-            ->with(['modules' => function ($query): void {
-                $query->orderBy('sort_order')->with(['lessons' => function ($lessonQuery): void {
-                    $lessonQuery->orderBy('sort_order')->orderBy('id');
+            ->with(['modules' => function ($query) use ($user): void {
+                $query->orderBy('sort_order')->with(['lessons' => function ($lessonQuery) use ($user): void {
+                    $lessonQuery
+                        ->when(! $user->is_admin, fn ($q) => $q->published())
+                        ->orderBy('sort_order')
+                        ->orderBy('id');
                 }]);
             }])
             ->get()

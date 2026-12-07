@@ -379,6 +379,7 @@ class CourseProgressService
     public function totalLessons(Course $course): int
     {
         return Lesson::query()
+            ->published()
             ->whereIn('course_module_id', $course->modules()->select('id'))
             ->count();
     }

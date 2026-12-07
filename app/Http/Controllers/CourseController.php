@@ -39,9 +39,12 @@ class CourseController extends Controller
             abort(403, 'You are not enrolled in this course.');
         }
 
-        $course->load(['modules' => function ($query) {
-            $query->orderBy('sort_order')->with(['lessons' => function ($query) {
-                $query->orderBy('sort_order')->with('quiz');
+        $course->load(['modules' => function ($query) use ($user) {
+            $query->orderBy('sort_order')->with(['lessons' => function ($query) use ($user) {
+                $query
+                    ->when(! $user->is_admin, fn ($q) => $q->published())
+                    ->orderBy('sort_order')
+                    ->with('quiz');
             }]);
         }]);
 
@@ -145,9 +148,16 @@ class CourseController extends Controller
             abort(403, 'You are not enrolled in this course.');
         }
 
-        $course->load(['modules' => function ($query) {
-            $query->orderBy('sort_order')->with(['lessons' => function ($query) {
-                $query->orderBy('sort_order')->with('quiz');
+        if (! $user->is_admin && $lesson->is_published === false) {
+            abort(404);
+        }
+
+        $course->load(['modules' => function ($query) use ($user) {
+            $query->orderBy('sort_order')->with(['lessons' => function ($query) use ($user) {
+                $query
+                    ->when(! $user->is_admin, fn ($q) => $q->published())
+                    ->orderBy('sort_order')
+                    ->with('quiz');
             }]);
         }]);
 

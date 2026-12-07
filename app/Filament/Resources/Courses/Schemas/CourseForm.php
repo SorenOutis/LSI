@@ -25,6 +25,11 @@ class CourseForm
                     ->required()
                     ->maxLength(255)
                     ->columnSpanFull(),
+                Toggle::make('is_published')
+                    ->label('Published to students')
+                    ->default(true)
+                    ->helperText('Turn off to hide this entire course from the student Study Hub without deleting it.')
+                    ->columnSpanFull(),
                 Textarea::make('description')
                     ->maxLength(65535)
                     ->columnSpanFull(),
