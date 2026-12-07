@@ -61,7 +61,17 @@ class LessonsRelationManager extends RelationManager
                 ->columnSpanFull(),
             RichEditor::make('content')
                 ->label('Lesson content (legacy fallback)')
-                ->toolbarButtons(['bold', 'italic', 'link', 'bulletList', 'orderedList', 'h2', 'h3'])
+                ->toolbarButtons(['bold', 'italic', 'link', 'attachFiles', 'bulletList', 'orderedList', 'h2', 'h3'])
+                ->fileAttachmentsDisk('public')
+                ->fileAttachmentsDirectory('lesson-content')
+                ->fileAttachmentsVisibility('public')
+                ->fileAttachmentsAcceptedFileTypes([
+                    'image/png',
+                    'image/jpeg',
+                    'image/webp',
+                    'image/gif',
+                    'image/svg+xml',
+                ])
                 ->columnSpanFull(),
         ];
     }

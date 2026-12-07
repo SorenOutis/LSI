@@ -1738,18 +1738,31 @@ class AiActionExecutor
         $payload = $action->payload;
 
         return function () use ($action, $payload): string {
+            $diagramService = app(SvgDiagramService::class);
+            $rawDiagrams = is_array($payload['diagrams'] ?? null) ? $payload['diagrams'] : [];
+
             if (($payload['operation'] ?? '') === 'create') {
                 $attributes = $payload['attributes'] ?? [];
 
                 /** @var CourseModule $module */
                 $module = $this->lockWorkspaceRecord(CourseModule::class, (int) $attributes['course_module_id'], $action, 'The course module no longer exists in this workspace.');
 
+                $title = (string) $attributes['title'];
+                $content = $attributes['content'] ?? null;
+
+                if ($rawDiagrams !== []) {
+                    $figures = $this->storeLessonDiagrams($diagramService, $rawDiagrams, $title);
+                    if ($figures !== []) {
+                        $content = $diagramService->injectIntoHtml((string) ($content ?? ''), $figures);
+                    }
+                }
+
                 $lesson = Lesson::query()->create([
                     'workspace_id' => $action->workspace_id,
                     'admin_id' => $action->user_id,
                     'course_module_id' => $module->id,
-                    'title' => (string) $attributes['title'],
-                    'content' => $attributes['content'] ?? null,
+                    'title' => $title,
+                    'content' => $content,
                     'objectives' => $attributes['objectives'] ?? null,
                     'key_takeaways' => $attributes['key_takeaways'] ?? null,
                     'estimated_minutes' => $attributes['estimated_minutes'] ?? null,
@@ -1776,6 +1789,17 @@ class AiActionExecutor
                 $lesson->course_module_id = $module->id;
             }
 
+            if ($rawDiagrams !== []) {
+                $baseContent = array_key_exists('content', $changes)
+                    ? (string) ($changes['content'] ?? '')
+                    : (string) ($lesson->content ?? '');
+                $figures = $this->storeLessonDiagrams($diagramService, $rawDiagrams, (string) ($changes['title'] ?? $lesson->title));
+
+                if ($figures !== []) {
+                    $changes['content'] = $diagramService->injectIntoHtml($baseContent, $figures);
+                }
+            }
+
             foreach (['title', 'content', 'objectives', 'key_takeaways', 'estimated_minutes', 'video_url', 'sort_order'] as $field) {
                 if (array_key_exists($field, $changes)) {
                     $lesson->{$field} = $changes[$field];
@@ -1790,6 +1814,38 @@ class AiActionExecutor
 
             return "Lesson \"{$lesson->title}\" (ID {$lesson->id}) updated.";
         };
+    }
+
+    /**
+     * @param  array<int, mixed>  $rawDiagrams
+     * @return list<array{figure_html: string, after_heading: ?string}>
+     */
+    private function storeLessonDiagrams(SvgDiagramService $diagramService, array $rawDiagrams, string $slugHint): array
+    {
+        $figures = [];
+
+        foreach ($rawDiagrams as $diagram) {
+            if (! is_array($diagram)) {
+                continue;
+            }
+
+            $stored = $diagramService->store((string) ($diagram['svg'] ?? ''), $slugHint);
+
+            if ($stored === null) {
+                continue;
+            }
+
+            $figures[] = [
+                'figure_html' => $diagramService->buildFigureHtml(
+                    $stored['url'],
+                    (string) ($diagram['alt'] ?? 'Lesson diagram'),
+                    isset($diagram['caption']) ? (string) $diagram['caption'] : null,
+                ),
+                'after_heading' => isset($diagram['after_heading']) ? (string) $diagram['after_heading'] : null,
+            ];
+        }
+
+        return $figures;
     }
 
     /** @return Closure(): string */
