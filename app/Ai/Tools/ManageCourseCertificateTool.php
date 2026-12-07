@@ -46,6 +46,17 @@ class ManageCourseCertificateTool extends PendingWriteTool implements Tool
             ['field' => 'Course', 'before' => "{$course->name} (#{$course->id})", 'after' => null],
         ];
 
+        if (array_key_exists('certificate_status', $all)) {
+            $status = trim((string) $all['certificate_status']);
+            if (! in_array($status, [Course::CERTIFICATE_ENABLED, Course::CERTIFICATE_COMING_SOON, Course::CERTIFICATE_DISABLED], true)) {
+                return 'Error: certificate_status must be "enabled", "coming_soon", or "disabled".';
+            }
+            if ($status !== $course->certificateStatus()) {
+                $changes['certificate_status'] = $status;
+                $preview[] = ['field' => 'Certificate Status', 'before' => $course->certificateStatus(), 'after' => $status];
+            }
+        }
+
         if (array_key_exists('learner_badge_name', $all)) {
             $badgeName = Str::limit(trim((string) $all['learner_badge_name']), 160, '') ?: null;
             if ($badgeName !== $course->learner_badge_name) {
@@ -123,6 +134,7 @@ class ManageCourseCertificateTool extends PendingWriteTool implements Tool
     {
         return [
             'course_id' => $schema->integer()->description('Target course ID.')->required(),
+            'certificate_status' => $schema->string()->description('Certificate availability: "enabled", "coming_soon", or "disabled".'),
             'learner_badge_name' => $schema->string()->description('Optional learner badge title awarded upon 100% course completion.'),
             'learner_badge_description' => $schema->string()->description('Optional short description of the learner badge.'),
             'name_x' => $schema->integer()->description('Horizontal position % for student name on certificate (10-90).'),

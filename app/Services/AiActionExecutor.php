@@ -1151,7 +1151,7 @@ class AiActionExecutor
             $this->assertUnchanged($course, $payload['expected_updated_at'] ?? null);
 
             $changes = is_array($payload['changes'] ?? null) ? $payload['changes'] : [];
-            foreach (['learner_badge_name', 'learner_badge_description', 'certificate_config'] as $field) {
+            foreach (['certificate_status', 'learner_badge_name', 'learner_badge_description', 'certificate_config'] as $field) {
                 if (array_key_exists($field, $changes)) {
                     $course->{$field} = $changes[$field];
                 }

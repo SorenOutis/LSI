@@ -122,3 +122,33 @@ it('keeps certificates private to the owning student and lists incomplete course
             ->has('inProgressCourses', 1)
             ->where('inProgressCourses.0.name', 'Algorithms Track'));
 });
+
+it('skips issuing certificates and exposes certificateStatus when a course certificate is coming_soon or disabled', function (string $status): void {
+    $course = Course::factory()->forWorkspace($this->workspace)->create([
+        'name' => 'Draft Cert Course',
+        'certificate_status' => $status,
+    ]);
+    $this->student->courses()->attach($course->id);
+
+    $module = CourseModule::factory()->forCourse($course)->create();
+    $lesson = Lesson::factory()->forModule($module)->create(['sort_order' => 1]);
+
+    $this->post(route('courses.lesson.complete', [$course, $lesson]))->assertRedirect();
+
+    expect(CourseCertificate::count())->toBe(0);
+
+    $this->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('courses.0.certificateStatus', $status)
+            ->where('courses.0.certificateId', null));
+
+    $this->get(route('courses.show', $course))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('course.certificateStatus', $status)
+            ->where('course.certificateId', null));
+})->with([
+    'coming soon' => Course::CERTIFICATE_COMING_SOON,
+    'disabled' => Course::CERTIFICATE_DISABLED,
+]);

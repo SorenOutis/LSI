@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\LessonItemType;
 use App\Models\Course;
+use App\Models\CourseCertificate;
 use App\Models\Lesson;
 use App\Models\LessonItem;
 use App\Models\LessonItemNote;
@@ -114,6 +115,14 @@ class CourseController extends Controller
             ])
             ->values();
 
+        $certificateStatus = $course->certificateStatus();
+        $certificateId = $course->certificatesEnabled()
+            ? CourseCertificate::query()
+                ->where('user_id', $user->id)
+                ->where('course_id', $course->id)
+                ->value('id')
+            : null;
+
         return Inertia::render('Courses/Show', [
             'course' => [
                 'id' => $course->id,
@@ -125,6 +134,8 @@ class CourseController extends Controller
                 'progress' => $totalLessons > 0
                     ? round(($completedLessons / $totalLessons) * 100)
                     : 0,
+                'certificateStatus' => $certificateStatus,
+                'certificateId' => $certificateId !== null ? (int) $certificateId : null,
             ],
             'modules' => $modules,
             'decks' => $decks,

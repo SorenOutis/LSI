@@ -12,11 +12,18 @@ class Course extends Model
 {
     use BelongsToWorkspace, HasFactory;
 
+    public const CERTIFICATE_ENABLED = 'enabled';
+
+    public const CERTIFICATE_COMING_SOON = 'coming_soon';
+
+    public const CERTIFICATE_DISABLED = 'disabled';
+
     protected $fillable = [
         'name',
         'description',
         'total_lessons',
         'is_published',
+        'certificate_status',
         'cover_photo',
         'certificate_template_image',
         'certificate_config',
@@ -55,6 +62,28 @@ class Course extends Model
     public function getLearnerBadgeImageUrlAttribute(): ?string
     {
         return PublicFileUrl::resolve($this->learner_badge_image);
+    }
+
+    /**
+     * Normalized certificate availability state: enabled, coming_soon, or disabled.
+     */
+    public function certificateStatus(): string
+    {
+        $status = (string) ($this->certificate_status ?? self::CERTIFICATE_ENABLED);
+
+        return in_array($status, [self::CERTIFICATE_ENABLED, self::CERTIFICATE_COMING_SOON, self::CERTIFICATE_DISABLED], true)
+            ? $status
+            : self::CERTIFICATE_ENABLED;
+    }
+
+    public function certificatesEnabled(): bool
+    {
+        return $this->certificateStatus() === self::CERTIFICATE_ENABLED;
+    }
+
+    public function certificatesComingSoon(): bool
+    {
+        return $this->certificateStatus() === self::CERTIFICATE_COMING_SOON;
     }
 
     /**

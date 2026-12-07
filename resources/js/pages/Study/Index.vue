@@ -62,6 +62,7 @@ interface Course {
     xpEarned?: number;
     modulesCount?: number;
     estimatedMinutes?: number;
+    certificateStatus?: 'enabled' | 'coming_soon' | 'disabled';
     certificateId?: number | null;
     learnerBadgeName?: string | null;
     learnerBadgeImageUrl?: string | null;
@@ -293,15 +294,24 @@ const maxForecastCount = computed(() =>
 );
 
 const courseActionLabel = (course: Course): string => {
-    if (course.progress >= 100 && course.certificateId)
+    if (
+        course.progress >= 100 &&
+        course.certificateId &&
+        (course.certificateStatus ?? 'enabled') === 'enabled'
+    ) {
         return 'View certificate';
+    }
     if (course.progress >= 100) return 'Review course';
     if (course.progress > 0) return 'Continue';
     return 'Start course';
 };
 
 const coursePrimaryHref = (course: Course): string => {
-    if (course.progress >= 100 && course.certificateId) {
+    if (
+        course.progress >= 100 &&
+        course.certificateId &&
+        (course.certificateStatus ?? 'enabled') === 'enabled'
+    ) {
         return studyCertificates({
             query: { preview: course.certificateId },
         }).url;
@@ -774,9 +784,29 @@ const courseInitials = (name: string): string =>
 
                                 <div class="p-5">
                                     <p
+                                        v-if="
+                                            course.certificateStatus ===
+                                            'coming_soon'
+                                        "
+                                        class="text-[10px] font-semibold tracking-[0.14em] text-amber-600 uppercase dark:text-amber-400"
+                                        data-testid="course-card-certificate-coming-soon"
+                                    >
+                                        Certificate coming soon
+                                    </p>
+                                    <p
+                                        v-else-if="
+                                            (course.certificateStatus ??
+                                                'enabled') === 'enabled'
+                                        "
                                         class="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
                                     >
                                         Course Certificate
+                                    </p>
+                                    <p
+                                        v-else
+                                        class="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                    >
+                                        Learning Path
                                     </p>
 
                                     <Link

@@ -136,7 +136,8 @@ class CourseCatalogService
                 /** @var Lesson|null $nextLesson */
                 $nextLesson = $lessons->first(fn (Lesson $lesson): bool => ! $completedLessonIds->has($lesson->id));
                 $enrolled = $pivotMap->get($course->id);
-                $certificateId = $certificatesByCourse->get($course->id);
+                $certificateStatus = $course->certificateStatus();
+                $certificateId = $course->certificatesEnabled() ? $certificatesByCourse->get($course->id) : null;
 
                 return [
                     'id' => (int) $course->id,
@@ -151,6 +152,7 @@ class CourseCatalogService
                     'xpEarned' => (int) ($enrolled?->pivot?->xp_earned ?? 0),
                     'modulesCount' => (int) $course->modules_count,
                     'estimatedMinutes' => $estimatedMinutes,
+                    'certificateStatus' => $certificateStatus,
                     'certificateId' => $certificateId !== null ? (int) $certificateId : null,
                     'learnerBadgeName' => $course->learner_badge_name,
                     'learnerBadgeImageUrl' => $course->learner_badge_image_url,

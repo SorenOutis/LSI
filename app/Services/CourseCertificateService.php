@@ -40,9 +40,14 @@ class CourseCertificateService
      */
     public function issueIfEligible(User $user, Course $course, ?CarbonImmutable $now = null): ?CourseCertificate
     {
+        if (! $course->certificatesEnabled()) {
+            return null;
+        }
+
         $now ??= CarbonImmutable::now();
 
         $lessonIds = Lesson::query()
+            ->published()
             ->whereIn('course_module_id', $course->modules()->select('id'))
             ->pluck('id');
 

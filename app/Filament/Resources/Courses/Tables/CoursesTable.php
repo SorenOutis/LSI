@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Courses\Tables;
 
 use App\Filament\Support\WorkspaceTable;
+use App\Models\Course;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -47,6 +48,20 @@ class CoursesTable
                 ToggleColumn::make('is_published')
                     ->label('Published')
                     ->tooltip('Toggle whether students can see and access this course.')
+                    ->sortable(),
+                TextColumn::make('certificate_status')
+                    ->label('Certificate')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => match ($state) {
+                        Course::CERTIFICATE_COMING_SOON => 'Coming soon',
+                        Course::CERTIFICATE_DISABLED => 'Disabled',
+                        default => 'Enabled',
+                    })
+                    ->color(fn (?string $state): string => match ($state) {
+                        Course::CERTIFICATE_COMING_SOON => 'warning',
+                        Course::CERTIFICATE_DISABLED => 'gray',
+                        default => 'success',
+                    })
                     ->sortable(),
                 TextColumn::make('created_at')
                     ->dateTime()

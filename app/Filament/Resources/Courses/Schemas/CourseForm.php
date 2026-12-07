@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Courses\Schemas;
 
+use App\Models\Course;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
@@ -11,6 +12,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
 
@@ -52,10 +54,22 @@ class CourseForm
                     ->directory('course-covers')
                     ->columnSpan(1),
                 Section::make('Course Certificate')
-                    ->description('Upload a certificate template image. When a student completes 100% of this course, their account name is automatically placed on the certificate.')
+                    ->description('Control whether students earn a certificate for this course, show a Coming Soon state, or hide certificates completely.')
                     ->collapsible()
                     ->columnSpanFull()
                     ->schema([
+                        Select::make('certificate_status')
+                            ->label('Certificate availability')
+                            ->options([
+                                Course::CERTIFICATE_ENABLED => 'Enabled — issue certificate at 100%',
+                                Course::CERTIFICATE_COMING_SOON => 'Coming soon — show Coming Soon badge/button',
+                                Course::CERTIFICATE_DISABLED => 'Disabled — hide certificates for this course',
+                            ])
+                            ->default(Course::CERTIFICATE_ENABLED)
+                            ->required()
+                            ->live()
+                            ->helperText('Disabled hides all certificate badges/buttons for this course; Coming soon lets students know a certificate is on the way.')
+                            ->columnSpanFull(),
                         FileUpload::make('certificate_template_image')
                             ->label('Certificate template image')
                             ->image()
@@ -63,8 +77,10 @@ class CourseForm
                             ->visibility('public')
                             ->directory('course-certificates')
                             ->helperText('Recommended: landscape PNG or JPG (e.g. 1600×1130) with blank space where the student name will appear.')
+                            ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
                             ->columnSpanFull(),
                         Grid::make(4)
+                            ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
                             ->columnSpanFull()
                             ->schema([
                                 TextInput::make('certificate_config.name_x')
