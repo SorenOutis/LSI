@@ -9,7 +9,7 @@ import {
     Medal,
     X,
 } from 'lucide-vue-next';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { CertificateRecord } from '@/components/study/CertificatePreview.vue';
 import CertificatePreview from '@/components/study/CertificatePreview.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -49,6 +49,39 @@ const breadcrumbs: BreadcrumbItem[] = [
 type TabKey = 'all' | 'certificates' | 'badges';
 const activeTab = ref<TabKey>('all');
 const selectedCertificate = ref<CertificateRecord | null>(null);
+const previewDialogEl = ref<HTMLDialogElement | null>(null);
+let pressedOutsideDialog = false;
+
+const isOutsideDialog = (e: PointerEvent, dialog: HTMLDialogElement): boolean => {
+    const rect = dialog.getBoundingClientRect();
+
+    return (
+        e.clientX < rect.left ||
+        e.clientX > rect.right ||
+        e.clientY < rect.top ||
+        e.clientY > rect.bottom
+    );
+};
+
+const syncPreviewDialog = (cert: CertificateRecord | null): void => {
+    const dialog = previewDialogEl.value;
+
+    if (!dialog) return;
+
+    if (cert !== null && !dialog.open) {
+        if (typeof dialog.showModal === 'function') {
+            dialog.showModal();
+        } else {
+            dialog.setAttribute('open', '');
+        }
+    } else if (cert === null && dialog.open) {
+        if (typeof dialog.close === 'function') {
+            dialog.close();
+        } else {
+            dialog.removeAttribute('open');
+        }
+    }
+};
 
 const openPreview = (cert: CertificateRecord): void => {
     selectedCertificate.value = cert;
@@ -56,6 +89,32 @@ const openPreview = (cert: CertificateRecord): void => {
 
 const closePreview = (): void => {
     selectedCertificate.value = null;
+};
+
+const handleDialogClose = (): void => {
+    if (selectedCertificate.value !== null) {
+        selectedCertificate.value = null;
+    }
+};
+
+const handleDialogPointerDown = (e: PointerEvent): void => {
+    const dialog = previewDialogEl.value;
+
+    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+
+    pressedOutsideDialog = isOutsideDialog(e, dialog);
+};
+
+const handleDialogPointerUp = (e: PointerEvent): void => {
+    const dialog = previewDialogEl.value;
+
+    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+
+    if (pressedOutsideDialog && isOutsideDialog(e, dialog)) {
+        closePreview();
+    }
+
+    pressedOutsideDialog = false;
 };
 
 const showCertificatesSection = computed(
@@ -66,11 +125,9 @@ const showBadgesSection = computed(
     () => activeTab.value === 'all' || activeTab.value === 'badges',
 );
 
-const handleKeydown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape' && selectedCertificate.value !== null) {
-        closePreview();
-    }
-};
+watch(selectedCertificate, (cert) => {
+    syncPreviewDialog(cert);
+});
 
 onMounted(() => {
     if (props.previewCertificateId) {
@@ -80,14 +137,17 @@ onMounted(() => {
 
         if (match) {
             selectedCertificate.value = match;
+            syncPreviewDialog(match);
         }
     }
-
-    window.addEventListener('keydown', handleKeydown);
 });
 
-onUnmounted(() => {
-    window.removeEventListener('keydown', handleKeydown);
+onBeforeUnmount(() => {
+    const dialog = previewDialogEl.value;
+
+    if (dialog?.open && typeof dialog.close === 'function') {
+        dialog.close();
+    }
 });
 </script>
 
@@ -467,56 +527,73 @@ onUnmounted(() => {
             </div>
         </div>
 
-        <!-- Certificate Preview Modal -->
-        <Teleport to="body">
-            <Transition
-                enter-active-class="transition-opacity duration-200 ease-out"
-                enter-from-class="opacity-0"
-                leave-active-class="transition-opacity duration-150 ease-out"
-                leave-to-class="opacity-0"
+        <!-- Zero-Scroll Native Certificate Preview Dialog -->
+        <dialog
+            ref="previewDialogEl"
+            closedby="any"
+            aria-labelledby="certificate-preview-title"
+            data-testid="certificate-preview-dialog"
+            class="certificate-preview-dialog m-auto w-[min(calc(100vw-1.25rem),54rem)] max-h-[92dvh] overflow-hidden rounded-3xl border border-border/80 bg-card p-0 text-foreground shadow-2xl"
+            @close="handleDialogClose"
+            @pointerdown="handleDialogPointerDown"
+            @pointerup="handleDialogPointerUp"
+        >
+            <div
+                v-if="selectedCertificate"
+                class="flex max-h-[92dvh] flex-col overflow-hidden p-4 sm:p-5"
             >
                 <div
-                    v-if="selectedCertificate"
-                    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-6"
-                    role="dialog"
-                    aria-modal="true"
-                    :aria-label="`${selectedCertificate.course_name} certificate preview`"
-                    @click.self="closePreview"
+                    class="mb-3 flex shrink-0 items-center justify-between gap-3 print:hidden"
                 >
-                    <div
-                        class="surface-card max-h-[92vh] w-full max-w-4xl overflow-y-auto p-4 sm:p-6"
-                    >
-                        <div
-                            class="mb-4 flex items-center justify-between gap-3 print:hidden"
+                    <div class="min-w-0">
+                        <p
+                            class="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
                         >
-                            <div class="min-w-0">
-                                <p
-                                    class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
-                                >
-                                    Certificate Preview
-                                </p>
-                                <h2
-                                    class="truncate text-base font-semibold text-foreground"
-                                >
-                                    {{ selectedCertificate.course_name }}
-                                </h2>
-                            </div>
-                            <button
-                                type="button"
-                                aria-label="Close certificate preview"
-                                class="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
-                                @click="closePreview"
-                            >
-                                <X class="h-4 w-4" />
-                            </button>
-                        </div>
-
-                        <CertificatePreview
-                            :certificate="selectedCertificate"
-                        />
+                            Certificate Preview
+                        </p>
+                        <h1
+                            id="certificate-preview-title"
+                            class="truncate text-sm font-semibold text-foreground sm:text-base"
+                        >
+                            {{ selectedCertificate.course_name }}
+                        </h1>
                     </div>
+                    <button
+                        type="button"
+                        autofocus
+                        aria-label="Close certificate preview"
+                        class="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border bg-background/60 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        @click="closePreview"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
                 </div>
-            </Transition>
-        </Teleport>
+
+                <CertificatePreview
+                    class="min-h-0 flex-1"
+                    :certificate="selectedCertificate"
+                />
+            </div>
+        </dialog>
     </AppLayout>
 </template>
+
+<style>
+.certificate-preview-dialog:modal {
+    overscroll-behavior: contain;
+}
+
+.certificate-preview-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgb(0 0 0 / 0.6);
+    backdrop-filter: blur(8px);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .certificate-preview-dialog::backdrop {
+        background: rgb(0 0 0 / 0.78);
+        backdrop-filter: none;
+    }
+}
+</style>

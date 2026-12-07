@@ -41,13 +41,13 @@ const downloadError = ref<string | null>(null);
 const nameFontSizeCss = computed(() => {
     switch (props.certificate.config.name_size) {
         case 'sm':
-            return 'clamp(0.95rem, 2.4vw, 1.75rem)';
+            return 'clamp(0.75rem, 3.2cqw, 1.75rem)';
         case 'lg':
-            return 'clamp(1.35rem, 3.8vw, 2.75rem)';
+            return 'clamp(1rem, 5cqw, 2.75rem)';
         case 'xl':
-            return 'clamp(1.6rem, 4.5vw, 3.25rem)';
+            return 'clamp(1.15rem, 6cqw, 3.25rem)';
         default:
-            return 'clamp(1.15rem, 3.1vw, 2.25rem)';
+            return 'clamp(0.9rem, 4.1cqw, 2.25rem)';
     }
 });
 
@@ -210,115 +210,135 @@ const downloadPng = async (): Promise<void> => {
 </script>
 
 <template>
-    <div class="space-y-4">
-        <!-- Uploaded Admin Certificate Template with Dynamic Student Name Overlay -->
-        <div
-            v-if="certificate.template_image_url"
-            data-testid="certificate-template-preview"
-            class="relative mx-auto w-full overflow-hidden rounded-2xl border border-border/70 bg-white shadow-sm"
-        >
-            <img
-                :src="certificate.template_image_url"
-                :alt="`${certificate.course_name} certificate`"
-                class="block h-auto w-full select-none"
-            />
+    <div class="flex min-h-0 flex-col gap-3">
+        <!-- Viewport-fitted Certificate Stage (zero scrolling on desktop, tablet & mobile) -->
+        <div class="flex min-h-0 flex-1 items-center justify-center">
+            <!-- Uploaded Admin Certificate Template with Dynamic Student Name Overlay -->
             <div
-                data-testid="certificate-student-name"
-                class="pointer-events-none absolute w-[82%] -translate-x-1/2 -translate-y-1/2 text-center font-serif leading-tight font-bold tracking-tight"
-                :style="{
-                    left: `${certificate.config.name_x}%`,
-                    top: `${certificate.config.name_y}%`,
-                    color: certificate.config.name_color,
-                    fontSize: nameFontSizeCss,
-                }"
+                v-if="certificate.template_image_url"
+                data-testid="certificate-template-preview"
+                class="@container relative inline-flex max-w-full overflow-hidden rounded-2xl border border-border/70 bg-white shadow-sm"
             >
-                {{ certificate.student_name }}
-            </div>
-            <div
-                v-if="certificate.config.show_date"
-                class="pointer-events-none absolute w-[70%] -translate-x-1/2 -translate-y-1/2 text-center text-xs font-medium sm:text-sm"
-                :style="{
-                    left: `${certificate.config.name_x}%`,
-                    top: `${certificate.config.date_y}%`,
-                    color: certificate.config.name_color,
-                }"
-            >
-                {{ certificate.issued_date_label }}
-            </div>
-            <div
-                v-if="certificate.config.show_code"
-                class="pointer-events-none absolute right-[5%] bottom-[4%] font-mono text-[10px] font-semibold opacity-75 sm:text-xs"
-                :style="{ color: certificate.config.name_color }"
-            >
-                ID: {{ certificate.certificate_code }}
-            </div>
-        </div>
-
-        <!-- Built-in Formal Certificate Fallback (when no custom template is uploaded yet) -->
-        <div
-            v-else
-            data-testid="certificate-fallback-preview"
-            class="relative mx-auto flex aspect-[1600/1130] w-full flex-col items-center justify-between overflow-hidden rounded-2xl border-4 border-foreground/80 bg-[#fcfbf7] p-6 text-center text-[#111827] shadow-sm sm:p-10"
-        >
-            <div
-                class="pointer-events-none absolute inset-3 rounded-xl border border-[#d1d5db]"
-                aria-hidden="true"
-            ></div>
-
-            <div class="relative z-10 flex flex-col items-center gap-2">
-                <span
-                    class="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-600/12 text-emerald-700"
-                >
-                    <Award class="h-6 w-6" />
-                </span>
-                <p
-                    class="text-[10px] font-bold tracking-[0.24em] text-[#6b7280] uppercase sm:text-xs"
-                >
-                    Certificate of Completion
-                </p>
-            </div>
-
-            <div class="relative z-10 space-y-2 sm:space-y-3">
-                <p class="text-xs text-[#4b5563] sm:text-sm">
-                    This certifies that
-                </p>
-                <p
+                <img
+                    :src="certificate.template_image_url"
+                    :alt="`${certificate.course_name} certificate`"
+                    class="block max-h-[calc(92dvh-11.5rem)] w-auto max-w-full object-contain select-none"
+                />
+                <div
                     data-testid="certificate-student-name"
-                    class="font-serif text-2xl font-bold tracking-tight text-[#111827] sm:text-4xl"
+                    class="pointer-events-none absolute w-[82%] -translate-x-1/2 -translate-y-1/2 text-center font-serif leading-tight font-bold tracking-tight"
+                    :style="{
+                        left: `${certificate.config.name_x}%`,
+                        top: `${certificate.config.name_y}%`,
+                        color: certificate.config.name_color,
+                        fontSize: nameFontSizeCss,
+                    }"
                 >
                     {{ certificate.student_name }}
-                </p>
-                <p class="text-xs text-[#4b5563] sm:text-sm">
-                    has successfully completed the course
-                </p>
-                <p
-                    class="text-base font-bold tracking-tight text-[#111827] sm:text-2xl"
+                </div>
+                <div
+                    v-if="certificate.config.show_date"
+                    class="pointer-events-none absolute w-[70%] -translate-x-1/2 -translate-y-1/2 text-center font-medium"
+                    :style="{
+                        left: `${certificate.config.name_x}%`,
+                        top: `${certificate.config.date_y}%`,
+                        color: certificate.config.name_color,
+                        fontSize: 'clamp(0.6rem, 1.8cqw, 0.9rem)',
+                    }"
                 >
-                    {{ certificate.course_name }}
-                </p>
+                    {{ certificate.issued_date_label }}
+                </div>
+                <div
+                    v-if="certificate.config.show_code"
+                    class="pointer-events-none absolute right-[4%] bottom-[3.5%] font-mono font-semibold opacity-75"
+                    :style="{
+                        color: certificate.config.name_color,
+                        fontSize: 'clamp(0.5rem, 1.4cqw, 0.75rem)',
+                    }"
+                >
+                    ID: {{ certificate.certificate_code }}
+                </div>
             </div>
 
+            <!-- Built-in Formal Certificate Fallback (scales proportionally via @container + viewport height clamp) -->
             <div
-                class="relative z-10 flex w-full flex-wrap items-center justify-between gap-2 border-t border-[#e5e7eb] pt-3 text-[11px] text-[#6b7280] sm:text-xs"
+                v-else
+                data-testid="certificate-fallback-preview"
+                class="@container relative mx-auto flex aspect-[1600/1130] flex-col items-center justify-between overflow-hidden rounded-2xl border-[3px] border-foreground/80 bg-[#fcfbf7] p-[4.5cqw] text-center text-[#111827] shadow-sm sm:border-4"
+                style="width: min(100%, calc((92dvh - 11.5rem) * 1.4159))"
             >
-                <span>Issued {{ certificate.issued_date_label }}</span>
-                <span class="font-mono font-semibold">
-                    {{ certificate.certificate_code }}
-                </span>
+                <div
+                    class="pointer-events-none absolute inset-[2.4cqw] rounded-xl border border-[#d1d5db]"
+                    aria-hidden="true"
+                ></div>
+
+                <div class="relative z-10 flex flex-col items-center gap-[1.2cqw]">
+                    <span
+                        class="flex h-[6.5cqw] w-[6.5cqw] max-h-12 max-w-12 min-h-7 min-w-7 items-center justify-center rounded-full bg-emerald-600/12 text-emerald-700"
+                    >
+                        <Award class="h-[3.6cqw] w-[3.6cqw] max-h-6 max-w-6 min-h-4 min-w-4" />
+                    </span>
+                    <p
+                        class="font-bold tracking-[0.22em] text-[#6b7280] uppercase"
+                        style="font-size: clamp(0.55rem, 1.5cqw, 0.8rem)"
+                    >
+                        Certificate of Completion
+                    </p>
+                </div>
+
+                <div class="relative z-10 space-y-[1.4cqw]">
+                    <p
+                        class="text-[#4b5563]"
+                        style="font-size: clamp(0.65rem, 1.8cqw, 0.95rem)"
+                    >
+                        This certifies that
+                    </p>
+                    <p
+                        data-testid="certificate-student-name"
+                        class="font-serif leading-tight font-bold tracking-tight text-[#111827]"
+                        style="font-size: clamp(1.05rem, 4.8cqw, 2.5rem)"
+                    >
+                        {{ certificate.student_name }}
+                    </p>
+                    <p
+                        class="text-[#4b5563]"
+                        style="font-size: clamp(0.65rem, 1.8cqw, 0.95rem)"
+                    >
+                        has successfully completed the course
+                    </p>
+                    <p
+                        class="leading-snug font-bold tracking-tight text-[#111827]"
+                        style="font-size: clamp(0.8rem, 2.8cqw, 1.5rem)"
+                    >
+                        {{ certificate.course_name }}
+                    </p>
+                </div>
+
+                <div
+                    class="relative z-10 flex w-full items-center justify-between gap-2 border-t border-[#e5e7eb] pt-[2cqw] text-[#6b7280]"
+                    style="font-size: clamp(0.55rem, 1.5cqw, 0.8rem)"
+                >
+                    <span>Issued {{ certificate.issued_date_label }}</span>
+                    <span class="font-mono font-semibold">
+                        {{ certificate.certificate_code }}
+                    </span>
+                </div>
             </div>
         </div>
 
         <p
             v-if="downloadError"
-            class="text-center text-xs font-medium text-amber-600 dark:text-amber-400"
+            class="shrink-0 text-center text-xs font-medium text-amber-600 dark:text-amber-400"
         >
             {{ downloadError }}
         </p>
 
-        <div class="flex flex-wrap items-center justify-end gap-2 print:hidden">
+        <div
+            class="flex shrink-0 flex-wrap items-center justify-end gap-2 print:hidden"
+        >
             <button
                 type="button"
-                class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+                class="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted sm:flex-none"
                 @click="printCertificate"
             >
                 <Printer class="h-4 w-4" />
@@ -327,7 +347,7 @@ const downloadPng = async (): Promise<void> => {
             <button
                 type="button"
                 :disabled="downloading"
-                class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl bg-foreground px-4 text-xs font-semibold text-background transition-opacity hover:opacity-90 disabled:opacity-50"
+                class="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-xs font-semibold text-background transition-opacity hover:opacity-90 disabled:opacity-50 sm:flex-none"
                 @click="downloadPng"
             >
                 <Download class="h-4 w-4" />

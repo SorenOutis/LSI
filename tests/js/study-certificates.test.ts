@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
+import LessonIntroModal from '@/components/lesson/LessonIntroModal.vue';
 import CertificatePreview from '@/components/study/CertificatePreview.vue';
 
 const baseCertificate = {
@@ -83,5 +84,33 @@ describe('Course certificates and learner badges UI', () => {
         expect(certPageSource).toContain('Certificates &amp; Learner Badges');
         expect(certPageSource).toContain('Course Learner Badges');
         expect(certPageSource).toContain('<CertificatePreview');
+        expect(certPageSource).toContain('data-testid="certificate-preview-dialog"');
+        expect(certPageSource).toContain('overflow-hidden');
+        expect(certPageSource).not.toContain('overflow-y-auto');
+    });
+
+    it('renders LessonIntroModal with objectives and emits continue when clicked', async () => {
+        const wrapper = mount(LessonIntroModal, {
+            props: {
+                open: true,
+                lessonTitle: 'Binary Numbers and Data Representation',
+                lessonNumber: 1,
+                totalLessons: 4,
+                timeEstimate: '15 min',
+                objectives: [
+                    'Read binary place values.',
+                    'Convert between binary and decimal.',
+                ],
+                hasDeck: true,
+                completed: false,
+            },
+        });
+
+        expect(wrapper.text()).toContain("What you'll learn");
+        expect(wrapper.text()).toContain('Read binary place values.');
+        expect(wrapper.text()).toContain('Start lesson');
+
+        await wrapper.find('[data-testid="lesson-intro-continue"]').trigger('click');
+        expect(wrapper.emitted('continue')).toHaveLength(1);
     });
 });

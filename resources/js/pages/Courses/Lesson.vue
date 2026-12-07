@@ -19,6 +19,7 @@ import {
 } from 'lucide-vue-next';
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import LessonCourseSidebar from '@/components/lesson/LessonCourseSidebar.vue';
+import LessonIntroModal from '@/components/lesson/LessonIntroModal.vue';
 import LessonOutline from '@/components/lesson/LessonOutline.vue';
 import LessonProse from '@/components/lesson/LessonProse.vue';
 import LessonReadingCompleteModal from '@/components/lesson/LessonReadingCompleteModal.vue';
@@ -172,6 +173,29 @@ const breadcrumbs: BreadcrumbItem[] = [
 const syllabusOpen = ref(false);
 const reviewCompletedQuiz = ref(false);
 
+const introStorageKey = computed(
+    () => `lesson-intro-seen-${props.course.id}-${props.lesson.id}`,
+);
+const showLessonIntro = ref(false);
+
+const dismissLessonIntro = (): void => {
+    showLessonIntro.value = false;
+
+    if (typeof window !== 'undefined') {
+        try {
+            window.sessionStorage.setItem(introStorageKey.value, '1');
+        } catch {
+            // Storage unavailable in private browsing.
+        }
+    }
+};
+
+const reopenLessonIntro = (): void => {
+    if (props.lesson.objectives.length > 0) {
+        showLessonIntro.value = true;
+    }
+};
+
 const optionLetters = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 // ─── Position in course ───
@@ -227,6 +251,16 @@ onMounted(() => {
         window.setTimeout(() => {
             showItemToast.value = false;
         }, 2600);
+    }
+
+    if (props.lesson.objectives.length > 0 && typeof window !== 'undefined') {
+        try {
+            if (window.sessionStorage.getItem(introStorageKey.value) !== '1') {
+                showLessonIntro.value = true;
+            }
+        } catch {
+            showLessonIntro.value = true;
+        }
     }
 });
 
@@ -1206,6 +1240,23 @@ watch(showResult, (val) => {
                                                 Completed
                                             </span>
                                         </template>
+                                        <template
+                                            v-if="lesson.objectives.length"
+                                        >
+                                            <span
+                                                class="text-muted-foreground/40"
+                                                aria-hidden="true"
+                                                >·</span
+                                            >
+                                            <button
+                                                type="button"
+                                                data-testid="lesson-reopen-objectives"
+                                                class="inline-flex cursor-pointer items-center gap-1 font-semibold text-foreground/80 underline-offset-2 hover:text-brand hover:underline"
+                                                @click="reopenLessonIntro"
+                                            >
+                                                What you'll learn
+                                            </button>
+                                        </template>
                                     </p>
                                 </div>
                             </div>
@@ -1221,34 +1272,6 @@ watch(showResult, (val) => {
                             class="mt-6 xl:hidden"
                             @select="onOutlineSelect"
                         />
-
-                        <!-- What you'll learn (Objectives) -->
-                        <div
-                            v-if="lesson.objectives.length"
-                            class="surface-card mt-6 p-4 sm:p-5"
-                        >
-                            <p
-                                class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
-                            >
-                                What you'll learn
-                            </p>
-                            <ul
-                                class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2"
-                            >
-                                <li
-                                    v-for="(
-                                        objective, oIdx
-                                    ) in lesson.objectives"
-                                    :key="oIdx"
-                                    class="flex items-start gap-2 text-sm leading-snug text-foreground/90"
-                                >
-                                    <CheckCircle2
-                                        class="mt-0.5 h-4 w-4 shrink-0 text-brand"
-                                    />
-                                    <span>{{ objective }}</span>
-                                </li>
-                            </ul>
-                        </div>
 
                         <!-- Lesson items: the active step -->
                         <template v-if="items.length">
@@ -2328,6 +2351,19 @@ watch(showResult, (val) => {
                     <span v-else>Step done!</span>
                 </div>
             </Transition>
+
+            <LessonIntroModal
+                v-if="lesson.objectives.length > 0"
+                :open="showLessonIntro"
+                :lesson-title="lesson.title"
+                :lesson-number="lessonNumber"
+                :total-lessons="totalLessonsInCourse"
+                :time-estimate="timeEstimate"
+                :objectives="lesson.objectives"
+                :has-deck="Boolean(lessonDeckItem?.deck)"
+                :completed="userProgress.completed"
+                @continue="dismissLessonIntro"
+            />
 
             <LessonReadingCompleteModal
                 :open="showReadingComplete"
