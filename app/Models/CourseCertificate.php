@@ -18,6 +18,7 @@ class CourseCertificate extends Model
         'user_id',
         'course_id',
         'certificate_code',
+        'verification_code',
         'issued_at',
         'meta',
     ];

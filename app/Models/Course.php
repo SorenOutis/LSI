@@ -26,6 +26,9 @@ class Course extends Model
         'certificate_status',
         'cover_photo',
         'certificate_template_image',
+        'certificate_signature_image',
+        'certificate_signatory_name',
+        'certificate_signatory_title',
         'certificate_config',
         'learner_badge_name',
         'learner_badge_description',
@@ -87,30 +90,55 @@ class Course extends Model
     }
 
     /**
-     * Normalized overlay settings for placing the student's account name
-     * on top of the uploaded certificate template.
+     * Default certificate text/signature overlay configuration.
      *
-     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, show_date: bool, date_y: int, show_code: bool}
+     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_code: bool}
+     */
+    public static function defaultCertificateConfig(): array
+    {
+        return [
+            'name_x' => 50,
+            'name_y' => 48,
+            'name_color' => '#FFFFFF',
+            'name_size' => 'md',
+            'show_date' => true,
+            'date_x' => 26,
+            'date_y' => 82,
+            'signature_x' => 74,
+            'signature_y' => 82,
+            'show_code' => true,
+        ];
+    }
+
+    /**
+     * Normalized overlay settings for placing the student's account name,
+     * completion date, and authorized signature on the certificate template.
+     *
+     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_code: bool}
      */
     public function normalizedCertificateConfig(): array
     {
+        $defaults = self::defaultCertificateConfig();
         $config = is_array($this->certificate_config) ? $this->certificate_config : [];
-        $size = (string) ($config['name_size'] ?? 'md');
+        $size = (string) ($config['name_size'] ?? $defaults['name_size']);
 
         if (! in_array($size, ['sm', 'md', 'lg', 'xl'], true)) {
             $size = 'md';
         }
 
         return [
-            'name_x' => max(10, min(90, (int) ($config['name_x'] ?? 50))),
-            'name_y' => max(10, min(90, (int) ($config['name_y'] ?? 50))),
+            'name_x' => max(10, min(90, (int) ($config['name_x'] ?? $defaults['name_x']))),
+            'name_y' => max(10, min(90, (int) ($config['name_y'] ?? $defaults['name_y']))),
             'name_color' => is_string($config['name_color'] ?? null) && trim($config['name_color']) !== ''
                 ? trim($config['name_color'])
-                : '#111827',
+                : $defaults['name_color'],
             'name_size' => $size,
-            'show_date' => (bool) ($config['show_date'] ?? true),
-            'date_y' => max(15, min(95, (int) ($config['date_y'] ?? 66))),
-            'show_code' => (bool) ($config['show_code'] ?? true),
+            'show_date' => (bool) ($config['show_date'] ?? $defaults['show_date']),
+            'date_x' => max(10, min(90, (int) ($config['date_x'] ?? $defaults['date_x']))),
+            'date_y' => max(15, min(95, (int) ($config['date_y'] ?? $defaults['date_y']))),
+            'signature_x' => max(10, min(90, (int) ($config['signature_x'] ?? $defaults['signature_x']))),
+            'signature_y' => max(15, min(95, (int) ($config['signature_y'] ?? $defaults['signature_y']))),
+            'show_code' => (bool) ($config['show_code'] ?? $defaults['show_code']),
         ];
     }
 

@@ -73,6 +73,22 @@ class ManageCourseCertificateTool extends PendingWriteTool implements Tool
             }
         }
 
+        if (array_key_exists('certificate_signatory_name', $all)) {
+            $sigName = Str::limit(trim((string) $all['certificate_signatory_name']), 160, '') ?: null;
+            if ($sigName !== $course->certificate_signatory_name) {
+                $changes['certificate_signatory_name'] = $sigName;
+                $preview[] = ['field' => 'Signatory Printed Name', 'before' => $course->certificate_signatory_name ?? 'None', 'after' => $sigName ?? 'None'];
+            }
+        }
+
+        if (array_key_exists('certificate_signatory_title', $all)) {
+            $sigTitle = Str::limit(trim((string) $all['certificate_signatory_title']), 160, '') ?: null;
+            if ($sigTitle !== $course->certificate_signatory_title) {
+                $changes['certificate_signatory_title'] = $sigTitle;
+                $preview[] = ['field' => 'Signatory Title', 'before' => $course->certificate_signatory_title ?? 'None', 'after' => $sigTitle ?? 'None'];
+            }
+        }
+
         $currentConfig = $course->normalizedCertificateConfig();
         $nextConfig = $currentConfig;
 
@@ -97,8 +113,17 @@ class ManageCourseCertificateTool extends PendingWriteTool implements Tool
         if (array_key_exists('show_date', $all)) {
             $nextConfig['show_date'] = (bool) $all['show_date'];
         }
+        if (array_key_exists('date_x', $all)) {
+            $nextConfig['date_x'] = max(10, min(90, (int) $all['date_x']));
+        }
         if (array_key_exists('date_y', $all)) {
             $nextConfig['date_y'] = max(15, min(95, (int) $all['date_y']));
+        }
+        if (array_key_exists('signature_x', $all)) {
+            $nextConfig['signature_x'] = max(10, min(90, (int) $all['signature_x']));
+        }
+        if (array_key_exists('signature_y', $all)) {
+            $nextConfig['signature_y'] = max(15, min(95, (int) $all['signature_y']));
         }
         if (array_key_exists('show_code', $all)) {
             $nextConfig['show_code'] = (bool) $all['show_code'];
@@ -135,15 +160,20 @@ class ManageCourseCertificateTool extends PendingWriteTool implements Tool
         return [
             'course_id' => $schema->integer()->description('Target course ID.')->required(),
             'certificate_status' => $schema->string()->description('Certificate availability: "enabled", "coming_soon", or "disabled".'),
+            'certificate_signatory_name' => $schema->string()->description('Printed name shown below/over the authorized signature.'),
+            'certificate_signatory_title' => $schema->string()->description('Optional title shown under the signatory printed name.'),
             'learner_badge_name' => $schema->string()->description('Optional learner badge title awarded upon 100% course completion.'),
             'learner_badge_description' => $schema->string()->description('Optional short description of the learner badge.'),
             'name_x' => $schema->integer()->description('Horizontal position % for student name on certificate (10-90).'),
             'name_y' => $schema->integer()->description('Vertical position % for student name on certificate (10-90).'),
-            'name_color' => $schema->string()->description('Hex colour for student name text (e.g. #0f172a).'),
+            'name_color' => $schema->string()->description('Hex colour for certificate text (default #FFFFFF for dark templates).'),
             'name_size' => $schema->string()->description('Student name size preset: sm, md, lg, or xl.'),
             'show_date' => $schema->boolean()->description('Whether to render the completion date on the certificate.'),
+            'date_x' => $schema->integer()->description('Horizontal position % for completion date (10-90).'),
             'date_y' => $schema->integer()->description('Vertical position % for completion date (15-95).'),
-            'show_code' => $schema->boolean()->description('Whether to render the verification code on the certificate.'),
+            'signature_x' => $schema->integer()->description('Horizontal position % for authorized signature & printed name (10-90).'),
+            'signature_y' => $schema->integer()->description('Vertical position % for authorized signature & printed name (15-95).'),
+            'show_code' => $schema->boolean()->description('Whether to render the Certificate ID and Verify ID on the certificate.'),
         ];
     }
 }

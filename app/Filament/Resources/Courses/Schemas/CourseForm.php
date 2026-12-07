@@ -71,14 +71,39 @@ class CourseForm
                             ->helperText('Disabled hides all certificate badges/buttons for this course; Coming soon lets students know a certificate is on the way.')
                             ->columnSpanFull(),
                         FileUpload::make('certificate_template_image')
-                            ->label('Certificate template image')
+                            ->label('Certificate template image (private)')
                             ->image()
-                            ->disk('public')
-                            ->visibility('public')
+                            ->disk('local')
+                            ->visibility('private')
                             ->directory('course-certificates')
-                            ->helperText('Recommended: landscape PNG or JPG (e.g. 1600×1130) with blank space where the student name will appear.')
+                            ->helperText('Stored privately — students only receive the server-rendered certificate with their name, completion date, signature, and IDs baked in.')
                             ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
                             ->columnSpanFull(),
+                        Grid::make(3)
+                            ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
+                            ->columnSpanFull()
+                            ->schema([
+                                FileUpload::make('certificate_signature_image')
+                                    ->label('Authorized signature image (private)')
+                                    ->image()
+                                    ->disk('local')
+                                    ->visibility('private')
+                                    ->directory('course-certificate-signatures')
+                                    ->helperText('Transparent PNG recommended. Rendered directly onto the certificate.')
+                                    ->columnSpan(1),
+                                TextInput::make('certificate_signatory_name')
+                                    ->label('Signatory printed name')
+                                    ->maxLength(160)
+                                    ->placeholder('e.g., Dr. Maria Santos')
+                                    ->helperText('Printed name shown below/over the authorized signature.')
+                                    ->columnSpan(1),
+                                TextInput::make('certificate_signatory_title')
+                                    ->label('Signatory title (optional)')
+                                    ->maxLength(160)
+                                    ->placeholder('e.g., Course Director')
+                                    ->helperText('Optional role shown under the printed name.')
+                                    ->columnSpan(1),
+                            ]),
                         Grid::make(4)
                             ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
                             ->columnSpanFull()
@@ -96,12 +121,13 @@ class CourseForm
                                     ->numeric()
                                     ->minValue(10)
                                     ->maxValue(90)
-                                    ->default(50)
+                                    ->default(48)
                                     ->helperText('50 = vertical center')
                                     ->columnSpan(1),
                                 ColorPicker::make('certificate_config.name_color')
-                                    ->label('Name text color')
-                                    ->default('#111827')
+                                    ->label('Certificate text color')
+                                    ->default('#FFFFFF')
+                                    ->helperText('Defaults to white for dark templates.')
                                     ->columnSpan(1),
                                 Select::make('certificate_config.name_size')
                                     ->label('Name text size')
@@ -114,22 +140,49 @@ class CourseForm
                                     ->default('md')
                                     ->columnSpan(1),
                             ]),
-                        Grid::make(3)
+                        Grid::make(4)
+                            ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
                             ->columnSpanFull()
                             ->schema([
-                                Toggle::make('certificate_config.show_date')
-                                    ->label('Overlay completion date')
-                                    ->default(true)
+                                TextInput::make('certificate_config.date_x')
+                                    ->label('Date X position (%)')
+                                    ->numeric()
+                                    ->minValue(10)
+                                    ->maxValue(90)
+                                    ->default(26)
                                     ->columnSpan(1),
                                 TextInput::make('certificate_config.date_y')
                                     ->label('Date Y position (%)')
                                     ->numeric()
                                     ->minValue(15)
                                     ->maxValue(95)
-                                    ->default(66)
+                                    ->default(82)
+                                    ->columnSpan(1),
+                                TextInput::make('certificate_config.signature_x')
+                                    ->label('Signature X position (%)')
+                                    ->numeric()
+                                    ->minValue(10)
+                                    ->maxValue(90)
+                                    ->default(74)
+                                    ->columnSpan(1),
+                                TextInput::make('certificate_config.signature_y')
+                                    ->label('Signature Y position (%)')
+                                    ->numeric()
+                                    ->minValue(15)
+                                    ->maxValue(95)
+                                    ->default(82)
+                                    ->columnSpan(1),
+                            ]),
+                        Grid::make(2)
+                            ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
+                            ->columnSpanFull()
+                            ->schema([
+                                Toggle::make('certificate_config.show_date')
+                                    ->label('Automatically render completion date')
+                                    ->default(true)
                                     ->columnSpan(1),
                                 Toggle::make('certificate_config.show_code')
-                                    ->label('Overlay certificate ID')
+                                    ->label('Render Certificate ID & Verify ID')
                                     ->default(true)
                                     ->columnSpan(1),
                             ]),

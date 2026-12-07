@@ -1,0 +1,487 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Course;
+use App\Models\CourseCertificate;
+use GdImage;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Renders a finalized, personalized course certificate PNG on the server so
+ * blank templates and raw authorized signature images are never exposed to
+ * student browsers.
+ */
+class CertificateImageRenderer
+{
+    public function renderPng(CourseCertificate $certificate, string $studentName): string
+    {
+        $course = $certificate->course;
+        $config = $course !== null
+            ? $course->normalizedCertificateConfig()
+            : Course::defaultCertificateConfig();
+
+        $templateBytes = $this->readStoredImage($course?->certificate_template_image);
+        $canvas = $templateBytes !== null ? @imagecreatefromstring($templateBytes) : false;
+
+        if ($canvas instanceof GdImage) {
+            $canvas = $this->ensureTrueColor($canvas);
+            $this->renderOverlaysOnTemplate($canvas, $certificate, $course, $studentName, $config);
+        } else {
+            $canvas = $this->renderBuiltInCertificate($certificate, $course, $studentName, $config);
+        }
+
+        ob_start();
+        imagepng($canvas, null, 6);
+        $png = (string) ob_get_clean();
+        imagedestroy($canvas);
+
+        return $png;
+    }
+
+    /**
+     * Read an uploaded certificate asset from private storage first, falling
+     * back to the public disk for any legacy uploads created before private
+     * storage was enforced.
+     */
+    private function readStoredImage(?string $path): ?string
+    {
+        if (! is_string($path) || trim($path) === '') {
+            return null;
+        }
+
+        $trimmed = ltrim(trim($path), '/');
+
+        if (str_starts_with($trimmed, 'storage/')) {
+            $trimmed = substr($trimmed, strlen('storage/'));
+        }
+
+        foreach (['local', 'public'] as $disk) {
+            if (Storage::disk($disk)->exists($trimmed)) {
+                $contents = Storage::disk($disk)->get($trimmed);
+
+                if (is_string($contents) && $contents !== '') {
+                    return $contents;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function ensureTrueColor(GdImage $source): GdImage
+    {
+        $width = imagesx($source);
+        $height = imagesy($source);
+
+        $canvas = imagecreatetruecolor($width, $height);
+        imagealphablending($canvas, true);
+        imagesavealpha($canvas, true);
+        imagecopy($canvas, $source, 0, 0, 0, 0, $width, $height);
+        imagedestroy($source);
+
+        return $canvas;
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    private function renderOverlaysOnTemplate(
+        GdImage $canvas,
+        CourseCertificate $certificate,
+        ?Course $course,
+        string $studentName,
+        array $config,
+    ): void {
+        $width = imagesx($canvas);
+        $height = imagesy($canvas);
+
+        [$r, $g, $b] = $this->parseHexColor((string) ($config['name_color'] ?? '#FFFFFF'));
+        $primaryColor = imagecolorallocate($canvas, $r, $g, $b);
+        $subtleColor = imagecolorallocatealpha($canvas, $r, $g, $b, 28);
+        $mutedColor = imagecolorallocatealpha($canvas, $r, $g, $b, 48);
+
+        $serifFont = $this->resolveFont('serif');
+        $sansBold = $this->resolveFont('sans_bold');
+        $sansRegular = $this->resolveFont('sans');
+
+        // 1. Student Name
+        $nameRatio = match ((string) ($config['name_size'] ?? 'md')) {
+            'sm' => 0.032,
+            'lg' => 0.050,
+            'xl' => 0.060,
+            default => 0.042,
+        };
+        $nameFontSize = max(16.0, $width * $nameRatio);
+        $nameX = (int) round(($width * (int) ($config['name_x'] ?? 50)) / 100);
+        $nameY = (int) round(($height * (int) ($config['name_y'] ?? 50)) / 100);
+
+        $this->drawCenteredText(
+            $canvas,
+            $studentName,
+            $nameX,
+            $nameY,
+            $nameFontSize,
+            $serifFont,
+            $primaryColor,
+            (int) round($width * 0.82),
+        );
+
+        // 2. Automatic Date of Completion
+        if ((bool) ($config['show_date'] ?? true)) {
+            $dateLabel = $certificate->issued_at->format('F j, Y');
+            $dateSize = max(12.0, $width * 0.0165);
+            $dateX = (int) round(($width * (int) ($config['date_x'] ?? 26)) / 100);
+            $dateY = (int) round(($height * (int) ($config['date_y'] ?? 82)) / 100);
+
+            $this->drawCenteredText(
+                $canvas,
+                $dateLabel,
+                $dateX,
+                $dateY,
+                $dateSize,
+                $sansBold ?? $sansRegular,
+                $subtleColor,
+                (int) round($width * 0.32),
+            );
+        }
+
+        // 3. Authorized Signature image + Printed Name over signature
+        $sigX = (int) round(($width * (int) ($config['signature_x'] ?? 74)) / 100);
+        $sigY = (int) round(($height * (int) ($config['signature_y'] ?? 82)) / 100);
+        $signatoryName = trim((string) ($course?->certificate_signatory_name ?? ''));
+        $signatoryTitle = trim((string) ($course?->certificate_signatory_title ?? ''));
+        $signatureBytes = $this->readStoredImage($course?->certificate_signature_image);
+
+        if ($signatureBytes !== null) {
+            $sigImg = @imagecreatefromstring($signatureBytes);
+
+            if ($sigImg instanceof GdImage) {
+                $srcW = imagesx($sigImg);
+                $srcH = imagesy($sigImg);
+
+                if ($srcW > 0 && $srcH > 0) {
+                    $maxW = max(80, (int) round($width * 0.19));
+                    $maxH = max(36, (int) round($height * 0.095));
+                    $scale = min($maxW / $srcW, $maxH / $srcH);
+                    $dstW = max(1, (int) round($srcW * $scale));
+                    $dstH = max(1, (int) round($srcH * $scale));
+
+                    $dstX = (int) round($sigX - ($dstW / 2));
+                    // Place signature slightly above the printed name so it reads naturally as signed over printed name
+                    $verticalOffset = $signatoryName !== '' ? (int) round($height * 0.042) : (int) round($height * 0.015);
+                    $dstY = (int) round($sigY - $dstH - $verticalOffset + ($dstH * 0.35));
+
+                    imagealphablending($canvas, true);
+                    imagecopyresampled($canvas, $sigImg, $dstX, $dstY, 0, 0, $dstW, $dstH, $srcW, $srcH);
+                }
+
+                imagedestroy($sigImg);
+            }
+        }
+
+        if ($signatoryName !== '') {
+            $sigNameSize = max(11.0, $width * 0.015);
+            $this->drawCenteredText(
+                $canvas,
+                mb_strtoupper($signatoryName),
+                $sigX,
+                $sigY,
+                $sigNameSize,
+                $sansBold ?? $sansRegular,
+                $primaryColor,
+                (int) round($width * 0.32),
+            );
+
+            if ($signatoryTitle !== '') {
+                $sigTitleSize = max(9.5, $width * 0.0115);
+                $this->drawCenteredText(
+                    $canvas,
+                    $signatoryTitle,
+                    $sigX,
+                    $sigY + (int) round($height * 0.028),
+                    $sigTitleSize,
+                    $sansRegular,
+                    $mutedColor,
+                    (int) round($width * 0.32),
+                );
+            }
+        }
+
+        // 4. Certificate ID + Verify ID
+        if ((bool) ($config['show_code'] ?? true)) {
+            $parts = ['ID: '.$certificate->certificate_code];
+
+            if (filled($certificate->verification_code)) {
+                $parts[] = 'Verify: '.$certificate->verification_code;
+            }
+
+            $codeText = implode('  |  ', $parts);
+            $codeSize = max(9.5, $width * 0.011);
+
+            $this->drawRightAlignedText(
+                $canvas,
+                $codeText,
+                (int) round($width * 0.96),
+                (int) round($height * 0.965),
+                $codeSize,
+                $sansRegular,
+                $mutedColor,
+            );
+        }
+    }
+
+    /**
+     * Built-in formal dark certificate rendered server-side when no custom
+     * template image has been uploaded.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function renderBuiltInCertificate(
+        CourseCertificate $certificate,
+        ?Course $course,
+        string $studentName,
+        array $config,
+    ): GdImage {
+        $width = 1600;
+        $height = 1130;
+
+        $canvas = imagecreatetruecolor($width, $height);
+        imagealphablending($canvas, true);
+        imagesavealpha($canvas, true);
+
+        $bg = imagecolorallocate($canvas, 17, 24, 39);
+        $panel = imagecolorallocate($canvas, 24, 34, 52);
+        $borderOuter = imagecolorallocate($canvas, 16, 185, 129);
+        $borderInner = imagecolorallocate($canvas, 71, 85, 105);
+        $white = imagecolorallocate($canvas, 255, 255, 255);
+        $soft = imagecolorallocate($canvas, 203, 213, 225);
+        $muted = imagecolorallocate($canvas, 148, 163, 184);
+
+        imagefilledrectangle($canvas, 0, 0, $width, $height, $bg);
+        imagefilledrectangle($canvas, 44, 44, $width - 44, $height - 44, $panel);
+
+        imagesetthickness($canvas, 6);
+        imagerectangle($canvas, 44, 44, $width - 44, $height - 44, $borderOuter);
+        imagesetthickness($canvas, 2);
+        imagerectangle($canvas, 66, 66, $width - 66, $height - 66, $borderInner);
+        imagesetthickness($canvas, 1);
+
+        $serifFont = $this->resolveFont('serif');
+        $sansBold = $this->resolveFont('sans_bold');
+        $sansRegular = $this->resolveFont('sans');
+
+        [$r, $g, $b] = $this->parseHexColor((string) ($config['name_color'] ?? '#FFFFFF'));
+        $nameColor = imagecolorallocate($canvas, $r, $g, $b);
+
+        $courseName = (string) ($course?->name ?? ($certificate->meta['course_name'] ?? 'Course'));
+
+        $this->drawCenteredText($canvas, 'CERTIFICATE OF COMPLETION', 800, 195, 24.0, $sansBold ?? $sansRegular, $borderOuter, 1200);
+        $this->drawCenteredText($canvas, 'This is proudly presented to', 800, 315, 24.0, $sansRegular, $soft, 1200);
+        $this->drawCenteredText($canvas, $studentName, 800, 445, 64.0, $serifFont, $nameColor, 1300);
+        imageline($canvas, 380, 505, 1220, 505, $borderInner);
+        $this->drawCenteredText($canvas, 'for successfully completing the course', 800, 570, 24.0, $sansRegular, $soft, 1200);
+        $this->drawCenteredText($canvas, $courseName, 800, 650, 40.0, $sansBold ?? $sansRegular, $white, 1300);
+
+        // Date of Completion (bottom left)
+        imageline($canvas, 220, 915, 620, 915, $borderInner);
+        $this->drawCenteredText($canvas, $certificate->issued_at->format('F j, Y'), 420, 888, 22.0, $sansBold ?? $sansRegular, $white, 380);
+        $this->drawCenteredText($canvas, 'Date of Completion', 420, 945, 16.0, $sansRegular, $muted, 380);
+
+        // Authorized Signature + Printed Name (bottom right)
+        imageline($canvas, 980, 915, 1380, 915, $borderInner);
+        $signatoryName = trim((string) ($course?->certificate_signatory_name ?? ''));
+        $signatoryTitle = trim((string) ($course?->certificate_signatory_title ?? 'Authorized Signature'));
+        $signatureBytes = $this->readStoredImage($course?->certificate_signature_image);
+
+        if ($signatureBytes !== null) {
+            $sigImg = @imagecreatefromstring($signatureBytes);
+
+            if ($sigImg instanceof GdImage) {
+                $srcW = imagesx($sigImg);
+                $srcH = imagesy($sigImg);
+
+                if ($srcW > 0 && $srcH > 0) {
+                    $scale = min(300 / $srcW, 110 / $srcH);
+                    $dstW = max(1, (int) round($srcW * $scale));
+                    $dstH = max(1, (int) round($srcH * $scale));
+                    imagecopyresampled($canvas, $sigImg, (int) round(1180 - ($dstW / 2)), (int) round(865 - $dstH), 0, 0, $dstW, $dstH, $srcW, $srcH);
+                }
+
+                imagedestroy($sigImg);
+            }
+        }
+
+        if ($signatoryName !== '') {
+            $this->drawCenteredText($canvas, mb_strtoupper($signatoryName), 1180, 888, 20.0, $sansBold ?? $sansRegular, $white, 380);
+        }
+
+        $this->drawCenteredText(
+            $canvas,
+            $signatoryTitle !== '' ? $signatoryTitle : 'Authorized Signature',
+            1180,
+            945,
+            16.0,
+            $sansRegular,
+            $muted,
+            380,
+        );
+
+        // Footer IDs
+        $idParts = ['Certificate ID: '.$certificate->certificate_code];
+
+        if (filled($certificate->verification_code)) {
+            $idParts[] = 'Verify ID: '.$certificate->verification_code;
+        }
+
+        $this->drawCenteredText($canvas, implode('   |   ', $idParts), 800, 1040, 15.0, $sansRegular, $muted, 1360);
+
+        return $canvas;
+    }
+
+    private function drawCenteredText(
+        GdImage $canvas,
+        string $text,
+        int $centerX,
+        int $centerY,
+        float $fontSize,
+        ?string $fontPath,
+        int $color,
+        int $maxWidth,
+    ): void {
+        if ($fontPath !== null && function_exists('imagettftext')) {
+            $size = $fontSize;
+
+            while ($size > 10.0) {
+                $bbox = @imagettfbbox($size, 0, $fontPath, $text);
+
+                if ($bbox === false) {
+                    break;
+                }
+
+                $textWidth = abs($bbox[4] - $bbox[0]);
+
+                if ($textWidth <= $maxWidth) {
+                    break;
+                }
+
+                $size -= 1.5;
+            }
+
+            $bbox = @imagettfbbox($size, 0, $fontPath, $text);
+
+            if ($bbox !== false) {
+                $textWidth = $bbox[4] - $bbox[0];
+                $textHeight = $bbox[1] - $bbox[7];
+                $x = (int) round($centerX - ($textWidth / 2) - $bbox[0]);
+                $y = (int) round($centerY + ($textHeight / 2) - $bbox[1]);
+
+                imagettftext($canvas, $size, 0, $x, $y, $color, $fontPath, $text);
+
+                return;
+            }
+        }
+
+        // Bitmap fallback if FreeType fonts are unavailable
+        $font = 5;
+        $textWidth = imagefontwidth($font) * strlen($text);
+        $textHeight = imagefontheight($font);
+        imagestring(
+            $canvas,
+            $font,
+            max(4, (int) round($centerX - ($textWidth / 2))),
+            max(4, (int) round($centerY - ($textHeight / 2))),
+            $text,
+            $color,
+        );
+    }
+
+    private function drawRightAlignedText(
+        GdImage $canvas,
+        string $text,
+        int $rightX,
+        int $baselineY,
+        float $fontSize,
+        ?string $fontPath,
+        int $color,
+    ): void {
+        if ($fontPath !== null && function_exists('imagettftext')) {
+            $bbox = @imagettfbbox($fontSize, 0, $fontPath, $text);
+
+            if ($bbox !== false) {
+                $textWidth = $bbox[4] - $bbox[0];
+                $x = max(8, (int) round($rightX - $textWidth - $bbox[0]));
+                imagettftext($canvas, $fontSize, 0, $x, $baselineY, $color, $fontPath, $text);
+
+                return;
+            }
+        }
+
+        $font = 3;
+        $textWidth = imagefontwidth($font) * strlen($text);
+        imagestring($canvas, $font, max(4, $rightX - $textWidth), max(4, $baselineY - imagefontheight($font)), $text, $color);
+    }
+
+    private function resolveFont(string $style): ?string
+    {
+        $candidates = match ($style) {
+            'serif' => [
+                resource_path('fonts/certificate-serif-bold.ttf'),
+                'C:\\Windows\\Fonts\\georgiab.ttf',
+                'C:\\Windows\\Fonts\\timesbd.ttf',
+                '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf',
+                '/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf',
+                '/usr/share/fonts/truetype/freefont/FreeSerifBold.ttf',
+                '/System/Library/Fonts/Supplemental/Georgia Bold.ttf',
+            ],
+            'sans_bold' => [
+                resource_path('fonts/certificate-sans-bold.ttf'),
+                'C:\\Windows\\Fonts\\segoeuib.ttf',
+                'C:\\Windows\\Fonts\\arialbd.ttf',
+                '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+                '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+                '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf',
+                '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
+            ],
+            default => [
+                resource_path('fonts/certificate-sans.ttf'),
+                'C:\\Windows\\Fonts\\segoeui.ttf',
+                'C:\\Windows\\Fonts\\arial.ttf',
+                '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+                '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+                '/usr/share/fonts/truetype/freefont/FreeSans.ttf',
+                '/System/Library/Fonts/Supplemental/Arial.ttf',
+            ],
+        };
+
+        foreach ($candidates as $path) {
+            if (is_file($path) && is_readable($path)) {
+                return $path;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{0: int, 1: int, 2: int}
+     */
+    private function parseHexColor(string $hex): array
+    {
+        $clean = ltrim(trim($hex), '#');
+
+        if (strlen($clean) === 3) {
+            $clean = $clean[0].$clean[0].$clean[1].$clean[1].$clean[2].$clean[2];
+        }
+
+        if (preg_match('/^[0-9a-fA-F]{6}/', $clean) !== 1) {
+            return [255, 255, 255];
+        }
+
+        return [
+            hexdec(substr($clean, 0, 2)),
+            hexdec(substr($clean, 2, 2)),
+            hexdec(substr($clean, 4, 2)),
+        ];
+    }
+}

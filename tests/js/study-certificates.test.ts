@@ -7,7 +7,11 @@ import CertificatePreview from '@/components/study/CertificatePreview.vue';
 
 const baseCertificate = {
     id: 1,
-    certificate_code: 'LSI-2026-ABC123',
+    certificate_code: 'LSI-2026-K7M4P9X2',
+    verification_code: 'VRF-9X4B2N7Q',
+    verify_url: '/certificates/verify/VRF-9X4B2N7Q',
+    render_url: '/study/certificates/1/render',
+    download_url: '/study/certificates/1/download',
     issued_at: '2026-12-07T00:00:00Z',
     issued_date_label: 'December 7, 2026',
     student_name: 'Ada Lovelace',
@@ -15,14 +19,19 @@ const baseCertificate = {
     course_name: 'Computer Science Foundations',
     course_description: 'Core computer science principles.',
     total_lessons: 4,
-    template_image_url: '/storage/course-certificates/cs-template.png',
+    has_template: true,
+    signatory_name: 'Dr. Maria Santos',
+    signatory_title: 'Course Director',
     config: {
         name_x: 50,
         name_y: 48,
-        name_color: '#0f172a',
+        name_color: '#FFFFFF',
         name_size: 'lg',
         show_date: true,
-        date_y: 68,
+        date_x: 26,
+        date_y: 82,
+        signature_x: 74,
+        signature_y: 82,
         show_code: true,
     },
     learner_badge: {
@@ -33,39 +42,31 @@ const baseCertificate = {
 };
 
 describe('Course certificates and learner badges UI', () => {
-    it('overlays the student account name onto the uploaded certificate template image', () => {
+    it('renders the server-composited certificate image with protected preview, download link, and verify ID', () => {
         const wrapper = mount(CertificatePreview, {
             props: { certificate: baseCertificate },
         });
 
         expect(
-            wrapper.find('[data-testid="certificate-template-preview"]').exists(),
+            wrapper
+                .find('[data-testid="certificate-rendered-preview"]')
+                .exists(),
         ).toBe(true);
-        expect(wrapper.find('img').attributes('src')).toBe(
-            '/storage/course-certificates/cs-template.png',
-        );
-        const nameEl = wrapper.find('[data-testid="certificate-student-name"]');
-        expect(nameEl.text()).toBe('Ada Lovelace');
-        expect(nameEl.attributes('style')).toContain('top: 48%');
-        expect(wrapper.text()).toContain('December 7, 2026');
-        expect(wrapper.text()).toContain('LSI-2026-ABC123');
-    });
-
-    it('renders the built-in formal certificate fallback when no template image is uploaded', () => {
-        const wrapper = mount(CertificatePreview, {
-            props: {
-                certificate: {
-                    ...baseCertificate,
-                    template_image_url: null,
-                },
-            },
-        });
-
+        const img = wrapper.find('img');
+        expect(img.attributes('src')).toBe('/study/certificates/1/render');
+        expect(img.attributes('draggable')).toBe('false');
         expect(
-            wrapper.find('[data-testid="certificate-fallback-preview"]').exists(),
-        ).toBe(true);
-        expect(wrapper.text()).toContain('Ada Lovelace');
-        expect(wrapper.text()).toContain('Computer Science Foundations');
+            wrapper
+                .find('[data-testid="certificate-download-link"]')
+                .attributes('href'),
+        ).toBe('/study/certificates/1/download');
+        expect(
+            wrapper
+                .find('[data-testid="certificate-verify-link"]')
+                .attributes('href'),
+        ).toBe('/certificates/verify/VRF-9X4B2N7Q');
+        expect(wrapper.text()).toContain('LSI-2026-K7M4P9X2');
+        expect(wrapper.text()).toContain('VRF-9X4B2N7Q');
     });
 
     it('wires the Certificates button on Study/Index and renders Certificates & Learner Badges on Study/Certificates', () => {
@@ -78,15 +79,21 @@ describe('Course certificates and learner badges UI', () => {
             'utf8',
         );
 
-        expect(indexSource).toContain('data-testid="study-certificates-button"');
+        expect(indexSource).toContain(
+            'data-testid="study-certificates-button"',
+        );
         expect(indexSource).toContain('studyCertificates(');
         expect(indexSource).toContain('Course Certificate');
         expect(certPageSource).toContain('Certificates &amp; Learner Badges');
         expect(certPageSource).toContain('Course Learner Badges');
         expect(certPageSource).toContain('<CertificatePreview');
-        expect(certPageSource).toContain('data-testid="certificate-preview-dialog"');
+        expect(certPageSource).toContain(
+            'data-testid="certificate-preview-dialog"',
+        );
         expect(certPageSource).toContain('overflow-hidden');
         expect(certPageSource).not.toContain('overflow-y-auto');
+        expect(certPageSource).not.toContain('template_image_url');
+        expect(certPageSource).toContain('cert.render_url');
     });
 
     it('renders LessonIntroModal with objectives and emits continue when clicked', async () => {
@@ -110,7 +117,9 @@ describe('Course certificates and learner badges UI', () => {
         expect(wrapper.text()).toContain('Read binary place values.');
         expect(wrapper.text()).toContain('Start lesson');
 
-        await wrapper.find('[data-testid="lesson-intro-continue"]').trigger('click');
+        await wrapper
+            .find('[data-testid="lesson-intro-continue"]')
+            .trigger('click');
         expect(wrapper.emitted('continue')).toHaveLength(1);
     });
 });

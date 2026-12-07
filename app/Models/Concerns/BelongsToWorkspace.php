@@ -84,6 +84,7 @@ trait BelongsToWorkspace
                 'study_sessions',
                 'study_review_logs',
                 'study_daily_awards',
+                'course_certificates',
             ], true);
 
             // Importers and tests may provide only the legacy creator. Resolve

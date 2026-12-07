@@ -278,13 +278,16 @@ onBeforeUnmount(() => {
                             class="surface-card group flex flex-col justify-between overflow-hidden transition-[border-color,transform] duration-150 hover:border-foreground/20"
                         >
                             <div
-                                class="relative aspect-[16/10] w-full overflow-hidden border-b border-border/50 bg-muted/40"
+                                class="relative aspect-[16/10] w-full overflow-hidden border-b border-border/50 bg-zinc-950 select-none"
+                                @contextmenu.prevent
+                                @dragstart.prevent
                             >
                                 <img
-                                    v-if="cert.template_image_url"
-                                    :src="cert.template_image_url"
-                                    :alt="cert.course_name"
-                                    class="h-full w-full object-cover"
+                                    v-if="isCertificatePreviewable(cert)"
+                                    :src="cert.render_url"
+                                    :alt="`${cert.course_name} certificate`"
+                                    draggable="false"
+                                    class="pointer-events-none h-full w-full object-cover select-none"
                                 />
                                 <div
                                     v-else
@@ -298,7 +301,13 @@ onBeforeUnmount(() => {
                                     </p>
                                 </div>
                                 <div
-                                    class="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-1.5"
+                                    class="absolute inset-0 z-10 cursor-default"
+                                    aria-hidden="true"
+                                    @contextmenu.prevent
+                                    @dragstart.prevent
+                                ></div>
+                                <div
+                                    class="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-start justify-between gap-1.5"
                                 >
                                     <span
                                         class="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[10px] font-semibold text-white shadow-xs sm:text-[11px]"
@@ -360,6 +369,12 @@ onBeforeUnmount(() => {
                                         class="mt-1 font-mono text-[11px] text-muted-foreground"
                                     >
                                         ID: {{ cert.certificate_code }}
+                                    </p>
+                                    <p
+                                        v-if="cert.verification_code"
+                                        class="mt-0.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-400"
+                                    >
+                                        Verify: {{ cert.verification_code }}
                                     </p>
                                 </div>
 
