@@ -761,25 +761,64 @@ const courseInitials = (name: string): string =>
                                             aria-hidden="true"
                                         />
                                     </div>
-                                    <span
-                                        v-if="course.progress >= 100"
-                                        class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs"
+                                    <div
+                                        class="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-1.5"
                                     >
-                                        <CheckCircle2 class="h-3 w-3" />
-                                        Certified
-                                    </span>
-                                    <span
-                                        v-else-if="course.progress > 0"
-                                        class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-card/95 px-2.5 py-1 text-[11px] font-semibold text-brand tabular-nums shadow-xs backdrop-blur-xs"
-                                    >
-                                        In progress · {{ course.progress }}%
-                                    </span>
-                                    <span
-                                        v-else
-                                        class="absolute top-3 left-3 inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 backdrop-blur-xs dark:bg-emerald-950/80 dark:text-emerald-300"
-                                    >
-                                        Available
-                                    </span>
+                                        <span
+                                            v-if="course.progress >= 100"
+                                            class="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[10px] font-semibold text-white shadow-xs sm:text-[11px]"
+                                        >
+                                            <CheckCircle2 class="h-3 w-3" />
+                                            {{
+                                                (course.certificateStatus ??
+                                                    'enabled') === 'enabled'
+                                                    ? 'Certified'
+                                                    : 'Completed'
+                                            }}
+                                        </span>
+                                        <span
+                                            v-else-if="course.progress > 0"
+                                            class="inline-flex items-center gap-1 rounded-full bg-card/95 px-2.5 py-1 text-[10px] font-semibold text-brand tabular-nums shadow-xs backdrop-blur-xs sm:text-[11px]"
+                                        >
+                                            In progress · {{ course.progress }}%
+                                        </span>
+                                        <span
+                                            v-else
+                                            class="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-semibold text-emerald-800 backdrop-blur-xs sm:text-[11px] dark:bg-emerald-950/80 dark:text-emerald-300"
+                                        >
+                                            Available
+                                        </span>
+
+                                        <span
+                                            v-if="
+                                                course.certificateStatus ===
+                                                'coming_soon'
+                                            "
+                                            data-testid="course-card-certificate-badge"
+                                            class="ml-auto inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-1 text-[10px] font-semibold text-amber-800 backdrop-blur-xs sm:text-[11px] dark:bg-amber-950/80 dark:text-amber-300"
+                                        >
+                                            <Clock class="h-3 w-3" />
+                                            Cert · Coming soon
+                                        </span>
+                                        <span
+                                            v-else-if="
+                                                course.certificateStatus ===
+                                                'disabled'
+                                            "
+                                            data-testid="course-card-certificate-badge"
+                                            class="ml-auto inline-flex items-center rounded-full border border-border/60 bg-card/90 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur-xs sm:text-[11px]"
+                                        >
+                                            Cert disabled
+                                        </span>
+                                        <span
+                                            v-else
+                                            data-testid="course-card-certificate-badge"
+                                            class="ml-auto inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-card/90 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 shadow-xs backdrop-blur-xs sm:text-[11px] dark:text-emerald-300"
+                                        >
+                                            <Award class="h-3 w-3" />
+                                            Certificate
+                                        </span>
+                                    </div>
                                 </Link>
 
                                 <div class="p-5">
