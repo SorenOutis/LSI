@@ -137,6 +137,7 @@ class CourseCertificateService
             'course_id' => (int) $certificate->course_id,
             'course_name' => $courseName,
             'course_description' => $course?->description,
+            'certificate_status' => $course?->certificateStatus() ?? Course::CERTIFICATE_ENABLED,
             'total_lessons' => (int) ($meta['total_lessons'] ?? $course?->total_lessons ?? 0),
             'template_image_url' => $course?->certificate_template_image_url,
             'config' => $course !== null

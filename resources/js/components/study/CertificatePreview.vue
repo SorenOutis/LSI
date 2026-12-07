@@ -21,6 +21,7 @@ export interface CertificateRecord {
     course_id: number;
     course_name: string;
     course_description: string | null;
+    certificate_status?: 'enabled' | 'coming_soon' | 'disabled';
     total_lessons: number;
     template_image_url: string | null;
     config: CertificateConfig;
