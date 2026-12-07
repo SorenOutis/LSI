@@ -69,6 +69,9 @@ class ManageLessonTool extends PendingWriteTool implements Tool
         $objectives = $this->stringList($request['objectives'] ?? []);
         $keyTakeaways = $this->stringList($request['key_takeaways'] ?? []);
         $estimatedMinutes = $this->estimatedMinutes($request['estimated_minutes'] ?? null);
+        $isPublished = array_key_exists('is_published', $request->all())
+            ? (bool) $request['is_published']
+            : true;
         $diagrams = $this->parseDiagrams($request['diagrams'] ?? null);
 
         if (is_string($diagrams)) {
@@ -92,6 +95,7 @@ class ManageLessonTool extends PendingWriteTool implements Tool
             ['field' => 'Key takeaways', 'before' => null, 'after' => $this->listPreview($keyTakeaways)],
             ['field' => 'Estimated minutes', 'before' => null, 'after' => $estimatedMinutes !== null ? (string) $estimatedMinutes : 'None'],
             ['field' => 'Video URL', 'before' => null, 'after' => $videoUrl !== '' ? $videoUrl : 'None'],
+            ['field' => 'Published', 'before' => null, 'after' => $isPublished ? 'Yes' : 'No (hidden)'],
             ['field' => 'Sort order', 'before' => null, 'after' => (string) $sortOrder],
         ];
 
@@ -113,6 +117,7 @@ class ManageLessonTool extends PendingWriteTool implements Tool
                     'key_takeaways' => $keyTakeaways,
                     'estimated_minutes' => $estimatedMinutes,
                     'video_url' => $videoUrl !== '' ? $videoUrl : null,
+                    'is_published' => $isPublished,
                     'sort_order' => $sortOrder,
                 ],
                 'diagrams' => $diagrams,
@@ -190,6 +195,18 @@ class ManageLessonTool extends PendingWriteTool implements Tool
             if ($estimatedMinutes !== $lesson->estimated_minutes) {
                 $changes['estimated_minutes'] = $estimatedMinutes;
                 $preview[] = ['field' => 'Estimated minutes', 'before' => $lesson->estimated_minutes !== null ? (string) $lesson->estimated_minutes : 'None', 'after' => $estimatedMinutes !== null ? (string) $estimatedMinutes : 'None'];
+            }
+        }
+
+        if (array_key_exists('is_published', $request->all())) {
+            $newPublished = (bool) $request['is_published'];
+            if ($newPublished !== (bool) ($lesson->is_published ?? true)) {
+                $changes['is_published'] = $newPublished;
+                $preview[] = [
+                    'field' => 'Published',
+                    'before' => ($lesson->is_published ?? true) ? 'Yes' : 'No (hidden)',
+                    'after' => $newPublished ? 'Yes' : 'No (hidden)',
+                ];
             }
         }
 
@@ -470,6 +487,7 @@ class ManageLessonTool extends PendingWriteTool implements Tool
             'key_takeaways' => $schema->array()->items($schema->string())->description('3–5 recap points shown at the end of the lesson. Optional but expected on new lessons.'),
             'estimated_minutes' => $schema->integer()->description('Estimated minutes for the whole lesson (usually 10–20). Optional but expected on new lessons.'),
             'video_url' => $schema->string()->description('Optional video URL. Pass an empty string to clear it on update.'),
+            'is_published' => $schema->boolean()->description('Whether students can see this lesson (defaults to true; set false to disable/hide the lesson).'),
             'sort_order' => $schema->integer()->description('Position within the module (defaults to the end on create).'),
             'diagrams' => $schema->array()->items(
                 $schema->object([

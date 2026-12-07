@@ -8,6 +8,7 @@ use App\Ai\Tools\ActivityTasksAdminTool;
 use App\Ai\Tools\AdminGradesTool;
 use App\Ai\Tools\AiActionLogTool;
 use App\Ai\Tools\AnnouncementsAdminTool;
+use App\Ai\Tools\AssignCoursesToSectionsTool;
 use App\Ai\Tools\AssignmentsAdminTool;
 use App\Ai\Tools\AtRiskStudentsTool;
 use App\Ai\Tools\AwardStudentXpTool;
@@ -41,6 +42,8 @@ use App\Ai\Tools\LeaderboardTool;
 use App\Ai\Tools\LearningMaterialsAdminTool;
 use App\Ai\Tools\ListWorkspacesTool;
 use App\Ai\Tools\ManageBadgesRewardsTool;
+use App\Ai\Tools\ManageCourseCertificateTool;
+use App\Ai\Tools\ManageCourseModuleTool;
 use App\Ai\Tools\ManageExamBlocksTool;
 use App\Ai\Tools\ManageLessonQuizTool;
 use App\Ai\Tools\ManageLessonTool;
@@ -139,6 +142,9 @@ final class ToolRegistry
         'create_course' => ['class' => CreateCourseTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::COURSES]],
         'update_course' => ['class' => UpdateCourseTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::COURSES]],
         'delete_course' => ['class' => DeleteCourseTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::COURSES]],
+        'manage_course_module' => ['class' => ManageCourseModuleTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::COURSES, AdminAssistantIntent::LESSONS]],
+        'assign_courses_to_sections' => ['class' => AssignCoursesToSectionsTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::COURSES, AdminAssistantIntent::SECTIONS]],
+        'manage_course_certificate' => ['class' => ManageCourseCertificateTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::COURSES]],
         'post_announcement' => ['class' => PostAnnouncementTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::ANNOUNCEMENTS]],
         'update_announcement' => ['class' => UpdateAnnouncementTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::ANNOUNCEMENTS]],
         'delete_announcement' => ['class' => DeleteAnnouncementTool::class, 'write' => true, 'intents' => [AdminAssistantIntent::ANNOUNCEMENTS]],

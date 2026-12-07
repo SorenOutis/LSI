@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Ai\Tools;
+
+use App\Models\Course;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
+use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Tools\Request;
+use Stringable;
+
+class ManageCourseCertificateTool extends PendingWriteTool implements Tool
+{
+    public function name(): string
+    {
+        return 'manage_course_certificate';
+    }
+
+    public function description(): Stringable|string
+    {
+        return 'Prepare updates to a course’s learner badge metadata (learner_badge_name, learner_badge_description) and certificate text overlay settings (name_x, name_y, name_color, name_size, show_date, date_y, show_code) for human review. Never writes directly; stages an approval card.';
+    }
+
+    public function handle(Request $request): Stringable|string
+    {
+        if ($error = $this->adminError()) {
+            return $error;
+        }
+
+        $workspaceId = $this->workspaceId();
+        $courseId = (int) ($request['course_id'] ?? 0);
+
+        $course = Course::query()
+            ->withoutGlobalScope('workspace')
+            ->where('workspace_id', $workspaceId)
+            ->whereKey($courseId)
+            ->first();
+
+        if (! $course) {
+            return "Error: course #{$courseId} not found in this workspace. Check courses_admin for valid course IDs.";
+        }
+
+        $all = $request->all();
+        $changes = [];
+        $preview = [
+            ['field' => 'Course', 'before' => "{$course->name} (#{$course->id})", 'after' => null],
+        ];
+
+        if (array_key_exists('learner_badge_name', $all)) {
+            $badgeName = Str::limit(trim((string) $all['learner_badge_name']), 160, '') ?: null;
+            if ($badgeName !== $course->learner_badge_name) {
+                $changes['learner_badge_name'] = $badgeName;
+                $preview[] = ['field' => 'Learner Badge Name', 'before' => $course->learner_badge_name ?? 'None', 'after' => $badgeName ?? 'None'];
+            }
+        }
+
+        if (array_key_exists('learner_badge_description', $all)) {
+            $badgeDesc = Str::limit(trim((string) $all['learner_badge_description']), 500, '') ?: null;
+            if ($badgeDesc !== $course->learner_badge_description) {
+                $changes['learner_badge_description'] = $badgeDesc;
+                $preview[] = ['field' => 'Learner Badge Description', 'before' => $course->learner_badge_description ?? 'None', 'after' => $badgeDesc ?? 'None'];
+            }
+        }
+
+        $currentConfig = $course->normalizedCertificateConfig();
+        $nextConfig = $currentConfig;
+
+        if (array_key_exists('name_x', $all)) {
+            $nextConfig['name_x'] = max(10, min(90, (int) $all['name_x']));
+        }
+        if (array_key_exists('name_y', $all)) {
+            $nextConfig['name_y'] = max(10, min(90, (int) $all['name_y']));
+        }
+        if (array_key_exists('name_color', $all)) {
+            $color = trim((string) $all['name_color']);
+            if (preg_match('/^#[0-9a-fA-F]{3,8}$/', $color) === 1) {
+                $nextConfig['name_color'] = $color;
+            }
+        }
+        if (array_key_exists('name_size', $all)) {
+            $size = trim((string) $all['name_size']);
+            if (in_array($size, ['sm', 'md', 'lg', 'xl'], true)) {
+                $nextConfig['name_size'] = $size;
+            }
+        }
+        if (array_key_exists('show_date', $all)) {
+            $nextConfig['show_date'] = (bool) $all['show_date'];
+        }
+        if (array_key_exists('date_y', $all)) {
+            $nextConfig['date_y'] = max(15, min(95, (int) $all['date_y']));
+        }
+        if (array_key_exists('show_code', $all)) {
+            $nextConfig['show_code'] = (bool) $all['show_code'];
+        }
+
+        if ($nextConfig !== $currentConfig) {
+            $changes['certificate_config'] = $nextConfig;
+            $preview[] = [
+                'field' => 'Certificate Overlay',
+                'before' => "pos ({$currentConfig['name_x']}%, {$currentConfig['name_y']}%), {$currentConfig['name_size']}, {$currentConfig['name_color']}",
+                'after' => "pos ({$nextConfig['name_x']}%, {$nextConfig['name_y']}%), {$nextConfig['name_size']}, {$nextConfig['name_color']}",
+            ];
+        }
+
+        if ($changes === []) {
+            return "No certificate or learner badge changes were specified for course \"{$course->name}\" (#{$course->id}).";
+        }
+
+        return $this->stageAction(
+            'manage_course_certificate',
+            'Update course certificate & badge',
+            "Update certificate and learner badge settings for \"{$course->name}\" (#{$course->id}).",
+            [
+                'course_id' => $course->id,
+                'changes' => $changes,
+                'expected_updated_at' => $course->updated_at?->toJSON(),
+            ],
+            $preview,
+        );
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'course_id' => $schema->integer()->description('Target course ID.')->required(),
+            'learner_badge_name' => $schema->string()->description('Optional learner badge title awarded upon 100% course completion.'),
+            'learner_badge_description' => $schema->string()->description('Optional short description of the learner badge.'),
+            'name_x' => $schema->integer()->description('Horizontal position % for student name on certificate (10-90).'),
+            'name_y' => $schema->integer()->description('Vertical position % for student name on certificate (10-90).'),
+            'name_color' => $schema->string()->description('Hex colour for student name text (e.g. #0f172a).'),
+            'name_size' => $schema->string()->description('Student name size preset: sm, md, lg, or xl.'),
+            'show_date' => $schema->boolean()->description('Whether to render the completion date on the certificate.'),
+            'date_y' => $schema->integer()->description('Vertical position % for completion date (15-95).'),
+            'show_code' => $schema->boolean()->description('Whether to render the verification code on the certificate.'),
+        ];
+    }
+}

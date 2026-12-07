@@ -31,8 +31,12 @@ class LessonsTool implements Tool
         }
 
         $courses = $user->courses()
-            ->with(['modules' => fn ($query) => $query->orderBy('sort_order'), 'modules.lessons'])
+            ->with([
+                'modules' => fn ($query) => $query->orderBy('sort_order'),
+                'modules.lessons' => fn ($query) => $query->when(! $user->is_admin, fn ($q) => $q->published())->orderBy('sort_order'),
+            ])
             ->get()
+            ->filter(fn (Course $course): bool => $course->isVisibleTo($user))
             ->map(function (Course $course) use ($user) {
                 $lessons = $course->modules->flatMap->lessons->values();
 

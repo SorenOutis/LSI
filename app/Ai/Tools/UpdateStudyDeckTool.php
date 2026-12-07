@@ -145,6 +145,35 @@ class UpdateStudyDeckTool extends PendingWriteTool implements Tool
             }
         }
 
+        if (array_key_exists('explain_with_echo', $allRequest)) {
+            $newExplain = (bool) $allRequest['explain_with_echo'];
+            if ($newExplain !== (bool) ($deck->explain_with_echo ?? true)) {
+                $updates['explain_with_echo'] = $newExplain;
+                $preview[] = [
+                    'field' => 'Explain with Echo',
+                    'before' => ($deck->explain_with_echo ?? true) ? 'Enabled' : 'Disabled',
+                    'after' => $newExplain ? 'Enabled' : 'Disabled',
+                ];
+            }
+        }
+
+        if (array_key_exists('practice_xp', $allRequest)) {
+            $newXp = min(500, max(0, (int) $allRequest['practice_xp']));
+            if ($newXp !== (int) ($deck->practice_xp ?? 0)) {
+                $updates['practice_xp'] = $newXp;
+                $preview[] = ['field' => 'Practice XP', 'before' => (int) ($deck->practice_xp ?? 0), 'after' => $newXp];
+            }
+        }
+
+        if (array_key_exists('sync_lesson', $allRequest) && isset($updates['status']) && $deck->source_lesson_id !== null) {
+            $syncLesson = (bool) $allRequest['sync_lesson'];
+            if ($syncLesson) {
+                $updates['sync_lesson'] = true;
+                $targetLessonState = $updates['status'] === 'published' ? 'Enabled' : 'Disabled';
+                $preview[] = ['field' => 'Linked Lesson', 'before' => null, 'after' => $targetLessonState];
+            }
+        }
+
         if (array_key_exists('cards', $allRequest) && is_array($allRequest['cards'])) {
             $normalizedCards = StudyDeckDraftPresenter::normalizeCards($allRequest['cards'], 100);
             if ($normalizedCards === []) {
@@ -197,6 +226,9 @@ class UpdateStudyDeckTool extends PendingWriteTool implements Tool
             'section_ids' => $schema->array()->items($schema->integer())->description('Optional complete list of target section IDs (empty array = all workspace sections).'),
             'new_cards_per_day' => $schema->integer()->description('Optional daily new cards cap (1-200).'),
             'reviews_per_day' => $schema->integer()->description('Optional daily reviews cap (5-500).'),
+            'explain_with_echo' => $schema->boolean()->description('Optional toggle for the inline "Explain with Echo" student helper.'),
+            'practice_xp' => $schema->integer()->description('Optional one-time practice XP reward (0-500).'),
+            'sync_lesson' => $schema->boolean()->description('When changing status to published or draft/archived, pass true to also enable or disable the deck’s linked course lesson.'),
             'cards' => $schema->array()->items(
                 $schema->object([
                     'id' => $schema->integer()->description('Existing card ID to preserve student review history when editing in place.'),

@@ -59,7 +59,10 @@ class StudyDecksAdminTool implements Tool
         $query = StudyDeck::query()
             ->withoutGlobalScope('workspace')
             ->where('workspace_id', $workspaceId)
-            ->with(['sections' => fn ($q) => $q->withoutGlobalScope('workspace')->select(['sections.id', 'sections.name'])])
+            ->with([
+                'sections' => fn ($q) => $q->withoutGlobalScope('workspace')->select(['sections.id', 'sections.name']),
+                'sourceLesson.module.course.sections' => fn ($q) => $q->withoutGlobalScope('workspace')->select(['sections.id', 'sections.name']),
+            ])
             ->withCount('cards')
             ->withCount([
                 'cards as practice_cards_count' => fn ($q) => $q->whereIn('type', StudyDeckDraftPresenter::PRACTICE_TYPES),
@@ -77,21 +80,30 @@ class StudyDecksAdminTool implements Tool
             ->latest('updated_at')
             ->limit($limit)
             ->get()
-            ->map(fn (StudyDeck $deck): array => [
-                'id' => $deck->id,
-                'title' => $deck->title,
-                'subject' => $deck->subject ?: 'General',
-                'status' => $deck->status instanceof StudyDeckStatus ? $deck->status->value : (string) $deck->status,
-                'source_type' => $deck->source_type ?: 'manual',
-                'cards_count' => (int) $deck->cards_count,
-                'practice_cards_count' => (int) $deck->practice_cards_count,
-                'new_cards_per_day' => (int) $deck->new_cards_per_day,
-                'reviews_per_day' => (int) $deck->reviews_per_day,
-                'sections' => $deck->sections->isEmpty()
-                    ? ['All sections']
-                    : $deck->sections->pluck('name')->values()->all(),
-                'editor_url' => "/admin/study-decks/{$deck->id}/edit",
-            ])
+            ->map(function (StudyDeck $deck): array {
+                $lesson = $deck->sourceLesson;
+                $course = $lesson?->module?->course;
+                $courseSections = $course?->sections->pluck('name')->values()->all() ?? [];
+
+                return [
+                    'id' => $deck->id,
+                    'title' => $deck->title,
+                    'subject' => $deck->subject ?: 'General',
+                    'status' => $deck->status instanceof StudyDeckStatus ? $deck->status->value : (string) $deck->status,
+                    'source_type' => $deck->source_type ?: 'manual',
+                    'course_name' => $course?->name,
+                    'linked_lesson_title' => $lesson?->title,
+                    'linked_lesson_published' => $lesson !== null ? (bool) ($lesson->is_published ?? true) : null,
+                    'cards_count' => (int) $deck->cards_count,
+                    'practice_cards_count' => (int) $deck->practice_cards_count,
+                    'new_cards_per_day' => (int) $deck->new_cards_per_day,
+                    'reviews_per_day' => (int) $deck->reviews_per_day,
+                    'sections' => $deck->sections->isEmpty()
+                        ? ($courseSections !== [] ? $courseSections : ['All sections'])
+                        : $deck->sections->pluck('name')->values()->all(),
+                    'editor_url' => "/admin/study-decks/{$deck->id}/edit",
+                ];
+            })
             ->values()
             ->all();
 

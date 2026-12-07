@@ -79,6 +79,9 @@ class AiActionExecutor
             'create_course' => $this->prepareCreateCourse($action),
             'update_course' => $this->prepareUpdateCourse($action),
             'delete_course' => $this->prepareDeleteCourse($action),
+            'manage_course_module' => $this->prepareManageCourseModule($action),
+            'assign_courses_to_sections' => $this->prepareAssignCoursesToSections($action),
+            'manage_course_certificate' => $this->prepareManageCourseCertificate($action),
             'post_announcement' => $this->preparePostAnnouncement($action),
             'update_announcement' => $this->prepareUpdateAnnouncement($action),
             'delete_announcement' => $this->prepareDeleteAnnouncement($action),
@@ -1016,6 +1019,150 @@ class AiActionExecutor
     }
 
     /** @return Closure(): string */
+    private function prepareManageCourseModule(PendingAiAction $action): Closure
+    {
+        $payload = $action->payload;
+
+        return function () use ($action, $payload): string {
+            $operation = (string) ($payload['operation'] ?? '');
+
+            if ($operation === 'create') {
+                $attributes = $payload['attributes'] ?? [];
+
+                /** @var Course $course */
+                $course = $this->lockWorkspaceRecord(Course::class, (int) $attributes['course_id'], $action, 'The course no longer exists in this workspace.');
+
+                $module = CourseModule::query()->create([
+                    'workspace_id' => $action->workspace_id,
+                    'admin_id' => $action->user_id,
+                    'course_id' => $course->id,
+                    'title' => (string) $attributes['title'],
+                    'description' => $attributes['description'] ?? null,
+                    'sort_order' => (int) ($attributes['sort_order'] ?? 0),
+                ]);
+
+                return "Module \"{$module->title}\" (ID {$module->id}) created in course \"{$course->name}\".";
+            }
+
+            /** @var CourseModule $module */
+            $module = $this->lockWorkspaceRecord(CourseModule::class, (int) ($payload['module_id'] ?? 0), $action, 'The course module no longer exists in this workspace.');
+            $this->assertUnchanged($module, $payload['expected_updated_at'] ?? null);
+
+            if ($operation === 'delete') {
+                $title = $module->title;
+                $id = $module->id;
+                $module->delete();
+
+                return "Module \"{$title}\" (ID {$id}) deleted.";
+            }
+
+            $changes = is_array($payload['changes'] ?? null) ? $payload['changes'] : [];
+            foreach (['title', 'description', 'sort_order'] as $field) {
+                if (array_key_exists($field, $changes)) {
+                    $module->{$field} = $changes[$field];
+                }
+            }
+            $module->save();
+
+            return "Module \"{$module->title}\" (ID {$module->id}) updated.";
+        };
+    }
+
+    /** @return Closure(): string */
+    private function prepareAssignCoursesToSections(PendingAiAction $action): Closure
+    {
+        $payload = $action->payload;
+
+        return function () use ($action, $payload): string {
+            $courseIds = collect((array) ($payload['course_ids'] ?? []))
+                ->map(static fn ($id): int => (int) $id)
+                ->filter(static fn (int $id): bool => $id > 0)
+                ->unique()
+                ->values()
+                ->all();
+
+            $courses = Course::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $action->workspace_id)
+                ->whereIn('id', $courseIds)
+                ->lockForUpdate()
+                ->get();
+
+            if ($courses->isEmpty()) {
+                throw new PendingAiActionException('None of the target courses exist in this workspace anymore.', 404);
+            }
+
+            $mode = (string) ($payload['mode'] ?? 'replace');
+            $hasSections = array_key_exists('section_ids', $payload) && $payload['section_ids'] !== null;
+            $validSectionIds = [];
+
+            if ($hasSections) {
+                $rawIds = collect((array) $payload['section_ids'])
+                    ->map(static fn ($id): int => (int) $id)
+                    ->filter(static fn (int $id): bool => $id > 0)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                $validSectionIds = $rawIds !== []
+                    ? Section::query()
+                        ->withoutGlobalScope('workspace')
+                        ->where('workspace_id', $action->workspace_id)
+                        ->whereIn('id', $rawIds)
+                        ->pluck('id')
+                        ->map(static fn ($id): int => (int) $id)
+                        ->values()
+                        ->all()
+                    : [];
+            }
+
+            $hasPublished = array_key_exists('is_published', $payload) && $payload['is_published'] !== null;
+            $isPublished = $hasPublished ? (bool) $payload['is_published'] : null;
+
+            foreach ($courses as $course) {
+                if ($hasPublished && $isPublished !== null) {
+                    $course->is_published = $isPublished;
+                    $course->save();
+                }
+
+                if ($hasSections) {
+                    if ($mode === 'add') {
+                        $course->sections()->syncWithoutDetaching($validSectionIds);
+                    } elseif ($mode === 'remove') {
+                        $course->sections()->detach($validSectionIds);
+                    } else {
+                        $course->sections()->sync($validSectionIds);
+                    }
+                }
+            }
+
+            return 'Updated visibility for '.$courses->count().' course'.($courses->count() === 1 ? '' : 's').'.';
+        };
+    }
+
+    /** @return Closure(): string */
+    private function prepareManageCourseCertificate(PendingAiAction $action): Closure
+    {
+        $payload = $action->payload;
+
+        return function () use ($action, $payload): string {
+            /** @var Course $course */
+            $course = $this->lockWorkspaceRecord(Course::class, (int) ($payload['course_id'] ?? 0), $action, 'The course no longer exists in this workspace.');
+            $this->assertUnchanged($course, $payload['expected_updated_at'] ?? null);
+
+            $changes = is_array($payload['changes'] ?? null) ? $payload['changes'] : [];
+            foreach (['learner_badge_name', 'learner_badge_description', 'certificate_config'] as $field) {
+                if (array_key_exists($field, $changes)) {
+                    $course->{$field} = $changes[$field];
+                }
+            }
+            $course->save();
+
+            return "Updated certificate and learner badge settings for \"{$course->name}\" (ID {$course->id}).";
+        };
+    }
+
+    /** @return Closure(): string */
     private function prepareDeleteCourse(PendingAiAction $action): Closure
     {
         $payload = $action->payload;
@@ -1801,6 +1948,7 @@ class AiActionExecutor
                     'key_takeaways' => $attributes['key_takeaways'] ?? null,
                     'estimated_minutes' => $attributes['estimated_minutes'] ?? null,
                     'video_url' => $attributes['video_url'] ?? null,
+                    'is_published' => array_key_exists('is_published', $attributes) ? (bool) $attributes['is_published'] : true,
                     'sort_order' => (int) ($attributes['sort_order'] ?? 0),
                 ]);
 
@@ -1834,7 +1982,7 @@ class AiActionExecutor
                 }
             }
 
-            foreach (['title', 'content', 'objectives', 'key_takeaways', 'estimated_minutes', 'video_url', 'sort_order'] as $field) {
+            foreach (['title', 'content', 'objectives', 'key_takeaways', 'estimated_minutes', 'video_url', 'is_published', 'sort_order'] as $field) {
                 if (array_key_exists($field, $changes)) {
                     $lesson->{$field} = $changes[$field];
                 }
@@ -2026,8 +2174,20 @@ class AiActionExecutor
             if (array_key_exists('reviews_per_day', $changes)) {
                 $deck->reviews_per_day = min(500, max(5, (int) $changes['reviews_per_day']));
             }
+            if (array_key_exists('explain_with_echo', $changes)) {
+                $deck->explain_with_echo = (bool) $changes['explain_with_echo'];
+            }
+            if (array_key_exists('practice_xp', $changes)) {
+                $deck->practice_xp = min(500, max(0, (int) $changes['practice_xp']));
+            }
 
             $deck->save();
+
+            if (! empty($changes['sync_lesson']) && array_key_exists('status', $changes) && $deck->sourceLesson !== null) {
+                $deck->sourceLesson->forceFill([
+                    'is_published' => $deck->status === StudyDeckStatus::Published,
+                ])->save();
+            }
 
             if (array_key_exists('section_ids', $changes) && is_array($changes['section_ids'])) {
                 $validSectionIds = Section::query()
