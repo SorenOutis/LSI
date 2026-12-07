@@ -30,6 +30,14 @@ class CourseForm
                     ->default(true)
                     ->helperText('Turn off to hide this entire course from the student Study Hub without deleting it.')
                     ->columnSpanFull(),
+                Select::make('sections')
+                    ->relationship('sections', 'name')
+                    ->label('Visible to sections')
+                    ->multiple()
+                    ->preload()
+                    ->searchable()
+                    ->helperText('Students in these sections can access this course. Leave empty to make it available to every student in this workspace.')
+                    ->columnSpanFull(),
                 Textarea::make('description')
                     ->maxLength(65535)
                     ->columnSpanFull(),

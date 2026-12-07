@@ -126,3 +126,48 @@ it('syncs linked lesson visibility when unpublishing or publishing a study deck 
     expect($deck->fresh()->status)->toBe(StudyDeckStatus::Published)
         ->and($lesson->fresh()->is_published)->toBeTrue();
 });
+
+it('restricts course visibility to assigned sections when sections are selected on a course', function (): void {
+    $workspace = Workspace::factory()->create();
+    $season = Season::factory()->active()->create(['workspace_id' => $workspace->id]);
+    $sectionA = Section::factory()->forSeason($season)->create(['workspace_id' => $workspace->id, 'name' => 'Section A']);
+    $sectionB = Section::factory()->forSeason($season)->create(['workspace_id' => $workspace->id, 'name' => 'Section B']);
+
+    $studentA = User::factory()->create(['current_workspace_id' => $workspace->id]);
+    $studentA->workspaces()->attach($workspace->id, ['role' => Workspace::ROLE_STUDENT]);
+    $studentA->sections()->attach($sectionA->id, ['season_id' => $season->id]);
+
+    $studentB = User::factory()->create(['current_workspace_id' => $workspace->id]);
+    $studentB->workspaces()->attach($workspace->id, ['role' => Workspace::ROLE_STUDENT]);
+    $studentB->sections()->attach($sectionB->id, ['season_id' => $season->id]);
+
+    $course = Course::factory()->forWorkspace($workspace)->create(['is_published' => true, 'name' => 'Section A Only Course']);
+    $module = CourseModule::factory()->forCourse($course)->create(['workspace_id' => $workspace->id]);
+    Lesson::factory()->forModule($module)->create(['workspace_id' => $workspace->id, 'is_published' => true]);
+
+    $course->sections()->sync([$sectionA->id]);
+
+    $this->withoutVite();
+
+    // Student in Section A sees the course on /study and can open it.
+    $this->actingAs($studentA)
+        ->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('courses', 1)
+            ->where('courses.0.name', 'Section A Only Course'));
+
+    $this->actingAs($studentA)
+        ->get(route('courses.show', $course))
+        ->assertOk();
+
+    // Student in Section B does not see the course on /study and gets 403 on direct access.
+    $this->actingAs($studentB)
+        ->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('courses', 0));
+
+    $this->actingAs($studentB)
+        ->get(route('courses.show', $course))
+        ->assertForbidden();
+});

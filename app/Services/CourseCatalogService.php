@@ -44,6 +44,14 @@ class CourseCatalogService
             return $enrolledIds->map(fn ($id): int => (int) $id)->unique()->values();
         }
 
+        $sectionCourseIds = $sectionIds !== []
+            ? Course::query()
+                ->whereIn('courses.workspace_id', $workspaceIds)
+                ->where('courses.is_published', true)
+                ->whereHas('sections', fn ($query) => $query->whereIn('sections.id', $sectionIds))
+                ->pluck('courses.id')
+            : collect();
+
         $deckCourseIds = StudyDeck::query()
             ->whereIn('study_decks.workspace_id', $workspaceIds)
             ->published()
@@ -57,6 +65,7 @@ class CourseCatalogService
             ->filter();
 
         return $enrolledIds
+            ->merge($sectionCourseIds)
             ->merge($deckCourseIds)
             ->map(fn ($id): int => (int) $id)
             ->unique()

@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToWorkspace;
 use App\Support\PublicFileUrl;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Course extends Model
 {
@@ -101,9 +102,19 @@ class Course extends Model
     }
 
     /**
-     * Whether a student may open this course. Direct enrollment counts, as
-     * does a published source deck visible within the course's workspace — either
-     * through a section share or because the deck is open to that workspace.
+     * Sections explicitly allowed to see this course. Empty means open to
+     * everyone in the workspace (subject to direct enrollment or published decks).
+     */
+    public function sections(): BelongsToMany
+    {
+        return $this->belongsToMany(Section::class, 'course_section')->withTimestamps();
+    }
+
+    /**
+     * Whether a student may open this course. Direct enrollment counts; when
+     * sections are assigned to the course, only students in those sections (or
+     * directly enrolled) can see it. Otherwise, any published source deck
+     * visible within the course's workspace grants access.
      */
     public function isVisibleTo(User $user): bool
     {
@@ -120,6 +131,12 @@ class Course extends Model
         }
 
         $sectionIds = $user->sections()->pluck('sections.id')->all();
+
+        $assignedSectionIds = $this->sections()->pluck('sections.id')->all();
+
+        if ($assignedSectionIds !== []) {
+            return count(array_intersect($sectionIds, $assignedSectionIds)) > 0;
+        }
 
         return StudyDeck::query()
             ->where('study_decks.workspace_id', $this->workspace_id)
