@@ -20,12 +20,22 @@ it('seeds categorised study decks with cards and is safe to run twice', function
     $this->seed(StudyDeckSeeder::class);
     $this->seed(StudyDeckSeeder::class);
 
-    expect(StudyDeckCategory::withoutGlobalScopes()->count())->toBe(6)
-        ->and(StudyDeck::withoutGlobalScopes()->count())->toBe(8)
-        ->and(StudyCard::query()->count())->toBe(44)
-        ->and(Course::withoutGlobalScopes()->count())->toBe(1)
-        ->and(Course::withoutGlobalScopes()->first()?->total_lessons)->toBe(8)
-        ->and(Lesson::withoutGlobalScopes()->count())->toBe(8);
+    expect(StudyDeckCategory::withoutGlobalScopes()->count())->toBe(12)
+        ->and(StudyDeck::withoutGlobalScopes()->count())->toBe(48)
+        ->and(StudyCard::query()->count())->toBe(204)
+        ->and(Course::withoutGlobalScopes()->count())->toBe(4)
+        ->and(Lesson::withoutGlobalScopes()->count())->toBe(48);
+
+    expect(Course::withoutGlobalScopes()->orderBy('name')->pluck('name')->all())->toBe([
+        'AI & Machine Learning Foundations',
+        'Computer Science Foundations',
+        'Object-Oriented Programming & Design',
+        'Web Development Essentials',
+    ]);
+
+    foreach (Course::withoutGlobalScopes()->get() as $course) {
+        expect($course->total_lessons)->toBe(12);
+    }
 
     $this->actingAs($admin);
 
@@ -34,16 +44,7 @@ it('seeds categorised study decks with cards and is safe to run twice', function
         ->orderBy('title')
         ->get();
 
-    expect($decks->pluck('title')->all())->toBe([
-        'Big-O & Algorithm Analysis',
-        'Binary Numbers & Data Representation',
-        'Core Data Structures',
-        'Hashing, Encryption & Web Security',
-        'Operating Systems & Memory Hierarchy',
-        'SQL Joins & Indexes',
-        'Sorting Algorithms Deep Dive',
-        'The TCP/IP Journey',
-    ]);
+    expect($decks)->toHaveCount(48);
 
     foreach ($decks as $deck) {
         $content = (string) $deck->sourceLesson?->content;
@@ -97,8 +98,8 @@ it('shows the binary deck to every member of its workspace', function () {
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Study/Index')
-                ->has('decks', 8)
-                ->where('decks.0.title', 'Big-O & Algorithm Analysis')
+                ->has('decks', 48)
+                ->where('decks.0.title', 'Abstraction & Interfaces')
                 ->where('decks.0.sections', []));
     }
 
@@ -113,16 +114,21 @@ it('shows the binary deck to every member of its workspace', function () {
         ->assertInertia(fn ($page) => $page->has('decks', 0));
 });
 
-it('seeds only Computer Science Foundations in DatabaseSeeder and makes all seeded decks answerable in practice', function () {
+it('seeds all four 12-topic courses in DatabaseSeeder and makes all seeded decks answerable in practice', function () {
     $this->seed(DatabaseSeeder::class);
 
-    expect(Course::withoutGlobalScopes()->pluck('name')->all())
-        ->toBe(['Computer Science Foundations']);
+    expect(Course::withoutGlobalScopes()->orderBy('name')->pluck('name')->all())
+        ->toBe([
+            'AI & Machine Learning Foundations',
+            'Computer Science Foundations',
+            'Object-Oriented Programming & Design',
+            'Web Development Essentials',
+        ]);
 
     $practice = app(StudyPracticeService::class);
     $decks = StudyDeck::withoutGlobalScopes()->with('cards')->get();
 
-    expect($decks)->toHaveCount(8);
+    expect($decks)->toHaveCount(48);
 
     foreach ($decks as $deck) {
         expect($practice->answerableCount($deck))->toBe($deck->cards->count());

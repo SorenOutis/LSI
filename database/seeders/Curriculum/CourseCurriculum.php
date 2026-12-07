@@ -1,0 +1,128 @@
+<?php
+
+namespace Database\Seeders\Curriculum;
+
+use App\Enums\StudyCardType;
+
+abstract class CourseCurriculum
+{
+    /**
+     * @return array{name: string, description: string, module_title: string, module_description: string, learner_badge_name: string, learner_badge_description: string}
+     */
+    abstract public function course(): array;
+
+    /**
+     * @return list<array{name: string, slug: string, description: string, sort_order: int}>
+     */
+    abstract public function categories(): array;
+
+    /**
+     * @return list<array{
+     *     slug: string,
+     *     title: string,
+     *     lesson_title: string,
+     *     description: string,
+     *     subject: string,
+     *     category: string,
+     *     estimated_minutes: int,
+     *     lesson_minutes: int,
+     *     content: string,
+     *     objectives: list<string>,
+     *     key_takeaways: list<string>,
+     *     cards: list<array{
+     *         type: StudyCardType,
+     *         front: string,
+     *         back?: string,
+     *         options?: list<array{label: string, text: string, is_correct: bool}>,
+     *         answer_text?: string,
+     *         explanation?: string
+     *     }>
+     * }>
+     */
+    abstract public function topics(): array;
+
+    /**
+     * Build canonical lesson HTML with an embedded topic SVG figure.
+     *
+     * @param  list<array{heading: string, body: string, bullets?: list<string>}>  $sections
+     * @param  list<string>  $takeaways
+     */
+    protected function buildLessonHtml(
+        string $introHeading,
+        string $introParagraph,
+        string $imageSrc,
+        string $imageAlt,
+        string $imageCaption,
+        array $sections,
+        string $callout,
+        array $takeaways,
+    ): string {
+        $parts = [];
+        $parts[] = "<h2>{$introHeading}</h2>";
+        $parts[] = "<p>{$introParagraph}</p>";
+        $parts[] = "<figure>\n    <img src=\"{$imageSrc}\" alt=\"{$imageAlt}\" loading=\"lazy\">\n    <figcaption>{$imageCaption}</figcaption>\n</figure>";
+
+        foreach ($sections as $section) {
+            $parts[] = "<h2>{$section['heading']}</h2>";
+            $parts[] = "<p>{$section['body']}</p>";
+
+            if (! empty($section['bullets'])) {
+                $items = array_map(
+                    static fn (string $bullet): string => "    <li>{$bullet}</li>",
+                    $section['bullets'],
+                );
+                $parts[] = "<ul>\n".implode("\n", $items)."\n</ul>";
+            }
+        }
+
+        $parts[] = "<blockquote>{$callout}</blockquote>";
+
+        $takeawayItems = array_map(
+            static fn (string $point): string => "    <li>{$point}</li>",
+            $takeaways,
+        );
+        $parts[] = "<h2>Key takeaways</h2>\n<ul>\n".implode("\n", $takeawayItems)."\n</ul>";
+
+        return implode("\n\n", $parts);
+    }
+
+    /**
+     * @param  list<array{0: string, 1: string}>  $basicPairs
+     * @param  array{front: string, correct: string, distractors: list<string>, explanation: string}  $mcq
+     * @return list<array<string, mixed>>
+     */
+    protected function buildCards(array $basicPairs, array $mcq): array
+    {
+        $cards = [];
+
+        $options = [
+            ['label' => 'A', 'text' => $mcq['correct'], 'is_correct' => true],
+            ['label' => 'B', 'text' => $mcq['distractors'][0], 'is_correct' => false],
+            ['label' => 'C', 'text' => $mcq['distractors'][1], 'is_correct' => false],
+        ];
+
+        $cards[] = [
+            'type' => StudyCardType::Basic,
+            'front' => $basicPairs[0][0],
+            'back' => $basicPairs[0][1],
+        ];
+
+        $cards[] = [
+            'type' => StudyCardType::MultipleChoice,
+            'front' => $mcq['front'],
+            'options' => $options,
+            'answer_text' => 'A',
+            'explanation' => $mcq['explanation'],
+        ];
+
+        foreach (array_slice($basicPairs, 1) as [$front, $back]) {
+            $cards[] = [
+                'type' => StudyCardType::Basic,
+                'front' => $front,
+                'back' => $back,
+            ];
+        }
+
+        return $cards;
+    }
+}

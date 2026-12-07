@@ -13,6 +13,10 @@ use App\Models\StudyDeck;
 use App\Models\StudyDeckCategory;
 use App\Models\User;
 use App\Models\Workspace;
+use Database\Seeders\Curriculum\AiMachineLearningCurriculum;
+use Database\Seeders\Curriculum\CourseCurriculum;
+use Database\Seeders\Curriculum\OopDesignCurriculum;
+use Database\Seeders\Curriculum\WebDevelopmentCurriculum;
 use Illuminate\Database\Seeder;
 
 class StudyDeckSeeder extends Seeder
@@ -43,67 +47,194 @@ class StudyDeckSeeder extends Seeder
         $lessons = $this->seedLessons($course, $workspace, $owner);
 
         foreach ($this->deckDefinitions() as $definition) {
-            $lesson = $lessons[$definition['slug']];
+            $this->seedDeckForLesson($definition, $lessons[$definition['slug']], $categories, $workspace, $owner);
+        }
 
-            $deck = StudyDeck::withoutGlobalScopes()->firstOrCreate(
+        foreach ($this->additionalCurricula() as $curriculum) {
+            $this->seedCurriculum($curriculum, $categories, $workspace, $owner);
+        }
+    }
+
+    /**
+     * @return list<CourseCurriculum>
+     */
+    private function additionalCurricula(): array
+    {
+        return [
+            new WebDevelopmentCurriculum,
+            new AiMachineLearningCurriculum,
+            new OopDesignCurriculum,
+        ];
+    }
+
+    /**
+     * @param  array<string, StudyDeckCategory>  $categories
+     */
+    private function seedCurriculum(
+        CourseCurriculum $curriculum,
+        array &$categories,
+        Workspace $workspace,
+        User $owner,
+    ): void {
+        foreach ($curriculum->categories() as $catDef) {
+            $categories[$catDef['slug']] = StudyDeckCategory::withoutGlobalScopes()->firstOrCreate(
                 [
                     'workspace_id' => $workspace->id,
-                    'slug' => $definition['slug'],
+                    'slug' => $catDef['slug'],
                 ],
                 [
                     'admin_id' => $owner->id,
-                    'title' => $definition['title'],
-                    'description' => $definition['description'],
-                    'subject' => $definition['subject'],
-                    'study_deck_category_id' => $categories[$definition['category']]->id,
-                    'estimated_minutes' => $definition['estimated_minutes'],
-                    'status' => StudyDeckStatus::Published,
-                    'source_type' => 'manual',
-                    'source_lesson_id' => $lesson->id,
-                    'new_cards_per_day' => 20,
-                    'reviews_per_day' => 100,
-                    'practice_mode' => 'self_rated',
-                    'practice_xp' => 10,
-                    'explain_with_echo' => true,
-                    'published_at' => now(),
+                    'name' => $catDef['name'],
+                    'description' => $catDef['description'],
+                    'sort_order' => $catDef['sort_order'],
                 ],
             );
+        }
 
-            // Keep older seeded decks connected when the lesson seeder is added
-            // to an environment that already has demo decks.
-            if ($deck->source_lesson_id === null) {
-                $deck->forceFill(['source_lesson_id' => $lesson->id])->save();
-            }
+        $courseMeta = $curriculum->course();
+
+        $course = Course::withoutGlobalScopes()->firstOrCreate(
+            [
+                'workspace_id' => $workspace->id,
+                'name' => $courseMeta['name'],
+            ],
+            [
+                'description' => $courseMeta['description'],
+                'learner_badge_name' => $courseMeta['learner_badge_name'],
+                'learner_badge_description' => $courseMeta['learner_badge_description'],
+                'total_lessons' => 0,
+                'admin_id' => $owner->id,
+            ],
+        );
+
+        $module = CourseModule::withoutGlobalScopes()->firstOrCreate(
+            [
+                'course_id' => $course->id,
+                'title' => $courseMeta['module_title'],
+            ],
+            [
+                'description' => $courseMeta['module_description'],
+                'sort_order' => 1,
+                'workspace_id' => $workspace->id,
+                'admin_id' => $owner->id,
+            ],
+        );
+
+        $position = 0;
+
+        foreach ($curriculum->topics() as $topic) {
+            $lesson = Lesson::withoutGlobalScopes()->updateOrCreate(
+                [
+                    'course_module_id' => $module->id,
+                    'title' => $topic['lesson_title'],
+                ],
+                [
+                    'content' => $topic['content'],
+                    'objectives' => $topic['objectives'],
+                    'key_takeaways' => $topic['key_takeaways'],
+                    'estimated_minutes' => $topic['lesson_minutes'],
+                    'sort_order' => $position++,
+                    'workspace_id' => $workspace->id,
+                    'admin_id' => $owner->id,
+                ],
+            );
 
             LessonItem::withoutGlobalScopes()->updateOrCreate(
                 [
                     'lesson_id' => $lesson->id,
-                    'study_deck_id' => $deck->id,
+                    'type' => LessonItemType::Reading,
                 ],
                 [
                     'workspace_id' => $workspace->id,
-                    'type' => LessonItemType::StudyDeck,
-                    'title' => $deck->title,
-                    'sort_order' => 1,
+                    'title' => 'Read the lesson',
+                    'sort_order' => 0,
+                    'estimated_minutes' => $lesson->estimated_minutes ?? 15,
                     'is_required' => true,
+                    'body' => $lesson->content,
                 ],
             );
 
-            if ($deck->cards()->exists()) {
-                continue;
-            }
+            $this->seedDeckForLesson($topic, $lesson, $categories, $workspace, $owner);
+        }
 
-            foreach ($definition['cards'] as $position => $card) {
-                $deck->cards()->create([
-                    'type' => $card['type'],
-                    'front' => $card['front'],
-                    'back' => $card['back'] ?? null,
-                    'options' => $card['options'] ?? null,
-                    'answer_text' => $card['answer_text'] ?? null,
-                    'explanation' => $card['explanation'] ?? null,
-                    'position' => $position,
-                ]);
-            }
+        $lessonCount = Lesson::withoutGlobalScopes()
+            ->whereIn('course_module_id', CourseModule::withoutGlobalScopes()
+                ->where('course_id', $course->id)
+                ->pluck('id'))
+            ->count();
+
+        $course->forceFill(['total_lessons' => $lessonCount])->save();
+    }
+
+    /**
+     * @param  array<string, mixed>  $definition
+     * @param  array<string, StudyDeckCategory>  $categories
+     */
+    private function seedDeckForLesson(
+        array $definition,
+        Lesson $lesson,
+        array $categories,
+        Workspace $workspace,
+        User $owner,
+    ): void {
+        $deck = StudyDeck::withoutGlobalScopes()->firstOrCreate(
+            [
+                'workspace_id' => $workspace->id,
+                'slug' => $definition['slug'],
+            ],
+            [
+                'admin_id' => $owner->id,
+                'title' => $definition['title'],
+                'description' => $definition['description'],
+                'subject' => $definition['subject'],
+                'study_deck_category_id' => $categories[$definition['category']]->id,
+                'estimated_minutes' => $definition['estimated_minutes'],
+                'status' => StudyDeckStatus::Published,
+                'source_type' => 'manual',
+                'source_lesson_id' => $lesson->id,
+                'new_cards_per_day' => 20,
+                'reviews_per_day' => 100,
+                'practice_mode' => 'self_rated',
+                'practice_xp' => 10,
+                'explain_with_echo' => true,
+                'published_at' => now(),
+            ],
+        );
+
+        // Keep older seeded decks connected when the lesson seeder is added
+        // to an environment that already has demo decks.
+        if ($deck->source_lesson_id === null) {
+            $deck->forceFill(['source_lesson_id' => $lesson->id])->save();
+        }
+
+        LessonItem::withoutGlobalScopes()->updateOrCreate(
+            [
+                'lesson_id' => $lesson->id,
+                'study_deck_id' => $deck->id,
+            ],
+            [
+                'workspace_id' => $workspace->id,
+                'type' => LessonItemType::StudyDeck,
+                'title' => $deck->title,
+                'sort_order' => 1,
+                'is_required' => true,
+            ],
+        );
+
+        if ($deck->cards()->exists()) {
+            return;
+        }
+
+        foreach ($definition['cards'] as $position => $card) {
+            $deck->cards()->create([
+                'type' => $card['type'],
+                'front' => $card['front'],
+                'back' => $card['back'] ?? null,
+                'options' => $card['options'] ?? null,
+                'answer_text' => $card['answer_text'] ?? null,
+                'explanation' => $card['explanation'] ?? null,
+                'position' => $position,
+            ]);
         }
     }
 
@@ -551,6 +682,86 @@ class StudyDeckSeeder extends Seeder
                     <li>Parameterised queries, output escaping, and CSRF tokens block the most common web attacks.</li>
                 </ul>
                 HTML,
+            'recursion-and-dynamic-programming' => <<<'HTML'
+                <h2>Recursion breaks problems into smaller copies</h2>
+                <p>A recursive function solves a problem by reducing it toward a <strong>base case</strong> that stops recursion. Every active call pushes a frame onto the call stack; without a reachable base case, the stack overflows.</p>
+                <figure>
+                    <img src="/images/lessons/cs-foundations/recursion-dp.svg" alt="Comparison of O(2^n) naive recursion versus O(n) dynamic programming with memoisation" loading="lazy">
+                    <figcaption>Memoisation caches repeated subproblems so exponential call trees collapse into linear time.</figcaption>
+                </figure>
+
+                <h2>When dynamic programming shines</h2>
+                <p>Two signs tell you dynamic programming (DP) fits: <strong>optimal substructure</strong> (an optimal answer builds from optimal sub-answers) and <strong>overlapping subproblems</strong> (naive recursion solves the exact same state many times).</p>
+                <blockquote>Top-down memoisation adds a cache to recursion; bottom-up tabulation fills an array iteratively with zero recursion overhead.</blockquote>
+
+                <h2>Key takeaways</h2>
+                <ul>
+                    <li>Every recursive function needs a base case and progress toward it.</li>
+                    <li>Dynamic programming caches overlapping subproblems to avoid repeated work.</li>
+                    <li>DP trades O(n) or O(n·m) memory for exponential-to-polynomial speedups.</li>
+                </ul>
+                HTML,
+            'graph-algorithms-bfs-dfs' => <<<'HTML'
+                <h2>Modelling relationships as graphs</h2>
+                <p>A graph consists of <strong>vertices</strong> (nodes) connected by <strong>edges</strong> (directed or undirected, weighted or unweighted). Social networks, road maps, course prerequisites, and package dependencies are all graphs.</p>
+                <figure>
+                    <img src="/images/lessons/cs-foundations/graph-traversal.svg" alt="Grid comparing BFS, DFS, Dijkstra shortest path, and Directed Acyclic Graphs" loading="lazy">
+                    <figcaption>BFS uses a queue for shortest unweighted paths; DFS uses a stack/recursion; Dijkstra uses a priority queue for weighted paths.</figcaption>
+                </figure>
+
+                <h2>BFS, DFS, and shortest paths</h2>
+                <ul>
+                    <li><strong>BFS (Queue):</strong> explores level by level and finds the fewest-hop path in unweighted graphs in O(V + E).</li>
+                    <li><strong>DFS (Stack / Recursion):</strong> dives deep along one branch — ideal for cycle detection and topological sorting of DAGs.</li>
+                    <li><strong>Dijkstra’s algorithm (Min-Heap):</strong> finds shortest paths when all edge weights are non-negative.</li>
+                </ul>
+                <blockquote>Always track a visited set during graph traversal so cycles do not trap your algorithm in an infinite loop.</blockquote>
+
+                <h2>Key takeaways</h2>
+                <ul>
+                    <li>BFS guarantees shortest paths on unweighted graphs; Dijkstra handles non-negative weights.</li>
+                    <li>DFS powers cycle detection, connected components, and topological sort.</li>
+                    <li>Both BFS and DFS run in O(V + E) time with adjacency lists.</li>
+                </ul>
+                HTML,
+            'compilers-and-execution-models' => <<<'HTML'
+                <h2>How human code becomes CPU instructions</h2>
+                <p>CPUs only execute binary machine instructions. Whether you write Rust, Java, PHP, or JavaScript, a toolchain translates your source text through lexical analysis, parsing into an Abstract Syntax Tree (AST), optimisation, and code generation or bytecode execution.</p>
+                <figure>
+                    <img src="/images/lessons/cs-foundations/compilers-execution.svg" alt="Four-stage compiler pipeline: Lexer, Parser (AST), Optimiser (IR), and Codegen / VM" loading="lazy">
+                    <figcaption>Lexing tokenises characters, parsing builds an AST, optimisation simplifies IR, and codegen/JIT produces executable instructions.</figcaption>
+                </figure>
+
+                <h2>Ahead-of-Time (AOT) vs. Interpreters & JIT</h2>
+                <p><strong>AOT compilers</strong> (C, C++, Go, Rust) emit native binaries before deployment for fast startup and predictable performance. <strong>VMs and JIT compilers</strong> (V8 JS, JVM, PHP OPcache/JIT) compile hot code paths at runtime using live type feedback.</p>
+                <blockquote>Static type checkers catch entire classes of bugs during compilation before a single user runs your code.</blockquote>
+
+                <h2>Key takeaways</h2>
+                <ul>
+                    <li>Lexers emit tokens; parsers build an Abstract Syntax Tree (AST).</li>
+                    <li>AOT compiles ahead of time; JIT compiles hot functions at runtime.</li>
+                    <li>Bytecode VMs trade a little warmup time for portability and dynamic optimisation.</li>
+                </ul>
+                HTML,
+            'concurrency-and-deadlocks' => <<<'HTML'
+                <h2>Coordinating work that overlaps in time</h2>
+                <p><strong>Concurrency</strong> is structuring a program to deal with many tasks at once; <strong>parallelism</strong> is executing multiple tasks simultaneously on separate CPU cores. Whenever concurrent tasks mutate shared state without synchronisation, <strong>race conditions</strong> appear.</p>
+                <figure>
+                    <img src="/images/lessons/cs-foundations/concurrency-deadlocks.svg" alt="Grid illustrating Race Conditions, Mutex & Semaphore, Deadlock Cycles, and Message Passing" loading="lazy">
+                    <figcaption>Synchronise shared state with locks or avoid shared mutable memory altogether using message-passing queues.</figcaption>
+                </figure>
+
+                <h2>Preventing deadlocks</h2>
+                <p>A <strong>deadlock</strong> occurs when two threads each hold a lock the other needs and wait forever. Acquiring multiple locks in a single consistent global order (or using message queues / immutable data) breaks the circular wait condition.</p>
+                <blockquote>The easiest shared-memory race condition to fix is the one you avoid by passing immutable messages through a queue.</blockquote>
+
+                <h2>Key takeaways</h2>
+                <ul>
+                    <li>Concurrency is task structure; parallelism is simultaneous hardware execution.</li>
+                    <li>Mutexes enforce exclusive access; semaphores bound concurrent capacity.</li>
+                    <li>Consistent lock ordering prevents circular-wait deadlocks.</li>
+                </ul>
+                HTML,
             default => '',
         };
     }
@@ -664,6 +875,58 @@ class StudyDeckSeeder extends Seeder
                     'Encoding is reversible without a secret; hashing is one-way; encryption uses keys.',
                     'Per-user salts and Argon2id/bcrypt protect stored password hashes.',
                     'Parameterised queries, HTML escaping, and CSRF tokens prevent common web exploits.',
+                ],
+            ],
+            'recursion-and-dynamic-programming' => [
+                'objectives' => [
+                    'Identify base cases and recursive cases to prevent stack overflow.',
+                    'Recognise overlapping subproblems that benefit from dynamic programming.',
+                    'Contrast top-down memoisation with bottom-up tabulation.',
+                ],
+                'estimated_minutes' => 15,
+                'key_takeaways' => [
+                    'Every recursive function needs a base case that terminates recursion.',
+                    'Dynamic programming caches subproblem results to eliminate duplicate work.',
+                    'Memoisation turns O(2ⁿ) naive Fibonacci into O(n).',
+                ],
+            ],
+            'graph-algorithms-bfs-dfs' => [
+                'objectives' => [
+                    'Choose between BFS, DFS, and Dijkstra’s algorithm for graph problems.',
+                    'Explain why a visited set is essential when traversing graphs with cycles.',
+                    'Use topological sorting on Directed Acyclic Graphs (DAGs).',
+                ],
+                'estimated_minutes' => 15,
+                'key_takeaways' => [
+                    'BFS finds shortest paths in unweighted graphs; Dijkstra handles weighted edges.',
+                    'DFS powers cycle detection and topological sorting.',
+                    'Adjacency-list BFS and DFS run in O(V + E) time.',
+                ],
+            ],
+            'compilers-and-execution-models' => [
+                'objectives' => [
+                    'Trace source code through lexing, parsing (AST), optimisation, and code generation.',
+                    'Compare Ahead-of-Time (AOT) compilation with bytecode VMs and JIT compilation.',
+                    'Explain how static type checking catches bugs before runtime.',
+                ],
+                'estimated_minutes' => 15,
+                'key_takeaways' => [
+                    'Lexers produce tokens; parsers construct an Abstract Syntax Tree.',
+                    'AOT emits native binaries upfront; JIT optimises hot paths at runtime.',
+                    'Intermediate representations decouple language frontends from CPU targets.',
+                ],
+            ],
+            'concurrency-and-deadlocks' => [
+                'objectives' => [
+                    'Distinguish concurrency from parallelism and identify race conditions.',
+                    'Compare mutexes, semaphores, and message-passing queues.',
+                    'Explain the circular-wait deadlock and how lock ordering prevents it.',
+                ],
+                'estimated_minutes' => 15,
+                'key_takeaways' => [
+                    'Unsynchronised shared mutable state causes race conditions.',
+                    'Mutexes grant exclusive access; semaphores cap N concurrent workers.',
+                    'Consistent lock ordering or message passing prevents deadlocks.',
                 ],
             ],
             default => [],
@@ -1038,6 +1301,154 @@ class StudyDeckSeeder extends Seeder
                         'type' => StudyCardType::Basic,
                         'front' => 'How does HTTPS (TLS) combine asymmetric and symmetric cryptography?',
                         'back' => 'It uses asymmetric cryptography during the handshake to verify identity and agree on a session key, then fast symmetric encryption for traffic.',
+                    ],
+                ],
+            ],
+            [
+                'slug' => 'recursion-and-dynamic-programming',
+                'title' => 'Recursion & Dynamic Programming',
+                'lesson_title' => 'Recursion, Memoisation, and Dynamic Programming',
+                'description' => 'Master base cases, call stacks, overlapping subproblems, and memoisation.',
+                'subject' => 'Computer Science',
+                'category' => 'algorithms',
+                'estimated_minutes' => 35,
+                'cards' => [
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What happens if a recursive function lacks a reachable base case?',
+                        'back' => 'It keeps pushing frames onto the call stack until it crashes with a stack overflow.',
+                    ],
+                    [
+                        'type' => StudyCardType::MultipleChoice,
+                        'front' => 'What two properties signal that dynamic programming can speed up a recursive problem?',
+                        'options' => [
+                            ['label' => 'A', 'text' => 'Optimal substructure and overlapping subproblems', 'is_correct' => true],
+                            ['label' => 'B', 'text' => 'Global mutable variables and infinite loops', 'is_correct' => false],
+                            ['label' => 'C', 'text' => 'Random pivots and hash collisions', 'is_correct' => false],
+                        ],
+                        'answer_text' => 'A',
+                        'explanation' => 'DP caches overlapping subproblem results and builds optimal solutions from optimal sub-answers.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'How does memoisation differ from bottom-up tabulation?',
+                        'back' => 'Memoisation caches results top-down during recursion; tabulation fills a table iteratively from smallest subproblems up.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What is the time complexity of memoised Fibonacci(n) vs. naive recursive Fibonacci(n)?',
+                        'back' => 'O(n) with memoisation compared to exponential O(2ⁿ) for naive recursion.',
+                    ],
+                ],
+            ],
+            [
+                'slug' => 'graph-algorithms-bfs-dfs',
+                'title' => 'Graph Algorithms: BFS, DFS & Shortest Paths',
+                'lesson_title' => 'Graph Traversal: BFS, DFS, and Dijkstra’s Algorithm',
+                'description' => 'Navigate networks, trees, and weighted graphs using queues, stacks, and min-heaps.',
+                'subject' => 'Computer Science',
+                'category' => 'algorithms',
+                'estimated_minutes' => 35,
+                'cards' => [
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'Why does BFS guarantee the shortest path in an unweighted graph?',
+                        'back' => 'Its FIFO queue explores all vertices at distance k before any vertex at distance k + 1.',
+                    ],
+                    [
+                        'type' => StudyCardType::MultipleChoice,
+                        'front' => 'Which algorithm finds shortest paths on graphs with non-negative edge weights?',
+                        'options' => [
+                            ['label' => 'A', 'text' => 'Dijkstra’s algorithm', 'is_correct' => true],
+                            ['label' => 'B', 'text' => 'Selection sort', 'is_correct' => false],
+                            ['label' => 'C', 'text' => 'Binary search', 'is_correct' => false],
+                        ],
+                        'answer_text' => 'A',
+                        'explanation' => 'Dijkstra greedily expands the lowest-distance unvisited node using a min-heap.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What is a Directed Acyclic Graph (DAG)?',
+                        'back' => 'A directed graph with no cycles, allowing a valid topological ordering of its nodes.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'Why must BFS and DFS maintain a visited set on general graphs?',
+                        'back' => 'To prevent revisiting nodes in cycles and looping forever.',
+                    ],
+                ],
+            ],
+            [
+                'slug' => 'compilers-and-execution-models',
+                'title' => 'Compilers & Execution Models',
+                'lesson_title' => 'Compilers, ASTs, Bytecode VMs, and JIT',
+                'description' => 'Follow source code through lexing, parsing, optimisation, AOT compilation, and JIT.',
+                'subject' => 'Computer Science',
+                'category' => 'computer-systems',
+                'estimated_minutes' => 30,
+                'cards' => [
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What does a lexer produce from raw source code?',
+                        'back' => 'A flat stream of tokens (keywords, identifiers, literals, operators) for the parser.',
+                    ],
+                    [
+                        'type' => StudyCardType::MultipleChoice,
+                        'front' => 'What tree structure does a parser build from a token stream?',
+                        'options' => [
+                            ['label' => 'A', 'text' => 'Abstract Syntax Tree (AST)', 'is_correct' => true],
+                            ['label' => 'B', 'text' => 'B-Tree index', 'is_correct' => false],
+                            ['label' => 'C', 'text' => 'Heap priority queue', 'is_correct' => false],
+                        ],
+                        'answer_text' => 'A',
+                        'explanation' => 'The parser checks grammar rules and produces an AST representing the program’s structure.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'How does a JIT compiler speed up an interpreted language?',
+                        'back' => 'It detects frequently executed ("hot") bytecode paths at runtime and compiles them into native machine code.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'Give one advantage of Ahead-of-Time (AOT) compilation.',
+                        'back' => 'Fast startup time and predictable native execution without runtime compiler warmup.',
+                    ],
+                ],
+            ],
+            [
+                'slug' => 'concurrency-and-deadlocks',
+                'title' => 'Concurrency & Deadlocks',
+                'lesson_title' => 'Concurrency: Race Conditions, Locks, and Deadlocks',
+                'description' => 'Coordinate multi-threaded work safely with mutexes, semaphores, and message passing.',
+                'subject' => 'Computer Science',
+                'category' => 'computer-systems',
+                'estimated_minutes' => 35,
+                'cards' => [
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What is the difference between concurrency and parallelism?',
+                        'back' => 'Concurrency is structuring tasks to make overlapping progress; parallelism is running multiple tasks at the exact same instant on multiple cores.',
+                    ],
+                    [
+                        'type' => StudyCardType::MultipleChoice,
+                        'front' => 'Which simple rule prevents circular-wait deadlocks when threads need two locks?',
+                        'options' => [
+                            ['label' => 'A', 'text' => 'Always acquire locks in the same consistent global order', 'is_correct' => true],
+                            ['label' => 'B', 'text' => 'Disable all locks completely', 'is_correct' => false],
+                            ['label' => 'C', 'text' => 'Acquire locks in random order', 'is_correct' => false],
+                        ],
+                        'answer_text' => 'A',
+                        'explanation' => 'A consistent global lock ordering makes circular wait impossible.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'What is a race condition?',
+                        'back' => 'A bug where program correctness depends on the unpredictable timing of unsynchronised concurrent reads and writes to shared state.',
+                    ],
+                    [
+                        'type' => StudyCardType::Basic,
+                        'front' => 'How does a mutex differ from a semaphore?',
+                        'back' => 'A mutex allows only one owner at a time; a semaphore maintains a counter allowing up to N concurrent permits.',
                     ],
                 ],
             ],
