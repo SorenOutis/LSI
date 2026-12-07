@@ -1928,10 +1928,16 @@ class AiActionExecutor
                 $deck->sections()->sync($validSectionIds);
             }
 
+            $diagramService = app(SvgDiagramService::class);
+
             foreach (array_values($cards) as $position => $cardData) {
+                $imagePath = $this->resolveCardImagePath($diagramService, $cardData, $deck->title.'-card-'.($position + 1));
+
                 $deck->cards()->create([
                     'type' => (string) $cardData['type'],
                     'front' => (string) $cardData['front'],
+                    'image_path' => $imagePath,
+                    'image_alt' => $cardData['image_alt'] ?? null,
                     'back' => $cardData['back'] ?? null,
                     'options' => $cardData['options'] ?? null,
                     'answer_text' => $cardData['answer_text'] ?? null,
@@ -2009,12 +2015,25 @@ class AiActionExecutor
 
                 $existingById = $deck->cards()->get()->keyBy('id');
                 $keptIds = [];
+                $diagramService = app(SvgDiagramService::class);
 
                 foreach (array_values($normalizedCards) as $position => $cardData) {
                     $cardId = isset($cardData['id']) ? (int) $cardData['id'] : 0;
+                    $existing = ($cardId > 0 && $existingById->has($cardId)) ? $existingById->get($cardId) : null;
+                    $resolvedImagePath = $this->resolveCardImagePath(
+                        $diagramService,
+                        $cardData,
+                        $deck->title.'-card-'.($position + 1),
+                        $existing?->image_path,
+                    );
+
                     $attributes = [
                         'type' => (string) $cardData['type'],
                         'front' => (string) $cardData['front'],
+                        'image_path' => $resolvedImagePath,
+                        'image_alt' => array_key_exists('image_alt', $cardData) && $cardData['image_alt'] !== null
+                            ? $cardData['image_alt']
+                            : $existing?->image_alt,
                         'back' => $cardData['back'] ?? null,
                         'options' => $cardData['options'] ?? null,
                         'answer_text' => $cardData['answer_text'] ?? null,
@@ -2023,9 +2042,7 @@ class AiActionExecutor
                         'position' => $position,
                     ];
 
-                    if ($cardId > 0 && $existingById->has($cardId)) {
-                        /** @var StudyCard $existing */
-                        $existing = $existingById->get($cardId);
+                    if ($existing instanceof StudyCard) {
                         $existing->fill($attributes)->save();
                         $keptIds[] = $existing->id;
                     } else {
@@ -2041,6 +2058,33 @@ class AiActionExecutor
 
             return "Updated study deck \"{$deck->title}\" (ID {$deck->id}).";
         };
+    }
+
+    /**
+     * @param  array<string, mixed>  $cardData
+     */
+    private function resolveCardImagePath(
+        SvgDiagramService $diagramService,
+        array $cardData,
+        string $slugHint,
+        ?string $fallbackPath = null,
+    ): ?string {
+        $diagramSvg = trim((string) ($cardData['diagram_svg'] ?? ''));
+
+        if ($diagramSvg !== '') {
+            $stored = $diagramService->store($diagramSvg, $slugHint, 'study-card-diagrams');
+            if ($stored !== null) {
+                return $stored['path'];
+            }
+        }
+
+        $imagePath = trim((string) ($cardData['image_path'] ?? ''));
+
+        if ($imagePath !== '') {
+            return $imagePath;
+        }
+
+        return $fallbackPath;
     }
 
     /** @return Closure(): string */

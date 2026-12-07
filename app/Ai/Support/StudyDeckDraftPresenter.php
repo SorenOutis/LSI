@@ -13,6 +13,7 @@ use App\Models\PendingAiAction;
 use App\Models\Section;
 use App\Models\StudyCard;
 use App\Models\StudyDeck;
+use App\Services\SvgDiagramService;
 use App\Study\ClozeText;
 use App\Support\QuestionGrader;
 use App\Support\Utf8;
@@ -74,6 +75,7 @@ class StudyDeckDraftPresenter
             $back = Str::limit(trim(Utf8::clean((string) ($raw['back'] ?? ''))), 2000, '');
             $explanation = Str::limit(trim(Utf8::clean((string) ($raw['explanation'] ?? ''))), 2000, '');
             $tags = self::normalizeTags($raw['tags'] ?? []);
+            $media = self::normalizeCardMedia($raw);
 
             if ($type === 'cloze') {
                 $front = self::upgradeShorthandCloze($front);
@@ -116,7 +118,7 @@ class StudyDeckDraftPresenter
                     'answer_text' => (string) $correctOption['label'],
                     'explanation' => $explanation !== '' ? $explanation : null,
                     'tags' => $tags,
-                ];
+                ] + $media;
 
                 if ($cardId !== null) {
                     $entry['id'] = $cardId;
@@ -143,7 +145,7 @@ class StudyDeckDraftPresenter
                     'answer_text' => (string) $correctOption['text'],
                     'explanation' => $explanation !== '' ? $explanation : null,
                     'tags' => $tags,
-                ];
+                ] + $media;
 
                 if ($cardId !== null) {
                     $entry['id'] = $cardId;
@@ -175,7 +177,7 @@ class StudyDeckDraftPresenter
                     'answer_text' => $answerText,
                     'explanation' => $explanation !== '' ? $explanation : null,
                     'tags' => $tags,
-                ];
+                ] + $media;
 
                 if ($cardId !== null) {
                     $entry['id'] = $cardId;
@@ -195,7 +197,7 @@ class StudyDeckDraftPresenter
                     'answer_text' => null,
                     'explanation' => $explanation !== '' ? $explanation : null,
                     'tags' => $tags,
-                ];
+                ] + $media;
 
                 if ($cardId !== null) {
                     $entry['id'] = $cardId;
@@ -222,7 +224,7 @@ class StudyDeckDraftPresenter
                 'answer_text' => null,
                 'explanation' => $explanation !== '' ? $explanation : null,
                 'tags' => $tags,
-            ];
+            ] + $media;
 
             if ($cardId !== null) {
                 $entry['id'] = $cardId;
@@ -808,6 +810,37 @@ class StudyDeckDraftPresenter
             ->withoutGlobalScope('workspace')
             ->where('workspace_id', $workspaceId)
             ->find($deckId);
+    }
+
+    /**
+     * Extract optional card media (`diagram_svg`, `image_path` / `image_url`, `image_alt`).
+     *
+     * @param  array<string, mixed>  $raw
+     * @return array<string, mixed>
+     */
+    private static function normalizeCardMedia(array $raw): array
+    {
+        $media = [];
+
+        $rawSvg = trim((string) ($raw['diagram_svg'] ?? ''));
+        if ($rawSvg !== '') {
+            $cleanSvg = app(SvgDiagramService::class)->sanitize($rawSvg);
+            if ($cleanSvg !== null) {
+                $media['diagram_svg'] = $cleanSvg;
+            }
+        }
+
+        $imagePath = trim((string) ($raw['image_path'] ?? $raw['image_url'] ?? ''));
+        if ($imagePath !== '' && ! preg_match('/^\s*(javascript|vbscript|data):/i', $imagePath)) {
+            $media['image_path'] = Str::limit($imagePath, 500, '');
+        }
+
+        $imageAlt = Str::limit(trim(Utf8::clean((string) ($raw['image_alt'] ?? ''))), 300, '');
+        if ($imageAlt !== '') {
+            $media['image_alt'] = $imageAlt;
+        }
+
+        return $media;
     }
 
     private static function buildEditorUrl(int $deckId): string

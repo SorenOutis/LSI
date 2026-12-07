@@ -141,6 +141,8 @@ class StudyPracticeService
                         'type' => StudyCardType::MultipleChoice->value,
                         'type_label' => 'Multiple choice',
                         'front' => $card->promptText(),
+                        'image_url' => $card->imageUrl(),
+                        'image_alt' => $card->image_alt,
                         'options' => array_map(
                             static fn (array $option): array => ['text' => (string) ($option['text'] ?? '')],
                             $generatedOptions,
@@ -155,6 +157,8 @@ class StudyPracticeService
                         'type' => StudyCardType::Cloze->value,
                         'type_label' => $card->type->label(),
                         'front' => $card->promptText(),
+                        'image_url' => $card->imageUrl(),
+                        'image_alt' => $card->image_alt,
                         'options' => null,
                     ];
                 }
@@ -165,6 +169,8 @@ class StudyPracticeService
                     'type' => $card->type->value,
                     'type_label' => $card->type->label(),
                     'front' => $card->front,
+                    'image_url' => $card->imageUrl(),
+                    'image_alt' => $card->image_alt,
                     'options' => $this->optionTexts($card),
                 ];
             })

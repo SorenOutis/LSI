@@ -205,6 +205,9 @@ class UpdateStudyDeckTool extends PendingWriteTool implements Tool
                     'back' => $schema->string()->description('Card back/answer.'),
                     'answer_text' => $schema->string()->description('Exact answer text for identification or true_false.'),
                     'explanation' => $schema->string()->description('Optional explanation shown after reveal.'),
+                    'diagram_svg' => $schema->string()->description('Optional self-contained SVG diagram (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 260">...</svg>) shown on the card front. Sanitized and stored on approval.'),
+                    'image_url' => $schema->string()->description('Optional existing image URL/path shown on the card front.'),
+                    'image_alt' => $schema->string()->description('Accessible alt text describing the card diagram or image.'),
                     'options' => $schema->array()->items(
                         $schema->object([
                             'text' => $schema->string()->description('Choice text.')->required(),

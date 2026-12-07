@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 export interface DeckReviewCard {
     id: number;
     front: string;
+    image_url?: string | null;
+    image_alt?: string | null;
     back: string;
     options?: Array<{ label: string; text: string }> | null;
 }
@@ -119,6 +121,14 @@ const pass = (): void => {
                     >
                         {{ card.front }}
                     </p>
+                    <img
+                        v-if="card.image_url"
+                        :src="card.image_url"
+                        :alt="card.image_alt || 'Flashcard diagram'"
+                        loading="lazy"
+                        class="mx-auto mt-3 max-h-56 w-auto max-w-full rounded-xl border border-border/50 bg-white/95 object-contain"
+                        data-testid="deck-review-card-image"
+                    />
                     <ul
                         v-if="card.options?.length"
                         class="mt-3 space-y-1.5"

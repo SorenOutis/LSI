@@ -110,7 +110,7 @@ class SvgDiagramService
      *
      * @return array{path: string, url: string}|null
      */
-    public function store(string $rawSvg, string $slugHint = 'diagram'): ?array
+    public function store(string $rawSvg, string $slugHint = 'diagram', string $directory = 'lesson-diagrams'): ?array
     {
         $clean = $this->sanitize($rawSvg);
 
@@ -119,8 +119,9 @@ class SvgDiagramService
         }
 
         $slug = Str::slug(Str::limit($slugHint, 48, '')) ?: 'diagram';
+        $dir = trim($directory, '/') ?: 'lesson-diagrams';
         $filename = $slug.'-'.Str::lower(Str::random(8)).'.svg';
-        $path = 'lesson-diagrams/'.$filename;
+        $path = $dir.'/'.$filename;
 
         Storage::disk('public')->put($path, $clean, 'public');
 

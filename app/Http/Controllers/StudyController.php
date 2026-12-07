@@ -415,6 +415,8 @@ class StudyController extends Controller
                 'type' => $card->type->value,
                 'type_label' => $card->type->label(),
                 'front' => $card->promptText(),
+                'image_url' => $card->imageUrl(),
+                'image_alt' => $card->image_alt,
                 'options' => $card->reviewOptions(),
                 'back' => $card->answerText(),
                 'explanation' => $card->explanation,
@@ -537,6 +539,8 @@ class StudyController extends Controller
             'type' => $card->type->value,
             'type_label' => $card->type->label(),
             'front' => $card->promptText(),
+            'image_url' => $card->imageUrl(),
+            'image_alt' => $card->image_alt,
             'back' => $state !== null ? $card->answerText() : null,
             'bucket' => $state !== null
                 ? $path->bucket($state->state, (int) $state->interval_days)

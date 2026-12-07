@@ -4,9 +4,11 @@ namespace App\Filament\Resources\StudyDecks\RelationManagers;
 
 use App\Enums\StudyCardType;
 use App\Models\StudyCard;
+use App\Services\SvgDiagramService;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
@@ -18,6 +20,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * The single authoring surface for deck cards. Practice cards are not a second
@@ -58,6 +61,32 @@ class ReviewCardsRelationManager extends RelationManager
                     ->rows(2)
                     ->required()
                     ->helperText('Cloze cards use {{c1::answer}} or {{c1::answer::hint}}. The blank is hidden until reveal.')
+                    ->columnSpanFull(),
+                FileUpload::make('image_path')
+                    ->label('Card image or SVG diagram (optional)')
+                    ->disk('public')
+                    ->directory('study-card-diagrams')
+                    ->visibility('public')
+                    ->acceptedFileTypes([
+                        'image/svg+xml',
+                        'image/png',
+                        'image/jpeg',
+                        'image/webp',
+                        'image/gif',
+                    ])
+                    ->maxSize(2048)
+                    ->helperText('Shown on the front of the card during review and practice.')
+                    ->columnSpan(1),
+                TextInput::make('image_alt')
+                    ->label('Diagram alt text')
+                    ->maxLength(300)
+                    ->placeholder('Describe what the diagram shows')
+                    ->columnSpan(1),
+                Textarea::make('diagram_svg')
+                    ->label('Or paste raw SVG markup')
+                    ->rows(4)
+                    ->placeholder('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 260">...</svg>')
+                    ->helperText('Optional. Sanitized automatically and saved to public storage on save.')
                     ->columnSpanFull(),
                 Textarea::make('back')
                     ->label('Back / answer')
@@ -111,11 +140,47 @@ class ReviewCardsRelationManager extends RelationManager
                     ->sortable(),
             ])
             ->headerActions([
-                CreateAction::make(),
+                CreateAction::make()
+                    ->mutateDataUsing(fn (array $data): array => self::processCardMedia($data)),
             ])
             ->recordActions([
-                EditAction::make()->iconButton(),
+                EditAction::make()
+                    ->iconButton()
+                    ->mutateDataUsing(fn (array $data): array => self::processCardMedia($data)),
                 DeleteAction::make()->iconButton(),
             ]);
+    }
+
+    /**
+     * Sanitize pasted or uploaded SVG diagrams before saving a StudyCard.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function processCardMedia(array $data): array
+    {
+        $service = app(SvgDiagramService::class);
+        $rawSvg = trim((string) ($data['diagram_svg'] ?? ''));
+        unset($data['diagram_svg']);
+
+        if ($rawSvg !== '') {
+            $stored = $service->store($rawSvg, (string) ($data['front'] ?? 'card'), 'study-card-diagrams');
+            if ($stored !== null) {
+                $data['image_path'] = $stored['path'];
+            }
+        } elseif (is_string($data['image_path'] ?? null) && str_ends_with(strtolower($data['image_path']), '.svg')) {
+            $path = $data['image_path'];
+            if (Storage::disk('public')->exists($path)) {
+                $clean = $service->sanitize((string) Storage::disk('public')->get($path));
+                if ($clean === null) {
+                    Storage::disk('public')->delete($path);
+                    $data['image_path'] = null;
+                } else {
+                    Storage::disk('public')->put($path, $clean, 'public');
+                }
+            }
+        }
+
+        return $data;
     }
 }

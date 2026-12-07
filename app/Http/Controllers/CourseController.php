@@ -330,10 +330,12 @@ class CourseController extends Controller
             ? $deck->cards()
                 ->orderBy('position')
                 ->orderBy('id')
-                ->get(['id', 'type', 'front', 'back', 'options', 'answer_text'])
+                ->get(['id', 'type', 'front', 'image_path', 'image_alt', 'back', 'options', 'answer_text'])
                 ->map(fn ($card): array => [
                     'id' => (int) $card->id,
                     'front' => $card->promptText(),
+                    'image_url' => $card->imageUrl(),
+                    'image_alt' => $card->image_alt,
                     'back' => $card->answerText(),
                     'options' => $card->reviewOptions(),
                 ])

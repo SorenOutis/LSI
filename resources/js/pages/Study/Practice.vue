@@ -29,6 +29,8 @@ interface Question {
     type: string;
     type_label: string;
     front: string;
+    image_url?: string | null;
+    image_alt?: string | null;
     options: { text: string }[] | null;
 }
 
@@ -835,6 +837,15 @@ watch(
                         >
                             {{ current.front }}
                         </p>
+
+                        <img
+                            v-if="current.image_url"
+                            :src="current.image_url"
+                            :alt="current.image_alt || 'Practice card diagram'"
+                            loading="lazy"
+                            class="mx-auto mt-4 max-h-64 w-auto max-w-full rounded-xl border border-border/50 bg-white/95 object-contain"
+                            data-testid="practice-card-image"
+                        />
 
                         <div
                             v-if="current.options && current.options.length"

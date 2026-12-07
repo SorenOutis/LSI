@@ -32,6 +32,8 @@ interface StudyCard {
     type: string;
     type_label: string;
     front: string;
+    image_url?: string | null;
+    image_alt?: string | null;
     options: { label: string; text: string }[] | null;
     back: string | null;
     explanation: string | null;
@@ -643,6 +645,17 @@ watch(
                             >
                                 {{ props.card.front }}
                             </p>
+
+                            <img
+                                v-if="props.card.image_url"
+                                :src="props.card.image_url"
+                                :alt="
+                                    props.card.image_alt || 'Study card diagram'
+                                "
+                                loading="lazy"
+                                class="mx-auto mt-4 max-h-64 w-auto max-w-full rounded-xl border border-border/50 bg-white/95 object-contain"
+                                data-testid="study-card-image"
+                            />
 
                             <ul
                                 v-if="props.card.options?.length"

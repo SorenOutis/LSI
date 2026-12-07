@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\Tools\CreateStudyDeckTool;
 use App\Ai\Tools\ManageLessonTool;
 use App\Enums\LessonItemType;
 use App\Filament\Resources\Lessons\Pages\EditLesson;
@@ -8,6 +9,8 @@ use App\Models\CourseModule;
 use App\Models\Lesson;
 use App\Models\LessonItem;
 use App\Models\PendingAiAction;
+use App\Models\StudyCard;
+use App\Models\StudyDeck;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\AiActionExecutor;
@@ -179,4 +182,49 @@ it('lets admins insert a sanitized SVG diagram from the Filament EditLesson head
         ->first();
 
     expect($readingItem?->body)->toContain('/storage/'.$storedFiles[0]);
+});
+
+it('lets Echo create a study deck with sanitized SVG diagrams on individual cards', function (): void {
+    Storage::fake('public');
+
+    $workspace = Workspace::factory()->create();
+    $admin = User::factory()->superAdmin()->create(['current_workspace_id' => $workspace->id]);
+    $admin->workspaces()->attach($workspace->id, ['role' => Workspace::ROLE_ADMIN]);
+
+    $this->actingAs($admin);
+    app(WorkspaceContext::class)->set($workspace->id);
+
+    $tool = new CreateStudyDeckTool;
+    $result = (string) $tool->handle(new AiToolRequest([
+        'title' => 'Visual Data Structures',
+        'subject' => 'Computer Science',
+        'status' => 'published',
+        'cards' => [
+            [
+                'type' => 'basic',
+                'front' => 'Which data structure is illustrated below?',
+                'back' => 'A singly linked list.',
+                'diagram_svg' => '<svg viewBox="0 0 320 90" onload="alert(1)"><script>evil()</script><rect x="10" y="20" width="60" height="40"/><text x="40" y="45">A</text></svg>',
+                'image_alt' => 'Node A pointing to Node B',
+            ],
+        ],
+    ]));
+
+    expect($result)->toContain('PENDING HUMAN APPROVAL');
+    expect(Storage::disk('public')->allFiles('study-card-diagrams'))->toBe([]);
+
+    $action = PendingAiAction::query()->where('action_type', 'create_study_deck')->latest('id')->firstOrFail();
+    app(AiActionExecutor::class)->prepare($action)();
+
+    $deck = StudyDeck::withoutGlobalScopes()->where('title', 'Visual Data Structures')->firstOrFail();
+    /** @var StudyCard $card */
+    $card = $deck->cards()->firstOrFail();
+    $storedFiles = Storage::disk('public')->allFiles('study-card-diagrams');
+
+    expect($storedFiles)->toHaveCount(1)
+        ->and($card->image_path)->toBe($storedFiles[0])
+        ->and($card->imageUrl())->toBe('/storage/'.$storedFiles[0])
+        ->and($card->image_alt)->toBe('Node A pointing to Node B')
+        ->and(Storage::disk('public')->get($storedFiles[0]))->not->toContain('<script')
+        ->and(Storage::disk('public')->get($storedFiles[0]))->not->toContain('onload');
 });
