@@ -1101,7 +1101,7 @@ watch(showResult, (val) => {
                                 <div class="flex items-center gap-2">
                                     <button
                                         type="button"
-                                        class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-border/70 bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted lg:hidden"
+                                        class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-border/70 bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted sm:min-h-10 lg:hidden"
                                         @click="syllabusOpen = true"
                                     >
                                         <ListTree class="h-3.5 w-3.5 text-brand" />

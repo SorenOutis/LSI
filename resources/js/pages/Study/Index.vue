@@ -582,16 +582,16 @@ const courseInitials = (name: string): string =>
                             >
                                 <Link
                                     :href="courseShow(props.resume.course.id).url"
-                                    class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-border bg-card px-4 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.98] sm:flex-none"
+                                    class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-border bg-card px-3.5 text-xs font-semibold whitespace-nowrap text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.98] sm:flex-none sm:px-4"
                                 >
                                     Syllabus
                                 </Link>
                                 <Link
                                     :href="props.resume.lesson.url"
-                                    class="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97] sm:flex-none"
+                                    class="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-sm font-semibold whitespace-nowrap text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97] sm:flex-none sm:px-5"
                                 >
                                     Continue lesson
-                                    <ArrowRight class="h-4 w-4" />
+                                    <ArrowRight class="h-4 w-4 shrink-0" />
                                 </Link>
                             </div>
                         </div>
@@ -1019,7 +1019,7 @@ const courseInitials = (name: string): string =>
                         >
                             <button
                                 type="button"
-                                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97]"
+                                class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97] sm:min-h-9 sm:px-3"
                                 :class="
                                     selectedCategory === ''
                                         ? 'bg-foreground text-background'
@@ -1036,7 +1036,7 @@ const courseInitials = (name: string): string =>
                                 v-for="chip in filterChips"
                                 :key="chip.key"
                                 type="button"
-                                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97]"
+                                class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97] sm:min-h-9 sm:px-3"
                                 :class="
                                     selectedCategory === chip.key
                                         ? 'bg-foreground text-background'

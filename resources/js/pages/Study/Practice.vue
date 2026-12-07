@@ -391,7 +391,7 @@ watch(
         <div
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
-            <div class="mx-auto w-full max-w-3xl">
+            <div class="mx-auto w-full max-w-3xl pb-24 sm:pb-0">
                 <Link
                     v-if="props.session.deck.id"
                     :href="studyIndex().url"
@@ -793,7 +793,7 @@ watch(
                                 v-for="(q, qIdx) in props.questions"
                                 :key="q.id"
                                 type="button"
-                                class="inline-flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-bold tabular-nums transition-[transform,background-color,color] duration-150 active:scale-[0.95]"
+                                class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-bold tabular-nums transition-[transform,background-color,color] duration-150 active:scale-[0.95] sm:h-8 sm:min-h-0 sm:min-w-8"
                                 :class="
                                     qIdx === index
                                         ? 'bg-foreground text-background shadow-xs'
