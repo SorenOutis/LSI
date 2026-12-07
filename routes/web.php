@@ -55,6 +55,7 @@ use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\SitemapController;
+use App\Http\Controllers\StudyCertificateController;
 use App\Http\Controllers\StudyController;
 use App\Http\Controllers\StudyPracticeController;
 use App\Http\Controllers\SupportTicketController;
@@ -459,6 +460,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::get('study', [StudyController::class, 'index'])
         ->middleware('student.page:study')
         ->name('study.index');
+    Route::get('study/certificates', [StudyCertificateController::class, 'index'])
+        ->middleware('student.page:study')
+        ->name('study.certificates');
     Route::get('study/decks/{deck}', [StudyController::class, 'show'])
         ->middleware('student.page:study')
         ->name('study.show');

@@ -2,6 +2,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     ArrowRight,
+    Award,
     CheckCircle2,
     Clock,
     Compass,
@@ -24,6 +25,7 @@ import type { TourStep } from '@/lib/onboarding';
 import { dashboard } from '@/routes';
 import { show as courseShow } from '@/routes/courses';
 import {
+    certificates as studyCertificates,
     index as studyIndex,
     session as studySession,
     show as studyShow,
@@ -60,6 +62,9 @@ interface Course {
     xpEarned?: number;
     modulesCount?: number;
     estimatedMinutes?: number;
+    certificateId?: number | null;
+    learnerBadgeName?: string | null;
+    learnerBadgeImageUrl?: string | null;
     nextLesson?: { id: number; title: string; url: string } | null;
 }
 
@@ -101,6 +106,7 @@ const props = withDefaults(
             percent: number;
         };
         streak?: number;
+        certificates_count?: number;
     }>(),
     {
         resume: null,
@@ -110,6 +116,7 @@ const props = withDefaults(
         forecast: () => [],
         mastery: () => ({ total: 0, seen: 0, mastered: 0, percent: 0 }),
         streak: 0,
+        certificates_count: 0,
     },
 );
 
@@ -286,12 +293,20 @@ const maxForecastCount = computed(() =>
 );
 
 const courseActionLabel = (course: Course): string => {
+    if (course.progress >= 100 && course.certificateId)
+        return 'View certificate';
     if (course.progress >= 100) return 'Review course';
     if (course.progress > 0) return 'Continue';
     return 'Start course';
 };
 
 const coursePrimaryHref = (course: Course): string => {
+    if (course.progress >= 100 && course.certificateId) {
+        return studyCertificates({
+            query: { preview: course.certificateId },
+        }).url;
+    }
+
     if (course.progress < 100 && course.nextLesson?.url) {
         return course.nextLesson.url;
     }
@@ -366,6 +381,20 @@ const courseInitials = (name: string): string =>
                             <Sparkles class="h-3.5 w-3.5 text-brand" />
                             {{ props.mastery.percent }}% mastered
                         </span>
+                        <Link
+                            :href="studyCertificates().url"
+                            data-testid="study-certificates-button"
+                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border/80 bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+                        >
+                            <Award class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                            Certificates
+                            <span
+                                v-if="(props.certificates_count ?? 0) > 0"
+                                class="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 tabular-nums dark:text-emerald-300"
+                            >
+                                {{ props.certificates_count }}
+                            </span>
+                        </Link>
                         <button
                             type="button"
                             data-testid="study-open-whats-new"
@@ -689,161 +718,173 @@ const courseInitials = (name: string): string =>
                     </div>
 
                     <div
-                        class="grid grid-cols-1 gap-4"
+                        class="grid grid-cols-1 gap-5"
                         :class="
-                            props.courses.length > 1 ? 'md:grid-cols-2' : ''
+                            props.courses.length >= 3
+                                ? 'md:grid-cols-2 lg:grid-cols-3'
+                                : props.courses.length === 2
+                                  ? 'md:grid-cols-2'
+                                  : ''
                         "
                     >
                         <article
                             v-for="course in props.courses"
                             :key="course.id"
-                            class="surface-card group flex flex-col justify-between gap-5 p-5 transition-[border-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-foreground/20"
+                            class="surface-card group flex flex-col justify-between overflow-hidden transition-[border-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-foreground/20"
                         >
                             <div>
-                                <div
-                                    class="flex items-start justify-between gap-3"
+                                <!-- Google Certifications-style Cover Banner -->
+                                <Link
+                                    :href="courseShow(course.id).url"
+                                    class="relative block aspect-[16/7] w-full overflow-hidden border-b border-border/50 bg-muted/40"
                                 >
-                                    <div class="flex items-center gap-3">
-                                        <img
-                                            v-if="course.cover_photo"
-                                            :src="course.cover_photo"
-                                            :alt="course.name"
-                                            class="h-11 w-11 shrink-0 rounded-xl border border-border/60 object-cover"
-                                        />
+                                    <img
+                                        v-if="course.cover_photo"
+                                        :src="course.cover_photo"
+                                        :alt="course.name"
+                                        class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                                    />
+                                    <div
+                                        v-else
+                                        class="flex h-full w-full items-center justify-between bg-gradient-to-br from-brand/12 via-muted/60 to-emerald-500/10 px-6"
+                                    >
                                         <span
-                                            v-else
-                                            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-muted text-sm font-bold tracking-tight text-foreground"
+                                            class="flex h-12 w-12 items-center justify-center rounded-2xl border border-border/60 bg-card/90 text-base font-bold tracking-tight text-foreground shadow-xs"
                                         >
                                             {{ courseInitials(course.name) }}
                                         </span>
-                                        <div class="min-w-0">
-                                            <span
-                                                v-if="course.progress >= 100"
-                                                class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
-                                            >
-                                                <CheckCircle2 class="h-3 w-3" />
-                                                Completed
-                                            </span>
-                                            <span
-                                                v-else-if="course.progress > 0"
-                                                class="inline-flex items-center gap-1 rounded-full bg-brand/12 px-2 py-0.5 text-[11px] font-semibold text-brand tabular-nums"
-                                            >
-                                                In progress ·
-                                                {{ course.progress }}%
-                                            </span>
-                                            <span
-                                                v-else
-                                                class="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground"
-                                            >
-                                                Course path
-                                            </span>
-                                            <p
-                                                class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums"
-                                            >
-                                                <span
-                                                    v-if="course.modulesCount"
-                                                >
-                                                    {{ course.modulesCount }}
-                                                    {{
-                                                        course.modulesCount ===
-                                                        1
-                                                            ? 'module'
-                                                            : 'modules'
-                                                    }}
-                                                </span>
-                                                <span
-                                                    v-if="course.modulesCount"
-                                                    aria-hidden="true"
-                                                    >·</span
-                                                >
-                                                <span>
-                                                    {{ course.totalLessons }}
-                                                    {{
-                                                        course.totalLessons ===
-                                                        1
-                                                            ? 'lesson'
-                                                            : 'lessons'
-                                                    }}
-                                                </span>
-                                                <template
-                                                    v-if="
-                                                        course.estimatedMinutes
-                                                    "
-                                                >
-                                                    <span aria-hidden="true"
-                                                        >·</span
-                                                    >
-                                                    <span
-                                                        class="inline-flex items-center gap-1"
-                                                    >
-                                                        <Clock
-                                                            class="h-3 w-3"
-                                                        />
-                                                        {{
-                                                            course.estimatedMinutes
-                                                        }}m
-                                                    </span>
-                                                </template>
-                                            </p>
-                                        </div>
+                                        <GraduationCap
+                                            class="h-14 w-14 text-foreground/10"
+                                            aria-hidden="true"
+                                        />
                                     </div>
-                                </div>
-
-                                <Link
-                                    :href="courseShow(course.id).url"
-                                    class="mt-3.5 block"
-                                >
-                                    <h3
-                                        class="line-clamp-2 text-base leading-snug font-semibold tracking-tight text-foreground transition-colors group-hover:text-brand"
+                                    <span
+                                        v-if="course.progress >= 100"
+                                        class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs"
                                     >
-                                        {{ course.name }}
-                                    </h3>
+                                        <CheckCircle2 class="h-3 w-3" />
+                                        Certified
+                                    </span>
+                                    <span
+                                        v-else-if="course.progress > 0"
+                                        class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-card/95 px-2.5 py-1 text-[11px] font-semibold text-brand shadow-xs backdrop-blur-xs tabular-nums"
+                                    >
+                                        In progress · {{ course.progress }}%
+                                    </span>
+                                    <span
+                                        v-else
+                                        class="absolute top-3 left-3 inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 backdrop-blur-xs dark:bg-emerald-950/80 dark:text-emerald-300"
+                                    >
+                                        Available
+                                    </span>
                                 </Link>
 
-                                <p
-                                    v-if="course.description"
-                                    class="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted-foreground"
-                                >
-                                    {{ course.description }}
-                                </p>
+                                <div class="p-5">
+                                    <p
+                                        class="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                    >
+                                        Course Certificate
+                                    </p>
 
-                                <div class="mt-4">
-                                    <div
-                                        class="flex items-center justify-between text-xs font-medium text-muted-foreground tabular-nums"
+                                    <Link
+                                        :href="courseShow(course.id).url"
+                                        class="mt-1.5 block"
                                     >
+                                        <h3
+                                            class="line-clamp-2 text-lg leading-snug font-semibold tracking-tight text-foreground transition-colors group-hover:text-brand"
+                                        >
+                                            {{ course.name }}
+                                        </h3>
+                                    </Link>
+
+                                    <p
+                                        v-if="course.description"
+                                        class="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted-foreground"
+                                    >
+                                        {{ course.description }}
+                                    </p>
+
+                                    <p
+                                        class="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums"
+                                    >
+                                        <span v-if="course.modulesCount">
+                                            {{ course.modulesCount }}
+                                            {{
+                                                course.modulesCount === 1
+                                                    ? 'module'
+                                                    : 'modules'
+                                            }}
+                                        </span>
+                                        <span
+                                            v-if="course.modulesCount"
+                                            aria-hidden="true"
+                                            >·</span
+                                        >
                                         <span>
-                                            {{ course.completedLessons }} of
-                                            {{ course.totalLessons }} lessons
+                                            {{ course.totalLessons }}
+                                            {{
+                                                course.totalLessons === 1
+                                                    ? 'lesson'
+                                                    : 'lessons'
+                                            }}
                                         </span>
-                                        <span class="font-semibold text-foreground">
-                                            {{ course.progress }}%
-                                        </span>
-                                    </div>
-                                    <div
-                                        class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
-                                        role="progressbar"
-                                        :aria-valuenow="course.progress"
-                                        aria-valuemin="0"
-                                        aria-valuemax="100"
-                                        :aria-label="course.name + ' progress'"
-                                    >
+                                        <template
+                                            v-if="course.estimatedMinutes"
+                                        >
+                                            <span aria-hidden="true">·</span>
+                                            <span
+                                                class="inline-flex items-center gap-1"
+                                            >
+                                                <Clock class="h-3 w-3" />
+                                                {{ course.estimatedMinutes }}m
+                                            </span>
+                                        </template>
+                                    </p>
+
+                                    <div class="mt-4">
                                         <div
-                                            class="h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
-                                            :class="
-                                                course.progress >= 100
-                                                    ? 'bg-emerald-500'
-                                                    : 'bg-brand'
+                                            class="flex items-center justify-between text-xs font-medium text-muted-foreground tabular-nums"
+                                        >
+                                            <span>
+                                                {{ course.completedLessons }} of
+                                                {{ course.totalLessons }}
+                                                lessons
+                                            </span>
+                                            <span
+                                                class="font-semibold text-foreground"
+                                            >
+                                                {{ course.progress }}%
+                                            </span>
+                                        </div>
+                                        <div
+                                            class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
+                                            role="progressbar"
+                                            :aria-valuenow="course.progress"
+                                            aria-valuemin="0"
+                                            aria-valuemax="100"
+                                            :aria-label="
+                                                course.name + ' progress'
                                             "
-                                            :style="{
-                                                width: course.progress + '%',
-                                            }"
-                                        ></div>
+                                        >
+                                            <div
+                                                class="h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+                                                :class="
+                                                    course.progress >= 100
+                                                        ? 'bg-emerald-500'
+                                                        : 'bg-brand'
+                                                "
+                                                :style="{
+                                                    width:
+                                                        course.progress + '%',
+                                                }"
+                                            ></div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
 
                             <div
-                                class="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4"
+                                class="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-5 py-4"
                             >
                                 <p
                                     class="min-w-0 flex-1 truncate text-xs text-muted-foreground"

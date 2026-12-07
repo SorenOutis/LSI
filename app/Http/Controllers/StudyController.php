@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\StudyRating;
+use App\Models\CourseCertificate;
 use App\Models\StudyCard;
 use App\Models\StudyCardState;
 use App\Models\StudyDailyAward;
@@ -176,6 +177,10 @@ class StudyController extends Controller
 
         $deckIds = $decks->pluck('id')->all();
 
+        $certificatesCount = CourseCertificate::query()
+            ->where('user_id', $user->id)
+            ->count();
+
         return Inertia::render('Study/Index', [
             'courses' => $courseCards,
             'resume' => $resumeCourse,
@@ -196,6 +201,7 @@ class StudyController extends Controller
             'forecast' => $this->forecast($deckIds, $user, $now),
             'mastery' => $this->mastery($deckIds, $user),
             'streak' => $this->streak($user, $now),
+            'certificates_count' => $certificatesCount,
         ]);
     }
 

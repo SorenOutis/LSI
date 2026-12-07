@@ -263,6 +263,10 @@ class CourseProgressService
             $xp = $this->awardLessonXp($user, (int) $lesson->module->course_id, $lesson);
             $this->recountPivot($user, (int) $lesson->module->course_id, $xp);
 
+            if ($lesson->module?->course !== null) {
+                app(CourseCertificateService::class)->issueIfEligible($user, $lesson->module->course, $now);
+            }
+
             return ['newly_completed' => true, 'xp_awarded' => $xp];
         }, 3);
     }
@@ -302,6 +306,7 @@ class CourseProgressService
 
             $xp = $this->awardLessonXp($user, (int) $course->id, $lesson);
             $this->recountPivot($user, (int) $course->id, $xp);
+            app(CourseCertificateService::class)->issueIfEligible($user, $course, $now);
 
             return ['newly_completed' => true, 'xp_awarded' => $xp];
         }, 3);
@@ -359,6 +364,7 @@ class CourseProgressService
 
             $xp = $this->awardLessonXp($user, (int) $course->id, $lesson);
             $this->recountPivot($user, (int) $course->id, $xp);
+            app(CourseCertificateService::class)->issueIfEligible($user, $course, $now);
 
             return ['newly_completed' => true, 'xp_awarded' => $xp];
         }, 3);

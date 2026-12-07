@@ -11,10 +11,7 @@ import {
     Sparkles,
     ArrowRight,
     Clock,
-    Layers,
-    GraduationCap,
     FileText,
-    Play,
     BookOpen,
     LockKeyhole,
     ListTree,
@@ -443,8 +440,13 @@ const activeStepId = computed<number | null>(() => {
     return focusedStepId.value === -2 ? -2 : activeItemId.value;
 });
 
-const doneStepCount = computed(
-    () => displaySteps.value.filter((step) => step.completed).length,
+const lessonDeckItem = computed<LessonItemData | null>(
+    () =>
+        props.items.find(
+            (item) =>
+                (item.type === 'study_deck' || item.type === 'practice') &&
+                item.deck !== null,
+        ) ?? null,
 );
 
 const selectStep = (step: LessonStep): void => {
@@ -482,19 +484,6 @@ const itemEmbedUrl = computed(() => {
 
     return url;
 });
-
-const itemIcons: Record<string, any> = {
-    video: Play,
-    reading: BookOpen,
-    study_deck: Layers,
-    practice: GraduationCap,
-    quiz: Sparkles,
-    assignment: FileText,
-    exam: FileText,
-    resource: FileText,
-};
-
-const itemIcon = (type: string) => itemIcons[type] ?? FileText;
 
 const selectItem = (itemId: number): void => {
     activeItemId.value = itemId;
@@ -846,7 +835,9 @@ const advanceToStep = (nextStep: LessonStep): void => {
     if (nextStep.id < 0) return;
 
     nextTick(() => {
-        const panel = document.querySelector('[data-testid="lesson-steps"]');
+        const panel = document.querySelector(
+            '[data-testid="lesson-item-panel"]',
+        );
 
         if (panel) {
             window.scrollTo({
@@ -942,13 +933,38 @@ const dismissReadingComplete = (): void => {
     pendingDeckStep.value = null;
 };
 
+const launchLessonStep = (step: LessonStep): void => {
+    const item =
+        step.id >= 0
+            ? (props.items.find((entry) => entry.id === step.id) ?? null)
+            : null;
+
+    if (item?.type === 'practice' && item.deck) {
+        startActivePractice(item);
+
+        return;
+    }
+
+    if (item?.type === 'study_deck' && item.deck) {
+        if (isDeckAnswerLocked(item)) {
+            openDeckReview(item);
+        } else {
+            startActiveDeck(item);
+        }
+
+        return;
+    }
+
+    advanceToStep(step);
+};
+
 const startPendingDeck = (): void => {
     const step = pendingDeckStep.value;
 
     if (!step) return;
 
     dismissReadingComplete();
-    completeReadingStepIfNeeded(() => advanceToStep(step));
+    completeReadingStepIfNeeded(() => launchLessonStep(step));
 };
 
 const nextTopic = (): void => {
@@ -970,7 +986,18 @@ const nextTopicLabel = computed(() => {
         return `Next: ${topics.value[activeTopicIndex.value + 1].title}`;
     }
 
-    if (props.quiz || props.items.length) return 'Next step';
+    if (lessonDeckItem.value?.deck) {
+        if (lessonDeckItem.value.type === 'practice') {
+            return 'Start practice';
+        }
+
+        return isDeckAnswerLocked(lessonDeckItem.value)
+            ? 'Review cards'
+            : 'Start to answer';
+    }
+
+    if (props.quiz) return 'Take the quiz';
+    if (props.items.length) return 'Next step';
 
     return 'Finish the lesson';
 });
@@ -1232,76 +1259,6 @@ watch(showResult, (val) => {
                             </ul>
                         </div>
 
-                        <!-- Lesson steps -->
-                        <div
-                            v-if="displaySteps.length > 0"
-                            data-testid="lesson-steps"
-                            class="surface-card mt-6 p-4"
-                        >
-                            <div
-                                class="flex items-center justify-between gap-3"
-                            >
-                                <p
-                                    class="text-xs font-medium text-muted-foreground"
-                                >
-                                    Lesson steps
-                                </p>
-                                <span
-                                    class="text-xs font-semibold text-muted-foreground tabular-nums"
-                                >
-                                    {{ doneStepCount }} of
-                                    {{ displaySteps.length }} done
-                                </span>
-                            </div>
-                            <div class="mt-3 flex flex-wrap gap-2">
-                                <button
-                                    v-for="(step, sIdx) in displaySteps"
-                                    :key="step.id"
-                                    type="button"
-                                    class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3.5 text-xs font-semibold transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] sm:min-h-9"
-                                    :class="
-                                        step.id === activeStepId
-                                            ? 'bg-foreground text-background shadow-xs'
-                                            : step.completed
-                                              ? 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
-                                              : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'
-                                    "
-                                    :aria-current="
-                                        step.id === activeStepId
-                                            ? 'step'
-                                            : undefined
-                                    "
-                                    @click="selectStep(step)"
-                                >
-                                    <CheckCircle2
-                                        v-if="step.completed"
-                                        class="h-3.5 w-3.5"
-                                        :class="
-                                            step.id === activeStepId
-                                                ? 'text-emerald-300 dark:text-emerald-600'
-                                                : 'text-emerald-600 dark:text-emerald-400'
-                                        "
-                                    />
-                                    <span
-                                        v-else
-                                        class="inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold tabular-nums"
-                                        :class="
-                                            step.id === activeStepId
-                                                ? 'bg-background/20 text-background'
-                                                : 'bg-background/80 text-muted-foreground'
-                                        "
-                                    >
-                                        {{ sIdx + 1 }}
-                                    </span>
-                                    <component
-                                        :is="itemIcon(step.type)"
-                                        class="h-3.5 w-3.5 opacity-80"
-                                    />
-                                    <span>{{ step.title }}</span>
-                                </button>
-                            </div>
-                        </div>
-
                         <!-- Lesson items: the active step -->
                         <template v-if="items.length">
                             <!-- Active item panel -->
@@ -1537,6 +1494,103 @@ watch(showResult, (val) => {
                                     @prev="prevTopic"
                                     @next="nextTopic"
                                 />
+
+                                <!-- Quick Review / Answer bar once reading is completed -->
+                                <div
+                                    v-if="
+                                        activeItem?.type === 'reading' &&
+                                        activeItem.completed &&
+                                        lessonDeckItem?.deck
+                                    "
+                                    data-testid="lesson-deck-quick-actions"
+                                    class="mt-6 flex flex-col gap-3 rounded-2xl border border-border/60 bg-muted/35 p-4 sm:flex-row sm:items-center sm:justify-between"
+                                >
+                                    <div class="min-w-0">
+                                        <p
+                                            class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+                                        >
+                                            Next up · Flashcards &amp; Practice
+                                        </p>
+                                        <p
+                                            class="mt-0.5 text-sm text-muted-foreground"
+                                        >
+                                            <template
+                                                v-if="
+                                                    lessonDeckItem.type ===
+                                                    'practice'
+                                                "
+                                            >
+                                                Jump straight into practice
+                                                questions.
+                                            </template>
+                                            <template
+                                                v-else-if="
+                                                    isDeckAnswerLocked(
+                                                        lessonDeckItem,
+                                                    )
+                                                "
+                                            >
+                                                Review the cards first to unlock
+                                                answering.
+                                            </template>
+                                            <template v-else>
+                                                Review cards again or jump
+                                                straight into answering.
+                                            </template>
+                                        </p>
+                                    </div>
+                                    <div
+                                        class="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row"
+                                    >
+                                        <button
+                                            v-if="
+                                                lessonDeckItem.type ===
+                                                'practice'
+                                            "
+                                            type="button"
+                                            class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-sm font-semibold text-background hover:bg-foreground/90 sm:w-auto"
+                                            @click="
+                                                startActivePractice(
+                                                    lessonDeckItem,
+                                                )
+                                            "
+                                        >
+                                            Start practice
+                                            <ArrowRight class="h-4 w-4" />
+                                        </button>
+                                        <template v-else>
+                                            <button
+                                                type="button"
+                                                class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted sm:w-auto"
+                                                @click="
+                                                    openDeckReview(
+                                                        lessonDeckItem,
+                                                    )
+                                                "
+                                            >
+                                                <BookOpen class="h-4 w-4" />
+                                                Review cards
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-sm font-semibold text-background hover:bg-foreground/90 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
+                                                :disabled="
+                                                    isDeckAnswerLocked(
+                                                        lessonDeckItem,
+                                                    )
+                                                "
+                                                @click="
+                                                    startActiveDeck(
+                                                        lessonDeckItem,
+                                                    )
+                                                "
+                                            >
+                                                Start to answer
+                                                <ArrowRight class="h-4 w-4" />
+                                            </button>
+                                        </template>
+                                    </div>
+                                </div>
                             </div>
 
                             <!-- Study tools: notes / transcript / Ask Echo -->

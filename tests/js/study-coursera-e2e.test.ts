@@ -110,7 +110,7 @@ describe('Coursera-style Study & Course end-to-end UI interactions', () => {
             'completeReadingStepIfNeeded(() => advanceToStep(nextStep))',
         );
         expect(lessonSource).toContain(
-            'completeReadingStepIfNeeded(() => advanceToStep(step))',
+            'completeReadingStepIfNeeded(() => launchLessonStep(step))',
         );
         expect(lessonSource).toContain('hasInlineTakeawaysTopic');
         expect(lessonSource).toContain('v-if="showKeyTakeaways"');

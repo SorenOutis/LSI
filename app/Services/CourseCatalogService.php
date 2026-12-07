@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Course;
+use App\Models\CourseCertificate;
 use App\Models\Lesson;
 use App\Models\LessonUserProgress;
 use App\Models\StudyDeck;
@@ -104,8 +105,13 @@ class CourseCatalogService
                 ->flip()
             : collect();
 
+        $certificatesByCourse = CourseCertificate::query()
+            ->where('user_id', $user->id)
+            ->whereIn('course_id', $courses->pluck('id'))
+            ->pluck('id', 'course_id');
+
         return $courses
-            ->map(function (Course $course) use ($completedLessonIds, $pivotMap): array {
+            ->map(function (Course $course) use ($completedLessonIds, $pivotMap, $certificatesByCourse): array {
                 $lessons = $course->modules->flatMap(fn ($module) => $module->lessons);
                 $totalLessons = $lessons->count();
                 $completedLessons = $lessons->filter(fn (Lesson $lesson): bool => $completedLessonIds->has($lesson->id))->count();
@@ -118,6 +124,7 @@ class CourseCatalogService
                 /** @var Lesson|null $nextLesson */
                 $nextLesson = $lessons->first(fn (Lesson $lesson): bool => ! $completedLessonIds->has($lesson->id));
                 $enrolled = $pivotMap->get($course->id);
+                $certificateId = $certificatesByCourse->get($course->id);
 
                 return [
                     'id' => (int) $course->id,
@@ -132,6 +139,9 @@ class CourseCatalogService
                     'xpEarned' => (int) ($enrolled?->pivot?->xp_earned ?? 0),
                     'modulesCount' => (int) $course->modules_count,
                     'estimatedMinutes' => $estimatedMinutes,
+                    'certificateId' => $certificateId !== null ? (int) $certificateId : null,
+                    'learnerBadgeName' => $course->learner_badge_name,
+                    'learnerBadgeImageUrl' => $course->learner_badge_image_url,
                     'nextLesson' => $nextLesson !== null ? [
                         'id' => (int) $nextLesson->id,
                         'title' => (string) $nextLesson->title,

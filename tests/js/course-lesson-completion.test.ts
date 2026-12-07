@@ -20,9 +20,11 @@ describe('course lesson completion summary', () => {
         expect(lesson).not.toContain('md:hidden');
     });
 
-    it('keeps the lesson steps at the top with one completion action', () => {
-        expect(lesson).toContain('data-testid="lesson-steps"');
+    it('removes the lesson steps card and hands off directly to deck review or practice', () => {
+        expect(lesson).not.toContain('data-testid="lesson-steps"');
         expect(lesson).toContain('data-testid="lesson-item-complete"');
+        expect(lesson).toContain('data-testid="lesson-deck-quick-actions"');
+        expect(lesson).toContain('launchLessonStep');
         expect(lesson).toContain('nextIncompleteItem');
         expect(lesson).not.toContain('data-testid="lesson-items"');
     });
