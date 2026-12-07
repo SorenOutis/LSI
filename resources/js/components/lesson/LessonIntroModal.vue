@@ -28,7 +28,10 @@ const emit = defineEmits<{
 const dialogEl = ref<HTMLDialogElement | null>(null);
 let pressedOutside = false;
 
-const isOutsideDialog = (e: PointerEvent, dialog: HTMLDialogElement): boolean => {
+const isOutsideDialog = (
+    e: PointerEvent,
+    dialog: HTMLDialogElement,
+): boolean => {
     const rect = dialog.getBoundingClientRect();
 
     return (
@@ -109,7 +112,7 @@ onBeforeUnmount(() => {
         closedby="any"
         aria-labelledby="lesson-intro-title"
         data-testid="lesson-intro-modal"
-        class="lesson-intro-dialog m-auto w-[min(calc(100vw-1.5rem),34rem)] max-h-[90dvh] rounded-3xl border border-border/80 bg-card p-0 text-foreground shadow-2xl"
+        class="lesson-intro-dialog m-auto max-h-[90dvh] w-[min(calc(100vw-1.5rem),34rem)] rounded-3xl border border-border/80 bg-card p-0 text-foreground shadow-2xl"
         @close="handleClose"
         @pointerdown="handlePointerDown"
         @pointerup="handlePointerUp"
@@ -215,7 +218,9 @@ onBeforeUnmount(() => {
                             <span
                                 class="inline-flex items-center gap-1.5 rounded-lg bg-card px-2.5 py-1.5 shadow-2xs ring-1 ring-border/60"
                             >
-                                <Sparkles class="h-3.5 w-3.5 text-emerald-600" />
+                                <Sparkles
+                                    class="h-3.5 w-3.5 text-emerald-600"
+                                />
                                 3. Answer cards
                             </span>
                         </template>

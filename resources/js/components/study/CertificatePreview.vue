@@ -64,11 +64,12 @@ const nameFontRatio = computed(() => {
     }
 });
 
-const safeSlug = computed(() =>
-    props.certificate.course_name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '') || 'certificate',
+const safeSlug = computed(
+    () =>
+        props.certificate.course_name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/(^-|-$)/g, '') || 'certificate',
 );
 
 const printCertificate = (): void => {
@@ -272,11 +273,15 @@ const downloadPng = async (): Promise<void> => {
                     aria-hidden="true"
                 ></div>
 
-                <div class="relative z-10 flex flex-col items-center gap-[1.2cqw]">
+                <div
+                    class="relative z-10 flex flex-col items-center gap-[1.2cqw]"
+                >
                     <span
-                        class="flex h-[6.5cqw] w-[6.5cqw] max-h-12 max-w-12 min-h-7 min-w-7 items-center justify-center rounded-full bg-emerald-600/12 text-emerald-700"
+                        class="flex h-[6.5cqw] max-h-12 min-h-7 w-[6.5cqw] max-w-12 min-w-7 items-center justify-center rounded-full bg-emerald-600/12 text-emerald-700"
                     >
-                        <Award class="h-[3.6cqw] w-[3.6cqw] max-h-6 max-w-6 min-h-4 min-w-4" />
+                        <Award
+                            class="h-[3.6cqw] max-h-6 min-h-4 w-[3.6cqw] max-w-6 min-w-4"
+                        />
                     </span>
                     <p
                         class="font-bold tracking-[0.22em] text-[#6b7280] uppercase"

@@ -22,6 +22,7 @@ beforeEach(function (): void {
 
     $this->student = User::factory()->create([
         'first_name' => 'Ada',
+        'middle_name' => null,
         'last_name' => 'Lovelace',
         'current_workspace_id' => $this->workspace->id,
     ]);

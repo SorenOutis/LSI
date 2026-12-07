@@ -629,8 +629,9 @@ watch(
                             <span
                                 class="shrink-0 text-[11px] font-semibold text-muted-foreground tabular-nums"
                             >
-                                Card {{ props.session.progress.completed + 1 }}
-                                of {{ props.session.progress.total }}
+                                Card
+                                {{ props.session.progress.completed + 1 }} of
+                                {{ props.session.progress.total }}
                             </span>
                         </div>
 
@@ -671,82 +672,82 @@ watch(
                                     class="mt-6 w-full max-w-xl rounded-2xl border border-border/60 bg-muted/35 p-5"
                                     aria-live="polite"
                                 >
-                                <p
-                                    class="text-[10px] font-black tracking-[0.25em] text-muted-foreground/70 uppercase"
-                                >
-                                    Answer
-                                </p>
-                                <p
-                                    class="mt-2 text-lg leading-relaxed whitespace-pre-line"
-                                >
-                                    {{
-                                        props.card.back ||
-                                        'No answer saved for this card.'
-                                    }}
-                                </p>
-                                <p
-                                    v-if="props.card.explanation"
-                                    class="mt-3 rounded-xl bg-muted/60 px-3 py-2 text-left text-sm leading-relaxed text-muted-foreground"
-                                >
-                                    {{ props.card.explanation }}
-                                </p>
-                                <div
-                                    v-if="canExplainWithEcho"
-                                    class="mt-4 flex flex-col items-center"
-                                >
-                                    <button
-                                        type="button"
-                                        class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60 sm:min-h-9 sm:px-3 sm:py-1.5"
-                                        :aria-expanded="echoExplain.open"
-                                        aria-controls="study-echo-explanation"
-                                        :disabled="echoExplain.loading"
-                                        @click="toggleEchoExplain"
+                                    <p
+                                        class="text-[10px] font-black tracking-[0.25em] text-muted-foreground/70 uppercase"
                                     >
-                                        <Sparkles
-                                            class="h-3.5 w-3.5 text-primary"
-                                        />
+                                        Answer
+                                    </p>
+                                    <p
+                                        class="mt-2 text-lg leading-relaxed whitespace-pre-line"
+                                    >
                                         {{
-                                            echoExplain.open
-                                                ? 'Hide explanation'
-                                                : 'Explain with Echo'
+                                            props.card.back ||
+                                            'No answer saved for this card.'
                                         }}
-                                        <Loader2
-                                            v-if="echoExplain.loading"
-                                            class="h-3.5 w-3.5 animate-spin"
-                                            aria-hidden="true"
-                                        />
-                                    </button>
-                                    <div
-                                        v-if="echoExplain.open"
-                                        id="study-echo-explanation"
-                                        class="mt-3 w-full max-w-xl rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-left"
-                                        aria-live="polite"
+                                    </p>
+                                    <p
+                                        v-if="props.card.explanation"
+                                        class="mt-3 rounded-xl bg-muted/60 px-3 py-2 text-left text-sm leading-relaxed text-muted-foreground"
                                     >
-                                        <p
-                                            class="text-[10px] font-black tracking-[0.25em] text-primary/70 uppercase"
+                                        {{ props.card.explanation }}
+                                    </p>
+                                    <div
+                                        v-if="canExplainWithEcho"
+                                        class="mt-4 flex flex-col items-center"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60 sm:min-h-9 sm:px-3 sm:py-1.5"
+                                            :aria-expanded="echoExplain.open"
+                                            aria-controls="study-echo-explanation"
+                                            :disabled="echoExplain.loading"
+                                            @click="toggleEchoExplain"
                                         >
-                                            Echo explains
-                                        </p>
-                                        <p
-                                            v-if="echoExplain.loading"
-                                            class="mt-2 text-sm leading-relaxed text-muted-foreground"
+                                            <Sparkles
+                                                class="h-3.5 w-3.5 text-primary"
+                                            />
+                                            {{
+                                                echoExplain.open
+                                                    ? 'Hide explanation'
+                                                    : 'Explain with Echo'
+                                            }}
+                                            <Loader2
+                                                v-if="echoExplain.loading"
+                                                class="h-3.5 w-3.5 animate-spin"
+                                                aria-hidden="true"
+                                            />
+                                        </button>
+                                        <div
+                                            v-if="echoExplain.open"
+                                            id="study-echo-explanation"
+                                            class="mt-3 w-full max-w-xl rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-left"
+                                            aria-live="polite"
                                         >
-                                            Thinking it through…
-                                        </p>
-                                        <p
-                                            v-else-if="echoExplain.error"
-                                            class="mt-2 text-sm leading-relaxed text-rose-600 dark:text-rose-400"
-                                        >
-                                            {{ echoExplain.error }}
-                                        </p>
-                                        <p
-                                            v-else
-                                            class="mt-2 text-sm leading-relaxed whitespace-pre-line text-foreground"
-                                        >
-                                            {{ echoExplain.text }}
-                                        </p>
+                                            <p
+                                                class="text-[10px] font-black tracking-[0.25em] text-primary/70 uppercase"
+                                            >
+                                                Echo explains
+                                            </p>
+                                            <p
+                                                v-if="echoExplain.loading"
+                                                class="mt-2 text-sm leading-relaxed text-muted-foreground"
+                                            >
+                                                Thinking it through…
+                                            </p>
+                                            <p
+                                                v-else-if="echoExplain.error"
+                                                class="mt-2 text-sm leading-relaxed text-rose-600 dark:text-rose-400"
+                                            >
+                                                {{ echoExplain.error }}
+                                            </p>
+                                            <p
+                                                v-else
+                                                class="mt-2 text-sm leading-relaxed whitespace-pre-line text-foreground"
+                                            >
+                                                {{ echoExplain.text }}
+                                            </p>
+                                        </div>
                                     </div>
-                                </div>
                                 </div>
                             </Transition>
                         </div>
@@ -831,7 +832,7 @@ watch(
                                         {{ option.label }}
                                     </span>
                                     <span
-                                        class="mt-1 inline-flex items-center gap-1.5 text-[10px] font-semibold opacity-75 tabular-nums"
+                                        class="mt-1 inline-flex items-center gap-1.5 text-[10px] font-semibold tabular-nums opacity-75"
                                     >
                                         <kbd
                                             class="rounded bg-current/10 px-1 py-0.5 font-mono text-[9px]"

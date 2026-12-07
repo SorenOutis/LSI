@@ -386,7 +386,9 @@ const courseInitials = (name: string): string =>
                             data-testid="study-certificates-button"
                             class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border/80 bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
                         >
-                            <Award class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                            <Award
+                                class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
+                            />
                             Certificates
                             <span
                                 v-if="(props.certificates_count ?? 0) > 0"
@@ -529,7 +531,9 @@ const courseInitials = (name: string): string =>
                                 class="flex w-full flex-wrap items-center gap-2 sm:w-auto"
                             >
                                 <Link
-                                    :href="courseShow(props.resume.course.id).url"
+                                    :href="
+                                        courseShow(props.resume.course.id).url
+                                    "
                                     class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-border bg-card px-3.5 text-xs font-semibold whitespace-nowrap text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.98] sm:flex-none sm:px-4"
                                 >
                                     Syllabus
@@ -656,9 +660,7 @@ const courseInitials = (name: string): string =>
                                 <ArrowRight class="h-4 w-4" />
                             </Link>
                             <button
-                                v-else-if="
-                                    focusDeck && focusDeck.due_count > 0
-                                "
+                                v-else-if="focusDeck && focusDeck.due_count > 0"
                                 type="button"
                                 class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
                                 @click="
@@ -669,9 +671,7 @@ const courseInitials = (name: string): string =>
                                 <ArrowRight class="h-4 w-4" />
                             </button>
                             <button
-                                v-else-if="
-                                    focusDeck && focusDeck.new_count > 0
-                                "
+                                v-else-if="focusDeck && focusDeck.new_count > 0"
                                 type="button"
                                 class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
                                 @click="
@@ -760,7 +760,7 @@ const courseInitials = (name: string): string =>
                                     </span>
                                     <span
                                         v-else-if="course.progress > 0"
-                                        class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-card/95 px-2.5 py-1 text-[11px] font-semibold text-brand shadow-xs backdrop-blur-xs tabular-nums"
+                                        class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-card/95 px-2.5 py-1 text-[11px] font-semibold text-brand tabular-nums shadow-xs backdrop-blur-xs"
                                     >
                                         In progress · {{ course.progress }}%
                                     </span>

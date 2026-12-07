@@ -308,7 +308,9 @@ const positionOf = (lessonId: number): number =>
                                                     {{ positionOf(l.id) }}
                                                 </template>
                                             </span>
-                                            <span class="min-w-0 flex-1 truncate">
+                                            <span
+                                                class="min-w-0 flex-1 truncate"
+                                            >
                                                 {{ l.title }}
                                             </span>
                                         </Link>

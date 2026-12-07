@@ -52,7 +52,10 @@ const selectedCertificate = ref<CertificateRecord | null>(null);
 const previewDialogEl = ref<HTMLDialogElement | null>(null);
 let pressedOutsideDialog = false;
 
-const isOutsideDialog = (e: PointerEvent, dialog: HTMLDialogElement): boolean => {
+const isOutsideDialog = (
+    e: PointerEvent,
+    dialog: HTMLDialogElement,
+): boolean => {
     const rect = dialog.getBoundingClientRect();
 
     return (
@@ -533,7 +536,7 @@ onBeforeUnmount(() => {
             closedby="any"
             aria-labelledby="certificate-preview-title"
             data-testid="certificate-preview-dialog"
-            class="certificate-preview-dialog m-auto w-[min(calc(100vw-1.25rem),54rem)] max-h-[92dvh] overflow-hidden rounded-3xl border border-border/80 bg-card p-0 text-foreground shadow-2xl"
+            class="certificate-preview-dialog m-auto max-h-[92dvh] w-[min(calc(100vw-1.25rem),54rem)] overflow-hidden rounded-3xl border border-border/80 bg-card p-0 text-foreground shadow-2xl"
             @close="handleDialogClose"
             @pointerdown="handleDialogPointerDown"
             @pointerup="handleDialogPointerUp"
