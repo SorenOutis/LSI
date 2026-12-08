@@ -80,12 +80,17 @@ class CourseCertificateService
             return null;
         }
 
-        $existing = CourseCertificate::withoutGlobalScopes()
+        $existing = CourseCertificate::withoutGlobalScope('workspace')
+            ->withTrashed()
             ->where('user_id', $user->id)
             ->where('course_id', $course->id)
             ->first();
 
         if ($existing !== null) {
+            if ($existing->trashed()) {
+                return null;
+            }
+
             if (blank($existing->verification_code)) {
                 $existing->forceFill([
                     'verification_code' => $this->generateUniqueVerificationCode(),
@@ -95,7 +100,7 @@ class CourseCertificateService
             return $existing;
         }
 
-        return CourseCertificate::withoutGlobalScopes()->create([
+        return CourseCertificate::withoutGlobalScope('workspace')->create([
             'workspace_id' => $course->workspace_id,
             'user_id' => $user->id,
             'course_id' => $course->id,
@@ -190,7 +195,7 @@ class CourseCertificateService
 
         do {
             $code = 'LSI-'.$now->format('Y').'-'.self::generateMixedAlphanumeric(8);
-        } while (CourseCertificate::withoutGlobalScopes()->where('certificate_code', $code)->exists());
+        } while (CourseCertificate::withoutGlobalScope('workspace')->withTrashed()->where('certificate_code', $code)->exists());
 
         return $code;
     }
@@ -199,7 +204,7 @@ class CourseCertificateService
     {
         do {
             $code = 'VRF-'.self::generateMixedAlphanumeric(8);
-        } while (CourseCertificate::withoutGlobalScopes()->where('verification_code', $code)->exists());
+        } while (CourseCertificate::withoutGlobalScope('workspace')->withTrashed()->where('verification_code', $code)->exists());
 
         return $code;
     }

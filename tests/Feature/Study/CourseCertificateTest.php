@@ -319,3 +319,54 @@ it('provides full admin CRUD for issued certificates with student, section, and 
         'certificate_code' => 'LSI-2026-Z8W3Q5R4',
     ]);
 });
+
+it('permanently removes revoked certificates from the student account and invalidates QR/verify URLs until restored', function (): void {
+    $course = Course::factory()->forWorkspace($this->workspace)->create([
+        'name' => 'Revocation Test Course',
+    ]);
+    $this->student->courses()->attach($course->id);
+
+    $module = CourseModule::factory()->forCourse($course)->create();
+    $lesson = Lesson::factory()->forModule($module)->create(['sort_order' => 1]);
+
+    // Student finishes the course and earns the certificate.
+    $this->post(route('courses.lesson.complete', [$course, $lesson]))->assertRedirect();
+    $cert = CourseCertificate::firstOrFail();
+
+    // QR public URL is valid before revocation.
+    $this->get(route('certificate.public', ['uuid' => $cert->uuid]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('valid', true));
+
+    // Admin revokes (soft-deletes) the certificate.
+    $cert->delete();
+
+    // Revisiting /study/certificates does NOT auto-reissue it.
+    $this->get(route('study.certificates'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('certificates', 0));
+
+    // Re-completing the lesson does NOT auto-reissue it either.
+    $this->post(route('courses.lesson.complete', [$course, $lesson]))->assertRedirect();
+    expect(CourseCertificate::count())->toBe(0);
+
+    // Render, download, QR scan URL, and Verify ID are all invalidated.
+    $this->get(route('study.certificates.render', ['certificate' => $cert->uuid]))->assertNotFound();
+    $this->get(route('study.certificates.download', ['certificate' => $cert->uuid]))->assertNotFound();
+    $this->get(route('certificate.public', ['uuid' => $cert->uuid]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('valid', false)->where('certificate', null));
+    $this->get(route('certificates.verify', ['code' => $cert->verification_code]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('valid', false)->where('certificate', null));
+
+    // Restoring in Admin makes it valid again on both student account and QR URL.
+    $cert->restore();
+
+    $this->get(route('study.certificates'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('certificates', 1));
+    $this->get(route('certificate.public', ['uuid' => $cert->uuid]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('valid', true));
+});

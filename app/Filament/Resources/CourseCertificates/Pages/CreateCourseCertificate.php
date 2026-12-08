@@ -4,6 +4,7 @@ namespace App\Filament\Resources\CourseCertificates\Pages;
 
 use App\Filament\Resources\CourseCertificates\CourseCertificateResource;
 use App\Models\Course;
+use App\Models\CourseCertificate;
 use App\Models\User;
 use App\Services\CourseCertificateService;
 use Filament\Resources\Pages\CreateRecord;
@@ -21,6 +22,14 @@ class CreateCourseCertificate extends CreateRecord
         $service = app(CourseCertificateService::class);
         $course = Course::query()->find($data['course_id'] ?? null);
         $user = User::query()->find($data['user_id'] ?? null);
+
+        if ($user !== null && $course !== null) {
+            CourseCertificate::withoutGlobalScope('workspace')
+                ->onlyTrashed()
+                ->where('user_id', $user->id)
+                ->where('course_id', $course->id)
+                ->forceDelete();
+        }
 
         $data['workspace_id'] = $course?->workspace_id ?? auth()->user()?->current_workspace_id;
 

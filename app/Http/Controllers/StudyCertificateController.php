@@ -122,7 +122,7 @@ class StudyCertificateController extends Controller
         $trimmed = trim($uuid);
 
         $certificate = Str::isUuid($trimmed)
-            ? CourseCertificate::withoutGlobalScopes()
+            ? CourseCertificate::withoutGlobalScope('workspace')
                 ->with(['user.sections', 'course'])
                 ->where('uuid', $trimmed)
                 ->first()
@@ -136,7 +136,7 @@ class StudyCertificateController extends Controller
         $trimmed = trim($code);
         $normalized = strtoupper($trimmed);
 
-        $certificate = CourseCertificate::withoutGlobalScopes()
+        $certificate = CourseCertificate::withoutGlobalScope('workspace')
             ->with(['user.sections', 'course'])
             ->where(function ($query) use ($trimmed, $normalized): void {
                 $query->where('verification_code', $normalized)
@@ -179,7 +179,7 @@ class StudyCertificateController extends Controller
             abort(404);
         }
 
-        $record = CourseCertificate::withoutGlobalScopes()
+        $record = CourseCertificate::withoutGlobalScope('workspace')
             ->with(['course', 'user'])
             ->where('uuid', $certificateKey)
             ->firstOrFail();

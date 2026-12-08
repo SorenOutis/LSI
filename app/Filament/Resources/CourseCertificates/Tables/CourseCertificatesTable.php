@@ -10,8 +10,13 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\ForceDeleteBulkAction;
+use Filament\Actions\RestoreAction;
+use Filament\Actions\RestoreBulkAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -83,24 +88,34 @@ class CourseCertificatesTable
 
                         return $query->whereHas('user.sections', fn (Builder $sectionQuery): Builder => $sectionQuery->where('sections.id', $data['value']));
                     }),
+                TrashedFilter::make()
+                    ->label('Revoked / Deleted'),
             ])
             ->recordActions([
                 Action::make('download')
                     ->label('PNG')
                     ->icon('heroicon-o-arrow-down-tray')
                     ->url(fn (CourseCertificate $record): string => route('study.certificates.download', ['certificate' => $record->uuid]))
-                    ->openUrlInNewTab(),
+                    ->openUrlInNewTab()
+                    ->hidden(fn (CourseCertificate $record): bool => $record->trashed()),
                 Action::make('verify')
                     ->label('Verify')
                     ->icon('heroicon-o-shield-check')
                     ->url(fn (CourseCertificate $record): string => route('certificate.public', ['uuid' => $record->uuid]))
-                    ->openUrlInNewTab(),
-                EditAction::make(),
-                DeleteAction::make(),
+                    ->openUrlInNewTab()
+                    ->hidden(fn (CourseCertificate $record): bool => $record->trashed()),
+                EditAction::make()
+                    ->hidden(fn (CourseCertificate $record): bool => $record->trashed()),
+                DeleteAction::make()
+                    ->label('Revoke'),
+                RestoreAction::make(),
+                ForceDeleteAction::make(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()->label('Revoke selected'),
+                    RestoreBulkAction::make(),
+                    ForceDeleteBulkAction::make(),
                 ]),
             ]);
     }

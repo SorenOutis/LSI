@@ -8,11 +8,12 @@ use Database\Factories\CourseCertificateFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class CourseCertificate extends Model
 {
     /** @use HasFactory<CourseCertificateFactory> */
-    use BelongsToWorkspace, HasFactory, HasPublicUuid;
+    use BelongsToWorkspace, HasFactory, HasPublicUuid, SoftDeletes;
 
     protected $fillable = [
         'uuid',
