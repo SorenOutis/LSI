@@ -1185,7 +1185,7 @@ watch(showResult, (val) => {
                                         </span>
                                     </button>
                                     <Link
-                                        :href="`/courses/${course.id}`"
+                                        :href="`/courses/${courseRouteKey}`"
                                         class="hidden items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:inline-flex"
                                     >
                                         <ArrowLeft class="h-3.5 w-3.5" />
