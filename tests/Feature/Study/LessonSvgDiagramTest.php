@@ -160,7 +160,7 @@ it('lets admins insert a sanitized SVG diagram from the Filament EditLesson head
     app(WorkspaceContext::class)->set($workspace->id);
     Filament::setCurrentPanel(Filament::getPanel('admin'));
 
-    Livewire::test(EditLesson::class, ['record' => $lesson->id])
+    Livewire::test(EditLesson::class, ['record' => $lesson->getRouteKey()])
         ->callAction('insertDiagram', [
             'svg_markup' => '<svg viewBox="0 0 300 120"><script>alert(1)</script><rect width="300" height="120" fill="#f8fafc"/><text x="150" y="65" text-anchor="middle">BFS Queue</text></svg>',
             'alt' => 'BFS level order queue diagram',
