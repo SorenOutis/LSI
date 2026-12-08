@@ -63,7 +63,7 @@ class StudyPracticeController extends Controller
             // The session's deck is partially loaded; the next step needs the
             // source-lesson chain, so fetch the full tenant-scoped row.
             $deck = StudyDeck::query()
-                ->with('sourceLesson.module.course:id,name,workspace_id')
+                ->with('sourceLesson.module.course:id,uuid,name,workspace_id')
                 ->find($session->study_deck_id);
 
             if ($deck !== null) {

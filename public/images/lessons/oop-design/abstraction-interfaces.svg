@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 360" role="img" aria-label="Abstraction &amp; Programming to Interfaces — Decouple high-level workflows from concrete providers using a narrow contract.">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font: 700 18px system-ui, -apple-system, sans-serif; fill: #0f172a; }
+      .sub { font: 500 13px system-ui, -apple-system, sans-serif; fill: #475569; }
+      .h3 { font: 700 14px system-ui, -apple-system, sans-serif; }
+      .body { font: 500 12.5px system-ui, -apple-system, sans-serif; fill: #334155; }
+      .cap { font: 500 11.5px system-ui, -apple-system, sans-serif; fill: #64748b; }
+      .mono { font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .mono-sm { font: 700 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .pill { font: 700 10.5px system-ui, -apple-system, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; }
+    </style>
+  </defs>
+  <rect class="bg" width="800" height="360" rx="16"/>
+  <text x="36" y="40" class="title">Abstraction &amp; Programming to Interfaces</text>
+  <text x="36" y="62" class="sub">Decouple high-level workflows from concrete providers using a narrow contract.</text>
+  <rect x="36" y="92" width="728" height="52" rx="11" fill="#eef2ff" stroke="#6366f1" stroke-width="1.8"/>
+  <text x="56" y="114" class="h3" fill="#312e81">Caller: CheckoutService</text>
+  <text x="56" y="131" class="cap">Depends ONLY on PaymentGateway interface, never Stripe/PayMaya directly</text>
+  <rect x="614" y="92" transform="translate(0,11)" width="134" height="24" rx="8" fill="#ffffff" stroke="#6366f1"/>
+  <text x="681" y="122" text-anchor="middle" class="mono-sm" fill="#312e81">High-level</text>
+  <rect x="36" y="154" width="728" height="52" rx="11" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8"/>
+  <text x="56" y="176" class="h3" fill="#1e40af">Contract: interface PaymentGateway</text>
+  <text x="56" y="193" class="cap">Defines charge(Money $amount): Receipt — what, not how</text>
+  <rect x="614" y="154" transform="translate(0,11)" width="134" height="24" rx="8" fill="#ffffff" stroke="#3b82f6"/>
+  <text x="681" y="184" text-anchor="middle" class="mono-sm" fill="#1e40af">Abstraction</text>
+  <rect x="36" y="216" width="728" height="52" rx="11" fill="#ecfdf5" stroke="#10b981" stroke-width="1.8"/>
+  <text x="56" y="238" class="h3" fill="#065f46">Production: StripeGateway / PayMayaGateway</text>
+  <text x="56" y="255" class="cap">Implements HTTP calls, signatures, and retries behind the contract</text>
+  <rect x="614" y="216" transform="translate(0,11)" width="134" height="24" rx="8" fill="#ffffff" stroke="#10b981"/>
+  <text x="681" y="246" text-anchor="middle" class="mono-sm" fill="#065f46">Concrete</text>
+  <rect x="36" y="278" width="728" height="52" rx="11" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.8"/>
+  <text x="56" y="300" class="h3" fill="#92400e">Tests: FakePaymentGateway</text>
+  <text x="56" y="317" class="cap">In-memory stub runs in milliseconds with zero network calls</text>
+  <rect x="614" y="278" transform="translate(0,11)" width="134" height="24" rx="8" fill="#ffffff" stroke="#f59e0b"/>
+  <text x="681" y="308" text-anchor="middle" class="mono-sm" fill="#92400e">Testable</text>
+</svg>

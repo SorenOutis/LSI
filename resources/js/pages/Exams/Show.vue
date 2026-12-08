@@ -82,6 +82,7 @@ interface ExamPart {
 
 interface Exam {
     id: number;
+    uuid?: string;
     title: string;
     description: string;
     exam_date: string;
@@ -393,16 +394,19 @@ const sendMonitorProgress = async (
     }
 
     try {
-        await axios.post(`/exams/${props.exam.id}/monitor-progress`, {
-            status,
-            exam_part_id: selectedPart.value?.id ?? null,
-            submitted_parts_count: submittedPartsCount.value,
-            current_part_answered_count: selectedPart.value
-                ? getAnsweredCount()
-                : 0,
-            current_part_total_questions:
-                selectedPart.value?.questions?.length ?? 0,
-        });
+        await axios.post(
+            `/exams/${props.exam.uuid ?? props.exam.id}/monitor-progress`,
+            {
+                status,
+                exam_part_id: selectedPart.value?.id ?? null,
+                submitted_parts_count: submittedPartsCount.value,
+                current_part_answered_count: selectedPart.value
+                    ? getAnsweredCount()
+                    : 0,
+                current_part_total_questions:
+                    selectedPart.value?.questions?.length ?? 0,
+            },
+        );
     } catch {
         // Heartbeat failures should not interrupt the exam flow.
     }
@@ -438,7 +442,7 @@ const startServerClock = async () => {
 
     try {
         const { data } = await axios.post(
-            `/exams/${props.exam.id}/parts/${partId}/start`,
+            `/exams/${props.exam.uuid ?? props.exam.id}/parts/${partId}/start`,
         );
         if (data?.deadline) applyDeadline(data.deadline);
     } catch {
@@ -825,7 +829,7 @@ const persistQueuedAnswers = (): Promise<void> => {
     answerSaveRequest = (async () => {
         try {
             const { data } = await axios.put(
-                `/exams/${props.exam.id}/parts/${partId}/answers`,
+                `/exams/${props.exam.uuid ?? props.exam.id}/parts/${partId}/answers`,
                 { answers: batch },
                 { timeout: 10_000 },
             );
@@ -1842,7 +1846,7 @@ const submitPart = async () => {
     );
 
     router.post(
-        `/exams/${props.exam.id}/parts/${selectedPart.value.id}/submit`,
+        `/exams/${props.exam.uuid ?? props.exam.id}/parts/${selectedPart.value.id}/submit`,
         {
             answers: detailedAnswers,
         },
@@ -1970,7 +1974,7 @@ const startEssayGradingPoll = (partId: number) => {
     const checkStatus = async () => {
         try {
             const { data } = await axios.get(
-                `/exams/${props.exam.id}/parts/${partId}/status`,
+                `/exams/${props.exam.uuid ?? props.exam.id}/parts/${partId}/status`,
                 { timeout: 30_000 },
             );
 

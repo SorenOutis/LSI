@@ -6,6 +6,7 @@ use App\Models\Course;
 use App\Models\CourseModule;
 use App\Models\Lesson;
 use App\Services\LessonContentFormatter;
+use App\Services\SvgDiagramService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Tool;
@@ -21,7 +22,7 @@ class ManageLessonTool extends PendingWriteTool implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Prepare creating or updating a course lesson (title, content, objectives, key takeaways, estimated minutes, video URL, sort order, target module) inside a course module. Lesson content is authored as Markdown and must be structured as 3–7 self-contained topics: give every topic its own "#" heading (it renders as an H2 and becomes one step in the student topic stepper), use "###" only for subsections inside a topic, and finish with a "# Key takeaways" topic. Use lists, GFM tables, fenced code blocks and "> **Tip:**"-style callouts (Tip, Note, Warning, Example); never emit flat paragraphs where a heading, list, or table belongs. Set objectives (3–5 outcomes), key_takeaways (3–5 recap points) and estimated_minutes so the lesson page shows the same complete layout as a well-built course lesson. Content is formatted into structured lesson HTML for students. This tool never writes directly; only the administrator approving in the UI can execute it.';
+        return 'Prepare creating or updating a course lesson (title, content, diagrams, objectives, key takeaways, estimated minutes, video URL, sort order, target module) inside a course module. Lesson content is authored as Markdown and must be structured as 3–7 self-contained topics: give every topic its own "#" heading (it renders as an H2 and becomes one step in the student topic stepper), use "###" only for subsections inside a topic, and finish with a "# Key takeaways" topic. Use lists, GFM tables, fenced code blocks and "> **Tip:**"-style callouts (Tip, Note, Warning, Example); never emit flat paragraphs where a heading, list, or table belongs. Optionally pass 1–3 self-contained SVG items in "diagrams" (each with svg, alt, caption, and optional after_heading) to sanitize, store, and embed as crisp <figure><img> visual diagrams inside the lesson. Set objectives (3–5 outcomes), key_takeaways (3–5 recap points) and estimated_minutes so the lesson page shows the same complete layout as a well-built course lesson. Content is formatted into structured lesson HTML for students. This tool never writes directly; only the administrator approving in the UI can execute it.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -68,6 +69,14 @@ class ManageLessonTool extends PendingWriteTool implements Tool
         $objectives = $this->stringList($request['objectives'] ?? []);
         $keyTakeaways = $this->stringList($request['key_takeaways'] ?? []);
         $estimatedMinutes = $this->estimatedMinutes($request['estimated_minutes'] ?? null);
+        $isPublished = array_key_exists('is_published', $request->all())
+            ? (bool) $request['is_published']
+            : true;
+        $diagrams = $this->parseDiagrams($request['diagrams'] ?? null);
+
+        if (is_string($diagrams)) {
+            return $diagrams;
+        }
 
         $sortOrder = (int) ($request['sort_order'] ?? 0);
         if ($sortOrder <= 0) {
@@ -86,8 +95,13 @@ class ManageLessonTool extends PendingWriteTool implements Tool
             ['field' => 'Key takeaways', 'before' => null, 'after' => $this->listPreview($keyTakeaways)],
             ['field' => 'Estimated minutes', 'before' => null, 'after' => $estimatedMinutes !== null ? (string) $estimatedMinutes : 'None'],
             ['field' => 'Video URL', 'before' => null, 'after' => $videoUrl !== '' ? $videoUrl : 'None'],
+            ['field' => 'Published', 'before' => null, 'after' => $isPublished ? 'Yes' : 'No (hidden)'],
             ['field' => 'Sort order', 'before' => null, 'after' => (string) $sortOrder],
         ];
+
+        if ($diagrams !== []) {
+            $preview[] = ['field' => 'SVG diagrams', 'before' => null, 'after' => $this->diagramsPreview($diagrams)];
+        }
 
         return $this->stageAction(
             'manage_lesson',
@@ -103,8 +117,10 @@ class ManageLessonTool extends PendingWriteTool implements Tool
                     'key_takeaways' => $keyTakeaways,
                     'estimated_minutes' => $estimatedMinutes,
                     'video_url' => $videoUrl !== '' ? $videoUrl : null,
+                    'is_published' => $isPublished,
                     'sort_order' => $sortOrder,
                 ],
+                'diagrams' => $diagrams,
             ],
             $preview,
         );
@@ -182,6 +198,18 @@ class ManageLessonTool extends PendingWriteTool implements Tool
             }
         }
 
+        if (array_key_exists('is_published', $request->all())) {
+            $newPublished = (bool) $request['is_published'];
+            if ($newPublished !== (bool) ($lesson->is_published ?? true)) {
+                $changes['is_published'] = $newPublished;
+                $preview[] = [
+                    'field' => 'Published',
+                    'before' => ($lesson->is_published ?? true) ? 'Yes' : 'No (hidden)',
+                    'after' => $newPublished ? 'Yes' : 'No (hidden)',
+                ];
+            }
+        }
+
         if (! empty($request['module_id']) || ! empty($request['module_title'])) {
             $module = $this->resolveModule($request, $workspaceId);
             if (is_string($module)) {
@@ -194,7 +222,19 @@ class ManageLessonTool extends PendingWriteTool implements Tool
             }
         }
 
-        if ($changes === []) {
+        $diagrams = [];
+        if (array_key_exists('diagrams', $request->all())) {
+            $parsedDiagrams = $this->parseDiagrams($request['diagrams']);
+            if (is_string($parsedDiagrams)) {
+                return $parsedDiagrams;
+            }
+            $diagrams = $parsedDiagrams;
+            if ($diagrams !== []) {
+                $preview[] = ['field' => 'SVG diagrams', 'before' => null, 'after' => $this->diagramsPreview($diagrams)];
+            }
+        }
+
+        if ($changes === [] && $diagrams === []) {
             return "No changes were specified for lesson \"{$lesson->title}\" (#{$lesson->id}).";
         }
 
@@ -206,6 +246,7 @@ class ManageLessonTool extends PendingWriteTool implements Tool
                 'operation' => 'update',
                 'lesson_id' => $lesson->id,
                 'changes' => $changes,
+                'diagrams' => $diagrams,
                 'expected_updated_at' => $lesson->updated_at?->toJSON(),
             ],
             $preview,
@@ -215,6 +256,76 @@ class ManageLessonTool extends PendingWriteTool implements Tool
     private function formatter(): LessonContentFormatter
     {
         return app(LessonContentFormatter::class);
+    }
+
+    private function svgDiagrams(): SvgDiagramService
+    {
+        return app(SvgDiagramService::class);
+    }
+
+    /**
+     * Validate and sanitize up to 3 SVG diagrams before staging the action.
+     *
+     * @return list<array{svg: string, alt: string, caption: ?string, after_heading: ?string}>|string
+     */
+    private function parseDiagrams(mixed $raw): array|string
+    {
+        if ($raw === null || $raw === []) {
+            return [];
+        }
+
+        if (! is_array($raw)) {
+            return 'Error: diagrams must be an array of objects with svg, alt, caption, and optional after_heading.';
+        }
+
+        if (count($raw) > 3) {
+            return 'Error: attach at most 3 SVG diagrams per lesson.';
+        }
+
+        $sanitized = [];
+
+        foreach ($raw as $index => $item) {
+            if (! is_array($item)) {
+                return 'Error: diagram #'.($index + 1).' must be an object containing svg and alt.';
+            }
+
+            $svg = trim((string) ($item['svg'] ?? ''));
+            $alt = trim((string) ($item['alt'] ?? ''));
+            $caption = trim((string) ($item['caption'] ?? ''));
+            $afterHeading = trim((string) ($item['after_heading'] ?? ''));
+
+            if ($svg === '') {
+                return 'Error: diagram #'.($index + 1).' is missing svg markup.';
+            }
+
+            $cleanSvg = $this->svgDiagrams()->sanitize($svg);
+
+            if ($cleanSvg === null) {
+                return 'Error: diagram #'.($index + 1).' could not be parsed as a safe self-contained <svg> document (max 64 KB, no DOCTYPE/scripts/external links).';
+            }
+
+            $sanitized[] = [
+                'svg' => $cleanSvg,
+                'alt' => $alt !== '' ? Str::limit($alt, 300, '') : 'Lesson diagram',
+                'caption' => $caption !== '' ? Str::limit($caption, 300, '') : null,
+                'after_heading' => $afterHeading !== '' ? Str::limit($afterHeading, 160, '') : null,
+            ];
+        }
+
+        return $sanitized;
+    }
+
+    /**
+     * @param  list<array{svg: string, alt: string, caption: ?string, after_heading: ?string}>  $diagrams
+     */
+    private function diagramsPreview(array $diagrams): string
+    {
+        $labels = array_map(
+            static fn (array $diagram): string => $diagram['caption'] ?? $diagram['alt'],
+            $diagrams,
+        );
+
+        return count($diagrams).' SVG diagram'.(count($diagrams) === 1 ? '' : 's').': '.Str::limit(implode(' • ', $labels), 240);
     }
 
     /**
@@ -376,7 +487,16 @@ class ManageLessonTool extends PendingWriteTool implements Tool
             'key_takeaways' => $schema->array()->items($schema->string())->description('3–5 recap points shown at the end of the lesson. Optional but expected on new lessons.'),
             'estimated_minutes' => $schema->integer()->description('Estimated minutes for the whole lesson (usually 10–20). Optional but expected on new lessons.'),
             'video_url' => $schema->string()->description('Optional video URL. Pass an empty string to clear it on update.'),
+            'is_published' => $schema->boolean()->description('Whether students can see this lesson (defaults to true; set false to disable/hide the lesson).'),
             'sort_order' => $schema->integer()->description('Position within the module (defaults to the end on create).'),
+            'diagrams' => $schema->array()->items(
+                $schema->object([
+                    'svg' => $schema->string()->description('Self-contained SVG markup (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 380">...</svg>). No scripts, external URLs, or foreignObject.')->required(),
+                    'alt' => $schema->string()->description('Accessible alt text describing the diagram.')->required(),
+                    'caption' => $schema->string()->description('Optional short caption rendered below the diagram.'),
+                    'after_heading' => $schema->string()->description('Optional heading text inside the lesson after which to place the diagram.'),
+                ])
+            )->description('Optional 1–3 visual SVG diagrams to sanitize, store on approval, and embed as <figure><img> blocks inside the lesson.'),
         ];
     }
 }

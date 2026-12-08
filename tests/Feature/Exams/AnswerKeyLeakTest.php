@@ -58,7 +58,7 @@ it('does not leak the answer key when taking an exam', function () {
     ExamPart::factory()->forExam($exam)->multipleChoice()->create();
     ExamPart::factory()->forExam($exam)->identification(['Manila'])->create();
 
-    $response = actingAs($student)->get("/exams/{$exam->id}");
+    $response = actingAs($student)->get("/exams/{$exam->uuid}");
 
     expect($response->getContent())
         ->not->toContain('is_correct')
@@ -71,7 +71,7 @@ it('still sends the option text students need to answer', function () {
     $exam = Exam::factory()->published()->forSection($section)->create();
     ExamPart::factory()->forExam($exam)->multipleChoice(count: 1, correctIndex: 1)->create();
 
-    $response = actingAs($student)->get("/exams/{$exam->id}");
+    $response = actingAs($student)->get("/exams/{$exam->uuid}");
 
     // Stripping the key must not strip the question itself.
     expect($response->getContent())
@@ -99,7 +99,7 @@ it('does not reveal a closed exam the student never answered on the show page', 
     $exam = Exam::factory()->closed()->forSection($section)->create();
     ExamPart::factory()->forExam($exam)->identification(['Manila'])->create();
 
-    $response = actingAs($student)->get("/exams/{$exam->id}");
+    $response = actingAs($student)->get("/exams/{$exam->uuid}");
 
     expect($response->getContent())
         ->not->toContain('is_correct')

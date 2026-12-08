@@ -93,7 +93,7 @@ it('does not let an open deck expose its source course in another workspace', fu
 
     expect($this->course->isVisibleTo($outsider))->toBeFalse();
 
-    $this->get(route('courses.lesson', ['course' => $this->course->id, 'lesson' => $this->lesson->id]))
+    $this->get(route('courses.lesson', ['course' => $this->course, 'lesson' => $this->lesson]))
         ->assertNotFound();
 });
 

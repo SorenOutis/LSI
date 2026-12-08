@@ -9,7 +9,6 @@ use App\Models\LessonUserProgress;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 
 /**
  * Issues and serializes Course Certificates and Course Learner Badges
@@ -34,15 +33,34 @@ class CourseCertificateService
         return $name !== '' ? $name : (string) $user->email;
     }
 
+    public function resolveDisplayStudentName(CourseCertificate $certificate, ?User $fallbackUser = null): string
+    {
+        $meta = is_array($certificate->meta) ? $certificate->meta : [];
+        $override = trim((string) ($meta['student_name'] ?? ''));
+
+        if ($override !== '') {
+            return $override;
+        }
+
+        $user = $fallbackUser ?? $certificate->user;
+
+        return $user !== null ? $this->resolveStudentName($user) : 'Student';
+    }
+
     /**
      * Issue a CourseCertificate once the student has completed 100% of the
      * course's lessons. Idempotent per (user, course).
      */
     public function issueIfEligible(User $user, Course $course, ?CarbonImmutable $now = null): ?CourseCertificate
     {
+        if (! $course->certificatesEnabled()) {
+            return null;
+        }
+
         $now ??= CarbonImmutable::now();
 
         $lessonIds = Lesson::query()
+            ->published()
             ->whereIn('course_module_id', $course->modules()->select('id'))
             ->pluck('id');
 
@@ -62,20 +80,32 @@ class CourseCertificateService
             return null;
         }
 
-        $existing = CourseCertificate::withoutGlobalScopes()
+        $existing = CourseCertificate::withoutGlobalScope('workspace')
+            ->withTrashed()
             ->where('user_id', $user->id)
             ->where('course_id', $course->id)
             ->first();
 
         if ($existing !== null) {
+            if ($existing->trashed()) {
+                return null;
+            }
+
+            if (blank($existing->verification_code)) {
+                $existing->forceFill([
+                    'verification_code' => $this->generateUniqueVerificationCode(),
+                ])->save();
+            }
+
             return $existing;
         }
 
-        return CourseCertificate::withoutGlobalScopes()->create([
+        return CourseCertificate::withoutGlobalScope('workspace')->create([
             'workspace_id' => $course->workspace_id,
             'user_id' => $user->id,
             'course_id' => $course->id,
             'certificate_code' => $this->generateUniqueCode($now),
+            'verification_code' => $this->generateUniqueVerificationCode(),
             'issued_at' => $now,
             'meta' => [
                 'student_name' => $this->resolveStudentName($user),
@@ -101,50 +131,52 @@ class CourseCertificateService
     }
 
     /**
-     * @return array{
-     *     id: int,
-     *     certificate_code: string,
-     *     issued_at: string,
-     *     issued_date_label: string,
-     *     student_name: string,
-     *     course_id: int,
-     *     course_name: string,
-     *     course_description: string|null,
-     *     total_lessons: int,
-     *     template_image_url: string|null,
-     *     config: array{name_x: int, name_y: int, name_color: string, name_size: string, show_date: bool, date_y: int, show_code: bool},
-     *     learner_badge: array{name: string, description: string|null, image_url: string|null}
-     * }
+     * Serialize an earned certificate for the student UI.
+     *
+     * Note: Raw blank template and signature paths/URLs are intentionally never
+     * exposed here; the client only receives authenticated server-rendered
+     * endpoints (`render_url` and `download_url`).
+     *
+     * @return array<string, mixed>
      */
     public function serialize(CourseCertificate $certificate, User $user): array
     {
+        if (blank($certificate->verification_code)) {
+            $certificate->forceFill([
+                'verification_code' => $this->generateUniqueVerificationCode(),
+            ])->save();
+        }
+
         $course = $certificate->course;
         $meta = is_array($certificate->meta) ? $certificate->meta : [];
-        $studentName = $this->resolveStudentName($user);
+        $studentName = $this->resolveDisplayStudentName($certificate, $user);
         $courseName = (string) ($course?->name ?? $meta['course_name'] ?? 'Course');
+        $verificationCode = (string) $certificate->verification_code;
+        $certificateUuid = (string) $certificate->uuid;
 
         return [
             'id' => (int) $certificate->id,
+            'uuid' => $certificateUuid,
             'certificate_code' => (string) $certificate->certificate_code,
+            'verification_code' => $verificationCode,
+            'public_url' => route('certificate.public', ['uuid' => $certificateUuid]),
+            'verify_url' => route('certificate.public', ['uuid' => $certificateUuid]),
+            'render_url' => route('study.certificates.render', ['certificate' => $certificateUuid]),
+            'download_url' => route('study.certificates.download', ['certificate' => $certificateUuid]),
             'issued_at' => $certificate->issued_at->toIso8601String(),
             'issued_date_label' => $certificate->issued_at->format('F j, Y'),
             'student_name' => $studentName,
             'course_id' => (int) $certificate->course_id,
             'course_name' => $courseName,
             'course_description' => $course?->description,
+            'certificate_status' => $course?->certificateStatus() ?? Course::CERTIFICATE_ENABLED,
             'total_lessons' => (int) ($meta['total_lessons'] ?? $course?->total_lessons ?? 0),
-            'template_image_url' => $course?->certificate_template_image_url,
+            'has_template' => filled($course?->certificate_template_image),
+            'signatory_name' => $course?->certificate_signatory_name,
+            'signatory_title' => $course?->certificate_signatory_title,
             'config' => $course !== null
                 ? $course->normalizedCertificateConfig()
-                : [
-                    'name_x' => 50,
-                    'name_y' => 50,
-                    'name_color' => '#111827',
-                    'name_size' => 'md',
-                    'show_date' => true,
-                    'date_y' => 66,
-                    'show_code' => true,
-                ],
+                : Course::defaultCertificateConfig(),
             'learner_badge' => [
                 'name' => filled($course?->learner_badge_name)
                     ? (string) $course->learner_badge_name
@@ -157,12 +189,57 @@ class CourseCertificateService
         ];
     }
 
-    private function generateUniqueCode(CarbonImmutable $now): string
+    public function generateUniqueCode(?CarbonImmutable $now = null): string
     {
+        $now ??= CarbonImmutable::now();
+
         do {
-            $code = 'LSI-'.$now->format('Y').'-'.strtoupper(Str::random(6));
-        } while (CourseCertificate::withoutGlobalScopes()->where('certificate_code', $code)->exists());
+            $code = 'LSI-'.$now->format('Y').'-'.self::generateMixedAlphanumeric(8);
+        } while (CourseCertificate::withoutGlobalScope('workspace')->withTrashed()->where('certificate_code', $code)->exists());
 
         return $code;
+    }
+
+    public function generateUniqueVerificationCode(): string
+    {
+        do {
+            $code = 'VRF-'.self::generateMixedAlphanumeric(8);
+        } while (CourseCertificate::withoutGlobalScope('workspace')->withTrashed()->where('verification_code', $code)->exists());
+
+        return $code;
+    }
+
+    /**
+     * Generate an uppercase mixed alphanumeric string guaranteed to contain
+     * both letters and digits (omitting visually ambiguous 0/O/1/I).
+     */
+    public static function generateMixedAlphanumeric(int $length = 8): string
+    {
+        $letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        $digits = '23456789';
+        $all = $letters.$digits;
+        $chars = [];
+
+        $guaranteedLetters = min(3, max(1, (int) floor($length / 3)));
+        $guaranteedDigits = min(3, max(1, (int) floor($length / 3)));
+
+        for ($i = 0; $i < $guaranteedLetters; $i++) {
+            $chars[] = $letters[random_int(0, strlen($letters) - 1)];
+        }
+
+        for ($i = 0; $i < $guaranteedDigits; $i++) {
+            $chars[] = $digits[random_int(0, strlen($digits) - 1)];
+        }
+
+        while (count($chars) < $length) {
+            $chars[] = $all[random_int(0, strlen($all) - 1)];
+        }
+
+        for ($i = count($chars) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            [$chars[$i], $chars[$j]] = [$chars[$j], $chars[$i]];
+        }
+
+        return implode('', $chars);
     }
 }

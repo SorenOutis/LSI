@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 360" role="img" aria-label="The Three Core Machine Learning Paradigms — How you frame the task depends on whether you have labels, structure, or rewards.">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font: 700 18px system-ui, -apple-system, sans-serif; fill: #0f172a; }
+      .sub { font: 500 13px system-ui, -apple-system, sans-serif; fill: #475569; }
+      .h3 { font: 700 14px system-ui, -apple-system, sans-serif; }
+      .body { font: 500 12.5px system-ui, -apple-system, sans-serif; fill: #334155; }
+      .cap { font: 500 11.5px system-ui, -apple-system, sans-serif; fill: #64748b; }
+      .mono { font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .mono-sm { font: 700 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .pill { font: 700 10.5px system-ui, -apple-system, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; }
+    </style>
+  </defs>
+  <rect class="bg" width="800" height="360" rx="16"/>
+  <text x="36" y="40" class="title">The Three Core Machine Learning Paradigms</text>
+  <text x="36" y="62" class="sub">How you frame the task depends on whether you have labels, structure, or rewards.</text>
+  <rect x="36" y="92" width="352" height="112" rx="12" fill="#ffffff" stroke="#6366f1" stroke-width="1.8"/>
+  <rect x="36" y="92" width="8" height="112" rx="4" fill="#6366f1"/>
+  <text x="54" y="122" class="h3" fill="#312e81">Supervised Learning</text>
+  <text x="54" y="146" class="body">Learns from labelled (input → output) pairs</text>
+  <text x="54" y="166" class="cap">Regression (numbers) &amp; Classification (labels)</text>
+  <text x="54" y="190" class="mono-sm" fill="#6366f1">Spam filter · Price pred</text>
+  <rect x="412" y="92" width="352" height="112" rx="12" fill="#ffffff" stroke="#3b82f6" stroke-width="1.8"/>
+  <rect x="412" y="92" width="8" height="112" rx="4" fill="#3b82f6"/>
+  <text x="430" y="122" class="h3" fill="#1e40af">Unsupervised Learning</text>
+  <text x="430" y="146" class="body">Finds hidden patterns without labels</text>
+  <text x="430" y="166" class="cap">Clustering (K-Means) &amp; dimensionality reduction</text>
+  <text x="430" y="190" class="mono-sm" fill="#3b82f6">Customer segments · PCA</text>
+  <rect x="36" y="220" width="352" height="112" rx="12" fill="#ffffff" stroke="#10b981" stroke-width="1.8"/>
+  <rect x="36" y="220" width="8" height="112" rx="4" fill="#059669"/>
+  <text x="54" y="250" class="h3" fill="#065f46">Self-Supervised Learning</text>
+  <text x="54" y="274" class="body">Creates labels from raw data itself</text>
+  <text x="54" y="294" class="cap">Predicts next token or masked word</text>
+  <text x="54" y="318" class="mono-sm" fill="#059669">LLMs · Embeddings</text>
+  <rect x="412" y="220" width="352" height="112" rx="12" fill="#ffffff" stroke="#f59e0b" stroke-width="1.8"/>
+  <rect x="412" y="220" width="8" height="112" rx="4" fill="#d97706"/>
+  <text x="430" y="250" class="h3" fill="#92400e">Reinforcement Learning</text>
+  <text x="430" y="274" class="body">Agent learns a policy via trial &amp; reward</text>
+  <text x="430" y="294" class="cap">Balances exploration vs. exploitation</text>
+  <text x="430" y="318" class="mono-sm" fill="#d97706">Robotics · RLHF</text>
+</svg>

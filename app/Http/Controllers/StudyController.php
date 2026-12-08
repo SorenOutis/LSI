@@ -261,9 +261,9 @@ class StudyController extends Controller
         $deck->loadMissing([
             'category:id,name,slug',
             'sourceExam:id,title',
-            'sourceLesson:id,course_module_id,title',
+            'sourceLesson:id,uuid,course_module_id,title',
             'sourceLesson.module:id,course_id,title',
-            'sourceLesson.module.course:id,name,workspace_id',
+            'sourceLesson.module.course:id,uuid,name,workspace_id',
             'sourceMaterial',
         ]);
 
@@ -415,6 +415,8 @@ class StudyController extends Controller
                 'type' => $card->type->value,
                 'type_label' => $card->type->label(),
                 'front' => $card->promptText(),
+                'image_url' => $card->imageUrl(),
+                'image_alt' => $card->image_alt,
                 'options' => $card->reviewOptions(),
                 'back' => $card->answerText(),
                 'explanation' => $card->explanation,
@@ -537,6 +539,8 @@ class StudyController extends Controller
             'type' => $card->type->value,
             'type_label' => $card->type->label(),
             'front' => $card->promptText(),
+            'image_url' => $card->imageUrl(),
+            'image_alt' => $card->image_alt,
             'back' => $state !== null ? $card->answerText() : null,
             'bucket' => $state !== null
                 ? $path->bucket($state->state, (int) $state->interval_days)
@@ -645,7 +649,7 @@ class StudyController extends Controller
 
         if (($nextStep['kind'] ?? null) === 'practice') {
             $deck = StudyDeck::query()
-                ->with('sourceLesson.module.course:id,name,workspace_id')
+                ->with('sourceLesson.module.course:id,uuid,name,workspace_id')
                 ->find($session->study_deck_id);
 
             if ($deck !== null) {
@@ -713,7 +717,7 @@ class StudyController extends Controller
         // The session's deck is loaded with a partial column list elsewhere in
         // this controller, so re-fetch the full row for the source-lesson chain.
         $deck = StudyDeck::query()
-            ->with('sourceLesson.module.course:id,name,workspace_id')
+            ->with('sourceLesson.module.course:id,uuid,name,workspace_id')
             ->find($session->study_deck_id);
 
         if ($deck === null) {

@@ -55,7 +55,7 @@ it('renders the answer key without student data', function () {
     [$admin, $exam] = answerReportContext();
 
     actingAs($admin)
-        ->get(route('admin.exams.answer-report', ['exam' => $exam->id, 'mode' => 'key']))
+        ->get(route('admin.exams.answer-report', ['exam' => $exam, 'mode' => 'key']))
         ->assertOk()
         ->assertSee('Answer key')
         ->assertSee('Quiz 3')
@@ -68,7 +68,7 @@ it('renders a graded report for a selected student', function () {
     submissionFor($student, $exam, $part);
 
     $response = actingAs($admin)->get(route('admin.exams.answer-report', [
-        'exam' => $exam->id,
+        'exam' => $exam,
         'mode' => 'students',
         'students' => [$student->id],
     ]));
@@ -139,7 +139,7 @@ it('includes every student who submitted when none are selected', function () {
         ->and($report['class_summary']['count'])->toBe(2);
 
     actingAs($admin)
-        ->get(route('admin.exams.answer-report', ['exam' => $exam->id]))
+        ->get(route('admin.exams.answer-report', ['exam' => $exam]))
         ->assertOk()
         ->assertSee('Class summary')
         ->assertSee('Ana Cruz')
@@ -150,7 +150,7 @@ it('is not reachable by students', function () {
     [, $exam, , $student] = answerReportContext();
 
     actingAs($student)
-        ->get(route('admin.exams.answer-report', ['exam' => $exam->id]))
+        ->get(route('admin.exams.answer-report', ['exam' => $exam]))
         ->assertForbidden();
 });
 
@@ -159,7 +159,7 @@ it('requires authentication', function () {
 
     auth()->logout();
 
-    get(route('admin.exams.answer-report', ['exam' => $exam->id]))
+    get(route('admin.exams.answer-report', ['exam' => $exam]))
         ->assertRedirect();
 });
 
@@ -199,7 +199,7 @@ it('reports Enumeration partial credit and per-item point breakdowns', function 
 
     actingAs($admin)
         ->get(route('admin.exams.answer-report', [
-            'exam' => $exam->id,
+            'exam' => $exam,
             'mode' => 'students',
             'students' => [$student->id],
         ]))
@@ -241,7 +241,7 @@ it('reports Matching Type partial credit and pair breakdowns', function () {
 
     actingAs($admin)
         ->get(route('admin.exams.answer-report', [
-            'exam' => $exam->id,
+            'exam' => $exam,
             'mode' => 'students',
             'students' => [$student->id],
         ]))

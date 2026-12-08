@@ -20,6 +20,8 @@ class StudyCard extends Model
         'study_deck_id',
         'type',
         'front',
+        'image_path',
+        'image_alt',
         'back',
         'options',
         'answer_text',
@@ -74,6 +76,22 @@ class StudyCard extends Model
         $front = (string) $this->front;
 
         return $this->type === StudyCardType::Cloze ? ClozeText::mask($front) : $front;
+    }
+
+    /** Public URL for the optional card image or SVG diagram. */
+    public function imageUrl(): ?string
+    {
+        $path = trim((string) ($this->image_path ?? ''));
+
+        if ($path === '') {
+            return null;
+        }
+
+        if (str_starts_with($path, '/') || str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+
+        return '/storage/'.ltrim($path, '/');
     }
 
     /**

@@ -245,7 +245,7 @@ it('exposes admin tool names matching the agent instructions', function () {
 
     // Keep an explicit count so a silent tool drop is still caught. Echo must
     // never mount bot-only tools such as remember_bot_memory.
-    expect(count($names))->toBe(69);
+    expect(count($names))->toBe(72);
 
     $documentedInInstructions = [
         'workspace_overview', 'students', 'user_activity', 'at_risk_students', 'section_performance',

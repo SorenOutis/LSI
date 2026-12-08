@@ -2,6 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
     ArrowLeft,
+    Award,
     BookOpen,
     CheckCircle2,
     ChevronDown,
@@ -16,6 +17,7 @@ import { computed, ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dashboard } from '@/routes';
 import {
+    certificates as studyCertificates,
     index as studyIndex,
     show as studyShow,
     start as studyStart,
@@ -25,6 +27,7 @@ import type { BreadcrumbItem } from '@/types';
 
 interface Lesson {
     id: number;
+    uuid?: string;
     title: string;
     sortOrder: number;
     completed: boolean;
@@ -43,12 +46,15 @@ interface Module {
 
 interface CourseData {
     id: number;
+    uuid?: string;
     name: string;
     description: string | null;
     cover_photo: string | null;
     totalLessons: number;
     completedLessons: number;
     progress: number;
+    certificateStatus?: 'enabled' | 'coming_soon' | 'disabled';
+    certificateId?: number | null;
 }
 
 interface CourseDeck {
@@ -65,10 +71,12 @@ const props = defineProps<{
     decks: CourseDeck[];
 }>();
 
+const courseRouteKey = computed(() => props.course.uuid ?? props.course.id);
+
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
     { title: 'Study', href: studyIndex().url },
-    { title: props.course.name, href: `/courses/${props.course.id}` },
+    { title: props.course.name, href: `/courses/${courseRouteKey.value}` },
 ];
 
 const flatLessons = computed(() => props.modules.flatMap((mod) => mod.lessons));
@@ -80,8 +88,12 @@ const nextLesson = computed(
     () => flatLessons.value.find((lesson) => !lesson.completed) ?? null,
 );
 
-const lessonHref = (lessonId: number): string =>
-    `/courses/${props.course.id}/lessons/${lessonId}`;
+const lessonHref = (lessonId: number): string => {
+    const match = flatLessons.value.find((lesson) => lesson.id === lessonId);
+    const lessonKey = match?.uuid ?? lessonId;
+
+    return `/courses/${courseRouteKey.value}/lessons/${lessonKey}`;
+};
 
 const startReview = (deckId: number): void => {
     router.post(studyStart(deckId).url);
@@ -322,6 +334,35 @@ const deckMeta = (deck: CourseDeck): string => {
                             }}
                             <ChevronRight class="h-4 w-4" />
                         </Link>
+                        <Link
+                            v-else-if="
+                                course.progress >= 100 &&
+                                course.certificateId &&
+                                (course.certificateStatus ?? 'enabled') ===
+                                    'enabled'
+                            "
+                            :href="
+                                studyCertificates({
+                                    query: { preview: course.certificateId },
+                                }).url
+                            "
+                            data-testid="course-view-certificate"
+                            class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
+                        >
+                            <Award class="h-4 w-4" />
+                            View certificate
+                            <ChevronRight class="h-4 w-4" />
+                        </Link>
+                        <button
+                            v-if="course.certificateStatus === 'coming_soon'"
+                            type="button"
+                            disabled
+                            data-testid="course-certificate-coming-soon"
+                            class="inline-flex min-h-11 shrink-0 cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 text-sm font-semibold text-amber-700 opacity-90 dark:text-amber-300"
+                        >
+                            <Award class="h-4 w-4" />
+                            Certificate coming soon
+                        </button>
                     </div>
                 </header>
 

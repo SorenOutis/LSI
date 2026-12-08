@@ -101,6 +101,7 @@ interface ExamPart {
 
 interface Exam {
     id: number;
+    uuid?: string;
     title: string;
     description: string;
     exam_date: string;
@@ -551,7 +552,8 @@ const openReview = async (exam: Exam) => {
     isLoadingReview.value = true;
 
     try {
-        const response = await axios.get(`/exams/${exam.id}/review`);
+        const examKey = exam.uuid ?? exam.id;
+        const response = await axios.get(`/exams/${examKey}/review`);
         const reviewedExam = response.data.exam as Exam;
         selectedExamForReview.value = {
             ...exam,
@@ -586,7 +588,7 @@ const openExam = (exam: Exam) => {
         window.open(exam.url, '_blank', 'noopener');
         return;
     }
-    router.visit(examsShow(exam.id).url);
+    router.visit(examsShow(exam.uuid ?? exam.id).url);
 };
 
 const getSubmissionForPart = (exam: Exam, partId: number) => {

@@ -108,7 +108,7 @@ final class StudyDeckPath
             'module' => ['id' => (int) $module->id, 'title' => (string) $module->title],
             'lesson' => ['id' => (int) $lesson->id, 'title' => (string) $lesson->title],
             'lesson_completed' => $completed,
-            'lesson_url' => route('courses.lesson', ['course' => $course->id, 'lesson' => $lesson->id]),
+            'lesson_url' => route('courses.lesson', ['course' => $course, 'lesson' => $lesson]),
         ];
     }
 
@@ -135,8 +135,8 @@ final class StudyDeckPath
         $course = $lesson?->module?->course;
         $lessonUrl = $course !== null && $course->isVisibleTo($user)
             ? route('courses.lesson', [
-                'course' => $course->id,
-                'lesson' => $lesson->id,
+                'course' => $course,
+                'lesson' => $lesson,
             ])
             : null;
 

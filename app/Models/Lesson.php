@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToWorkspace;
+use App\Models\Concerns\HasPublicUuid;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,9 +13,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Lesson extends Model
 {
-    use BelongsToWorkspace, HasFactory;
+    use BelongsToWorkspace, HasFactory, HasPublicUuid;
 
     protected $fillable = [
+        'uuid',
         'course_module_id',
         'title',
         'content',
@@ -23,6 +26,7 @@ class Lesson extends Model
         'key_takeaways',
         'media_attachments',
         'sort_order',
+        'is_published',
         'workspace_id',
         'admin_id',
     ];
@@ -32,7 +36,17 @@ class Lesson extends Model
         'objectives' => 'array',
         'key_takeaways' => 'array',
         'estimated_minutes' => 'integer',
+        'is_published' => 'boolean',
     ];
+
+    /**
+     * @param  Builder<Lesson>  $query
+     * @return Builder<Lesson>
+     */
+    public function scopePublished(Builder $query): Builder
+    {
+        return $query->where('lessons.is_published', true);
+    }
 
     /**
      * Get the module that owns this lesson.

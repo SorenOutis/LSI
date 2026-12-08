@@ -26,7 +26,7 @@ class CreateStudyDeckTool extends PendingWriteTool implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Prepare a new Study Hub flashcard deck with cards for human review and open it in the interactive Study Deck Preview sidebar (with inline Cards & Key editor and Student View flip preview). Supports authoring cards directly across basic, cloze ({{c1::answer}}), multiple_choice, true_false, and identification types, or extracting/generating cards from a closed exam, course lesson, or library material. Never writes directly; stages an approval card.';
+        return 'Prepare a new Study Hub flashcard deck with cards for human review and open it in the interactive Study Deck Preview sidebar (with inline Cards & Key editor and Student View flip preview). Supports authoring cards directly across basic, cloze ({{c1::answer}}), multiple_choice, true_false, and identification types — including optional self-contained SVG diagrams (`diagram_svg` + `image_alt`) on individual cards — or extracting/generating cards from a closed exam, course lesson, or library material. Never writes directly; stages an approval card.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -264,6 +264,9 @@ class CreateStudyDeckTool extends PendingWriteTool implements Tool
                     'back' => $schema->string()->description('Answer shown on flip (required for basic; optional extra note for cloze).'),
                     'answer_text' => $schema->string()->description('For identification: accepted answer(s), pipe-separated for synonyms. For true_false: True or False.'),
                     'explanation' => $schema->string()->description('Optional concise explanation shown after reveal.'),
+                    'diagram_svg' => $schema->string()->description('Optional self-contained SVG diagram (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 260">...</svg>) shown on the card front. Sanitized and stored on approval.'),
+                    'image_url' => $schema->string()->description('Optional existing image URL/path (e.g. /images/...) shown on the card front.'),
+                    'image_alt' => $schema->string()->description('Accessible alt text describing the card diagram or image.'),
                     'options' => $schema->array()->items(
                         $schema->object([
                             'text' => $schema->string()->description('Choice text.')->required(),

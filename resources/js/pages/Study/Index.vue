@@ -53,6 +53,7 @@ interface Deck {
 
 interface Course {
     id: number;
+    uuid?: string;
     name: string;
     description?: string | null;
     cover_photo?: string | null;
@@ -62,15 +63,21 @@ interface Course {
     xpEarned?: number;
     modulesCount?: number;
     estimatedMinutes?: number;
+    certificateStatus?: 'enabled' | 'coming_soon' | 'disabled';
     certificateId?: number | null;
     learnerBadgeName?: string | null;
     learnerBadgeImageUrl?: string | null;
-    nextLesson?: { id: number; title: string; url: string } | null;
+    nextLesson?: {
+        id: number;
+        uuid?: string;
+        title: string;
+        url: string;
+    } | null;
 }
 
 interface ResumeCourse {
-    course: { id: number; name: string };
-    lesson: { id: number; title: string; url: string };
+    course: { id: number; uuid?: string; name: string };
+    lesson: { id: number; uuid?: string; title: string; url: string };
     item: { title: string; type_label: string } | null;
     completed_lessons: number;
     total_lessons: number;
@@ -293,15 +300,24 @@ const maxForecastCount = computed(() =>
 );
 
 const courseActionLabel = (course: Course): string => {
-    if (course.progress >= 100 && course.certificateId)
+    if (
+        course.progress >= 100 &&
+        course.certificateId &&
+        (course.certificateStatus ?? 'enabled') === 'enabled'
+    ) {
         return 'View certificate';
+    }
     if (course.progress >= 100) return 'Review course';
     if (course.progress > 0) return 'Continue';
     return 'Start course';
 };
 
 const coursePrimaryHref = (course: Course): string => {
-    if (course.progress >= 100 && course.certificateId) {
+    if (
+        course.progress >= 100 &&
+        course.certificateId &&
+        (course.certificateStatus ?? 'enabled') === 'enabled'
+    ) {
         return studyCertificates({
             query: { preview: course.certificateId },
         }).url;
@@ -311,7 +327,7 @@ const coursePrimaryHref = (course: Course): string => {
         return course.nextLesson.url;
     }
 
-    return courseShow(course.id).url;
+    return courseShow(course.uuid ?? course.id).url;
 };
 
 const courseInitials = (name: string): string =>
@@ -532,7 +548,10 @@ const courseInitials = (name: string): string =>
                             >
                                 <Link
                                     :href="
-                                        courseShow(props.resume.course.id).url
+                                        courseShow(
+                                            props.resume.course.uuid ??
+                                                props.resume.course.id,
+                                        ).url
                                     "
                                     class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-border bg-card px-3.5 text-xs font-semibold whitespace-nowrap text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.98] sm:flex-none sm:px-4"
                                 >
@@ -728,7 +747,9 @@ const courseInitials = (name: string): string =>
                             <div>
                                 <!-- Google Certifications-style Cover Banner -->
                                 <Link
-                                    :href="courseShow(course.id).url"
+                                    :href="
+                                        courseShow(course.uuid ?? course.id).url
+                                    "
                                     class="relative block aspect-[16/9] w-full overflow-hidden border-b border-border/50 bg-muted/40"
                                 >
                                     <img
@@ -751,36 +772,98 @@ const courseInitials = (name: string): string =>
                                             aria-hidden="true"
                                         />
                                     </div>
-                                    <span
-                                        v-if="course.progress >= 100"
-                                        class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs"
+                                    <div
+                                        class="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-1.5"
                                     >
-                                        <CheckCircle2 class="h-3 w-3" />
-                                        Certified
-                                    </span>
-                                    <span
-                                        v-else-if="course.progress > 0"
-                                        class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-card/95 px-2.5 py-1 text-[11px] font-semibold text-brand tabular-nums shadow-xs backdrop-blur-xs"
-                                    >
-                                        In progress · {{ course.progress }}%
-                                    </span>
-                                    <span
-                                        v-else
-                                        class="absolute top-3 left-3 inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 backdrop-blur-xs dark:bg-emerald-950/80 dark:text-emerald-300"
-                                    >
-                                        Available
-                                    </span>
+                                        <span
+                                            v-if="course.progress >= 100"
+                                            class="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[10px] font-semibold text-white shadow-xs sm:text-[11px]"
+                                        >
+                                            <CheckCircle2 class="h-3 w-3" />
+                                            {{
+                                                (course.certificateStatus ??
+                                                    'enabled') === 'enabled'
+                                                    ? 'Certified'
+                                                    : 'Completed'
+                                            }}
+                                        </span>
+                                        <span
+                                            v-else-if="course.progress > 0"
+                                            class="inline-flex items-center gap-1 rounded-full bg-card/95 px-2.5 py-1 text-[10px] font-semibold text-brand tabular-nums shadow-xs backdrop-blur-xs sm:text-[11px]"
+                                        >
+                                            In progress · {{ course.progress }}%
+                                        </span>
+                                        <span
+                                            v-else
+                                            class="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-semibold text-emerald-800 backdrop-blur-xs sm:text-[11px] dark:bg-emerald-950/80 dark:text-emerald-300"
+                                        >
+                                            Available
+                                        </span>
+
+                                        <span
+                                            v-if="
+                                                course.certificateStatus ===
+                                                'coming_soon'
+                                            "
+                                            data-testid="course-card-certificate-badge"
+                                            class="ml-auto inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-1 text-[10px] font-semibold text-amber-800 backdrop-blur-xs sm:text-[11px] dark:bg-amber-950/80 dark:text-amber-300"
+                                        >
+                                            <Clock class="h-3 w-3" />
+                                            Cert · Coming soon
+                                        </span>
+                                        <span
+                                            v-else-if="
+                                                course.certificateStatus ===
+                                                'disabled'
+                                            "
+                                            data-testid="course-card-certificate-badge"
+                                            class="ml-auto inline-flex items-center rounded-full border border-border/60 bg-card/90 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur-xs sm:text-[11px]"
+                                        >
+                                            Cert disabled
+                                        </span>
+                                        <span
+                                            v-else
+                                            data-testid="course-card-certificate-badge"
+                                            class="ml-auto inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-card/90 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 shadow-xs backdrop-blur-xs sm:text-[11px] dark:text-emerald-300"
+                                        >
+                                            <Award class="h-3 w-3" />
+                                            Certificate
+                                        </span>
+                                    </div>
                                 </Link>
 
                                 <div class="p-5">
                                     <p
+                                        v-if="
+                                            course.certificateStatus ===
+                                            'coming_soon'
+                                        "
+                                        class="text-[10px] font-semibold tracking-[0.14em] text-amber-600 uppercase dark:text-amber-400"
+                                        data-testid="course-card-certificate-coming-soon"
+                                    >
+                                        Certificate coming soon
+                                    </p>
+                                    <p
+                                        v-else-if="
+                                            (course.certificateStatus ??
+                                                'enabled') === 'enabled'
+                                        "
                                         class="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
                                     >
                                         Course Certificate
                                     </p>
+                                    <p
+                                        v-else
+                                        class="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                    >
+                                        Learning Path
+                                    </p>
 
                                     <Link
-                                        :href="courseShow(course.id).url"
+                                        :href="
+                                            courseShow(course.uuid ?? course.id)
+                                                .url
+                                        "
                                         class="mt-1.5 block"
                                     >
                                         <h3
@@ -902,7 +985,10 @@ const courseInitials = (name: string): string =>
 
                                 <div class="flex shrink-0 items-center gap-1.5">
                                     <Link
-                                        :href="courseShow(course.id).url"
+                                        :href="
+                                            courseShow(course.uuid ?? course.id)
+                                                .url
+                                        "
                                         class="inline-flex min-h-10 items-center rounded-xl px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                         Syllabus

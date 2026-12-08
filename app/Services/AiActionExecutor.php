@@ -79,6 +79,9 @@ class AiActionExecutor
             'create_course' => $this->prepareCreateCourse($action),
             'update_course' => $this->prepareUpdateCourse($action),
             'delete_course' => $this->prepareDeleteCourse($action),
+            'manage_course_module' => $this->prepareManageCourseModule($action),
+            'assign_courses_to_sections' => $this->prepareAssignCoursesToSections($action),
+            'manage_course_certificate' => $this->prepareManageCourseCertificate($action),
             'post_announcement' => $this->preparePostAnnouncement($action),
             'update_announcement' => $this->prepareUpdateAnnouncement($action),
             'delete_announcement' => $this->prepareDeleteAnnouncement($action),
@@ -946,7 +949,28 @@ class AiActionExecutor
                 'name' => $payload['name'],
                 'description' => $payload['description'] ?? null,
                 'total_lessons' => (int) ($payload['total_lessons'] ?? 1),
+                'is_published' => array_key_exists('is_published', $payload) ? (bool) $payload['is_published'] : true,
+                'certificate_status' => isset($payload['certificate_status']) ? (string) $payload['certificate_status'] : Course::CERTIFICATE_ENABLED,
             ]);
+
+            $sectionIds = collect((array) ($payload['section_ids'] ?? []))
+                ->map(static fn ($id): int => (int) $id)
+                ->filter(static fn (int $id): bool => $id > 0)
+                ->unique()
+                ->values()
+                ->all();
+
+            if ($sectionIds !== []) {
+                $validSectionIds = Section::query()
+                    ->withoutGlobalScope('workspace')
+                    ->where('workspace_id', $action->workspace_id)
+                    ->whereIn('id', $sectionIds)
+                    ->pluck('id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->values()
+                    ->all();
+                $course->sections()->sync($validSectionIds);
+            }
 
             return "Course created: \"{$course->name}\" (ID {$course->id}).";
         };
@@ -973,11 +997,182 @@ class AiActionExecutor
                 } elseif ($field === 'total_lessons') {
                     $course->total_lessons = (int) $value;
                     $changes[] = "total_lessons → {$value}";
+                } elseif ($field === 'is_published') {
+                    $course->is_published = (bool) $value;
+                    $changes[] = 'published → '.($course->is_published ? 'yes' : 'no');
+                } elseif ($field === 'certificate_status') {
+                    $course->certificate_status = (string) $value;
+                    $changes[] = "certificate_status → {$course->certificate_status}";
+                } elseif ($field === 'section_ids' && is_array($value)) {
+                    $validSectionIds = Section::query()
+                        ->withoutGlobalScope('workspace')
+                        ->where('workspace_id', $action->workspace_id)
+                        ->whereIn('id', array_map('intval', $value))
+                        ->pluck('id')
+                        ->map(static fn ($id): int => (int) $id)
+                        ->values()
+                        ->all();
+                    $course->sections()->sync($validSectionIds);
+                    $changes[] = $validSectionIds === [] ? 'sections → everyone' : 'sections updated ('.count($validSectionIds).')';
                 }
             }
             $course->save();
 
             return "Course \"{$course->name}\" (ID {$course->id}) updated: ".implode('; ', $changes).'.';
+        };
+    }
+
+    /** @return Closure(): string */
+    private function prepareManageCourseModule(PendingAiAction $action): Closure
+    {
+        $payload = $action->payload;
+
+        return function () use ($action, $payload): string {
+            $operation = (string) ($payload['operation'] ?? '');
+
+            if ($operation === 'create') {
+                $attributes = $payload['attributes'] ?? [];
+
+                /** @var Course $course */
+                $course = $this->lockWorkspaceRecord(Course::class, (int) $attributes['course_id'], $action, 'The course no longer exists in this workspace.');
+
+                $module = CourseModule::query()->create([
+                    'workspace_id' => $action->workspace_id,
+                    'admin_id' => $action->user_id,
+                    'course_id' => $course->id,
+                    'title' => (string) $attributes['title'],
+                    'description' => $attributes['description'] ?? null,
+                    'sort_order' => (int) ($attributes['sort_order'] ?? 0),
+                ]);
+
+                return "Module \"{$module->title}\" (ID {$module->id}) created in course \"{$course->name}\".";
+            }
+
+            /** @var CourseModule $module */
+            $module = $this->lockWorkspaceRecord(CourseModule::class, (int) ($payload['module_id'] ?? 0), $action, 'The course module no longer exists in this workspace.');
+            $this->assertUnchanged($module, $payload['expected_updated_at'] ?? null);
+
+            if ($operation === 'delete') {
+                $title = $module->title;
+                $id = $module->id;
+                $module->delete();
+
+                return "Module \"{$title}\" (ID {$id}) deleted.";
+            }
+
+            $changes = is_array($payload['changes'] ?? null) ? $payload['changes'] : [];
+            foreach (['title', 'description', 'sort_order'] as $field) {
+                if (array_key_exists($field, $changes)) {
+                    $module->{$field} = $changes[$field];
+                }
+            }
+            $module->save();
+
+            return "Module \"{$module->title}\" (ID {$module->id}) updated.";
+        };
+    }
+
+    /** @return Closure(): string */
+    private function prepareAssignCoursesToSections(PendingAiAction $action): Closure
+    {
+        $payload = $action->payload;
+
+        return function () use ($action, $payload): string {
+            $courseIds = collect((array) ($payload['course_ids'] ?? []))
+                ->map(static fn ($id): int => (int) $id)
+                ->filter(static fn (int $id): bool => $id > 0)
+                ->unique()
+                ->values()
+                ->all();
+
+            $courses = Course::query()
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $action->workspace_id)
+                ->whereIn('id', $courseIds)
+                ->lockForUpdate()
+                ->get();
+
+            if ($courses->isEmpty()) {
+                throw new PendingAiActionException('None of the target courses exist in this workspace anymore.', 404);
+            }
+
+            $mode = (string) ($payload['mode'] ?? 'replace');
+            $hasSections = array_key_exists('section_ids', $payload) && $payload['section_ids'] !== null;
+            $validSectionIds = [];
+
+            if ($hasSections) {
+                $rawIds = collect((array) $payload['section_ids'])
+                    ->map(static fn ($id): int => (int) $id)
+                    ->filter(static fn (int $id): bool => $id > 0)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                $validSectionIds = $rawIds !== []
+                    ? Section::query()
+                        ->withoutGlobalScope('workspace')
+                        ->where('workspace_id', $action->workspace_id)
+                        ->whereIn('id', $rawIds)
+                        ->pluck('id')
+                        ->map(static fn ($id): int => (int) $id)
+                        ->values()
+                        ->all()
+                    : [];
+            }
+
+            $hasPublished = array_key_exists('is_published', $payload) && $payload['is_published'] !== null;
+            $isPublished = $hasPublished ? (bool) $payload['is_published'] : null;
+            $hasCertStatus = array_key_exists('certificate_status', $payload) && $payload['certificate_status'] !== null;
+            $certStatus = $hasCertStatus ? (string) $payload['certificate_status'] : null;
+
+            foreach ($courses as $course) {
+                $dirty = false;
+                if ($hasPublished && $isPublished !== null) {
+                    $course->is_published = $isPublished;
+                    $dirty = true;
+                }
+                if ($hasCertStatus && $certStatus !== null) {
+                    $course->certificate_status = $certStatus;
+                    $dirty = true;
+                }
+                if ($dirty) {
+                    $course->save();
+                }
+
+                if ($hasSections) {
+                    if ($mode === 'add') {
+                        $course->sections()->syncWithoutDetaching($validSectionIds);
+                    } elseif ($mode === 'remove') {
+                        $course->sections()->detach($validSectionIds);
+                    } else {
+                        $course->sections()->sync($validSectionIds);
+                    }
+                }
+            }
+
+            return 'Updated visibility for '.$courses->count().' course'.($courses->count() === 1 ? '' : 's').'.';
+        };
+    }
+
+    /** @return Closure(): string */
+    private function prepareManageCourseCertificate(PendingAiAction $action): Closure
+    {
+        $payload = $action->payload;
+
+        return function () use ($action, $payload): string {
+            /** @var Course $course */
+            $course = $this->lockWorkspaceRecord(Course::class, (int) ($payload['course_id'] ?? 0), $action, 'The course no longer exists in this workspace.');
+            $this->assertUnchanged($course, $payload['expected_updated_at'] ?? null);
+
+            $changes = is_array($payload['changes'] ?? null) ? $payload['changes'] : [];
+            foreach (['certificate_status', 'learner_badge_name', 'learner_badge_description', 'certificate_config'] as $field) {
+                if (array_key_exists($field, $changes)) {
+                    $course->{$field} = $changes[$field];
+                }
+            }
+            $course->save();
+
+            return "Updated certificate and learner badge settings for \"{$course->name}\" (ID {$course->id}).";
         };
     }
 
@@ -1738,22 +1933,36 @@ class AiActionExecutor
         $payload = $action->payload;
 
         return function () use ($action, $payload): string {
+            $diagramService = app(SvgDiagramService::class);
+            $rawDiagrams = is_array($payload['diagrams'] ?? null) ? $payload['diagrams'] : [];
+
             if (($payload['operation'] ?? '') === 'create') {
                 $attributes = $payload['attributes'] ?? [];
 
                 /** @var CourseModule $module */
                 $module = $this->lockWorkspaceRecord(CourseModule::class, (int) $attributes['course_module_id'], $action, 'The course module no longer exists in this workspace.');
 
+                $title = (string) $attributes['title'];
+                $content = $attributes['content'] ?? null;
+
+                if ($rawDiagrams !== []) {
+                    $figures = $this->storeLessonDiagrams($diagramService, $rawDiagrams, $title);
+                    if ($figures !== []) {
+                        $content = $diagramService->injectIntoHtml((string) ($content ?? ''), $figures);
+                    }
+                }
+
                 $lesson = Lesson::query()->create([
                     'workspace_id' => $action->workspace_id,
                     'admin_id' => $action->user_id,
                     'course_module_id' => $module->id,
-                    'title' => (string) $attributes['title'],
-                    'content' => $attributes['content'] ?? null,
+                    'title' => $title,
+                    'content' => $content,
                     'objectives' => $attributes['objectives'] ?? null,
                     'key_takeaways' => $attributes['key_takeaways'] ?? null,
                     'estimated_minutes' => $attributes['estimated_minutes'] ?? null,
                     'video_url' => $attributes['video_url'] ?? null,
+                    'is_published' => array_key_exists('is_published', $attributes) ? (bool) $attributes['is_published'] : true,
                     'sort_order' => (int) ($attributes['sort_order'] ?? 0),
                 ]);
 
@@ -1776,7 +1985,18 @@ class AiActionExecutor
                 $lesson->course_module_id = $module->id;
             }
 
-            foreach (['title', 'content', 'objectives', 'key_takeaways', 'estimated_minutes', 'video_url', 'sort_order'] as $field) {
+            if ($rawDiagrams !== []) {
+                $baseContent = array_key_exists('content', $changes)
+                    ? (string) ($changes['content'] ?? '')
+                    : (string) ($lesson->content ?? '');
+                $figures = $this->storeLessonDiagrams($diagramService, $rawDiagrams, (string) ($changes['title'] ?? $lesson->title));
+
+                if ($figures !== []) {
+                    $changes['content'] = $diagramService->injectIntoHtml($baseContent, $figures);
+                }
+            }
+
+            foreach (['title', 'content', 'objectives', 'key_takeaways', 'estimated_minutes', 'video_url', 'is_published', 'sort_order'] as $field) {
                 if (array_key_exists($field, $changes)) {
                     $lesson->{$field} = $changes[$field];
                 }
@@ -1790,6 +2010,38 @@ class AiActionExecutor
 
             return "Lesson \"{$lesson->title}\" (ID {$lesson->id}) updated.";
         };
+    }
+
+    /**
+     * @param  array<int, mixed>  $rawDiagrams
+     * @return list<array{figure_html: string, after_heading: ?string}>
+     */
+    private function storeLessonDiagrams(SvgDiagramService $diagramService, array $rawDiagrams, string $slugHint): array
+    {
+        $figures = [];
+
+        foreach ($rawDiagrams as $diagram) {
+            if (! is_array($diagram)) {
+                continue;
+            }
+
+            $stored = $diagramService->store((string) ($diagram['svg'] ?? ''), $slugHint);
+
+            if ($stored === null) {
+                continue;
+            }
+
+            $figures[] = [
+                'figure_html' => $diagramService->buildFigureHtml(
+                    $stored['url'],
+                    (string) ($diagram['alt'] ?? 'Lesson diagram'),
+                    isset($diagram['caption']) ? (string) $diagram['caption'] : null,
+                ),
+                'after_heading' => isset($diagram['after_heading']) ? (string) $diagram['after_heading'] : null,
+            ];
+        }
+
+        return $figures;
     }
 
     /** @return Closure(): string */
@@ -1872,10 +2124,16 @@ class AiActionExecutor
                 $deck->sections()->sync($validSectionIds);
             }
 
+            $diagramService = app(SvgDiagramService::class);
+
             foreach (array_values($cards) as $position => $cardData) {
+                $imagePath = $this->resolveCardImagePath($diagramService, $cardData, $deck->title.'-card-'.($position + 1));
+
                 $deck->cards()->create([
                     'type' => (string) $cardData['type'],
                     'front' => (string) $cardData['front'],
+                    'image_path' => $imagePath,
+                    'image_alt' => $cardData['image_alt'] ?? null,
                     'back' => $cardData['back'] ?? null,
                     'options' => $cardData['options'] ?? null,
                     'answer_text' => $cardData['answer_text'] ?? null,
@@ -1930,8 +2188,20 @@ class AiActionExecutor
             if (array_key_exists('reviews_per_day', $changes)) {
                 $deck->reviews_per_day = min(500, max(5, (int) $changes['reviews_per_day']));
             }
+            if (array_key_exists('explain_with_echo', $changes)) {
+                $deck->explain_with_echo = (bool) $changes['explain_with_echo'];
+            }
+            if (array_key_exists('practice_xp', $changes)) {
+                $deck->practice_xp = min(500, max(0, (int) $changes['practice_xp']));
+            }
 
             $deck->save();
+
+            if (! empty($changes['sync_lesson']) && array_key_exists('status', $changes) && $deck->sourceLesson !== null) {
+                $deck->sourceLesson->forceFill([
+                    'is_published' => $deck->status === StudyDeckStatus::Published,
+                ])->save();
+            }
 
             if (array_key_exists('section_ids', $changes) && is_array($changes['section_ids'])) {
                 $validSectionIds = Section::query()
@@ -1953,12 +2223,25 @@ class AiActionExecutor
 
                 $existingById = $deck->cards()->get()->keyBy('id');
                 $keptIds = [];
+                $diagramService = app(SvgDiagramService::class);
 
                 foreach (array_values($normalizedCards) as $position => $cardData) {
                     $cardId = isset($cardData['id']) ? (int) $cardData['id'] : 0;
+                    $existing = ($cardId > 0 && $existingById->has($cardId)) ? $existingById->get($cardId) : null;
+                    $resolvedImagePath = $this->resolveCardImagePath(
+                        $diagramService,
+                        $cardData,
+                        $deck->title.'-card-'.($position + 1),
+                        $existing?->image_path,
+                    );
+
                     $attributes = [
                         'type' => (string) $cardData['type'],
                         'front' => (string) $cardData['front'],
+                        'image_path' => $resolvedImagePath,
+                        'image_alt' => array_key_exists('image_alt', $cardData) && $cardData['image_alt'] !== null
+                            ? $cardData['image_alt']
+                            : $existing?->image_alt,
                         'back' => $cardData['back'] ?? null,
                         'options' => $cardData['options'] ?? null,
                         'answer_text' => $cardData['answer_text'] ?? null,
@@ -1967,9 +2250,7 @@ class AiActionExecutor
                         'position' => $position,
                     ];
 
-                    if ($cardId > 0 && $existingById->has($cardId)) {
-                        /** @var StudyCard $existing */
-                        $existing = $existingById->get($cardId);
+                    if ($existing instanceof StudyCard) {
                         $existing->fill($attributes)->save();
                         $keptIds[] = $existing->id;
                     } else {
@@ -1985,6 +2266,33 @@ class AiActionExecutor
 
             return "Updated study deck \"{$deck->title}\" (ID {$deck->id}).";
         };
+    }
+
+    /**
+     * @param  array<string, mixed>  $cardData
+     */
+    private function resolveCardImagePath(
+        SvgDiagramService $diagramService,
+        array $cardData,
+        string $slugHint,
+        ?string $fallbackPath = null,
+    ): ?string {
+        $diagramSvg = trim((string) ($cardData['diagram_svg'] ?? ''));
+
+        if ($diagramSvg !== '') {
+            $stored = $diagramService->store($diagramSvg, $slugHint, 'study-card-diagrams');
+            if ($stored !== null) {
+                return $stored['path'];
+            }
+        }
+
+        $imagePath = trim((string) ($cardData['image_path'] ?? ''));
+
+        if ($imagePath !== '') {
+            return $imagePath;
+        }
+
+        return $fallbackPath;
     }
 
     /** @return Closure(): string */

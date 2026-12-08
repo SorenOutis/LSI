@@ -86,7 +86,14 @@ const syncPreviewDialog = (cert: CertificateRecord | null): void => {
     }
 };
 
+const isCertificatePreviewable = (cert: CertificateRecord): boolean =>
+    (cert.certificate_status ?? 'enabled') === 'enabled';
+
 const openPreview = (cert: CertificateRecord): void => {
+    if (!isCertificatePreviewable(cert)) {
+        return;
+    }
+
     selectedCertificate.value = cert;
 };
 
@@ -135,7 +142,9 @@ watch(selectedCertificate, (cert) => {
 onMounted(() => {
     if (props.previewCertificateId) {
         const match = props.certificates.find(
-            (cert) => cert.id === props.previewCertificateId,
+            (cert) =>
+                cert.id === props.previewCertificateId &&
+                isCertificatePreviewable(cert),
         );
 
         if (match) {
@@ -269,13 +278,16 @@ onBeforeUnmount(() => {
                             class="surface-card group flex flex-col justify-between overflow-hidden transition-[border-color,transform] duration-150 hover:border-foreground/20"
                         >
                             <div
-                                class="relative aspect-[16/10] w-full overflow-hidden border-b border-border/50 bg-muted/40"
+                                class="relative aspect-[16/10] w-full overflow-hidden border-b border-border/50 bg-zinc-950 select-none"
+                                @contextmenu.prevent
+                                @dragstart.prevent
                             >
                                 <img
-                                    v-if="cert.template_image_url"
-                                    :src="cert.template_image_url"
-                                    :alt="cert.course_name"
-                                    class="h-full w-full object-cover"
+                                    v-if="isCertificatePreviewable(cert)"
+                                    :src="cert.render_url"
+                                    :alt="`${cert.course_name} certificate`"
+                                    draggable="false"
+                                    class="pointer-events-none h-full w-full object-cover select-none"
                                 />
                                 <div
                                     v-else
@@ -288,12 +300,44 @@ onBeforeUnmount(() => {
                                         {{ cert.student_name }}
                                     </p>
                                 </div>
-                                <span
-                                    class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs"
+                                <div
+                                    class="absolute inset-0 z-10 cursor-default"
+                                    aria-hidden="true"
+                                    @contextmenu.prevent
+                                    @dragstart.prevent
+                                ></div>
+                                <div
+                                    class="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-start justify-between gap-1.5"
                                 >
-                                    <CheckCircle2 class="h-3 w-3" />
-                                    Certified
-                                </span>
+                                    <span
+                                        class="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[10px] font-semibold text-white shadow-xs sm:text-[11px]"
+                                    >
+                                        <CheckCircle2 class="h-3 w-3" />
+                                        {{
+                                            isCertificatePreviewable(cert)
+                                                ? 'Certified'
+                                                : 'Completed'
+                                        }}
+                                    </span>
+                                    <span
+                                        v-if="
+                                            cert.certificate_status ===
+                                            'coming_soon'
+                                        "
+                                        class="ml-auto inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-1 text-[10px] font-semibold text-amber-800 backdrop-blur-xs sm:text-[11px] dark:bg-amber-950/80 dark:text-amber-300"
+                                    >
+                                        Coming soon
+                                    </span>
+                                    <span
+                                        v-else-if="
+                                            cert.certificate_status ===
+                                            'disabled'
+                                        "
+                                        class="ml-auto inline-flex items-center rounded-full border border-border/60 bg-card/90 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur-xs sm:text-[11px]"
+                                    >
+                                        Disabled
+                                    </span>
+                                </div>
                             </div>
 
                             <div
@@ -326,9 +370,39 @@ onBeforeUnmount(() => {
                                     >
                                         ID: {{ cert.certificate_code }}
                                     </p>
+                                    <p
+                                        v-if="cert.verification_code"
+                                        class="mt-0.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-400"
+                                    >
+                                        Verify: {{ cert.verification_code }}
+                                    </p>
                                 </div>
 
                                 <button
+                                    v-if="
+                                        cert.certificate_status ===
+                                        'coming_soon'
+                                    "
+                                    type="button"
+                                    disabled
+                                    data-testid="certificate-coming-soon-btn"
+                                    class="inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                                >
+                                    Certificate coming soon
+                                </button>
+                                <button
+                                    v-else-if="
+                                        cert.certificate_status === 'disabled'
+                                    "
+                                    type="button"
+                                    disabled
+                                    data-testid="certificate-disabled-btn"
+                                    class="inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-xl border border-border/70 bg-muted/60 px-4 text-xs font-semibold text-muted-foreground"
+                                >
+                                    Certificate disabled
+                                </button>
+                                <button
+                                    v-else
                                     type="button"
                                     data-testid="preview-certificate-btn"
                                     class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-xs font-semibold text-background transition-opacity hover:opacity-90"

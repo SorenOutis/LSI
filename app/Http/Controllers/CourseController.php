@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\LessonItemType;
 use App\Models\Course;
+use App\Models\CourseCertificate;
 use App\Models\Lesson;
 use App\Models\LessonItem;
 use App\Models\LessonItemNote;
@@ -39,9 +40,12 @@ class CourseController extends Controller
             abort(403, 'You are not enrolled in this course.');
         }
 
-        $course->load(['modules' => function ($query) {
-            $query->orderBy('sort_order')->with(['lessons' => function ($query) {
-                $query->orderBy('sort_order')->with('quiz');
+        $course->load(['modules' => function ($query) use ($user) {
+            $query->orderBy('sort_order')->with(['lessons' => function ($query) use ($user) {
+                $query
+                    ->when(! $user->is_admin, fn ($q) => $q->published())
+                    ->orderBy('sort_order')
+                    ->with('quiz');
             }]);
         }]);
 
@@ -75,6 +79,7 @@ class CourseController extends Controller
 
                     return [
                         'id' => $lesson->id,
+                        'uuid' => $lesson->uuid,
                         'title' => $lesson->title,
                         'sortOrder' => $lesson->sort_order,
                         'completed' => $progress?->completed ?? false,
@@ -111,9 +116,18 @@ class CourseController extends Controller
             ])
             ->values();
 
+        $certificateStatus = $course->certificateStatus();
+        $certificateId = $course->certificatesEnabled()
+            ? CourseCertificate::query()
+                ->where('user_id', $user->id)
+                ->where('course_id', $course->id)
+                ->value('id')
+            : null;
+
         return Inertia::render('Courses/Show', [
             'course' => [
                 'id' => $course->id,
+                'uuid' => $course->uuid,
                 'name' => $course->name,
                 'description' => $course->description,
                 'cover_photo' => $course->cover_photo_url,
@@ -122,6 +136,8 @@ class CourseController extends Controller
                 'progress' => $totalLessons > 0
                     ? round(($completedLessons / $totalLessons) * 100)
                     : 0,
+                'certificateStatus' => $certificateStatus,
+                'certificateId' => $certificateId !== null ? (int) $certificateId : null,
             ],
             'modules' => $modules,
             'decks' => $decks,
@@ -145,9 +161,16 @@ class CourseController extends Controller
             abort(403, 'You are not enrolled in this course.');
         }
 
-        $course->load(['modules' => function ($query) {
-            $query->orderBy('sort_order')->with(['lessons' => function ($query) {
-                $query->orderBy('sort_order')->with('quiz');
+        if (! $user->is_admin && $lesson->is_published === false) {
+            abort(404);
+        }
+
+        $course->load(['modules' => function ($query) use ($user) {
+            $query->orderBy('sort_order')->with(['lessons' => function ($query) use ($user) {
+                $query
+                    ->when(! $user->is_admin, fn ($q) => $q->published())
+                    ->orderBy('sort_order')
+                    ->with('quiz');
             }]);
         }]);
 
@@ -177,6 +200,7 @@ class CourseController extends Controller
 
                     return [
                         'id' => $l->id,
+                        'uuid' => $l->uuid,
                         'title' => $l->title,
                         'sortOrder' => $l->sort_order,
                         'completed' => $progress?->completed ?? false,
@@ -235,19 +259,24 @@ class CourseController extends Controller
         // Per-item completion feedback (set by the item-complete endpoint).
         $itemCompleted = session()->pull('itemCompleted');
 
-        // Get previous and next lesson IDs for navigation
-        $allLessonIds = $course->modules->pluck('lessons.*.id')->flatten()->values();
+        // Get previous and next lesson IDs/UUIDs for navigation
+        $allLessons = $course->modules->flatMap(fn ($module) => $module->lessons)->values();
+        $allLessonIds = $allLessons->pluck('id')->values();
         $currentIndex = $allLessonIds->search($lesson->id);
-        $prevLessonId = $currentIndex > 0 ? $allLessonIds[$currentIndex - 1] : null;
-        $nextLessonId = $currentIndex < $allLessonIds->count() - 1 ? $allLessonIds[$currentIndex + 1] : null;
+        $prevLesson = $currentIndex > 0 ? $allLessons[$currentIndex - 1] : null;
+        $nextLesson = $currentIndex !== false && $currentIndex < $allLessons->count() - 1 ? $allLessons[$currentIndex + 1] : null;
+        $prevLessonId = $prevLesson?->id;
+        $nextLessonId = $nextLesson?->id;
 
         return Inertia::render('Courses/Lesson', [
             'course' => [
                 'id' => $course->id,
+                'uuid' => $course->uuid,
                 'name' => $course->name,
             ],
             'lesson' => [
                 'id' => $lesson->id,
+                'uuid' => $lesson->uuid,
                 'title' => $lesson->title,
                 'content' => $lesson->content,
                 'videoUrl' => $lesson->video_url,
@@ -292,6 +321,8 @@ class CourseController extends Controller
             'items' => $items,
             'prevLessonId' => $prevLessonId,
             'nextLessonId' => $nextLessonId,
+            'prevLessonUuid' => $prevLesson?->uuid,
+            'nextLessonUuid' => $nextLesson?->uuid,
             'modules' => $modules,
             'courseProgress' => [
                 'totalLessons' => $totalLessons,
@@ -330,10 +361,12 @@ class CourseController extends Controller
             ? $deck->cards()
                 ->orderBy('position')
                 ->orderBy('id')
-                ->get(['id', 'type', 'front', 'back', 'options', 'answer_text'])
+                ->get(['id', 'type', 'front', 'image_path', 'image_alt', 'back', 'options', 'answer_text'])
                 ->map(fn ($card): array => [
                     'id' => (int) $card->id,
                     'front' => $card->promptText(),
+                    'image_url' => $card->imageUrl(),
+                    'image_alt' => $card->image_alt,
                     'back' => $card->answerText(),
                     'options' => $card->reviewOptions(),
                 ])
@@ -436,8 +469,8 @@ class CourseController extends Controller
         // so the student sees the same XP + confetti moment.
         if ($result['lesson_newly_completed']) {
             return redirect()->route('courses.lesson', [
-                'course' => $course->id,
-                'lesson' => $lesson->id,
+                'course' => $course,
+                'lesson' => $lesson,
             ])->with('lessonCompleted', [
                 'newlyCompleted' => true,
                 'xpAwarded' => $result['xp_awarded'],
@@ -445,8 +478,8 @@ class CourseController extends Controller
         }
 
         return redirect()->route('courses.lesson', [
-            'course' => $course->id,
-            'lesson' => $lesson->id,
+            'course' => $course,
+            'lesson' => $lesson,
         ])->with('itemCompleted', [
             'itemId' => $item->id,
             'xpAwarded' => $result['xp_awarded'],
@@ -654,8 +687,8 @@ class CourseController extends Controller
         );
 
         return redirect()->route('courses.lesson', [
-            'course' => $course->id,
-            'lesson' => $lesson->id,
+            'course' => $course,
+            'lesson' => $lesson,
         ])->with('lessonCompleted', [
             'newlyCompleted' => $result['newly_completed'],
             'xpAwarded' => $result['xp_awarded'],
@@ -740,8 +773,8 @@ class CourseController extends Controller
         );
 
         return redirect()->route('courses.lesson', [
-            'course' => $course->id,
-            'lesson' => $lesson->id,
+            'course' => $course,
+            'lesson' => $lesson,
         ])->with('quizResult', [
             'passed' => $passed,
             'score' => $score,

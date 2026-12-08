@@ -95,7 +95,16 @@ class LessonForm
                                     ])
                                     ->visible(fn ($get): bool => ($get('type') ?? LessonItemType::Reading->value) === LessonItemType::Reading->value)
                                     ->columnSpanFull()
-                                    ->fileAttachmentsDirectory('lesson-content'),
+                                    ->fileAttachmentsDisk('public')
+                                    ->fileAttachmentsDirectory('lesson-content')
+                                    ->fileAttachmentsVisibility('public')
+                                    ->fileAttachmentsAcceptedFileTypes([
+                                        'image/png',
+                                        'image/jpeg',
+                                        'image/webp',
+                                        'image/gif',
+                                        'image/svg+xml',
+                                    ]),
                                 TextInput::make('video_url')
                                     ->label('Video URL (YouTube/Vimeo)')
                                     ->url()

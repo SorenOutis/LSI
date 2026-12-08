@@ -109,6 +109,7 @@ interface LessonItemData {
 
 interface LessonData {
     id: number;
+    uuid?: string;
     title: string;
     content: string | null;
     videoUrl: string | null;
@@ -120,11 +121,13 @@ interface LessonData {
 
 interface CourseInfo {
     id: number;
+    uuid?: string;
     name: string;
 }
 
 interface ModuleLesson {
     id: number;
+    uuid?: string;
     title: string;
     sortOrder: number;
     completed: boolean;
@@ -152,6 +155,8 @@ const props = defineProps<{
     itemCompleted?: { itemId: number; xpAwarded: number } | null;
     prevLessonId: number | null;
     nextLessonId: number | null;
+    prevLessonUuid?: string | null;
+    nextLessonUuid?: string | null;
     modules: ModuleData[];
     courseProgress: {
         totalLessons: number;
@@ -160,13 +165,16 @@ const props = defineProps<{
     };
 }>();
 
+const courseRouteKey = computed(() => props.course.uuid ?? props.course.id);
+const lessonRouteKey = computed(() => props.lesson.uuid ?? props.lesson.id);
+
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
     { title: 'Study', href: '/study' },
-    { title: props.course.name, href: `/courses/${props.course.id}` },
+    { title: props.course.name, href: `/courses/${courseRouteKey.value}` },
     {
         title: props.lesson.title,
-        href: `/courses/${props.course.id}/lessons/${props.lesson.id}`,
+        href: `/courses/${courseRouteKey.value}/lessons/${lessonRouteKey.value}`,
     },
 ];
 
@@ -291,8 +299,8 @@ const saveNote = (item: LessonItemData): void => {
     noteState.value[item.id] = 'saving';
     router.patch(
         saveItemNoteRoute({
-            course: props.course.id,
-            lesson: props.lesson.id,
+            course: courseRouteKey.value,
+            lesson: lessonRouteKey.value,
             item: item.id,
         }).url,
         { body: notesDraft.value[item.id] ?? '' },
@@ -343,8 +351,8 @@ const askEcho = (item: LessonItemData): void => {
     axios
         .post<{ explanation: string }>(
             lessonExplainRoute({
-                course: props.course.id,
-                lesson: props.lesson.id,
+                course: courseRouteKey.value,
+                lesson: lessonRouteKey.value,
             }).url,
             { item_id: item.id },
         )
@@ -535,8 +543,8 @@ const completeItem = (item: LessonItemData): void => {
     completingItemId.value = item.id;
     router.post(
         completeItemRoute({
-            course: props.course.id,
-            lesson: props.lesson.id,
+            course: courseRouteKey.value,
+            lesson: lessonRouteKey.value,
             item: item.id,
         }).url,
         {},
@@ -639,8 +647,8 @@ const markComplete = () => {
     isMarkingComplete.value = true;
     router.post(
         completeLessonRoute({
-            course: props.course.id,
-            lesson: props.lesson.id,
+            course: courseRouteKey.value,
+            lesson: lessonRouteKey.value,
         }).url,
         {},
         {
@@ -693,8 +701,10 @@ const submitQuiz = () => {
     );
 
     router.post(
-        lessonQuizRoute({ course: props.course.id, lesson: props.lesson.id })
-            .url,
+        lessonQuizRoute({
+            course: courseRouteKey.value,
+            lesson: lessonRouteKey.value,
+        }).url,
         { answers },
         {
             preserveScroll: true,
@@ -910,8 +920,8 @@ const completeReadingStepIfNeeded = (afterComplete?: () => void): void => {
         completingItemId.value = current.id;
         router.post(
             completeItemRoute({
-                course: props.course.id,
-                lesson: props.lesson.id,
+                course: courseRouteKey.value,
+                lesson: lessonRouteKey.value,
                 item: current.id,
             }).url,
             {},
@@ -1059,8 +1069,15 @@ watch([displayedContentHtml, lessonContentEl], () => regroupTopics(), {
     flush: 'post',
 });
 
-const navigateToLesson = (lessonId: number): void => {
-    router.get(`/courses/${props.course.id}/lessons/${lessonId}`);
+const navigateToLesson = (
+    lessonId: number,
+    lessonUuid?: string | null,
+): void => {
+    const match = props.modules
+        .flatMap((mod) => mod.lessons)
+        .find((l) => l.id === lessonId);
+    const key = lessonUuid ?? match?.uuid ?? lessonId;
+    router.get(`/courses/${courseRouteKey.value}/lessons/${key}`);
 };
 
 // ─── Keyboard Shortcuts ───
@@ -1094,10 +1111,10 @@ const handleKeydown = (e: KeyboardEvent) => {
 
     if (e.key === 'ArrowLeft' && props.prevLessonId) {
         e.preventDefault();
-        navigateToLesson(props.prevLessonId);
+        navigateToLesson(props.prevLessonId, props.prevLessonUuid);
     } else if (e.key === 'ArrowRight' && props.nextLessonId) {
         e.preventDefault();
-        navigateToLesson(props.nextLessonId);
+        navigateToLesson(props.nextLessonId, props.nextLessonUuid);
     }
 };
 
@@ -1168,7 +1185,7 @@ watch(showResult, (val) => {
                                         </span>
                                     </button>
                                     <Link
-                                        :href="`/courses/${course.id}`"
+                                        :href="`/courses/${courseRouteKey}`"
                                         class="hidden items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:inline-flex"
                                     >
                                         <ArrowLeft class="h-3.5 w-3.5" />
@@ -2267,7 +2284,12 @@ watch(showResult, (val) => {
                                     v-if="prevLessonId"
                                     type="button"
                                     class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
-                                    @click="navigateToLesson(prevLessonId)"
+                                    @click="
+                                        navigateToLesson(
+                                            prevLessonId,
+                                            prevLessonUuid,
+                                        )
+                                    "
                                 >
                                     <ChevronLeft class="h-4 w-4" />
                                     Previous
@@ -2340,14 +2362,19 @@ watch(showResult, (val) => {
                                                 ? 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
                                                 : 'bg-foreground text-background hover:bg-foreground/90'
                                         "
-                                        @click="navigateToLesson(nextLessonId)"
+                                        @click="
+                                            navigateToLesson(
+                                                nextLessonId,
+                                                nextLessonUuid,
+                                            )
+                                        "
                                     >
                                         Next lesson
                                         <ChevronRight class="h-4 w-4" />
                                     </button>
                                     <Link
                                         v-else
-                                        :href="`/courses/${course.id}`"
+                                        :href="`/courses/${courseRouteKey}`"
                                         class="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition-all"
                                         :class="
                                             nextIncompleteItem

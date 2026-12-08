@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 320" role="img" aria-label="SQL Join Venn diagrams comparing INNER JOIN, LEFT JOIN, RIGHT JOIN, and FULL OUTER JOIN">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font: 700 18px system-ui, -apple-system, sans-serif; fill: #0f172a; }
+      .sub { font: 500 13px system-ui, -apple-system, sans-serif; fill: #475569; }
+      .card { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1.5; }
+      .join { font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #0f172a; }
+      .cap { font: 500 11px system-ui, -apple-system, sans-serif; fill: #64748b; }
+      .tag { font: 700 11px system-ui, -apple-system, sans-serif; fill: #334155; }
+    </style>
+    <clipPath id="clipLeft">
+      <circle cx="94" cy="176" r="44"/>
+    </clipPath>
+  </defs>
+  <rect class="bg" width="800" height="320" rx="16"/>
+
+  <text x="36" y="40" class="title">SQL Join Types at a Glance</text>
+  <text x="36" y="62" class="sub">Shaded regions show which rows from Table A (left) and Table B (right) appear in the result.</text>
+
+  <!-- Card 1: INNER JOIN -->
+  <rect class="card" x="28" y="84" width="176" height="210" rx="12"/>
+  <circle cx="94" cy="176" r="44" fill="#f1f5f9" stroke="#64748b" stroke-width="1.8"/>
+  <circle cx="138" cy="176" r="44" fill="#f1f5f9" stroke="#64748b" stroke-width="1.8"/>
+  <circle cx="138" cy="176" r="44" fill="#6366f1" fill-opacity="0.72" clip-path="url(#clipLeft)"/>
+  <circle cx="94" cy="176" r="44" fill="none" stroke="#475569" stroke-width="1.8"/>
+  <circle cx="138" cy="176" r="44" fill="none" stroke="#475569" stroke-width="1.8"/>
+  <text x="74" y="180" class="tag">A</text>
+  <text x="150" y="180" class="tag">B</text>
+  <text x="116" y="248" text-anchor="middle" class="join">INNER JOIN</text>
+  <text x="116" y="268" text-anchor="middle" class="cap">Matches in both tables</text>
+
+  <!-- Card 2: LEFT JOIN -->
+  <rect class="card" x="218" y="84" width="176" height="210" rx="12"/>
+  <circle cx="328" cy="176" r="44" fill="#f1f5f9" stroke="#64748b" stroke-width="1.8"/>
+  <circle cx="284" cy="176" r="44" fill="#3b82f6" fill-opacity="0.65" stroke="#1d4ed8" stroke-width="1.8"/>
+  <circle cx="328" cy="176" r="44" fill="none" stroke="#475569" stroke-width="1.8"/>
+  <text x="264" y="180" class="tag" fill="#ffffff">A</text>
+  <text x="340" y="180" class="tag">B</text>
+  <text x="306" y="248" text-anchor="middle" class="join">LEFT JOIN</text>
+  <text x="306" y="268" text-anchor="middle" class="cap">All of A + matching B</text>
+
+  <!-- Card 3: RIGHT JOIN -->
+  <rect class="card" x="408" y="84" width="176" height="210" rx="12"/>
+  <circle cx="474" cy="176" r="44" fill="#f1f5f9" stroke="#64748b" stroke-width="1.8"/>
+  <circle cx="518" cy="176" r="44" fill="#10b981" fill-opacity="0.65" stroke="#047857" stroke-width="1.8"/>
+  <circle cx="474" cy="176" r="44" fill="none" stroke="#475569" stroke-width="1.8"/>
+  <text x="454" y="180" class="tag">A</text>
+  <text x="530" y="180" class="tag" fill="#ffffff">B</text>
+  <text x="496" y="248" text-anchor="middle" class="join">RIGHT JOIN</text>
+  <text x="496" y="268" text-anchor="middle" class="cap">Matching A + all of B</text>
+
+  <!-- Card 4: FULL OUTER JOIN -->
+  <rect class="card" x="598" y="84" width="176" height="210" rx="12"/>
+  <circle cx="664" cy="176" r="44" fill="#8b5cf6" fill-opacity="0.58" stroke="#6d28d9" stroke-width="1.8"/>
+  <circle cx="708" cy="176" r="44" fill="#8b5cf6" fill-opacity="0.58" stroke="#6d28d9" stroke-width="1.8"/>
+  <text x="644" y="180" class="tag" fill="#ffffff">A</text>
+  <text x="720" y="180" class="tag" fill="#ffffff">B</text>
+  <text x="686" y="248" text-anchor="middle" class="join">FULL OUTER</text>
+  <text x="686" y="268" text-anchor="middle" class="cap">All rows from both sides</text>
+</svg>

@@ -74,7 +74,7 @@ it('splits a class evenly across every set that has questions', function () {
     distributionSet($exam, 'Set C');
 
     for ($i = 0; $i < 6; $i++) {
-        actingAs(distributionStudent($section))->get("/exams/{$exam->id}")->assertOk();
+        actingAs(distributionStudent($section))->get("/exams/{$exam->uuid}")->assertOk();
     }
 
     $counts = dealtCounts($exam);
@@ -90,7 +90,7 @@ it('never deals a set that has no questions yet', function () {
     $empty = distributionSet($exam, 'Set C', withParts: false);
 
     for ($i = 0; $i < 6; $i++) {
-        actingAs(distributionStudent($section))->get("/exams/{$exam->id}")->assertOk();
+        actingAs(distributionStudent($section))->get("/exams/{$exam->uuid}")->assertOk();
     }
 
     $counts = dealtCounts($exam);
@@ -111,7 +111,7 @@ it('re-deals students who only browsed the exam when a set is added later', func
     // every one of them is pinned to Set A.
     $students = collect(range(1, 4))->map(fn (): User => distributionStudent($section));
 
-    $students->each(fn (User $student) => actingAs($student)->get("/exams/{$exam->id}")->assertOk());
+    $students->each(fn (User $student) => actingAs($student)->get("/exams/{$exam->uuid}")->assertOk());
 
     expect(dealtCounts($exam))->toBe([$setA->id => 4]);
 
@@ -122,7 +122,7 @@ it('re-deals students who only browsed the exam when a set is added later', func
     expect(ExamSetAssignment::query()->where('exam_id', $exam->id)->count())->toBe(0);
 
     // …and the class is split across both sets on their next visit.
-    $students->each(fn (User $student) => actingAs($student)->get("/exams/{$exam->id}")->assertOk());
+    $students->each(fn (User $student) => actingAs($student)->get("/exams/{$exam->uuid}")->assertOk());
 
     $counts = dealtCounts($exam);
 
@@ -135,7 +135,7 @@ it('keeps a student who already started on their set when a set is added', funct
     $setA = distributionSet($exam, 'Set A');
     $student = distributionStudent($section);
 
-    actingAs($student)->get("/exams/{$exam->id}")->assertOk();
+    actingAs($student)->get("/exams/{$exam->uuid}")->assertOk();
 
     ExamSubmission::factory()
         ->forSubmission($student, $exam, $setA->parts()->firstOrFail())
@@ -148,7 +148,7 @@ it('keeps a student who already started on their set when a set is added', funct
         ->where('user_id', $student->id)
         ->value('exam_set_id'))->toBe($setA->id);
 
-    actingAs($student)->get("/exams/{$exam->id}")->assertOk();
+    actingAs($student)->get("/exams/{$exam->uuid}")->assertOk();
 
     expect(app(ExamSetAssignmentService::class)->assignedSet($exam->fresh(), $student)?->id)
         ->toBe($setA->id);
@@ -160,7 +160,7 @@ it('refuses work on a part that belongs to another set', function () {
     $setB = distributionSet($exam, 'Set B');
     $student = distributionStudent($section);
 
-    actingAs($student)->get("/exams/{$exam->id}")->assertOk();
+    actingAs($student)->get("/exams/{$exam->uuid}")->assertOk();
 
     $assigned = (int) ExamSetAssignment::query()
         ->where('exam_id', $exam->id)
@@ -170,11 +170,11 @@ it('refuses work on a part that belongs to another set', function () {
     $foreign = ($assigned === $setA->id ? $setB : $setA)->parts()->firstOrFail();
 
     actingAs($student)
-        ->post("/exams/{$exam->id}/parts/{$foreign->id}/start")
+        ->post("/exams/{$exam->uuid}/parts/{$foreign->id}/start")
         ->assertForbidden();
 
     actingAs($student)
-        ->post("/exams/{$exam->id}/parts/{$foreign->id}/submit", [
+        ->post("/exams/{$exam->uuid}/parts/{$foreign->id}/submit", [
             'answers' => [['question_number' => 1, 'answer' => 1]],
         ])
         ->assertForbidden();

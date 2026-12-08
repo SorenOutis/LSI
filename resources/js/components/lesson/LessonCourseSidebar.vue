@@ -12,6 +12,7 @@ import { ref } from 'vue';
 
 export interface SidebarLesson {
     id: number;
+    uuid?: string;
     title: string;
     sortOrder: number;
     completed: boolean;
@@ -29,7 +30,7 @@ export interface SidebarModule {
 }
 
 const props = defineProps<{
-    course: { id: number; name: string };
+    course: { id: number; uuid?: string; name: string };
     modules: SidebarModule[];
     activeLessonId: number;
     courseProgress: {
@@ -61,8 +62,8 @@ const toggleModule = (moduleId: number): void => {
     collapsedModules.value = next;
 };
 
-const lessonUrl = (lessonId: number): string =>
-    `/courses/${props.course.id}/lessons/${lessonId}`;
+const lessonUrl = (lesson: SidebarLesson): string =>
+    `/courses/${props.course.uuid ?? props.course.id}/lessons/${lesson.uuid ?? lesson.id}`;
 
 const lessonNumberMap = (): Map<number, number> => {
     const map = new Map<number, number>();
@@ -91,7 +92,7 @@ const positionOf = (lessonId: number): number =>
         >
             <div class="border-b border-border/60 p-4">
                 <Link
-                    :href="`/courses/${course.id}`"
+                    :href="`/courses/${course.uuid ?? course.id}`"
                     class="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
                 >
                     <ArrowLeft class="h-3.5 w-3.5" />
@@ -158,7 +159,7 @@ const positionOf = (lessonId: number): number =>
                     <ul v-show="isExpanded(mod.id)" class="mt-1 space-y-0.5">
                         <li v-for="l in mod.lessons" :key="l.id">
                             <Link
-                                :href="lessonUrl(l.id)"
+                                :href="lessonUrl(l)"
                                 class="flex items-start gap-2.5 rounded-xl px-2.5 py-2 text-xs transition-colors"
                                 :class="
                                     l.id === activeLessonId
@@ -280,7 +281,7 @@ const positionOf = (lessonId: number): number =>
                                 <ul class="mt-1.5 space-y-1">
                                     <li v-for="l in mod.lessons" :key="l.id">
                                         <Link
-                                            :href="lessonUrl(l.id)"
+                                            :href="lessonUrl(l)"
                                             class="flex items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-sm transition-colors"
                                             :class="
                                                 l.id === activeLessonId

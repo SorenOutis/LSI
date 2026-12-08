@@ -44,6 +44,14 @@ class CourseCatalogService
             return $enrolledIds->map(fn ($id): int => (int) $id)->unique()->values();
         }
 
+        $sectionCourseIds = $sectionIds !== []
+            ? Course::query()
+                ->whereIn('courses.workspace_id', $workspaceIds)
+                ->where('courses.is_published', true)
+                ->whereHas('sections', fn ($query) => $query->whereIn('sections.id', $sectionIds))
+                ->pluck('courses.id')
+            : collect();
+
         $deckCourseIds = StudyDeck::query()
             ->whereIn('study_decks.workspace_id', $workspaceIds)
             ->published()
@@ -57,6 +65,7 @@ class CourseCatalogService
             ->filter();
 
         return $enrolledIds
+            ->merge($sectionCourseIds)
             ->merge($deckCourseIds)
             ->map(fn ($id): int => (int) $id)
             ->unique()
@@ -82,9 +91,12 @@ class CourseCatalogService
         $courses = Course::query()
             ->whereIn('courses.id', $courseIds)
             ->withCount('modules')
-            ->with(['modules' => function ($query): void {
-                $query->orderBy('sort_order')->with(['lessons' => function ($lessonQuery): void {
-                    $lessonQuery->orderBy('sort_order')->orderBy('id');
+            ->with(['modules' => function ($query) use ($user): void {
+                $query->orderBy('sort_order')->with(['lessons' => function ($lessonQuery) use ($user): void {
+                    $lessonQuery
+                        ->when(! $user->is_admin, fn ($q) => $q->published())
+                        ->orderBy('sort_order')
+                        ->orderBy('id');
                 }]);
             }])
             ->get()
@@ -124,10 +136,12 @@ class CourseCatalogService
                 /** @var Lesson|null $nextLesson */
                 $nextLesson = $lessons->first(fn (Lesson $lesson): bool => ! $completedLessonIds->has($lesson->id));
                 $enrolled = $pivotMap->get($course->id);
-                $certificateId = $certificatesByCourse->get($course->id);
+                $certificateStatus = $course->certificateStatus();
+                $certificateId = $course->certificatesEnabled() ? $certificatesByCourse->get($course->id) : null;
 
                 return [
                     'id' => (int) $course->id,
+                    'uuid' => (string) $course->uuid,
                     'name' => (string) $course->name,
                     'description' => $course->description,
                     'cover_photo' => $course->cover_photo_url,
@@ -139,15 +153,17 @@ class CourseCatalogService
                     'xpEarned' => (int) ($enrolled?->pivot?->xp_earned ?? 0),
                     'modulesCount' => (int) $course->modules_count,
                     'estimatedMinutes' => $estimatedMinutes,
+                    'certificateStatus' => $certificateStatus,
                     'certificateId' => $certificateId !== null ? (int) $certificateId : null,
                     'learnerBadgeName' => $course->learner_badge_name,
                     'learnerBadgeImageUrl' => $course->learner_badge_image_url,
                     'nextLesson' => $nextLesson !== null ? [
                         'id' => (int) $nextLesson->id,
+                        'uuid' => (string) $nextLesson->uuid,
                         'title' => (string) $nextLesson->title,
                         'url' => route('courses.lesson', [
-                            'course' => $course->id,
-                            'lesson' => $nextLesson->id,
+                            'course' => $course,
+                            'lesson' => $nextLesson,
                         ]),
                     ] : null,
                 ];
