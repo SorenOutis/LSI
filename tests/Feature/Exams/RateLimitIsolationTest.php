@@ -40,7 +40,7 @@ function examRateLimitContext(): array
 function pingProgress(User $student, Exam $exam, ExamPart $part): void
 {
     actingAs($student)
-        ->postJson("/exams/{$exam->id}/monitor-progress", [
+        ->postJson("/exams/{$exam->uuid}/monitor-progress", [
             'status' => 'in_progress',
             'exam_part_id' => $part->id,
             'submitted_parts_count' => 0,
@@ -56,7 +56,7 @@ it('does not let heartbeat and autosave traffic block the final submit', functio
     // Start the part (as the UI does), then mirror a real exam session's
     // traffic: a heartbeat every 5s plus periodic autosaves while typing.
     actingAs($student)
-        ->postJson("/exams/{$exam->id}/parts/{$part->id}/start")
+        ->postJson("/exams/{$exam->uuid}/parts/{$part->id}/start")
         ->assertSuccessful();
 
     for ($i = 0; $i < 12; $i++) {
@@ -65,7 +65,7 @@ it('does not let heartbeat and autosave traffic block the final submit', functio
 
     for ($i = 0; $i < 3; $i++) {
         actingAs($student)
-            ->putJson("/exams/{$exam->id}/parts/{$part->id}/answers", [
+            ->putJson("/exams/{$exam->uuid}/parts/{$part->id}/answers", [
                 'answers' => [['question_number' => 1, 'answer' => 1]],
             ])
             ->assertSuccessful();
@@ -74,17 +74,17 @@ it('does not let heartbeat and autosave traffic block the final submit', functio
     // 16 non-submit hits in a minute — over the old shared bucket's submit
     // allowance of 10. The submit must still go through on its own bucket.
     actingAs($student)
-        ->post("/exams/{$exam->id}/parts/{$part->id}/submit", [
+        ->post("/exams/{$exam->uuid}/parts/{$part->id}/submit", [
             'answers' => [['question_number' => 1, 'answer' => 1]],
         ])
-        ->assertRedirect("/exams/{$exam->id}");
+        ->assertRedirect("/exams/{$exam->uuid}");
 });
 
 it('keeps the submit bucket isolated even when another exam limiter is exhausted', function () {
     [$student, $exam, $part] = examRateLimitContext();
 
     actingAs($student)
-        ->postJson("/exams/{$exam->id}/parts/{$part->id}/start")
+        ->postJson("/exams/{$exam->uuid}/parts/{$part->id}/start")
         ->assertSuccessful();
 
     // Saturate the progress heartbeat limiter (60/min) — and far past the
@@ -94,7 +94,7 @@ it('keeps the submit bucket isolated even when another exam limiter is exhausted
     }
 
     actingAs($student)
-        ->postJson("/exams/{$exam->id}/monitor-progress", [
+        ->postJson("/exams/{$exam->uuid}/monitor-progress", [
             'status' => 'in_progress',
             'exam_part_id' => $part->id,
             'submitted_parts_count' => 0,
@@ -105,8 +105,8 @@ it('keeps the submit bucket isolated even when another exam limiter is exhausted
 
     // Submit still succeeds: its bucket never saw the heartbeat traffic.
     actingAs($student)
-        ->post("/exams/{$exam->id}/parts/{$part->id}/submit", [
+        ->post("/exams/{$exam->uuid}/parts/{$part->id}/submit", [
             'answers' => [['question_number' => 1, 'answer' => 1]],
         ])
-        ->assertRedirect("/exams/{$exam->id}");
+        ->assertRedirect("/exams/{$exam->uuid}");
 });

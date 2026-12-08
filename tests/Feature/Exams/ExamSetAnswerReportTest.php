@@ -191,7 +191,7 @@ it('prints a per-set report with only that set on it', function () {
     [$setA] = $examSets->all();
 
     actingAs($admin)
-        ->get(route('admin.exams.answer-report', ['exam' => $exam->id, 'set' => $setA->id]))
+        ->get(route('admin.exams.answer-report', ['exam' => $exam, 'set' => $setA->id]))
         ->assertOk()
         ->assertSee('Midterm')
         ->assertSee('Part I')
@@ -208,7 +208,7 @@ it('prints every set when the report is not scoped to one', function () {
     [$exam] = setReportContext(2);
 
     actingAs($admin)
-        ->get(route('admin.exams.answer-report', ['exam' => $exam->id]))
+        ->get(route('admin.exams.answer-report', ['exam' => $exam]))
         ->assertOk()
         ->assertSee('All sets')
         ->assertSee('Set A · Part I')
@@ -223,7 +223,7 @@ it('shows each student only their set without a part number prefix', function ()
 
     actingAs($admin)
         ->get(route('admin.exams.answer-report', [
-            'exam' => $exam->id,
+            'exam' => $exam,
             'include_key' => 0,
         ]))
         ->assertOk()
@@ -240,7 +240,7 @@ it('leaves the set out of a single-set exam report', function () {
     [$exam] = setReportContext(1);
 
     actingAs($admin)
-        ->get(route('admin.exams.answer-report', ['exam' => $exam->id]))
+        ->get(route('admin.exams.answer-report', ['exam' => $exam]))
         ->assertOk()
         ->assertSee('Part I')
         // One set is neither "all sets" nor worth repeating in every heading.
@@ -256,7 +256,7 @@ it('ignores a set that belongs to another exam', function () {
     $foreignSet = $otherExam->sets()->orderBy('sort_order')->first();
 
     actingAs($admin)
-        ->get(route('admin.exams.answer-report', ['exam' => $exam->id, 'set' => $foreignSet->id]))
+        ->get(route('admin.exams.answer-report', ['exam' => $exam, 'set' => $foreignSet->id]))
         ->assertOk()
         ->assertSee('All sets')
         ->assertSee('Set A · Part I')

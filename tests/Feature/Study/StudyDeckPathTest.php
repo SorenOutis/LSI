@@ -78,7 +78,7 @@ it('exposes the course breadcrumb and lesson completion state for lesson-sourced
             ->where('deck.course.name', 'Digital Literacy')
             ->where('deck.source.kind', 'lesson')
             ->where('deck.source.lesson_completed', false)
-            ->where('deck.source.url', route('courses.lesson', ['course' => $course->id, 'lesson' => $lesson->id])));
+            ->where('deck.source.url', route('courses.lesson', ['course' => $course, 'lesson' => $lesson])));
 
     // A standalone deck has no course context at all.
     $standalone = pathDeck(['title' => 'Standalone']);
@@ -317,7 +317,7 @@ it('suggests continuing the course as the next step for lesson decks without pra
         ->assertInertia(fn (Assert $page) => $page
             ->component('Study/Session')
             ->where('summary.next_step.kind', 'continue_course')
-            ->where('summary.next_step.url', route('courses.lesson', ['course' => $course->id, 'lesson' => $lesson->id])));
+            ->where('summary.next_step.url', route('courses.lesson', ['course' => $course, 'lesson' => $lesson])));
 });
 
 it('suggests continuing the course after practice for lesson decks', function () {
@@ -342,7 +342,7 @@ it('suggests continuing the course after practice for lesson decks', function ()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Study/Practice')
             ->where('results.next_step.kind', 'continue_course')
-            ->where('results.next_step.url', route('courses.lesson', ['course' => $course->id, 'lesson' => $lesson->id])));
+            ->where('results.next_step.url', route('courses.lesson', ['course' => $course, 'lesson' => $lesson])));
 });
 
 it('falls back to back-to-deck as the next step for standalone decks', function () {

@@ -261,9 +261,9 @@ class StudyController extends Controller
         $deck->loadMissing([
             'category:id,name,slug',
             'sourceExam:id,title',
-            'sourceLesson:id,course_module_id,title',
+            'sourceLesson:id,uuid,course_module_id,title',
             'sourceLesson.module:id,course_id,title',
-            'sourceLesson.module.course:id,name,workspace_id',
+            'sourceLesson.module.course:id,uuid,name,workspace_id',
             'sourceMaterial',
         ]);
 
@@ -649,7 +649,7 @@ class StudyController extends Controller
 
         if (($nextStep['kind'] ?? null) === 'practice') {
             $deck = StudyDeck::query()
-                ->with('sourceLesson.module.course:id,name,workspace_id')
+                ->with('sourceLesson.module.course:id,uuid,name,workspace_id')
                 ->find($session->study_deck_id);
 
             if ($deck !== null) {
@@ -717,7 +717,7 @@ class StudyController extends Controller
         // The session's deck is loaded with a partial column list elsewhere in
         // this controller, so re-fetch the full row for the source-lesson chain.
         $deck = StudyDeck::query()
-            ->with('sourceLesson.module.course:id,name,workspace_id')
+            ->with('sourceLesson.module.course:id,uuid,name,workspace_id')
             ->find($session->study_deck_id);
 
         if ($deck === null) {

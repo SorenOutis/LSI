@@ -54,7 +54,7 @@ function submitAnswers(User $student, Exam $exam, ExamPart $part, array $answers
         'answer' => $answer,
     ])->values()->all();
 
-    return actingAs($student)->post("/exams/{$exam->id}/parts/{$part->id}/submit", [
+    return actingAs($student)->post("/exams/{$exam->uuid}/parts/{$part->id}/submit", [
         'answers' => $payload,
     ]);
 }
@@ -69,7 +69,7 @@ function submitAnswersJson(User $student, Exam $exam, ExamPart $part, array $ans
         'answer' => $answer,
     ])->values()->all();
 
-    return actingAs($student)->postJson("/exams/{$exam->id}/parts/{$part->id}/submit", [
+    return actingAs($student)->postJson("/exams/{$exam->uuid}/parts/{$part->id}/submit", [
         'answers' => $payload,
     ]);
 }
@@ -314,7 +314,7 @@ it('leaves manually graded essays for the teacher without calling AI', function 
     Queue::assertNotPushed(GradeExamSubmissionEssays::class);
 
     actingAs($student)
-        ->getJson("/exams/{$exam->id}/parts/{$part->id}/status")
+        ->getJson("/exams/{$exam->uuid}/parts/{$part->id}/status")
         ->assertSuccessful()
         ->assertJsonPath('awaiting_teacher_review', true)
         ->assertJsonPath('scored', false);
@@ -525,7 +525,7 @@ it('rejects malformed Matching Type answer payloads', function () {
         ])->create();
 
         actingAs($student)
-            ->postJson("/exams/{$exam->id}/parts/{$part->id}/submit", $payload)
+            ->postJson("/exams/{$exam->uuid}/parts/{$part->id}/submit", $payload)
             ->assertStatus(422);
     }
 });

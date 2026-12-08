@@ -98,7 +98,7 @@ it('deals every set once before the deck repeats, in the shuffled order', functi
     ];
 
     foreach ($students as $index => $student) {
-        actingAs($student)->get("/exams/{$exam->id}")->assertOk();
+        actingAs($student)->get("/exams/{$exam->uuid}")->assertOk();
 
         expect(assignedSetId($exam, $student))->toBe($deck->get($index % 3)->id);
     }
@@ -108,12 +108,12 @@ it('keeps the set a student was handed on every later visit', function () {
     [$exam, $examSets, $section] = examSetsContext(3);
     $student = examSetsStudent($section);
 
-    actingAs($student)->get("/exams/{$exam->id}")->assertOk();
+    actingAs($student)->get("/exams/{$exam->uuid}")->assertOk();
     $first = assignedSetId($exam, $student);
 
     // A second student takes a slot in between: reloading must not reshuffle.
-    actingAs(examSetsStudent($section))->get("/exams/{$exam->id}")->assertOk();
-    actingAs($student)->get("/exams/{$exam->id}")->assertOk();
+    actingAs(examSetsStudent($section))->get("/exams/{$exam->uuid}")->assertOk();
+    actingAs($student)->get("/exams/{$exam->uuid}")->assertOk();
 
     expect($first)->not->toBeNull()
         ->and(assignedSetId($exam, $student))->toBe($first)
@@ -127,8 +127,8 @@ it('only shows the questions of the set the student was handed', function () {
     $first = examSetsStudent($section);
     $second = examSetsStudent($section);
 
-    $firstPage = actingAs($first)->get("/exams/{$exam->id}")->getContent();
-    $secondPage = actingAs($second)->get("/exams/{$exam->id}")->getContent();
+    $firstPage = actingAs($first)->get("/exams/{$exam->uuid}")->getContent();
+    $secondPage = actingAs($second)->get("/exams/{$exam->uuid}")->getContent();
 
     $firstSet = $deck->get(0);
     $secondSet = $deck->get(1);
@@ -146,7 +146,7 @@ it('tells the student which set they are taking', function () {
     $expected = dealtSets($exam)->first()->title;
 
     actingAs($student)
-        ->get("/exams/{$exam->id}")
+        ->get("/exams/{$exam->uuid}")
         ->assertInertia(fn (Assert $page) => $page
             ->component('Exams/Show')
             ->where('exam.set.title', $expected)
@@ -168,7 +168,7 @@ it('shows the set on the exams page and counts only that set’s parts', functio
     expect(ExamSetAssignment::query()->count())->toBe(0);
 
     // …and once the exam is opened, the card names the set and stays on it.
-    actingAs($student)->get("/exams/{$exam->id}")->assertOk();
+    actingAs($student)->get("/exams/{$exam->uuid}")->assertOk();
 
     $expected = dealtSets($exam)->first()->title;
 
@@ -190,7 +190,7 @@ it('keeps a student on the set they already answered', function () {
         ->forSubmission($student, $exam, $setB->parts()->firstOrFail())
         ->create();
 
-    actingAs($student)->get("/exams/{$exam->id}")->assertOk();
+    actingAs($student)->get("/exams/{$exam->uuid}")->assertOk();
 
     expect(assignedSetId($exam, $student))->toBe($setB->id);
 });
@@ -221,10 +221,10 @@ it('parks parts created without a set in the exam’s first set', function () {
     }
 
     foreach ($students as $student) {
-        actingAs($student)->get("/exams/{$exam->id}")->assertOk();
+        actingAs($student)->get("/exams/{$exam->uuid}")->assertOk();
     }
 
-    expect(actingAs($students[$slot])->get("/exams/{$exam->id}")->getContent())
+    expect(actingAs($students[$slot])->get("/exams/{$exam->uuid}")->getContent())
         ->toContain('Imported part');
 });
 
@@ -243,11 +243,11 @@ it('awards XP once the student has finished every part of their own set', functi
     $assigned = dealtSets($exam)->first();
     $student = examSetsStudent($section);
 
-    actingAs($student)->get("/exams/{$exam->id}")->assertOk();
+    actingAs($student)->get("/exams/{$exam->uuid}")->assertOk();
 
     expect(assignedSetId($exam, $student))->toBe($assigned->id);
 
-    actingAs($student)->post("/exams/{$exam->id}/parts/{$assigned->parts()->firstOrFail()->id}/submit", [
+    actingAs($student)->post("/exams/{$exam->uuid}/parts/{$assigned->parts()->firstOrFail()->id}/submit", [
         'answers' => [['question_number' => 1, 'answer' => 1]],
     ])->assertRedirect();
 
@@ -262,7 +262,7 @@ it('does not count the other sets’ parts towards a student’s completion', fu
     $other = dealtSets($exam)->last();
     $student = examSetsStudent($section);
 
-    actingAs($student)->get("/exams/{$exam->id}")->assertOk();
+    actingAs($student)->get("/exams/{$exam->uuid}")->assertOk();
 
     expect(assignedSetId($exam, $student))->toBe($assigned->id);
 

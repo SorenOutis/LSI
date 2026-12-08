@@ -668,7 +668,7 @@ class ExamController extends Controller
         // Accuracy XP waits until every essay has finished grading.
         $this->examXpAwardService->awardIfEligible($request->user(), $exam);
 
-        return redirect('/exams/'.$exam->id)->with('submitted_part', $examPart->id);
+        return redirect()->route('exams.show', $exam)->with('submitted_part', $examPart->id);
     }
 
     /**

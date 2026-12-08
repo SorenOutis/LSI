@@ -84,7 +84,7 @@ it('lets enrolled students open the exam even without workspace linkage', functi
     enrollWithoutWorkspaceLinkage($student, $this->section, $this->season);
 
     actingAs($student)
-        ->get(route('exams.show', ['exam' => $this->exam->id]))
+        ->get(route('exams.show', ['exam' => $this->exam]))
         ->assertOk();
 });
 
@@ -132,7 +132,7 @@ it('keeps other tenants exams hidden while showing global ones', function () {
     // Opening a foreign tenant's exam resolves but is rejected at the
     // enrollment gate — students only reach exams their sections own.
     actingAs($student)
-        ->get(route('exams.show', ['exam' => $foreignSectionExam->id]))
+        ->get(route('exams.show', ['exam' => $foreignSectionExam]))
         ->assertForbidden();
 });
 

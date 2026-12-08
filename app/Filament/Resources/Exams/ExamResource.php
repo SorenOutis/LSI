@@ -26,8 +26,6 @@ class ExamResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'title';
 
-    protected static ?string $recordRouteKeyName = 'id';
-
     public static function form(Schema $schema): Schema
     {
         return ExamForm::configure($schema);

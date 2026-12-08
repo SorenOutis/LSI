@@ -33,7 +33,7 @@ it('durably merges answer changes and broadcasts a private save acknowledgement'
     Event::fake([ExamAnswersSaved::class]);
 
     actingAs($student)
-        ->putJson("/exams/{$exam->id}/parts/{$part->id}/answers", [
+        ->putJson("/exams/{$exam->uuid}/parts/{$part->id}/answers", [
             'answers' => [
                 ['question_number' => 1, 'answer' => 1],
                 ['question_number' => 2, 'answer' => 0],
@@ -43,7 +43,7 @@ it('durably merges answer changes and broadcasts a private save acknowledgement'
         ->assertJsonPath('answered_count', 2);
 
     actingAs($student)
-        ->putJson("/exams/{$exam->id}/parts/{$part->id}/answers", [
+        ->putJson("/exams/{$exam->uuid}/parts/{$part->id}/answers", [
             'answers' => [
                 ['question_number' => 2, 'answer' => 1],
             ],
@@ -75,7 +75,7 @@ it('accepts the opaque sequencing ids the taking screen autosaves', function () 
     $tokens = QuestionGrader::sequenceTokens($part->questions[0]);
 
     actingAs($student)
-        ->putJson("/exams/{$exam->id}/parts/{$part->id}/answers", [
+        ->putJson("/exams/{$exam->uuid}/parts/{$part->id}/answers", [
             'answers' => [
                 ['question_number' => 1, 'answer' => $tokens],
             ],
@@ -101,7 +101,7 @@ it('restores a server answer draft when the exam page reloads', function () {
     ]);
 
     actingAs($student)
-        ->get("/exams/{$exam->id}")
+        ->get("/exams/{$exam->uuid}")
         ->assertSuccessful()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Exams/Show')
@@ -115,7 +115,7 @@ it('rejects invalid or unauthorized answer autosaves', function () {
     $outsider = User::factory()->create();
 
     actingAs($student)
-        ->putJson("/exams/{$exam->id}/parts/{$part->id}/answers", [
+        ->putJson("/exams/{$exam->uuid}/parts/{$part->id}/answers", [
             'answers' => [
                 ['question_number' => 99, 'answer' => 0],
             ],
@@ -124,7 +124,7 @@ it('rejects invalid or unauthorized answer autosaves', function () {
         ->assertJsonValidationErrors('answers.0.question_number');
 
     actingAs($outsider)
-        ->putJson("/exams/{$exam->id}/parts/{$part->id}/answers", [
+        ->putJson("/exams/{$exam->uuid}/parts/{$part->id}/answers", [
             'answers' => [
                 ['question_number' => 1, 'answer' => 1],
             ],
@@ -149,13 +149,13 @@ it('removes the draft only after the final part submission is recorded', functio
     ]);
 
     actingAs($student)
-        ->post("/exams/{$exam->id}/parts/{$part->id}/submit", [
+        ->post("/exams/{$exam->uuid}/parts/{$part->id}/submit", [
             'answers' => [
                 ['question_number' => 1, 'answer' => 1],
                 ['question_number' => 2, 'answer' => 1],
             ],
         ])
-        ->assertRedirect("/exams/{$exam->id}");
+        ->assertRedirect("/exams/{$exam->uuid}");
 
     $this->assertModelMissing($draft);
 });

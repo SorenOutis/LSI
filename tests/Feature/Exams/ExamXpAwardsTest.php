@@ -29,7 +29,7 @@ function xpAwardContext(): array
 
 function submitXpPart(User $student, Exam $exam, ExamPart $part, int $answer = 1)
 {
-    return actingAs($student)->post("/exams/{$exam->id}/parts/{$part->id}/submit", [
+    return actingAs($student)->post("/exams/{$exam->uuid}/parts/{$part->id}/submit", [
         'answers' => [[
             'question_number' => 1,
             'answer' => $answer,

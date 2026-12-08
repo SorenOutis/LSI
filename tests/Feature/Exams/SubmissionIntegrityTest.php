@@ -40,7 +40,7 @@ function postAnswers(User $student, Exam $exam, ExamPart $part, array $answers)
         'answer' => $answer,
     ])->values()->all();
 
-    return actingAs($student)->post("/exams/{$exam->id}/parts/{$part->id}/submit", [
+    return actingAs($student)->post("/exams/{$exam->uuid}/parts/{$part->id}/submit", [
         'answers' => $payload,
     ]);
 }
@@ -137,7 +137,7 @@ it('accepts a late submission but flags it', function () {
     $part = ExamPart::factory()->forExam($exam)->multipleChoice(count: 1, correctIndex: 1, points: 2)->create();
 
     // Student started the part 45 minutes ago — past the 30 minute limit.
-    actingAs($student)->post("/exams/{$exam->id}/parts/{$part->id}/start");
+    actingAs($student)->post("/exams/{$exam->uuid}/parts/{$part->id}/start");
     $this->travel(45)->minutes();
 
     postAnswers($student, $exam, $part, [1 => 1]);
@@ -154,7 +154,7 @@ it('does not flag a submission made within the time limit', function () {
     $exam->update(['duration_minutes' => 30]);
     $part = ExamPart::factory()->forExam($exam)->multipleChoice(count: 1, correctIndex: 1, points: 2)->create();
 
-    actingAs($student)->post("/exams/{$exam->id}/parts/{$part->id}/start");
+    actingAs($student)->post("/exams/{$exam->uuid}/parts/{$part->id}/start");
     $this->travel(10)->minutes();
 
     postAnswers($student, $exam, $part, [1 => 1]);
@@ -171,7 +171,7 @@ it('rejects a malformed answers payload', function () {
     $part = ExamPart::factory()->forExam($exam)->multipleChoice(count: 1, correctIndex: 0)->create();
 
     actingAs($student)
-        ->post("/exams/{$exam->id}/parts/{$part->id}/submit", [
+        ->post("/exams/{$exam->uuid}/parts/{$part->id}/submit", [
             'answers' => [['answer' => 'no question number']],
         ])
         ->assertSessionHasErrors('answers.0.question_number');

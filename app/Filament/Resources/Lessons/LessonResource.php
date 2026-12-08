@@ -26,8 +26,6 @@ class LessonResource extends Resource
 
     protected static bool $shouldRegisterNavigation = false;
 
-    protected static ?string $recordRouteKeyName = 'id';
-
     public static function getBreadcrumb(): string
     {
         return 'Lessons';

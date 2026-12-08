@@ -307,7 +307,7 @@ it('provides full admin CRUD for issued certificates with student, section, and 
         ->assertSee('VRF-9X4B2N7Q');
 
     // Edit record
-    Livewire::test(EditCourseCertificate::class, ['record' => $cert->id])
+    Livewire::test(EditCourseCertificate::class, ['record' => $cert->getRouteKey()])
         ->fillForm([
             'certificate_code' => 'LSI-2026-Z8W3Q5R4',
         ])
