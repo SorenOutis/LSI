@@ -1312,6 +1312,11 @@ watch(showResult, (val) => {
                                             activeItem.type === 'reading'
                                         "
                                         :content-key="activeItemId"
+                                        :class="
+                                            topics.length > 1
+                                                ? 'min-h-[22rem] sm:min-h-[28rem] lg:min-h-[32rem]'
+                                                : ''
+                                        "
                                     >
                                         <div
                                             ref="lessonContentEl"
@@ -1842,7 +1847,14 @@ watch(showResult, (val) => {
                                     </div>
                                 </div>
 
-                                <LessonProse content-key="legacy">
+                                <LessonProse
+                                    content-key="legacy"
+                                    :class="
+                                        topics.length > 1
+                                            ? 'min-h-[22rem] sm:min-h-[28rem] lg:min-h-[32rem]'
+                                            : ''
+                                    "
+                                >
                                     <div
                                         ref="lessonContentEl"
                                         v-html="sanitizedContent"
