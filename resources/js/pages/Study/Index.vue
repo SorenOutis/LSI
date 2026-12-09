@@ -327,7 +327,7 @@ const coursePrimaryHref = (course: Course): string => {
         return course.nextLesson.url;
     }
 
-    return courseShow(course.uuid ?? course.id).url;
+    return courseShow(String(course.uuid ?? course.id)).url;
 };
 
 const courseInitials = (name: string): string =>
@@ -549,8 +549,10 @@ const courseInitials = (name: string): string =>
                                 <Link
                                     :href="
                                         courseShow(
-                                            props.resume.course.uuid ??
-                                                props.resume.course.id,
+                                            String(
+                                                props.resume.course.uuid ??
+                                                    props.resume.course.id,
+                                            ),
                                         ).url
                                     "
                                     class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-border bg-card px-3.5 text-xs font-semibold whitespace-nowrap text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.98] sm:flex-none sm:px-4"
@@ -748,7 +750,9 @@ const courseInitials = (name: string): string =>
                                 <!-- Google Certifications-style Cover Banner -->
                                 <Link
                                     :href="
-                                        courseShow(course.uuid ?? course.id).url
+                                        courseShow(
+                                            String(course.uuid ?? course.id),
+                                        ).url
                                     "
                                     class="relative block aspect-[16/9] w-full overflow-hidden border-b border-border/50 bg-muted/40"
                                 >
@@ -861,8 +865,11 @@ const courseInitials = (name: string): string =>
 
                                     <Link
                                         :href="
-                                            courseShow(course.uuid ?? course.id)
-                                                .url
+                                            courseShow(
+                                                String(
+                                                    course.uuid ?? course.id,
+                                                ),
+                                            ).url
                                         "
                                         class="mt-1.5 block"
                                     >
@@ -986,8 +993,11 @@ const courseInitials = (name: string): string =>
                                 <div class="flex shrink-0 items-center gap-1.5">
                                     <Link
                                         :href="
-                                            courseShow(course.uuid ?? course.id)
-                                                .url
+                                            courseShow(
+                                                String(
+                                                    course.uuid ?? course.id,
+                                                ),
+                                            ).url
                                         "
                                         class="inline-flex min-h-10 items-center rounded-xl px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >

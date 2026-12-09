@@ -165,8 +165,12 @@ const props = defineProps<{
     };
 }>();
 
-const courseRouteKey = computed(() => props.course.uuid ?? props.course.id);
-const lessonRouteKey = computed(() => props.lesson.uuid ?? props.lesson.id);
+const courseRouteKey = computed(() =>
+    String(props.course.uuid ?? props.course.id),
+);
+const lessonRouteKey = computed(() =>
+    String(props.lesson.uuid ?? props.lesson.id),
+);
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },

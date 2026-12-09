@@ -71,6 +71,7 @@ interface ExamPart {
 }
 interface Exam {
     id: number;
+    uuid?: string;
     title: string;
     description: string;
     exam_date: string;
@@ -941,7 +942,7 @@ const openExam = (exam: Exam) => {
         window.open(exam.url, '_blank', 'noopener');
         return;
     }
-    router.visit(examsShow(exam.id).url);
+    router.visit(examsShow(String(exam.uuid ?? exam.id)).url);
 };
 const handleReviewFromRecord = (examId: number) => {
     const found = allExams.value.find((e) => e.id === examId);
@@ -958,7 +959,7 @@ const handleOpenExamFromRecord = (examId: number) => {
     if (found) {
         openExam(found);
     } else {
-        router.visit(examsShow(examId).url);
+        router.visit(examsShow(String(examId)).url);
     }
 };
 const getSubmissionForPart = (exam: Exam, partId: number) =>
@@ -1834,7 +1835,11 @@ const activitiesTourSteps: TourStep[] = [
                                     /></a>
                                     <Link
                                         v-else
-                                        :href="examsShow(exam.id).url"
+                                        :href="
+                                            examsShow(
+                                                String(exam.uuid ?? exam.id),
+                                            ).url
+                                        "
                                         class="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white transition-colors hover:bg-brand/90"
                                         @click.stop
                                         >{{ getExamActionLabel(exam) }}

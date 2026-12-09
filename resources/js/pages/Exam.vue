@@ -588,7 +588,7 @@ const openExam = (exam: Exam) => {
         window.open(exam.url, '_blank', 'noopener');
         return;
     }
-    router.visit(examsShow(exam.uuid ?? exam.id).url);
+    router.visit(examsShow(String(exam.uuid ?? exam.id)).url);
 };
 
 const getSubmissionForPart = (exam: Exam, partId: number) => {
@@ -1383,7 +1383,10 @@ watch(selectedPartId, () => {
                                 </a>
                                 <Link
                                     v-else
-                                    :href="examsShow(exam.id).url"
+                                    :href="
+                                        examsShow(String(exam.uuid ?? exam.id))
+                                            .url
+                                    "
                                     class="dash-btn flex w-full items-center justify-center gap-2 bg-brand text-[15px] text-white hover:bg-brand/90"
                                     @click.stop
                                 >

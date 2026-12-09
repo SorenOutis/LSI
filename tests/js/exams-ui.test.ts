@@ -212,18 +212,22 @@ describe('exams and parts student shell', () => {
         expect(page).toContain('data-testid="exam-tablet-submit"');
     });
 
-    it('keeps scores and XP sealed until the exam window closes', () => {
+    it('reveals score and XP once all exam parts are submitted, but not while parts remain', () => {
         const page = readFileSync(
             join(process.cwd(), 'resources/js/pages/Exams/Show.vue'),
             'utf8',
         );
 
-        expect(page).toContain('const examHasEnded = computed');
-        expect(page).toContain('allPartsSubmitted && examHasEnded');
-        expect(page).toContain('xpAward.value && examHasEnded.value');
-        expect(page).toContain(': xpAward && examHasEnded');
-        expect(page).toContain('Your score and answer review unlock');
-        expect(page).toContain('when the exam closes.');
+        expect(page).toContain('v-if="partsPendingCount > 0"');
+        expect(page).toContain(
+            'if (partsPendingCount.value === 0 && xpAward.value)',
+        );
+        expect(page).toContain(
+            ": xpAward\n                                                ? 'View XP Earned'",
+        );
+        expect(page).not.toContain('xpAward.value && examHasEnded.value');
+        expect(page).not.toContain(': xpAward && examHasEnded');
+        expect(page).not.toContain('Your score and answer review unlock');
     });
 
     it('offers the next part and only warns on unload while a part is open', () => {

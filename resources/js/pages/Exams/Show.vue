@@ -1201,7 +1201,10 @@ const confirmStart = async () => {
     if (!pendingPart.value) return;
 
     try {
-        await reEnterFullscreen();
+        await Promise.race([
+            reEnterFullscreen(),
+            new Promise((resolve) => setTimeout(resolve, 600)),
+        ]);
     } catch (err) {
         console.warn('Fullscreen request failed:', err);
     }
@@ -2132,8 +2135,7 @@ const triggerSuccessModal = (
 };
 
 const continueFromSuccess = () => {
-    // XP implies accuracy, so it stays sealed until the exam window closes.
-    if (partsPendingCount.value === 0 && xpAward.value && examHasEnded.value) {
+    if (partsPendingCount.value === 0 && xpAward.value) {
         showSuccessModal.value = false;
         showXpModal.value = true;
         currentPartHasEssay.value = false;
@@ -2644,7 +2646,7 @@ const feedbackContent = computed(() => {
                             <div class="min-w-0 sm:pl-3 md:pl-5">
                                 <dt class="text-xs text-muted-foreground">
                                     {{
-                                        allPartsSubmitted && examHasEnded
+                                        allPartsSubmitted
                                             ? 'Score'
                                             : 'Max Points'
                                     }}
@@ -2652,8 +2654,7 @@ const feedbackContent = computed(() => {
                                 <dd
                                     class="mt-1 flex flex-wrap items-baseline gap-x-1 text-lg font-semibold break-words text-foreground tabular-nums md:text-xl"
                                 >
-                                    <template
-                                        v-if="allPartsSubmitted && examHasEnded"
+                                    <template v-if="allPartsSubmitted"
                                         ><span>{{ totalScore }}</span
                                         ><span>/</span></template
                                     >
@@ -2871,7 +2872,7 @@ const feedbackContent = computed(() => {
                                         <template
                                             v-if="
                                                 isPartSubmitted(part.id) &&
-                                                examHasEnded
+                                                allPartsSubmitted
                                             "
                                         >
                                             <span aria-hidden="true">·</span>
@@ -4924,10 +4925,7 @@ const feedbackContent = computed(() => {
                                         </p>
                                     </div>
 
-                                    <div
-                                        v-else-if="examHasEnded"
-                                        class="space-y-4"
-                                    >
+                                    <div v-else class="space-y-4">
                                         <div class="rounded-lg bg-muted/50 p-6">
                                             <div
                                                 class="flex items-baseline justify-center gap-2"
@@ -4989,23 +4987,6 @@ const feedbackContent = computed(() => {
                                             >
                                         </div>
                                     </div>
-
-                                    <div
-                                        v-else
-                                        class="rounded-xl border border-border/60 bg-muted/40 p-5 text-center"
-                                    >
-                                        <p
-                                            class="text-sm font-semibold text-foreground"
-                                        >
-                                            All parts submitted
-                                        </p>
-                                        <p
-                                            class="mt-1 text-xs leading-relaxed text-muted-foreground"
-                                        >
-                                            Your score and answer review unlock
-                                            when the exam closes.
-                                        </p>
-                                    </div>
                                 </div>
 
                                 <button
@@ -5019,7 +5000,7 @@ const feedbackContent = computed(() => {
                                                 : 'Calculating...'
                                             : partsPendingCount > 0
                                               ? 'Continue to Next Part'
-                                              : xpAward && examHasEnded
+                                              : xpAward
                                                 ? 'View XP Earned'
                                                 : 'Back to Exams'
                                     }}</span>

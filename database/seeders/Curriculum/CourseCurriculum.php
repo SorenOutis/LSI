@@ -42,6 +42,62 @@ abstract class CourseCurriculum
     abstract public function topics(): array;
 
     /**
+     * Assemble one course topic from its authored parts.
+     *
+     * @param  list<array{heading: string, body: string, bullets?: list<string>}>  $sections
+     * @param  list<string>  $objectives
+     * @param  list<string>  $takeaways
+     * @param  list<array{0: string, 1: string}>  $basicPairs
+     * @param  array{front: string, correct: string, distractors: list<string>, explanation: string}  $mcq
+     * @return array<string, mixed>
+     */
+    protected function topic(
+        string $slug,
+        string $title,
+        string $lessonTitle,
+        string $description,
+        string $subject,
+        string $category,
+        int $estimatedMinutes,
+        int $lessonMinutes,
+        string $introHeading,
+        string $introParagraph,
+        string $imageSrc,
+        string $imageAlt,
+        string $imageCaption,
+        array $sections,
+        string $callout,
+        array $objectives,
+        array $takeaways,
+        array $basicPairs,
+        array $mcq,
+    ): array {
+        return [
+            'slug' => $slug,
+            'title' => $title,
+            'lesson_title' => $lessonTitle,
+            'description' => $description,
+            'subject' => $subject,
+            'category' => $category,
+            'estimated_minutes' => $estimatedMinutes,
+            'lesson_minutes' => $lessonMinutes,
+            'content' => $this->buildLessonHtml(
+                $introHeading,
+                $introParagraph,
+                $imageSrc,
+                $imageAlt,
+                $imageCaption,
+                $sections,
+                $callout,
+                $takeaways,
+            ),
+            'objectives' => $objectives,
+            'key_takeaways' => $takeaways,
+            'cards' => $this->buildCards($basicPairs, $mcq),
+        ];
+    }
+
+    /**
      * Build canonical lesson HTML with an embedded topic SVG figure.
      *
      * @param  list<array{heading: string, body: string, bullets?: list<string>}>  $sections
