@@ -157,6 +157,7 @@ const props = defineProps<{
     nextLessonId: number | null;
     prevLessonUuid?: string | null;
     nextLessonUuid?: string | null;
+    nextLessonLocked?: boolean;
     modules: ModuleData[];
     courseProgress: {
         totalLessons: number;
@@ -1116,7 +1117,11 @@ const handleKeydown = (e: KeyboardEvent) => {
     if (e.key === 'ArrowLeft' && props.prevLessonId) {
         e.preventDefault();
         navigateToLesson(props.prevLessonId, props.prevLessonUuid);
-    } else if (e.key === 'ArrowRight' && props.nextLessonId) {
+    } else if (
+        e.key === 'ArrowRight' &&
+        props.nextLessonId &&
+        !props.nextLessonLocked
+    ) {
         e.preventDefault();
         navigateToLesson(props.nextLessonId, props.nextLessonUuid);
     }
@@ -2360,13 +2365,22 @@ watch(showResult, (val) => {
                                     <button
                                         v-if="nextLessonId"
                                         type="button"
+                                        :disabled="nextLessonLocked"
+                                        :title="
+                                            nextLessonLocked
+                                                ? 'Complete this lesson to unlock the next topic'
+                                                : undefined
+                                        "
                                         class="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition-all active:scale-[0.98]"
                                         :class="
-                                            nextIncompleteItem
-                                                ? 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-                                                : 'bg-foreground text-background hover:bg-foreground/90'
+                                            nextLessonLocked
+                                                ? 'cursor-not-allowed text-muted-foreground/50'
+                                                : nextIncompleteItem
+                                                  ? 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                                                  : 'bg-foreground text-background hover:bg-foreground/90'
                                         "
                                         @click="
+                                            !nextLessonLocked &&
                                             navigateToLesson(
                                                 nextLessonId,
                                                 nextLessonUuid,
@@ -2374,7 +2388,11 @@ watch(showResult, (val) => {
                                         "
                                     >
                                         Next lesson
-                                        <ChevronRight class="h-4 w-4" />
+                                        <LockKeyhole
+                                            v-if="nextLessonLocked"
+                                            class="h-3.5 w-3.5"
+                                        />
+                                        <ChevronRight v-else class="h-4 w-4" />
                                     </button>
                                     <Link
                                         v-else

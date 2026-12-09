@@ -6,6 +6,7 @@ import {
     CheckCircle2,
     ChevronDown,
     Clock,
+    Lock,
     X,
 } from 'lucide-vue-next';
 import { ref } from 'vue';
@@ -16,6 +17,7 @@ export interface SidebarLesson {
     title: string;
     sortOrder: number;
     completed: boolean;
+    locked?: boolean;
     quizScore: number | null;
     hasQuiz: boolean;
     estimatedMinutes?: number | null;
@@ -158,13 +160,22 @@ const positionOf = (lessonId: number): number =>
 
                     <ul v-show="isExpanded(mod.id)" class="mt-1 space-y-0.5">
                         <li v-for="l in mod.lessons" :key="l.id">
-                            <Link
-                                :href="lessonUrl(l)"
+                            <component
+                                :is="l.locked ? 'div' : Link"
+                                :href="l.locked ? undefined : lessonUrl(l)"
+                                :aria-disabled="l.locked ? 'true' : undefined"
+                                :title="
+                                    l.locked
+                                        ? 'Complete the previous lesson to unlock'
+                                        : undefined
+                                "
                                 class="flex items-start gap-2.5 rounded-xl px-2.5 py-2 text-xs transition-colors"
                                 :class="
-                                    l.id === activeLessonId
-                                        ? 'bg-brand/12 font-semibold text-foreground ring-1 ring-brand/25'
-                                        : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                                    l.locked
+                                        ? 'cursor-not-allowed text-muted-foreground/60'
+                                        : l.id === activeLessonId
+                                          ? 'bg-brand/12 font-semibold text-foreground ring-1 ring-brand/25'
+                                          : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
                                 "
                                 :aria-current="
                                     l.id === activeLessonId ? 'page' : undefined
@@ -175,14 +186,20 @@ const positionOf = (lessonId: number): number =>
                                     :class="
                                         l.completed
                                             ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                            : l.id === activeLessonId
-                                              ? 'bg-brand text-white'
-                                              : 'bg-muted text-muted-foreground'
+                                            : l.locked
+                                              ? 'bg-muted text-muted-foreground/70'
+                                              : l.id === activeLessonId
+                                                ? 'bg-brand text-white'
+                                                : 'bg-muted text-muted-foreground'
                                     "
                                 >
                                     <CheckCircle2
                                         v-if="l.completed"
                                         class="h-3.5 w-3.5"
+                                    />
+                                    <Lock
+                                        v-else-if="l.locked"
+                                        class="h-2.5 w-2.5"
                                     />
                                     <template v-else>
                                         {{ positionOf(l.id) }}
@@ -200,7 +217,7 @@ const positionOf = (lessonId: number): number =>
                                         {{ l.estimatedMinutes }}m
                                     </span>
                                 </span>
-                            </Link>
+                            </component>
                         </li>
                     </ul>
                 </div>
@@ -280,30 +297,51 @@ const positionOf = (lessonId: number): number =>
                                 </p>
                                 <ul class="mt-1.5 space-y-1">
                                     <li v-for="l in mod.lessons" :key="l.id">
-                                        <Link
-                                            :href="lessonUrl(l)"
+                                        <component
+                                            :is="l.locked ? 'div' : Link"
+                                            :href="
+                                                l.locked
+                                                    ? undefined
+                                                    : lessonUrl(l)
+                                            "
+                                            :aria-disabled="
+                                                l.locked ? 'true' : undefined
+                                            "
+                                            :title="
+                                                l.locked
+                                                    ? 'Complete the previous lesson to unlock'
+                                                    : undefined
+                                            "
                                             class="flex items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-sm transition-colors"
                                             :class="
-                                                l.id === activeLessonId
-                                                    ? 'bg-brand/12 font-semibold text-foreground ring-1 ring-brand/25'
-                                                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                                                l.locked
+                                                    ? 'cursor-not-allowed text-muted-foreground/60'
+                                                    : l.id === activeLessonId
+                                                      ? 'bg-brand/12 font-semibold text-foreground ring-1 ring-brand/25'
+                                                      : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
                                             "
-                                            @click="emit('close')"
+                                            @click="!l.locked && emit('close')"
                                         >
                                             <span
                                                 class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums"
                                                 :class="
                                                     l.completed
                                                         ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                                        : l.id ===
-                                                            activeLessonId
-                                                          ? 'bg-brand text-white'
-                                                          : 'bg-muted text-muted-foreground'
+                                                        : l.locked
+                                                          ? 'bg-muted text-muted-foreground/70'
+                                                          : l.id ===
+                                                              activeLessonId
+                                                            ? 'bg-brand text-white'
+                                                            : 'bg-muted text-muted-foreground'
                                                 "
                                             >
                                                 <CheckCircle2
                                                     v-if="l.completed"
                                                     class="h-3.5 w-3.5"
+                                                />
+                                                <Lock
+                                                    v-else-if="l.locked"
+                                                    class="h-3 w-3"
                                                 />
                                                 <template v-else>
                                                     {{ positionOf(l.id) }}
@@ -314,7 +352,7 @@ const positionOf = (lessonId: number): number =>
                                             >
                                                 {{ l.title }}
                                             </span>
-                                        </Link>
+                                        </component>
                                     </li>
                                 </ul>
                             </div>

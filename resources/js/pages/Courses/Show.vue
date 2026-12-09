@@ -10,6 +10,7 @@ import {
     Clock,
     GraduationCap,
     Layers,
+    Lock,
     PlayCircle,
     Sparkles,
 } from 'lucide-vue-next';
@@ -31,6 +32,7 @@ interface Lesson {
     title: string;
     sortOrder: number;
     completed: boolean;
+    locked?: boolean;
     quizScore: number | null;
     hasQuiz: boolean;
     estimatedMinutes?: number | null;
@@ -55,6 +57,7 @@ interface CourseData {
     progress: number;
     certificateStatus?: 'enabled' | 'coming_soon' | 'disabled';
     certificateId?: number | null;
+    enforceSequence?: boolean;
 }
 
 interface CourseDeck {
@@ -439,16 +442,34 @@ const deckMeta = (deck: CourseDeck): string => {
                             class="border-t border-border/60 px-3 py-3 sm:px-4"
                         >
                             <div class="relative space-y-1">
-                                <Link
+                                <component
+                                    :is="lesson.locked ? 'div' : Link"
                                     v-for="(lesson, lIdx) in mod.lessons"
                                     :key="lesson.id"
-                                    :href="lessonHref(lesson.id)"
+                                    :href="
+                                        lesson.locked
+                                            ? undefined
+                                            : lessonHref(lesson.id)
+                                    "
                                     :data-testid="`course-lesson-${lesson.id}`"
-                                    class="group relative flex items-center gap-3.5 rounded-xl px-3 py-3 transition-[background-color,border-color] duration-150 hover:bg-muted/55"
+                                    :data-locked="
+                                        lesson.locked ? 'true' : undefined
+                                    "
+                                    :aria-disabled="
+                                        lesson.locked ? 'true' : undefined
+                                    "
+                                    :title="
+                                        lesson.locked
+                                            ? 'Complete the previous lesson to unlock'
+                                            : undefined
+                                    "
+                                    class="group relative flex items-center gap-3.5 rounded-xl px-3 py-3 transition-[background-color,border-color] duration-150"
                                     :class="
-                                        nextLesson?.id === lesson.id
-                                            ? 'bg-brand/[0.06] ring-1 ring-brand/25'
-                                            : ''
+                                        lesson.locked
+                                            ? 'cursor-not-allowed opacity-60'
+                                            : nextLesson?.id === lesson.id
+                                              ? 'bg-brand/[0.06] ring-1 ring-brand/25 hover:bg-muted/55'
+                                              : 'hover:bg-muted/55'
                                     "
                                 >
                                     <!-- Vertical spine connector -->
@@ -469,14 +490,20 @@ const deckMeta = (deck: CourseDeck): string => {
                                         :class="[
                                             lesson.completed
                                                 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                                : nextLesson?.id === lesson.id
-                                                  ? 'bg-brand text-white shadow-sm'
-                                                  : 'bg-muted text-muted-foreground',
+                                                : lesson.locked
+                                                  ? 'bg-muted text-muted-foreground/70'
+                                                  : nextLesson?.id === lesson.id
+                                                    ? 'bg-brand text-white shadow-sm'
+                                                    : 'bg-muted text-muted-foreground',
                                         ]"
                                     >
                                         <CheckCircle2
                                             v-if="lesson.completed"
                                             class="h-4 w-4"
+                                        />
+                                        <Lock
+                                            v-else-if="lesson.locked"
+                                            class="h-3.5 w-3.5"
                                         />
                                         <template v-else>
                                             {{ lessonPosition(lesson.id) }}
@@ -488,7 +515,8 @@ const deckMeta = (deck: CourseDeck): string => {
                                         <p
                                             class="text-sm leading-snug font-medium"
                                             :class="
-                                                lesson.completed
+                                                lesson.completed ||
+                                                lesson.locked
                                                     ? 'text-muted-foreground'
                                                     : 'text-foreground'
                                             "
@@ -527,15 +555,24 @@ const deckMeta = (deck: CourseDeck): string => {
                                     </div>
 
                                     <span
-                                        v-if="nextLesson?.id === lesson.id"
-                                        class="hidden shrink-0 rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold text-brand sm:inline-flex"
+                                        v-if="lesson.locked"
+                                        class="hidden shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex"
                                     >
-                                        Up next
+                                        <Lock class="h-3 w-3" />
+                                        Locked
                                     </span>
-                                    <ChevronRight
-                                        class="h-4 w-4 shrink-0 text-muted-foreground/50 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground"
-                                    />
-                                </Link>
+                                    <template v-else>
+                                        <span
+                                            v-if="nextLesson?.id === lesson.id"
+                                            class="hidden shrink-0 rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold text-brand sm:inline-flex"
+                                        >
+                                            Up next
+                                        </span>
+                                        <ChevronRight
+                                            class="h-4 w-4 shrink-0 text-muted-foreground/50 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground"
+                                        />
+                                    </template>
+                                </component>
                             </div>
                         </div>
                     </div>
