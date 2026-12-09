@@ -1015,7 +1015,7 @@ const startPendingDeck = (): void => {
 
 const nextTopic = (): void => {
     if (activeTopicIndex.value < topics.value.length - 1) {
-        goToTopic(activeTopicIndex.value + 1);
+        goToTopic(activeTopicIndex.value + 1, { scroll: false });
     } else if (!goToNextStep()) {
         scrollToContinuation();
     }
@@ -1023,7 +1023,7 @@ const nextTopic = (): void => {
 
 const prevTopic = (): void => {
     if (activeTopicIndex.value > 0) {
-        goToTopic(activeTopicIndex.value - 1);
+        goToTopic(activeTopicIndex.value - 1, { scroll: false });
     }
 };
 
@@ -1034,12 +1034,12 @@ const nextTopicLabel = computed(() => {
 
     if (lessonDeckItem.value?.deck) {
         if (lessonDeckItem.value.type === 'practice') {
-            return 'Start practice';
+            return 'Take Test';
         }
 
         return isDeckAnswerLocked(lessonDeckItem.value)
-            ? 'Review cards'
-            : 'Start to answer';
+            ? 'Start to Review'
+            : 'Take Test';
     }
 
     if (props.quiz) return 'Take the quiz';
@@ -1492,7 +1492,7 @@ watch(showResult, (val) => {
                                                         )
                                                     "
                                                 >
-                                                    Start to answer
+                                                    Take Test
                                                     <ArrowRight
                                                         class="h-4 w-4"
                                                     />
@@ -1652,7 +1652,7 @@ watch(showResult, (val) => {
                                                         )
                                                     "
                                                 >
-                                                    Start to answer
+                                                    Take Test
                                                     <ArrowRight
                                                         class="h-4 w-4"
                                                     />

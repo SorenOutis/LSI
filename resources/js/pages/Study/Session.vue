@@ -511,12 +511,27 @@ watch(
                                 "
                                 type="button"
                                 data-testid="session-next-step"
-                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-600/90"
+                                class="group relative inline-flex min-h-11 items-center gap-2 overflow-visible rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg ring-2 shadow-emerald-600/30 ring-emerald-500/40 ring-offset-2 ring-offset-background transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-600/95 hover:shadow-xl hover:shadow-emerald-600/35 active:translate-y-0 active:scale-[0.98]"
                                 @click="
                                     router.post(props.summary.next_step.url)
                                 "
                             >
-                                <Sparkles class="h-4 w-4" />
+                                <span
+                                    aria-hidden="true"
+                                    class="pointer-events-none absolute -inset-1 -z-10 animate-pulse rounded-2xl bg-emerald-500/25 blur-xs motion-reduce:animate-none"
+                                ></span>
+                                <span
+                                    class="relative flex h-2.5 w-2.5"
+                                    aria-hidden="true"
+                                >
+                                    <span
+                                        class="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/80 opacity-75 motion-reduce:animate-none"
+                                    ></span>
+                                    <span
+                                        class="relative inline-flex h-2.5 w-2.5 rounded-full bg-white"
+                                    ></span>
+                                </span>
+                                <Sparkles class="h-4 w-4 shrink-0" />
                                 {{ props.summary.next_step.label }}
                             </button>
                             <Link

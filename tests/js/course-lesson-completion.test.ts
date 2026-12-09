@@ -50,7 +50,8 @@ describe('course lesson completion summary', () => {
             /:disabled="\s*isDeckAnswerLocked\(\s*activeItem,\s*\)/,
         );
         expect(lesson).toContain('Review cards');
-        expect(lesson).toContain('Start to answer');
+        expect(lesson).toContain('Start to Review');
+        expect(lesson).toContain('Take Test');
         expect(lesson).toContain('Review all');
         expect(lesson).toContain('cards to unlock answering.');
     });

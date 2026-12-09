@@ -126,7 +126,7 @@ final class StudyDeckPath
         if ($context === 'review' && $this->practiceCount($deck) > 0) {
             return [
                 'kind' => 'practice',
-                'label' => 'Answer cards',
+                'label' => 'Take Test',
                 'url' => route('study.practice.start', $deck),
             ];
         }
