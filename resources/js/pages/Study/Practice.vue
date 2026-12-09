@@ -393,7 +393,7 @@ watch(
         <div
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
-            <div class="mx-auto w-full max-w-3xl pb-24 sm:pb-0">
+            <div class="w-full pb-24 sm:pb-0">
                 <Link
                     v-if="props.session.deck.id"
                     :href="studyIndex().url"

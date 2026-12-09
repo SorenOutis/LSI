@@ -346,7 +346,7 @@ const courseInitials = (name: string): string =>
         <div
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
-            <div class="mx-auto w-full max-w-6xl space-y-8">
+            <div class="w-full space-y-8">
                 <!-- Header -->
                 <header
                     class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"

@@ -361,7 +361,7 @@ watch(
         <div
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
-            <div class="mx-auto w-full max-w-3xl">
+            <div class="w-full">
                 <template v-if="props.summary">
                     <section
                         class="surface-card flex flex-col items-center gap-4 px-4 py-8 text-center sm:px-6 sm:py-10"

@@ -1153,12 +1153,9 @@ watch(showResult, (val) => {
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
             <div
-                class="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[minmax(0,1fr)_16.5rem] lg:items-start lg:gap-8"
+                class="w-full lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-8"
             >
-                <div
-                    class="mx-auto w-full min-w-0"
-                    :class="items.length ? 'max-w-3xl' : 'max-w-5xl'"
-                >
+                <div class="w-full min-w-0">
                     <div
                         :class="
                             items.length

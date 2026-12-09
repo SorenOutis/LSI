@@ -79,7 +79,7 @@ describe('course lesson completion summary', () => {
     it('keeps step lessons focused on the active step', () => {
         const normalized = lesson.replace(/\s+/g, ' ');
 
-        expect(lesson).toContain("items.length ? 'max-w-3xl' : 'max-w-5xl'");
+        expect(lesson).toContain('class="w-full min-w-0"');
         expect(
             lesson.match(/v-if="outline.length && !items.length"/g),
         ).toHaveLength(2);
