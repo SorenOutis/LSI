@@ -153,7 +153,7 @@ const deckMeta = (deck: CourseDeck): string => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="student-ui w-full bg-background p-4 sm:p-6 md:p-8">
-            <div class="mx-auto w-full max-w-4xl space-y-8">
+            <div class="w-full space-y-8">
                 <!-- Back link -->
                 <div>
                     <Link
@@ -195,7 +195,7 @@ const deckMeta = (deck: CourseDeck): string => {
 
                             <p
                                 v-if="course.description"
-                                class="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground"
+                                class="mt-2 max-w-4xl text-sm leading-6 text-muted-foreground"
                             >
                                 {{ course.description }}
                             </p>
@@ -606,7 +606,9 @@ const deckMeta = (deck: CourseDeck): string => {
                         />
                     </div>
 
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div
+                        class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+                    >
                         <div
                             v-for="deck in decks"
                             :key="deck.id"

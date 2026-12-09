@@ -95,30 +95,41 @@ class CourseController extends Controller
             ];
         })->values();
 
-        // Decks attached to this course's lessons drive the Practice tab.
-        $decks = StudyDeck::query()
-            ->whereIn('id', LessonItem::query()
-                ->whereIn('lesson_id', $lessonIds)
-                ->whereNotNull('study_deck_id')
-                ->distinct()
-                ->pluck('study_deck_id'))
-            ->published()
-            ->visibleToSections($user->sections()->pluck('sections.id')->all())
-            ->with([
-                'sourceLesson:id,title',
-                'cards:id,study_deck_id,type,front,back,options,answer_text,position',
-            ])
-            ->withCount('cards')
-            ->orderBy('title')
-            ->get()
-            ->map(fn (StudyDeck $deck): array => [
-                'id' => $deck->id,
-                'title' => $deck->title,
-                'lesson_title' => $deck->sourceLesson?->title,
-                'cards_count' => (int) $deck->cards_count,
-                'practice_count' => $path->practiceCount($deck),
-            ])
-            ->values();
+        // Decks attached to this course's lessons drive the Practice section.
+        // When sequential locking is enabled, only reveal decks whose topic the
+        // student has already completed (admins always see every deck).
+        $deckLessonIds = $course->enforcesSequence() && ! $user->is_admin
+            ? $allProgress
+                ->filter(fn (LessonUserProgress $item): bool => (bool) $item->completed)
+                ->keys()
+                ->values()
+            : $lessonIds;
+
+        $decks = $deckLessonIds->isEmpty()
+            ? collect()
+            : StudyDeck::query()
+                ->whereIn('id', LessonItem::query()
+                    ->whereIn('lesson_id', $deckLessonIds)
+                    ->whereNotNull('study_deck_id')
+                    ->distinct()
+                    ->pluck('study_deck_id'))
+                ->published()
+                ->visibleToSections($user->sections()->pluck('sections.id')->all())
+                ->with([
+                    'sourceLesson:id,title',
+                    'cards:id,study_deck_id,type,front,back,options,answer_text,position',
+                ])
+                ->withCount('cards')
+                ->orderBy('title')
+                ->get()
+                ->map(fn (StudyDeck $deck): array => [
+                    'id' => $deck->id,
+                    'title' => $deck->title,
+                    'lesson_title' => $deck->sourceLesson?->title,
+                    'cards_count' => (int) $deck->cards_count,
+                    'practice_count' => $path->practiceCount($deck),
+                ])
+                ->values();
 
         $certificateStatus = $course->certificateStatus();
         $certificateId = $course->certificatesEnabled()

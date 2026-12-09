@@ -1,11 +1,14 @@
 <?php
 
+use App\Enums\LessonItemType;
 use App\Models\Course;
 use App\Models\CourseModule;
 use App\Models\Lesson;
+use App\Models\LessonItem;
 use App\Models\LessonUserProgress;
 use App\Models\Season;
 use App\Models\Section;
+use App\Models\StudyDeck;
 use App\Models\User;
 use App\Models\Workspace;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -145,5 +148,59 @@ it('allows admins to preview any lesson even when enforce_sequence is enabled', 
             ->where('modules.0.lessons.0.locked', false)
             ->where('modules.0.lessons.1.locked', false)
             ->where('modules.0.lessons.2.locked', false)
+        );
+});
+
+it('hides course flashcards and practice decks until their topic is completed when enforce_sequence is enabled', function (): void {
+    [$course, $lesson1, $lesson2] = sequentialCourseFixture(true);
+
+    $deck1 = StudyDeck::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'title' => 'Topic 1 Deck',
+        'status' => 'published',
+        'source_lesson_id' => $lesson1->id,
+    ]);
+    $deck2 = StudyDeck::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'title' => 'Topic 2 Deck',
+        'status' => 'published',
+        'source_lesson_id' => $lesson2->id,
+    ]);
+
+    LessonItem::create([
+        'lesson_id' => $lesson1->id,
+        'type' => LessonItemType::StudyDeck,
+        'title' => 'Topic 1 Flashcards',
+        'study_deck_id' => $deck1->id,
+        'sort_order' => 1,
+    ]);
+    LessonItem::create([
+        'lesson_id' => $lesson2->id,
+        'type' => LessonItemType::StudyDeck,
+        'title' => 'Topic 2 Flashcards',
+        'study_deck_id' => $deck2->id,
+        'sort_order' => 1,
+    ]);
+
+    // Before completing any topic, no decks are shown.
+    $this->get(route('courses.show', $course))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('decks', 0)
+        );
+
+    // Completing Topic 1 unlocks only Topic 1's deck.
+    LessonUserProgress::create([
+        'user_id' => $this->student->id,
+        'lesson_id' => $lesson1->id,
+        'completed' => true,
+        'completed_at' => now(),
+    ]);
+
+    $this->get(route('courses.show', $course))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('decks', 1)
+            ->where('decks.0.title', 'Topic 1 Deck')
         );
 });
