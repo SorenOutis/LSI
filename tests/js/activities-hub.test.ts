@@ -40,7 +40,9 @@ describe('activity hub', () => {
         expect(page).toContain('v-for="(exam, eIdx) in seasonGroup.exams"');
         expect(page).toContain('@click="openExam(exam)"');
         expect(page).toContain('import { Head, Link, router, usePoll }');
-        expect(page).toContain(':href="examsShow(exam.id).url"');
+        expect(page).toMatch(
+            /:href="\s*examsShow\(\s*String\(exam\.uuid \?\? exam\.id\),?\s*\)\.url\s*"/,
+        );
     });
 
     it('allows the hub content to scroll so later cards are reachable', () => {
