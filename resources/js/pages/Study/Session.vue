@@ -506,6 +506,82 @@ watch(
                                 </div>
                             </div>
 
+                            <!-- Mobile next-step actions (desktop uses the side panel) -->
+                            <div
+                                class="flex flex-col gap-2.5 lg:hidden"
+                                data-testid="session-mobile-actions"
+                            >
+                                <button
+                                    v-if="
+                                        props.summary.next_step?.kind ===
+                                        'practice'
+                                    "
+                                    type="button"
+                                    data-testid="session-next-step-mobile"
+                                    class="group relative inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 overflow-visible rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg ring-2 shadow-emerald-600/30 ring-emerald-500/40 ring-offset-2 ring-offset-background transition-all duration-200 active:scale-[0.98]"
+                                    @click="
+                                        router.post(props.summary.next_step.url)
+                                    "
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        class="pointer-events-none absolute -inset-1 -z-10 animate-pulse rounded-2xl bg-emerald-500/25 blur-xs motion-reduce:animate-none"
+                                    ></span>
+                                    <span
+                                        class="relative flex h-2.5 w-2.5"
+                                        aria-hidden="true"
+                                    >
+                                        <span
+                                            class="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/80 opacity-75 motion-reduce:animate-none"
+                                        ></span>
+                                        <span
+                                            class="relative inline-flex h-2.5 w-2.5 rounded-full bg-white"
+                                        ></span>
+                                    </span>
+                                    <Sparkles class="h-4 w-4 shrink-0" />
+                                    {{ props.summary.next_step.label }}
+                                    <ArrowRight class="h-4 w-4 shrink-0" />
+                                </button>
+                                <Link
+                                    v-else-if="
+                                        props.summary.next_step?.kind ===
+                                        'continue_course'
+                                    "
+                                    :href="props.summary.next_step.url"
+                                    data-testid="session-next-step-mobile"
+                                    class="inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                >
+                                    {{ props.summary.next_step.label }}
+                                    <ArrowRight class="h-4 w-4" />
+                                </Link>
+
+                                <div class="grid grid-cols-2 gap-2">
+                                    <Link
+                                        v-if="props.summary.course_return"
+                                        :href="props.summary.course_return.url"
+                                        class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+                                    >
+                                        {{ props.summary.course_return.label }}
+                                        <ArrowRight
+                                            class="h-3.5 w-3.5 shrink-0"
+                                        />
+                                    </Link>
+                                    <Link
+                                        v-if="
+                                            props.summary.next_step?.url !==
+                                            studyIndex().url
+                                        "
+                                        :href="studyIndex().url"
+                                        class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border/70 px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    >
+                                        <LayoutGrid
+                                            class="h-3.5 w-3.5 shrink-0"
+                                        />
+                                        Study hub
+                                    </Link>
+                                </div>
+                            </div>
+
                             <!-- Confidence Breakdown -->
                             <div
                                 class="rounded-2xl border border-border/60 bg-muted/25 p-3.5 sm:p-5"
@@ -628,7 +704,7 @@ watch(
 
                         <!-- Next Step Action Panel -->
                         <aside
-                            class="surface-card flex flex-col gap-4 p-4 sm:gap-5 sm:p-7"
+                            class="surface-card hidden flex-col gap-4 p-4 sm:gap-5 sm:p-7 lg:flex"
                         >
                             <div>
                                 <p
