@@ -992,11 +992,7 @@ const launchLessonStep = (step: LessonStep): void => {
     }
 
     if (item?.type === 'study_deck' && item.deck) {
-        if (isDeckAnswerLocked(item)) {
-            openDeckReview(item);
-        } else {
-            startActiveDeck(item);
-        }
+        openDeckReview(item);
 
         return;
     }
@@ -1037,9 +1033,7 @@ const nextTopicLabel = computed(() => {
             return 'Take Test';
         }
 
-        return isDeckAnswerLocked(lessonDeckItem.value)
-            ? 'Start to Review'
-            : 'Take Test';
+        return 'Review';
     }
 
     if (props.quiz) return 'Take the quiz';
