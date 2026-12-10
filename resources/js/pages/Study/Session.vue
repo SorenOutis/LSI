@@ -364,29 +364,29 @@ watch(
             <div class="w-full">
                 <template v-if="props.summary">
                     <div
-                        class="grid w-full grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.9fr)] lg:items-start"
+                        class="grid w-full grid-cols-1 gap-4 pb-24 sm:gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.9fr)] lg:items-start lg:pb-0"
                     >
                         <!-- Performance & Breakdown -->
                         <section
-                            class="surface-card flex flex-col gap-6 p-5 sm:p-8"
+                            class="surface-card flex flex-col gap-4 p-4 sm:gap-6 sm:p-8"
                         >
                             <div
-                                class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+                                class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                             >
-                                <div class="flex items-center gap-4">
+                                <div class="flex items-center gap-3.5 sm:gap-4">
                                     <span
-                                        class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                                        class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 sm:h-14 sm:w-14 dark:text-emerald-400"
                                     >
-                                        <Trophy class="h-7 w-7" />
+                                        <Trophy class="h-6 w-6 sm:h-7 sm:w-7" />
                                     </span>
                                     <div class="min-w-0">
                                         <p
-                                            class="text-[11px] font-black tracking-[0.22em] text-emerald-600 uppercase dark:text-emerald-400"
+                                            class="text-[10px] font-black tracking-[0.22em] text-emerald-600 uppercase sm:text-[11px] dark:text-emerald-400"
                                         >
                                             Session complete
                                         </p>
                                         <h1
-                                            class="mt-0.5 text-xl font-black tracking-tight text-foreground sm:text-2xl"
+                                            class="mt-0.5 text-lg font-black tracking-tight text-foreground sm:text-2xl"
                                         >
                                             {{ props.session.deck_title }}
                                         </h1>
@@ -446,31 +446,31 @@ watch(
                             />
 
                             <!-- Core Metrics -->
-                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <div class="grid grid-cols-3 gap-2 sm:gap-3">
                                 <div
-                                    class="rounded-2xl border border-border/60 bg-muted/35 px-4 py-4"
+                                    class="rounded-xl border border-border/60 bg-muted/35 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-4"
                                 >
                                     <p
-                                        class="text-xs font-semibold text-muted-foreground"
+                                        class="truncate text-[11px] font-semibold text-muted-foreground sm:text-xs"
                                     >
                                         Cards reviewed
                                     </p>
                                     <p
-                                        class="mt-1 text-2xl font-black tracking-tight text-foreground tabular-nums sm:text-3xl"
+                                        class="mt-0.5 text-xl font-black tracking-tight text-foreground tabular-nums sm:mt-1 sm:text-3xl"
                                     >
                                         {{ props.summary.reviewed }}
                                     </p>
                                 </div>
                                 <div
-                                    class="rounded-2xl border border-border/60 bg-muted/35 px-4 py-4"
+                                    class="rounded-xl border border-border/60 bg-muted/35 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-4"
                                 >
                                     <p
-                                        class="text-xs font-semibold text-muted-foreground"
+                                        class="truncate text-[11px] font-semibold text-muted-foreground sm:text-xs"
                                     >
                                         Recall rate
                                     </p>
                                     <p
-                                        class="mt-1 text-2xl font-black tracking-tight tabular-nums sm:text-3xl"
+                                        class="mt-0.5 text-xl font-black tracking-tight tabular-nums sm:mt-1 sm:text-3xl"
                                         :class="
                                             props.summary.accuracy >= 80
                                                 ? 'text-emerald-600 dark:text-emerald-400'
@@ -480,7 +480,7 @@ watch(
                                         {{ props.summary.accuracy }}%
                                     </p>
                                     <div
-                                        class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
+                                        class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted sm:mt-2"
                                     >
                                         <div
                                             class="h-full rounded-full bg-emerald-500 transition-all duration-500"
@@ -491,15 +491,15 @@ watch(
                                     </div>
                                 </div>
                                 <div
-                                    class="rounded-2xl border border-border/60 bg-muted/35 px-4 py-4"
+                                    class="rounded-xl border border-border/60 bg-muted/35 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-4"
                                 >
                                     <p
-                                        class="text-xs font-semibold text-muted-foreground"
+                                        class="truncate text-[11px] font-semibold text-muted-foreground sm:text-xs"
                                     >
                                         Time spent
                                     </p>
                                     <p
-                                        class="mt-1 text-2xl font-black tracking-tight text-foreground tabular-nums sm:text-3xl"
+                                        class="mt-0.5 text-xl font-black tracking-tight text-foreground tabular-nums sm:mt-1 sm:text-3xl"
                                     >
                                         {{ props.summary.minutes }}m
                                     </p>
@@ -508,13 +508,13 @@ watch(
 
                             <!-- Confidence Breakdown -->
                             <div
-                                class="rounded-2xl border border-border/60 bg-muted/25 p-4 sm:p-5"
+                                class="rounded-2xl border border-border/60 bg-muted/25 p-3.5 sm:p-5"
                             >
                                 <div
                                     class="flex items-center justify-between gap-2"
                                 >
                                     <p
-                                        class="text-xs font-bold tracking-wide text-muted-foreground uppercase"
+                                        class="text-[11px] font-bold tracking-wide text-muted-foreground uppercase sm:text-xs"
                                     >
                                         Confidence breakdown
                                     </p>
@@ -527,7 +527,7 @@ watch(
 
                                 <div
                                     v-if="props.summary.reviewed > 0"
-                                    class="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-muted"
+                                    class="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-muted sm:mt-3 sm:h-2.5"
                                 >
                                     <div
                                         v-if="props.summary.ratings.again > 0"
@@ -560,13 +560,13 @@ watch(
                                 </div>
 
                                 <div
-                                    class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4"
+                                    class="mt-2.5 grid grid-cols-2 gap-1.5 sm:mt-3 sm:grid-cols-4 sm:gap-2"
                                 >
                                     <div
                                         v-for="(count, key) in props.summary
                                             .ratings"
                                         :key="key"
-                                        class="flex items-center justify-between rounded-xl border border-border/50 bg-background/80 px-3 py-2 text-xs font-semibold"
+                                        class="flex items-center justify-between rounded-xl border border-border/50 bg-background/80 px-2.5 py-1.5 text-xs font-semibold sm:px-3 sm:py-2"
                                     >
                                         <span
                                             class="inline-flex items-center gap-1.5 text-muted-foreground"
@@ -628,16 +628,16 @@ watch(
 
                         <!-- Next Step Action Panel -->
                         <aside
-                            class="surface-card flex flex-col gap-5 p-5 sm:p-7"
+                            class="surface-card flex flex-col gap-4 p-4 sm:gap-5 sm:p-7"
                         >
                             <div>
                                 <p
-                                    class="text-[11px] font-black tracking-[0.2em] text-muted-foreground uppercase"
+                                    class="text-[10px] font-black tracking-[0.2em] text-muted-foreground uppercase sm:text-[11px]"
                                 >
                                     What's next
                                 </p>
                                 <h2
-                                    class="mt-1.5 text-lg font-bold tracking-tight text-foreground"
+                                    class="mt-1 text-base font-bold tracking-tight text-foreground sm:mt-1.5 sm:text-lg"
                                 >
                                     {{
                                         props.summary.next_step?.kind ===
@@ -647,7 +647,7 @@ watch(
                                     }}
                                 </h2>
                                 <p
-                                    class="mt-1 text-sm leading-relaxed text-muted-foreground"
+                                    class="mt-0.5 text-xs leading-relaxed text-muted-foreground sm:mt-1 sm:text-sm"
                                 >
                                     {{
                                         props.summary.next_step?.kind ===
@@ -706,15 +706,17 @@ watch(
                                 </Link>
 
                                 <div
-                                    class="flex flex-col gap-2.5 border-t border-border/60 pt-4"
+                                    class="grid grid-cols-2 gap-2 border-t border-border/60 pt-3 sm:flex sm:flex-col sm:gap-2.5 sm:pt-4"
                                 >
                                     <Link
                                         v-if="props.summary.course_return"
                                         :href="props.summary.course_return.url"
-                                        class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+                                        class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted sm:px-4 sm:text-sm"
                                     >
                                         {{ props.summary.course_return.label }}
-                                        <ArrowRight class="h-4 w-4" />
+                                        <ArrowRight
+                                            class="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
+                                        />
                                     </Link>
                                     <Link
                                         v-if="
@@ -722,9 +724,11 @@ watch(
                                             studyIndex().url
                                         "
                                         :href="studyIndex().url"
-                                        class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border/70 px-4 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border/70 px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:px-4 sm:text-sm"
                                     >
-                                        <LayoutGrid class="h-4 w-4" />
+                                        <LayoutGrid
+                                            class="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
+                                        />
                                         Study hub
                                     </Link>
                                 </div>
