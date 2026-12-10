@@ -33,7 +33,10 @@ beforeEach(function (): void {
     $this->actingAs($this->student);
     $this->withoutVite();
 
-    $this->course = Course::factory()->forWorkspace($this->workspace)->create(['name' => 'Networking']);
+    $this->course = Course::factory()->forWorkspace($this->workspace)->create([
+        'name' => 'Networking',
+        'enforce_sequence' => false,
+    ]);
     $this->student->courses()->attach($this->course->id);
 
     $module = CourseModule::factory()->forCourse($this->course)->create();
