@@ -32,15 +32,38 @@ describe('study mobile layout', () => {
 
         expect(index.match(/<h1/g)).toHaveLength(1);
         expect(index).toContain(
-            'text-3xl font-semibold tracking-tight sm:text-4xl',
+            'text-[1.75rem] leading-none font-semibold tracking-tight sm:text-4xl',
         );
         expect(index).toContain('data-tour="study-today"');
         expect(index).toContain('data-testid="study-resume-hero"');
-        expect(index).toContain('w-full space-y-8');
+        expect(index).toContain('w-full space-y-6 sm:space-y-8');
         expect(index).toContain('FoxCompanion');
         expect(index.match(/mascot="library"/g)).toHaveLength(1);
         expect(show).toContain('hidden grid-cols-3');
         expect(show).toContain('v-if="props.practice_count > 0"');
+    });
+
+    it('keeps the study hub header on the shared student page-header pattern', () => {
+        const index = studyPage('Index');
+        const normalized = index.replace(/\s+/g, ' ');
+
+        // Same eyebrow, title and right-aligned action as Grades, Library and
+        // Activities on phones.
+        expect(index).toContain('mobile-dashboard-kicker');
+        expect(index).toContain('mobile-dashboard-title');
+        expect(normalized).toContain(
+            'data-testid="study-certificates-button" class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-3',
+        );
+
+        // The actions no longer collapse into a stretched three-up grid that
+        // made one cell look like a card and the others like plain links.
+        expect(index).not.toContain('grid w-full grid-cols-3');
+        expect(normalized).toContain(
+            'flex w-full flex-wrap items-center justify-between gap-2',
+        );
+        expect(normalized).toContain(
+            'class="-mt-1 text-[13px] leading-5 text-muted-foreground md:hidden"',
+        );
     });
 
     it('renders structured course cards without the standalone study decks grid', () => {
@@ -63,7 +86,9 @@ describe('study mobile layout', () => {
         const practice = studyPage('Practice');
 
         expect(practice).not.toContain('grid w-full max-w-md grid-cols-3');
-        expect(practice).toContain('grid grid-cols-2 gap-2 sm:flex');
+        expect(practice).toContain(
+            'flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap',
+        );
         expect(practice).toContain('aria-label="Practice navigation"');
         expect(practice).toContain('min-h-11 w-full');
     });

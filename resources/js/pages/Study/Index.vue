@@ -8,6 +8,7 @@ import {
     Compass,
     Flame,
     GraduationCap,
+    Info,
     Play,
     Sparkles,
 } from 'lucide-vue-next';
@@ -346,61 +347,44 @@ const courseInitials = (name: string): string =>
         <div
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
-            <div class="w-full space-y-8">
+            <div class="w-full space-y-6 sm:space-y-8">
                 <!-- Header -->
                 <header
-                    class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"
+                    class="ui-enter flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-6"
                 >
-                    <div class="flex min-w-0 items-start gap-2.5 sm:gap-3.5">
+                    <div
+                        class="flex min-w-0 flex-1 flex-wrap items-start gap-x-2.5 gap-y-1.5 sm:gap-x-3.5"
+                    >
                         <FoxCompanion
                             mascot="library"
-                            :size="76"
+                            :size="64"
                             compact
                             :initially-open="false"
                             message="Ready for your next step?"
                             class="mt-0.5 shrink-0"
                         />
-                        <div class="min-w-0 pt-1">
+                        <div class="min-w-0 flex-1 pt-0.5 sm:pt-1">
                             <p
-                                class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                class="mobile-dashboard-kicker text-[11px] font-semibold tracking-[0.14em] whitespace-nowrap text-muted-foreground uppercase"
                             >
                                 Learning Hub
                             </p>
                             <h1
-                                class="mt-0.5 text-3xl font-semibold tracking-tight sm:text-4xl"
+                                class="mobile-dashboard-title mt-0.5 text-[1.75rem] leading-none font-semibold tracking-tight sm:text-4xl"
                             >
                                 Study
                             </h1>
                             <p
-                                class="mt-1.5 max-w-xl text-sm leading-6 text-muted-foreground"
+                                class="mt-2 hidden max-w-xl text-sm leading-6 text-muted-foreground md:block"
                             >
                                 Structured learning paths, spaced flashcards,
                                 and practice drills that build lasting mastery.
                             </p>
                         </div>
-                    </div>
-
-                    <div
-                        class="flex flex-wrap items-center gap-2 md:justify-end"
-                    >
-                        <span
-                            v-if="props.streak > 0"
-                            class="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 tabular-nums dark:text-amber-300"
-                        >
-                            <Flame class="h-3.5 w-3.5" />
-                            {{ props.streak }}d streak
-                        </span>
-                        <span
-                            v-if="props.mastery.total > 0"
-                            class="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-semibold text-foreground tabular-nums"
-                        >
-                            <Sparkles class="h-3.5 w-3.5 text-brand" />
-                            {{ props.mastery.percent }}% mastered
-                        </span>
                         <Link
                             :href="studyCertificates().url"
                             data-testid="study-certificates-button"
-                            class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border/80 bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+                            class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted md:hidden"
                         >
                             <Award
                                 class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
@@ -413,37 +397,96 @@ const courseInitials = (name: string): string =>
                                 {{ props.certificates_count }}
                             </span>
                         </Link>
-                        <button
-                            type="button"
-                            data-testid="study-open-whats-new"
-                            class="inline-flex min-h-11 cursor-pointer items-center rounded-xl px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            @click="showWelcomeShowcase = true"
+                    </div>
+
+                    <p
+                        class="-mt-1 text-[13px] leading-5 text-muted-foreground md:hidden"
+                    >
+                        Structured paths, spaced flashcards, and practice
+                        drills.
+                    </p>
+
+                    <div
+                        class="flex w-full flex-col gap-2 md:w-auto md:items-end"
+                    >
+                        <div
+                            class="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto md:justify-end"
                         >
-                            How it works
-                        </button>
-                        <button
-                            v-if="hasDecks || props.courses.length > 0"
-                            type="button"
-                            data-testid="study-replay-tour"
-                            class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            @click="replayStudyTour"
-                        >
-                            <Compass class="h-3.5 w-3.5" />
-                            Tour
-                        </button>
+                            <div
+                                v-if="
+                                    props.streak > 0 || props.mastery.total > 0
+                                "
+                                class="flex flex-wrap items-center gap-2"
+                            >
+                                <span
+                                    v-if="props.streak > 0"
+                                    class="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 tabular-nums dark:text-amber-300"
+                                >
+                                    <Flame class="h-3.5 w-3.5" />
+                                    {{ props.streak }}d streak
+                                </span>
+                                <span
+                                    v-if="props.mastery.total > 0"
+                                    class="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-semibold text-foreground tabular-nums"
+                                >
+                                    <Sparkles class="h-3.5 w-3.5 text-brand" />
+                                    {{ props.mastery.percent }}% mastered
+                                </span>
+                            </div>
+
+                            <div class="flex items-center gap-1">
+                                <Link
+                                    :href="studyCertificates().url"
+                                    data-testid="study-certificates-desktop"
+                                    class="hidden min-h-10 items-center gap-1.5 rounded-full border border-border/80 bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted md:inline-flex"
+                                >
+                                    <Award
+                                        class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
+                                    />
+                                    Certificates
+                                    <span
+                                        v-if="
+                                            (props.certificates_count ?? 0) > 0
+                                        "
+                                        class="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 tabular-nums dark:text-emerald-300"
+                                    >
+                                        {{ props.certificates_count }}
+                                    </span>
+                                </Link>
+                                <button
+                                    type="button"
+                                    data-testid="study-open-whats-new"
+                                    class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:text-xs"
+                                    @click="showWelcomeShowcase = true"
+                                >
+                                    <Info class="h-3.5 w-3.5" />
+                                    How it works
+                                </button>
+                                <button
+                                    v-if="hasDecks || props.courses.length > 0"
+                                    type="button"
+                                    data-testid="study-replay-tour"
+                                    class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:text-xs"
+                                    @click="replayStudyTour"
+                                >
+                                    <Compass class="h-3.5 w-3.5" />
+                                    Tour
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </header>
 
                 <!-- Hero Stage: Continue Learning Path + Today's Spaced Recall -->
                 <section
                     v-if="props.resume || hasDecks"
-                    class="grid grid-cols-1 gap-4 lg:grid-cols-12"
+                    class="ui-enter ui-enter-1 grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-12"
                 >
                     <!-- Primary Active Course Resume Card -->
                     <article
                         v-if="props.resume"
                         data-testid="study-resume-hero"
-                        class="surface-card relative flex flex-col justify-between gap-5 overflow-hidden p-5 sm:p-6"
+                        class="surface-card relative flex flex-col justify-between gap-4 overflow-hidden p-4 sm:gap-5 sm:p-6"
                         :class="hasDecks ? 'lg:col-span-7' : 'lg:col-span-12'"
                     >
                         <div class="flex items-start justify-between gap-4">
@@ -463,14 +506,14 @@ const courseInitials = (name: string): string =>
                                 </div>
 
                                 <h2
-                                    class="mt-3 text-xl font-semibold tracking-tight text-balance text-foreground sm:text-2xl"
+                                    class="mt-2.5 text-[1.15rem] leading-snug font-semibold tracking-tight text-balance text-foreground sm:mt-3 sm:text-2xl"
                                 >
                                     {{ props.resume.lesson.title }}
                                 </h2>
 
                                 <p
                                     v-if="props.resume.item"
-                                    class="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg bg-muted/70 px-2.5 py-1 text-xs font-medium text-muted-foreground"
+                                    class="mt-2 flex max-w-full items-center gap-1.5 rounded-lg bg-muted/70 px-2.5 py-1 text-xs font-medium text-muted-foreground sm:inline-flex"
                                 >
                                     <span
                                         class="shrink-0 font-semibold text-foreground"
@@ -544,7 +587,7 @@ const courseInitials = (name: string): string =>
                                 lessons completed
                             </span>
                             <div
-                                class="flex w-full flex-wrap items-center gap-2 sm:w-auto"
+                                class="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:flex-wrap"
                             >
                                 <Link
                                     :href="
@@ -555,13 +598,13 @@ const courseInitials = (name: string): string =>
                                             ),
                                         ).url
                                     "
-                                    class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-border bg-card px-3.5 text-xs font-semibold whitespace-nowrap text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.98] sm:flex-none sm:px-4"
+                                    class="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-border bg-card px-3.5 text-xs font-semibold whitespace-nowrap text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.98] sm:w-auto sm:flex-none sm:px-4"
                                 >
                                     Syllabus
                                 </Link>
                                 <Link
                                     :href="props.resume.lesson.url"
-                                    class="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-sm font-semibold whitespace-nowrap text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97] sm:flex-none sm:px-5"
+                                    class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-sm font-semibold whitespace-nowrap text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97] sm:w-auto sm:flex-none sm:px-5"
                                 >
                                     Continue lesson
                                     <ArrowRight class="h-4 w-4 shrink-0" />
@@ -574,7 +617,7 @@ const courseInitials = (name: string): string =>
                     <article
                         v-if="hasDecks"
                         data-tour="study-today"
-                        class="surface-card flex flex-col justify-between gap-5 p-5 sm:p-6"
+                        class="surface-card flex flex-col justify-between gap-4 p-4 sm:gap-5 sm:p-6"
                         :class="
                             props.resume ? 'lg:col-span-5' : 'lg:col-span-12'
                         "
@@ -720,7 +763,7 @@ const courseInitials = (name: string): string =>
                 <section
                     v-if="props.courses.length"
                     data-tour="study-courses"
-                    class="space-y-4"
+                    class="ui-enter ui-enter-2 space-y-4"
                 >
                     <div class="flex items-center justify-between gap-3">
                         <div class="flex items-center gap-2">
@@ -739,7 +782,7 @@ const courseInitials = (name: string): string =>
                     </div>
 
                     <div
-                        class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
+                        class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3"
                     >
                         <article
                             v-for="course in props.courses"
@@ -1050,3 +1093,31 @@ const courseInitials = (name: string): string =>
         />
     </AppLayout>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+    .ui-enter {
+        animation: study-enter 280ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+    }
+
+    .ui-enter-1 {
+        animation-delay: 40ms;
+    }
+
+    .ui-enter-2 {
+        animation-delay: 80ms;
+    }
+}
+
+@keyframes study-enter {
+    from {
+        opacity: 0;
+        transform: translateY(7px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+</style>

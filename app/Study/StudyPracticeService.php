@@ -46,6 +46,34 @@ class StudyPracticeService
         return min($this->eligibleCards($deck)->count(), self::MAX_QUESTIONS);
     }
 
+    /** The student's finished drill for this deck, if one exists. */
+    public function completedAttempt(StudyDeck $deck, User $user): ?StudySession
+    {
+        return StudySession::query()
+            ->where('user_id', $user->id)
+            ->where('study_deck_id', $deck->id)
+            ->where('mode', StudySession::MODE_PRACTICE)
+            ->where('status', StudySession::STATUS_COMPLETED)
+            ->latest('completed_at')
+            ->latest('id')
+            ->first();
+    }
+
+    /** An unexpired drill the student can resume instead of starting another. */
+    public function activeAttempt(StudyDeck $deck, User $user, CarbonImmutable $now): ?StudySession
+    {
+        return StudySession::query()
+            ->where('user_id', $user->id)
+            ->where('study_deck_id', $deck->id)
+            ->where('mode', StudySession::MODE_PRACTICE)
+            ->where('status', StudySession::STATUS_ACTIVE)
+            ->where(fn ($query) => $query
+                ->whereNull('expires_at')
+                ->orWhere('expires_at', '>', $now))
+            ->latest('id')
+            ->first();
+    }
+
     /** Start a drill containing only the cards missed in a completed attempt. */
     public function retry(StudySession $source, User $user, CarbonImmutable $now): ?StudySession
     {
