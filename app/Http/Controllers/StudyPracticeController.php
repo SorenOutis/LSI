@@ -30,7 +30,19 @@ class StudyPracticeController extends Controller
         $user = $request->user();
         $this->ensureDeckIsVisible($deck, $user);
 
-        $session = $this->practice->start($deck, $user, CarbonImmutable::now());
+        $now = CarbonImmutable::now();
+
+        if ($this->isCourseTest($deck)) {
+            if (($completed = $this->practice->completedAttempt($deck, $user)) !== null) {
+                return redirect()->route('study.practice.show', $completed);
+            }
+
+            if (($active = $this->practice->activeAttempt($deck, $user, $now)) !== null) {
+                return redirect()->route('study.practice.show', $active);
+            }
+        }
+
+        $session = $this->practice->start($deck, $user, $now);
 
         if ($session === null) {
             return redirect()->route('study.show', ['deck' => $deck, 'practice' => 'empty']);
@@ -68,6 +80,15 @@ class StudyPracticeController extends Controller
 
             if ($deck !== null) {
                 $results['next_step'] = $this->path->nextStep($deck, $request->user(), 'practice');
+                $results['retake_locked'] = $this->isCourseTest($deck);
+
+                // Backfill course credit for attempts graded before tests became
+                // the lesson's terminal assessment. The writer is idempotent.
+                $this->progress->completePracticeItem(
+                    $request->user(),
+                    $deck,
+                    CarbonImmutable::now(),
+                );
             }
         }
 
@@ -93,6 +114,14 @@ class StudyPracticeController extends Controller
 
         if ($session->isComplete()) {
             return redirect()->route('study.practice.show', $session);
+        }
+
+        if ($session->deck !== null && $this->isCourseTest($session->deck)) {
+            $completed = $this->practice->completedAttempt($session->deck, $request->user());
+
+            if ($completed !== null && ! $completed->is($session)) {
+                return redirect()->route('study.practice.show', $completed);
+            }
         }
 
         $validated = $request->validate([
@@ -127,6 +156,10 @@ class StudyPracticeController extends Controller
     {
         $this->ensurePracticeBelongsTo($session, $request->user());
 
+        if ($session->deck !== null && $this->isCourseTest($session->deck)) {
+            return redirect()->route('study.practice.show', $session);
+        }
+
         $retry = $this->practice->retry($session, $request->user(), CarbonImmutable::now());
 
         if ($retry === null) {
@@ -134,6 +167,14 @@ class StudyPracticeController extends Controller
         }
 
         return redirect()->route('study.practice.show', $retry);
+    }
+
+    /**
+     * A deck sourced from a course lesson is a one-shot course test.
+     */
+    private function isCourseTest(StudyDeck $deck): bool
+    {
+        return $deck->source_lesson_id !== null;
     }
 
     private function ensureDeckIsVisible(StudyDeck $deck, User $user): void

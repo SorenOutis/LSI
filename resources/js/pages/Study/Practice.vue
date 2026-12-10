@@ -56,6 +56,7 @@ interface Results {
     xp_summary?: StudyXpSummary;
     items: ResultItem[];
     next_step?: { kind: string; label: string; url: string } | null;
+    retake_locked?: boolean;
 }
 
 const props = defineProps<{
@@ -243,6 +244,7 @@ const submit = (): void => {
 };
 
 const resultsNextStep = computed(() => props.results?.next_step ?? null);
+const retakeLocked = computed(() => props.results?.retake_locked === true);
 
 const practiceAgain = (): void => {
     if (!props.session.deck.id) {
@@ -412,7 +414,9 @@ watch(
                 </section>
 
                 <template v-if="props.results">
-                    <section class="surface-card mt-3 p-4 sm:mt-4 sm:p-5">
+                    <section
+                        class="surface-card ui-enter mt-3 p-4 sm:mt-4 sm:p-5"
+                    >
                         <div class="flex items-start gap-3">
                             <span
                                 class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
@@ -688,42 +692,58 @@ watch(
                     </section>
 
                     <div
-                        class="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+                        class="ui-enter-1 mt-5 flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap"
                     >
                         <Link
                             v-if="resultsNextStep?.kind === 'continue_course'"
                             :href="resultsNextStep.url"
                             data-testid="practice-next-step"
-                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90 sm:order-first sm:w-auto"
+                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground transition-[transform,background-color,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-primary/90 active:scale-[0.98] sm:order-first sm:w-auto"
                         >
                             {{ resultsNextStep.label }}
                             <ArrowRight class="h-4 w-4" />
                         </Link>
                         <button
-                            v-if="missedCount > 0"
+                            v-if="missedCount > 0 && !retakeLocked"
                             type="button"
                             :disabled="submitting"
-                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 sm:w-auto"
+                            :class="
+                                resultsNextStep?.kind === 'continue_course'
+                                    ? 'border border-border bg-card hover:bg-muted'
+                                    : 'bg-primary text-primary-foreground hover:bg-primary/90'
+                            "
+                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold transition-[transform,background-color,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] disabled:opacity-50 sm:w-auto"
                             @click="retryMissed"
                         >
                             <RotateCcw class="h-4 w-4" />
                             Retry missed ({{ missedCount }})
                         </button>
                         <button
+                            v-if="!retakeLocked"
                             type="button"
-                            :class="[
-                                missedCount > 0
-                                    ? 'border border-border bg-card hover:bg-muted'
-                                    : 'bg-primary text-primary-foreground hover:bg-primary/90',
-                                missedCount === 0 ? 'col-span-2' : '',
-                            ]"
-                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold sm:w-auto"
+                            :class="
+                                missedCount === 0 && !resultsNextStep
+                                    ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                                    : 'border border-border bg-card hover:bg-muted'
+                            "
+                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold transition-[transform,background-color,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] sm:w-auto"
                             @click="practiceAgain"
                         >
                             <RotateCcw class="h-4 w-4" />
                             Practice again
                         </button>
                     </div>
+
+                    <p
+                        v-if="retakeLocked"
+                        class="mt-3 flex items-start gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2.5 text-xs leading-relaxed text-emerald-800 dark:text-emerald-200"
+                    >
+                        <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>
+                            Test complete. This attempt is saved and this lesson
+                            is unlocked — review the cards anytime.
+                        </span>
+                    </p>
 
                     <nav
                         class="mt-3 flex items-center justify-center gap-3 sm:justify-start"
@@ -963,3 +983,28 @@ watch(
         </div>
     </AppLayout>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+    .ui-enter,
+    .ui-enter-1 {
+        animation: practice-enter 260ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+    }
+
+    .ui-enter-1 {
+        animation-delay: 50ms;
+    }
+}
+
+@keyframes practice-enter {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+</style>
