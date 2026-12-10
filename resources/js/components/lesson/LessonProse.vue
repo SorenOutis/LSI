@@ -206,7 +206,7 @@ watch(
     }
 }
 
-/* ── Quotes, figures ──────────────────────────────────────────── */
+/* ── Quotes, figures & SVG diagrams ───────────────────────────── */
 :deep(blockquote) {
     @apply my-6 border-l-4 border-primary/30 pl-5 text-muted-foreground italic;
 }
@@ -214,15 +214,19 @@ watch(
     @apply mb-2 last:mb-0;
 }
 :deep(figure) {
-    @apply my-6;
+    @apply my-5 sm:my-6;
 }
-:deep(figure img) {
-    @apply mx-auto rounded-2xl border border-border/40;
+:deep(figure img),
+:deep(figure svg) {
+    @apply mx-auto block h-auto max-h-[18rem] w-full max-w-4xl rounded-2xl border border-border/40 object-contain sm:max-h-[24rem] lg:max-h-[26rem];
 }
 :deep(figcaption) {
-    @apply mt-2 text-center text-sm text-muted-foreground;
+    @apply mt-2 text-center text-xs text-muted-foreground sm:text-sm;
 }
 :deep(img) {
-    @apply my-6 max-w-full rounded-2xl;
+    @apply my-5 h-auto max-h-[18rem] max-w-full rounded-2xl object-contain sm:my-6 sm:max-h-[24rem] lg:max-h-[26rem];
+}
+:deep(svg) {
+    @apply h-auto max-w-full;
 }
 </style>

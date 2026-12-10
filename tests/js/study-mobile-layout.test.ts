@@ -16,7 +16,7 @@ describe('study mobile layout', () => {
 
             expect(source).toContain('student-ui mobile-ui-page');
             expect(source).toContain('p-3 sm:p-6 md:p-8');
-            expect(source).toContain('mx-auto w-full');
+            expect(source).toContain('w-full');
         },
     );
 
@@ -36,7 +36,7 @@ describe('study mobile layout', () => {
         );
         expect(index).toContain('data-tour="study-today"');
         expect(index).toContain('data-testid="study-resume-hero"');
-        expect(index).toContain('max-w-6xl');
+        expect(index).toContain('w-full space-y-8');
         expect(index).toContain('FoxCompanion');
         expect(index.match(/mascot="library"/g)).toHaveLength(1);
         expect(show).toContain('hidden grid-cols-3');

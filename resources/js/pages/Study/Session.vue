@@ -361,197 +361,456 @@ watch(
         <div
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
-            <div class="mx-auto w-full max-w-3xl">
+            <div class="w-full">
                 <template v-if="props.summary">
-                    <section
-                        class="surface-card flex flex-col items-center gap-4 px-4 py-8 text-center sm:px-6 sm:py-10"
+                    <div
+                        class="grid w-full grid-cols-1 gap-4 pb-24 sm:gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.9fr)] lg:items-start lg:pb-0"
                     >
-                        <span
-                            class="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-500"
+                        <!-- Performance & Breakdown -->
+                        <section
+                            class="surface-card flex flex-col gap-4 p-4 sm:gap-6 sm:p-8"
                         >
-                            <Trophy class="h-8 w-8" />
-                        </span>
-                        <div>
-                            <p
-                                class="text-[10px] font-black tracking-[0.3em] text-primary/60 uppercase"
+                            <div
+                                class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                             >
-                                Session complete
-                            </p>
-                            <h1
-                                class="mt-1 text-xl font-black tracking-tight sm:text-2xl"
-                            >
-                                {{ props.session.deck_title }}
-                            </h1>
-                        </div>
+                                <div class="flex items-center gap-3.5 sm:gap-4">
+                                    <span
+                                        class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 sm:h-14 sm:w-14 dark:text-emerald-400"
+                                    >
+                                        <Trophy class="h-6 w-6 sm:h-7 sm:w-7" />
+                                    </span>
+                                    <div class="min-w-0">
+                                        <p
+                                            class="text-[10px] font-black tracking-[0.22em] text-emerald-600 uppercase sm:text-[11px] dark:text-emerald-400"
+                                        >
+                                            Session complete
+                                        </p>
+                                        <h1
+                                            class="mt-0.5 text-lg font-black tracking-tight text-foreground sm:text-2xl"
+                                        >
+                                            {{ props.session.deck_title }}
+                                        </h1>
+                                    </div>
+                                </div>
 
-                        <button
-                            v-if="props.summary.xp_summary"
-                            type="button"
-                            data-testid="study-xp-modal-trigger"
-                            class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold tabular-nums transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
-                            :class="
-                                props.summary.xp_earned > 0
-                                    ? 'bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
-                                    : 'bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground'
-                            "
-                            @click="xpModalOpen = true"
-                        >
-                            <Sparkles
-                                v-if="props.summary.xp_earned > 0"
-                                class="h-3.5 w-3.5"
-                            />
-                            <Check
-                                v-else
-                                class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
-                            />
-                            <span v-if="props.summary.xp_earned > 0">
-                                +{{ props.summary.xp_earned }} XP earned · Level
-                                {{ props.summary.xp_summary.level }}
-                            </span>
-                            <span v-else-if="props.summary.xp_cap_reached">
-                                Daily review XP cap reached · Level
-                                {{ props.summary.xp_summary.level }}
-                            </span>
-                            <span v-else>
-                                Level {{ props.summary.xp_summary.level }} ·
-                                {{ props.summary.xp_summary.total_xp }} XP
-                            </span>
-                        </button>
-
-                        <StudyXpSummaryModal
-                            v-if="props.summary.xp_summary"
-                            :open="xpModalOpen"
-                            mode="review"
-                            :xp="props.summary.xp_summary"
-                            :deck-title="props.session.deck_title"
-                            :score-summary="`${props.summary.reviewed} cards · ${props.summary.accuracy}% recall`"
-                            :xp-cap-reached="props.summary.xp_cap_reached"
-                            primary-label="Done"
-                            @close="closeXpModal"
-                        />
-
-                        <div class="grid w-full max-w-md grid-cols-3 gap-3">
-                            <div class="rounded-xl bg-muted/60 px-3 py-3">
-                                <p class="text-xl font-black">
-                                    {{ props.summary.reviewed }}
-                                </p>
-                                <p
-                                    class="text-[11px] font-semibold text-muted-foreground"
+                                <button
+                                    v-if="props.summary.xp_summary"
+                                    type="button"
+                                    data-testid="study-xp-modal-trigger"
+                                    class="inline-flex w-fit items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold tabular-nums transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+                                    :class="
+                                        props.summary.xp_earned > 0
+                                            ? 'bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                                            : 'bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground'
+                                    "
+                                    @click="xpModalOpen = true"
                                 >
-                                    Cards reviewed
-                                </p>
-                            </div>
-                            <div class="rounded-xl bg-muted/60 px-3 py-3">
-                                <p class="text-xl font-black">
-                                    {{ props.summary.accuracy }}%
-                                </p>
-                                <p
-                                    class="text-[11px] font-semibold text-muted-foreground"
-                                >
-                                    Recall rate
-                                </p>
-                            </div>
-                            <div class="rounded-xl bg-muted/60 px-3 py-3">
-                                <p class="text-xl font-black">
-                                    {{ props.summary.minutes }}m
-                                </p>
-                                <p
-                                    class="text-[11px] font-semibold text-muted-foreground"
-                                >
-                                    Time spent
-                                </p>
-                            </div>
-                        </div>
-
-                        <div
-                            class="flex flex-wrap items-center justify-center gap-2"
-                        >
-                            <span
-                                v-for="(count, key) in props.summary.ratings"
-                                :key="key"
-                                class="rounded-full bg-muted px-3 py-1 text-xs font-bold text-muted-foreground"
-                            >
-                                {{ summaryRatingLabels[key] ?? key }} ·
-                                {{ count }}
-                            </span>
-                        </div>
-
-                        <div
-                            v-if="props.summary.hardest?.length"
-                            class="w-full max-w-md rounded-xl bg-muted/40 p-4 text-left"
-                            data-testid="session-hardest"
-                        >
-                            <p class="text-xs font-bold text-muted-foreground">
-                                Cards to revisit
-                            </p>
-                            <ul class="mt-2 space-y-1.5">
-                                <li
-                                    v-for="card in props.summary.hardest"
-                                    :key="card.id"
-                                    class="flex items-start justify-between gap-3 text-sm"
-                                >
-                                    <span class="min-w-0 leading-6">
-                                        {{ card.front }}
+                                    <Sparkles
+                                        v-if="props.summary.xp_earned > 0"
+                                        class="h-3.5 w-3.5"
+                                    />
+                                    <Check
+                                        v-else
+                                        class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
+                                    />
+                                    <span v-if="props.summary.xp_earned > 0">
+                                        +{{ props.summary.xp_earned }} XP earned
+                                        · Level
+                                        {{ props.summary.xp_summary.level }}
                                     </span>
                                     <span
-                                        class="shrink-0 rounded-full bg-red-500/10 px-2 py-0.5 text-[10px] font-bold text-red-600 dark:text-red-300"
+                                        v-else-if="props.summary.xp_cap_reached"
                                     >
-                                        Again ×{{ card.again_count }}
+                                        Daily review XP cap reached · Level
+                                        {{ props.summary.xp_summary.level }}
                                     </span>
-                                </li>
-                            </ul>
-                        </div>
+                                    <span v-else>
+                                        Level
+                                        {{ props.summary.xp_summary.level }} ·
+                                        {{ props.summary.xp_summary.total_xp }}
+                                        XP
+                                    </span>
+                                </button>
+                            </div>
 
-                        <div
-                            class="mt-2 flex flex-wrap items-center justify-center gap-2"
+                            <StudyXpSummaryModal
+                                v-if="props.summary.xp_summary"
+                                :open="xpModalOpen"
+                                mode="review"
+                                :xp="props.summary.xp_summary"
+                                :deck-title="props.session.deck_title"
+                                :score-summary="`${props.summary.reviewed} cards · ${props.summary.accuracy}% recall`"
+                                :xp-cap-reached="props.summary.xp_cap_reached"
+                                primary-label="Done"
+                                @close="closeXpModal"
+                            />
+
+                            <!-- Core Metrics -->
+                            <div class="grid grid-cols-3 gap-2 sm:gap-3">
+                                <div
+                                    class="rounded-xl border border-border/60 bg-muted/35 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-4"
+                                >
+                                    <p
+                                        class="truncate text-[11px] font-semibold text-muted-foreground sm:text-xs"
+                                    >
+                                        Cards reviewed
+                                    </p>
+                                    <p
+                                        class="mt-0.5 text-xl font-black tracking-tight text-foreground tabular-nums sm:mt-1 sm:text-3xl"
+                                    >
+                                        {{ props.summary.reviewed }}
+                                    </p>
+                                </div>
+                                <div
+                                    class="rounded-xl border border-border/60 bg-muted/35 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-4"
+                                >
+                                    <p
+                                        class="truncate text-[11px] font-semibold text-muted-foreground sm:text-xs"
+                                    >
+                                        Recall rate
+                                    </p>
+                                    <p
+                                        class="mt-0.5 text-xl font-black tracking-tight tabular-nums sm:mt-1 sm:text-3xl"
+                                        :class="
+                                            props.summary.accuracy >= 80
+                                                ? 'text-emerald-600 dark:text-emerald-400'
+                                                : 'text-foreground'
+                                        "
+                                    >
+                                        {{ props.summary.accuracy }}%
+                                    </p>
+                                    <div
+                                        class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted sm:mt-2"
+                                    >
+                                        <div
+                                            class="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                                            :style="{
+                                                width: `${Math.min(100, Math.max(0, props.summary.accuracy))}%`,
+                                            }"
+                                        ></div>
+                                    </div>
+                                </div>
+                                <div
+                                    class="rounded-xl border border-border/60 bg-muted/35 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-4"
+                                >
+                                    <p
+                                        class="truncate text-[11px] font-semibold text-muted-foreground sm:text-xs"
+                                    >
+                                        Time spent
+                                    </p>
+                                    <p
+                                        class="mt-0.5 text-xl font-black tracking-tight text-foreground tabular-nums sm:mt-1 sm:text-3xl"
+                                    >
+                                        {{ props.summary.minutes }}m
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- Mobile next-step actions (desktop uses the side panel) -->
+                            <div
+                                class="flex flex-col gap-2.5 lg:hidden"
+                                data-testid="session-mobile-actions"
+                            >
+                                <button
+                                    v-if="
+                                        props.summary.next_step?.kind ===
+                                        'practice'
+                                    "
+                                    type="button"
+                                    data-testid="session-next-step-mobile"
+                                    class="group relative inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 overflow-visible rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg ring-2 shadow-emerald-600/30 ring-emerald-500/40 ring-offset-2 ring-offset-background transition-all duration-200 active:scale-[0.98]"
+                                    @click="
+                                        router.post(props.summary.next_step.url)
+                                    "
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        class="pointer-events-none absolute -inset-1 -z-10 animate-pulse rounded-2xl bg-emerald-500/25 blur-xs motion-reduce:animate-none"
+                                    ></span>
+                                    <span
+                                        class="relative flex h-2.5 w-2.5"
+                                        aria-hidden="true"
+                                    >
+                                        <span
+                                            class="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/80 opacity-75 motion-reduce:animate-none"
+                                        ></span>
+                                        <span
+                                            class="relative inline-flex h-2.5 w-2.5 rounded-full bg-white"
+                                        ></span>
+                                    </span>
+                                    <Sparkles class="h-4 w-4 shrink-0" />
+                                    {{ props.summary.next_step.label }}
+                                    <ArrowRight class="h-4 w-4 shrink-0" />
+                                </button>
+                                <Link
+                                    v-else-if="
+                                        props.summary.next_step?.kind ===
+                                        'continue_course'
+                                    "
+                                    :href="props.summary.next_step.url"
+                                    data-testid="session-next-step-mobile"
+                                    class="inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                >
+                                    {{ props.summary.next_step.label }}
+                                    <ArrowRight class="h-4 w-4" />
+                                </Link>
+
+                                <div class="grid grid-cols-2 gap-2">
+                                    <Link
+                                        v-if="props.summary.course_return"
+                                        :href="props.summary.course_return.url"
+                                        class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+                                    >
+                                        {{ props.summary.course_return.label }}
+                                        <ArrowRight
+                                            class="h-3.5 w-3.5 shrink-0"
+                                        />
+                                    </Link>
+                                    <Link
+                                        v-if="
+                                            props.summary.next_step?.url !==
+                                            studyIndex().url
+                                        "
+                                        :href="studyIndex().url"
+                                        class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border/70 px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    >
+                                        <LayoutGrid
+                                            class="h-3.5 w-3.5 shrink-0"
+                                        />
+                                        Study hub
+                                    </Link>
+                                </div>
+                            </div>
+
+                            <!-- Confidence Breakdown -->
+                            <div
+                                class="rounded-2xl border border-border/60 bg-muted/25 p-3.5 sm:p-5"
+                            >
+                                <div
+                                    class="flex items-center justify-between gap-2"
+                                >
+                                    <p
+                                        class="text-[11px] font-bold tracking-wide text-muted-foreground uppercase sm:text-xs"
+                                    >
+                                        Confidence breakdown
+                                    </p>
+                                    <span
+                                        class="text-xs font-medium text-muted-foreground tabular-nums"
+                                    >
+                                        {{ props.summary.reviewed }} total
+                                    </span>
+                                </div>
+
+                                <div
+                                    v-if="props.summary.reviewed > 0"
+                                    class="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-muted sm:mt-3 sm:h-2.5"
+                                >
+                                    <div
+                                        v-if="props.summary.ratings.again > 0"
+                                        class="h-full bg-rose-500"
+                                        :style="{
+                                            width: `${(props.summary.ratings.again / props.summary.reviewed) * 100}%`,
+                                        }"
+                                    ></div>
+                                    <div
+                                        v-if="props.summary.ratings.hard > 0"
+                                        class="h-full bg-amber-500"
+                                        :style="{
+                                            width: `${(props.summary.ratings.hard / props.summary.reviewed) * 100}%`,
+                                        }"
+                                    ></div>
+                                    <div
+                                        v-if="props.summary.ratings.good > 0"
+                                        class="h-full bg-emerald-500"
+                                        :style="{
+                                            width: `${(props.summary.ratings.good / props.summary.reviewed) * 100}%`,
+                                        }"
+                                    ></div>
+                                    <div
+                                        v-if="props.summary.ratings.easy > 0"
+                                        class="h-full bg-sky-500"
+                                        :style="{
+                                            width: `${(props.summary.ratings.easy / props.summary.reviewed) * 100}%`,
+                                        }"
+                                    ></div>
+                                </div>
+
+                                <div
+                                    class="mt-2.5 grid grid-cols-2 gap-1.5 sm:mt-3 sm:grid-cols-4 sm:gap-2"
+                                >
+                                    <div
+                                        v-for="(count, key) in props.summary
+                                            .ratings"
+                                        :key="key"
+                                        class="flex items-center justify-between rounded-xl border border-border/50 bg-background/80 px-2.5 py-1.5 text-xs font-semibold sm:px-3 sm:py-2"
+                                    >
+                                        <span
+                                            class="inline-flex items-center gap-1.5 text-muted-foreground"
+                                        >
+                                            <span
+                                                class="h-2 w-2 rounded-full"
+                                                :class="
+                                                    key === 'again'
+                                                        ? 'bg-rose-500'
+                                                        : key === 'hard'
+                                                          ? 'bg-amber-500'
+                                                          : key === 'good'
+                                                            ? 'bg-emerald-500'
+                                                            : 'bg-sky-500'
+                                                "
+                                            ></span>
+                                            {{
+                                                summaryRatingLabels[key] ?? key
+                                            }}
+                                        </span>
+                                        <span
+                                            class="font-bold text-foreground tabular-nums"
+                                        >
+                                            {{ count }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Cards to Revisit -->
+                            <div
+                                v-if="props.summary.hardest?.length"
+                                class="rounded-2xl border border-rose-500/20 bg-rose-500/[0.04] p-4 sm:p-5"
+                                data-testid="session-hardest"
+                            >
+                                <p
+                                    class="text-xs font-bold tracking-wide text-rose-700 uppercase dark:text-rose-300"
+                                >
+                                    Cards to revisit
+                                </p>
+                                <ul class="mt-3 space-y-2">
+                                    <li
+                                        v-for="card in props.summary.hardest"
+                                        :key="card.id"
+                                        class="flex items-start justify-between gap-3 rounded-xl bg-background/70 px-3.5 py-2.5 text-sm"
+                                    >
+                                        <span class="min-w-0 leading-6">
+                                            {{ card.front }}
+                                        </span>
+                                        <span
+                                            class="shrink-0 rounded-full bg-red-500/10 px-2.5 py-0.5 text-[11px] font-bold text-red-600 dark:text-red-300"
+                                        >
+                                            Again ×{{ card.again_count }}
+                                        </span>
+                                    </li>
+                                </ul>
+                            </div>
+                        </section>
+
+                        <!-- Next Step Action Panel -->
+                        <aside
+                            class="surface-card hidden flex-col gap-4 p-4 sm:gap-5 sm:p-7 lg:flex"
                         >
-                            <button
-                                v-if="
-                                    props.summary.next_step?.kind === 'practice'
-                                "
-                                type="button"
-                                data-testid="session-next-step"
-                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-600/90"
-                                @click="
-                                    router.post(props.summary.next_step.url)
-                                "
-                            >
-                                <Sparkles class="h-4 w-4" />
-                                {{ props.summary.next_step.label }}
-                            </button>
-                            <Link
-                                v-else-if="
-                                    props.summary.next_step?.kind ===
-                                    'continue_course'
-                                "
-                                :href="props.summary.next_step.url"
-                                data-testid="session-next-step"
-                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
-                            >
-                                {{ props.summary.next_step.label }}
-                                <ArrowRight class="h-4 w-4" />
-                            </Link>
-                            <Link
-                                v-if="props.summary.course_return"
-                                :href="props.summary.course_return.url"
-                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground transition-colors hover:bg-muted"
-                            >
-                                {{ props.summary.course_return.label }}
-                                <ArrowRight class="h-4 w-4" />
-                            </Link>
-                            <Link
-                                v-if="
-                                    props.summary.next_step?.url !==
-                                    studyIndex().url
-                                "
-                                :href="studyIndex().url"
-                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-4 text-sm font-bold hover:bg-muted"
-                            >
-                                <LayoutGrid class="h-4 w-4" />
-                                Study hub
-                            </Link>
-                        </div>
-                    </section>
+                            <div>
+                                <p
+                                    class="text-[10px] font-black tracking-[0.2em] text-muted-foreground uppercase sm:text-[11px]"
+                                >
+                                    What's next
+                                </p>
+                                <h2
+                                    class="mt-1 text-base font-bold tracking-tight text-foreground sm:mt-1.5 sm:text-lg"
+                                >
+                                    {{
+                                        props.summary.next_step?.kind ===
+                                        'practice'
+                                            ? 'Ready for the test?'
+                                            : 'Keep your momentum'
+                                    }}
+                                </h2>
+                                <p
+                                    class="mt-0.5 text-xs leading-relaxed text-muted-foreground sm:mt-1 sm:text-sm"
+                                >
+                                    {{
+                                        props.summary.next_step?.kind ===
+                                        'practice'
+                                            ? `You reviewed ${props.summary.reviewed} ${props.summary.reviewed === 1 ? 'card' : 'cards'}. Take the test now to check your mastery and unlock the next topic.`
+                                            : 'Return to your lesson or head back to the Study Hub.'
+                                    }}
+                                </p>
+                            </div>
+
+                            <div class="flex flex-col gap-3">
+                                <button
+                                    v-if="
+                                        props.summary.next_step?.kind ===
+                                        'practice'
+                                    "
+                                    type="button"
+                                    data-testid="session-next-step"
+                                    class="group relative inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 overflow-visible rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg ring-2 shadow-emerald-600/30 ring-emerald-500/40 ring-offset-2 ring-offset-background transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-600/95 hover:shadow-xl hover:shadow-emerald-600/35 active:translate-y-0 active:scale-[0.98]"
+                                    @click="
+                                        router.post(props.summary.next_step.url)
+                                    "
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        class="pointer-events-none absolute -inset-1 -z-10 animate-pulse rounded-2xl bg-emerald-500/25 blur-xs motion-reduce:animate-none"
+                                    ></span>
+                                    <span
+                                        class="relative flex h-2.5 w-2.5"
+                                        aria-hidden="true"
+                                    >
+                                        <span
+                                            class="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/80 opacity-75 motion-reduce:animate-none"
+                                        ></span>
+                                        <span
+                                            class="relative inline-flex h-2.5 w-2.5 rounded-full bg-white"
+                                        ></span>
+                                    </span>
+                                    <Sparkles class="h-4 w-4 shrink-0" />
+                                    {{ props.summary.next_step.label }}
+                                    <ArrowRight
+                                        class="h-4 w-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
+                                    />
+                                </button>
+                                <Link
+                                    v-else-if="
+                                        props.summary.next_step?.kind ===
+                                        'continue_course'
+                                    "
+                                    :href="props.summary.next_step.url"
+                                    data-testid="session-next-step"
+                                    class="inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                                >
+                                    {{ props.summary.next_step.label }}
+                                    <ArrowRight class="h-4 w-4" />
+                                </Link>
+
+                                <div
+                                    class="grid grid-cols-2 gap-2 border-t border-border/60 pt-3 sm:flex sm:flex-col sm:gap-2.5 sm:pt-4"
+                                >
+                                    <Link
+                                        v-if="props.summary.course_return"
+                                        :href="props.summary.course_return.url"
+                                        class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted sm:px-4 sm:text-sm"
+                                    >
+                                        {{ props.summary.course_return.label }}
+                                        <ArrowRight
+                                            class="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
+                                        />
+                                    </Link>
+                                    <Link
+                                        v-if="
+                                            props.summary.next_step?.url !==
+                                            studyIndex().url
+                                        "
+                                        :href="studyIndex().url"
+                                        class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border/70 px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:px-4 sm:text-sm"
+                                    >
+                                        <LayoutGrid
+                                            class="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
+                                        />
+                                        Study hub
+                                    </Link>
+                                </div>
+                            </div>
+                        </aside>
+                    </div>
                 </template>
 
                 <template v-else-if="props.card">

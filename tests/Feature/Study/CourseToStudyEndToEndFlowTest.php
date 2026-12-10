@@ -131,14 +131,14 @@ it('completes the full end-to-end student learning flow from Study Hub through c
             ->where('courses.0.nextLesson.id', $lesson1->id)
             ->where('decks.0.practice_count', 2));
 
-    // 2. Course Overview exposes syllabus metadata and companion decks.
+    // 2. Course Overview exposes syllabus metadata and keeps companion decks hidden until their topic is completed.
     $this->get(route('courses.show', $course))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Courses/Show')
             ->where('course.progress', 0)
             ->where('modules.0.lessons.0.estimatedMinutes', 15)
-            ->where('decks.0.practice_count', 2));
+            ->has('decks', 0));
 
     // 3. Lesson 1 loads syllabus modules, objectives, locked deck item, and MCQ card options.
     $this->get(route('courses.lesson', [$course, $lesson1]))
@@ -189,7 +189,7 @@ it('completes the full end-to-end student learning flow from Study Hub through c
             ->component('Study/Session')
             ->where('summary.completed', 2)
             ->where('summary.next_step.kind', 'practice')
-            ->where('summary.next_step.label', 'Answer cards')
+            ->where('summary.next_step.label', 'Take Test')
             ->where('summary.course_return.label', 'Back to lesson')
             ->where('summary.course_return.url', route('courses.lesson', [$course, $lesson1])));
 

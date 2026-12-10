@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\LessonItemType;
+use App\Enums\StudyCardType;
 use App\Enums\StudyDeckStatus;
 use App\Models\Course;
 use App\Models\Lesson;
@@ -11,26 +12,34 @@ use App\Models\StudyDeckCategory;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Study\StudyPracticeService;
+use Database\Seeders\CourseCatalogSeeder;
 use Database\Seeders\DatabaseSeeder;
-use Database\Seeders\StudyDeckSeeder;
 
-it('seeds categorised study decks with cards and is safe to run twice', function () {
+it('seeds the full catalog with decks, cards, and lesson diagrams and is safe to run twice', function () {
     $admin = User::factory()->superAdmin()->create(['email' => 'admin@example.com']);
 
-    $this->seed(StudyDeckSeeder::class);
-    $this->seed(StudyDeckSeeder::class);
+    $this->seed(CourseCatalogSeeder::class);
+    $this->seed(CourseCatalogSeeder::class);
 
-    expect(StudyDeckCategory::withoutGlobalScopes()->count())->toBe(12)
-        ->and(StudyDeck::withoutGlobalScopes()->count())->toBe(48)
-        ->and(StudyCard::query()->count())->toBe(204)
-        ->and(Course::withoutGlobalScopes()->count())->toBe(4)
-        ->and(Lesson::withoutGlobalScopes()->count())->toBe(48);
+    expect(StudyDeckCategory::withoutGlobalScopes()->count())->toBe(47)
+        ->and(StudyDeck::withoutGlobalScopes()->count())->toBe(144)
+        ->and(StudyCard::query()->count())->toBe(720)
+        ->and(Course::withoutGlobalScopes()->count())->toBe(12)
+        ->and(Lesson::withoutGlobalScopes()->count())->toBe(144);
 
     expect(Course::withoutGlobalScopes()->orderBy('name')->pluck('name')->all())->toBe([
         'AI & Machine Learning Foundations',
-        'Computer Science Foundations',
-        'Object-Oriented Programming & Design',
-        'Web Development Essentials',
+        'Cloud Computing Foundations',
+        'Computer Networking & TCP/IP Fundamentals',
+        'Cybersecurity & Information Assurance Fundamentals',
+        'Data Structures & Algorithms',
+        'DevOps & CI/CD Engineering',
+        'Git, GitHub & Collaborative Engineering',
+        'IT Support & Service Management',
+        'Linux System Administration',
+        'Python Programming & Automation',
+        'SQL & Relational Database Engineering',
+        'Web Development Foundations',
     ]);
 
     foreach (Course::withoutGlobalScopes()->get() as $course) {
@@ -44,7 +53,7 @@ it('seeds categorised study decks with cards and is safe to run twice', function
         ->orderBy('title')
         ->get();
 
-    expect($decks)->toHaveCount(48);
+    expect($decks)->toHaveCount(144);
 
     foreach ($decks as $deck) {
         $content = (string) $deck->sourceLesson?->content;
@@ -59,32 +68,32 @@ it('seeds categorised study decks with cards and is safe to run twice', function
             ->and($content)->toContain('<figure>')
             ->and($deck->sourceLesson?->objectives)->not->toBeEmpty()
             ->and($deck->sourceLesson?->key_takeaways)->not->toBeEmpty()
-            ->and($deck->cards)->not->toBeEmpty();
+            ->and($deck->cards)->toHaveCount(5);
 
         preg_match('/<img[^>]+src="([^"]+)"/i', $content, $matches);
         expect($matches[1] ?? null)->not->toBeNull()
             ->and(file_exists(public_path(ltrim((string) $matches[1], '/'))))->toBeTrue();
     }
 
-    $binaryDeck = $decks->firstWhere('slug', 'binary-numbers-data-representation');
-    $binaryLesson = $binaryDeck?->sourceLesson;
+    $joinsDeck = $decks->firstWhere('slug', 'sql-joins-in-depth');
+    $joinsLesson = $joinsDeck?->sourceLesson;
     $readingItem = LessonItem::withoutGlobalScopes()
-        ->where('lesson_id', $binaryLesson?->id)
+        ->where('lesson_id', $joinsLesson?->id)
         ->where('type', LessonItemType::Reading)
         ->first();
 
-    expect($binaryDeck?->cards)
-        ->toHaveCount(9)
-        ->and($binaryLesson?->content)->toContain('<h2>Bits and binary place value</h2>')
-        ->and($binaryLesson?->objectives)->not->toBeEmpty()
-        ->and($binaryLesson?->key_takeaways)->not->toBeEmpty()
-        ->and($readingItem?->body)->toBe($binaryLesson?->content);
+    expect($joinsDeck?->cards)->toHaveCount(5)
+        ->and($joinsDeck?->cards->where('type', StudyCardType::MultipleChoice))->toHaveCount(1)
+        ->and($joinsLesson?->content)->toContain('<h2>')
+        ->and($joinsLesson?->objectives)->not->toBeEmpty()
+        ->and($joinsLesson?->key_takeaways)->not->toBeEmpty()
+        ->and($readingItem?->body)->toBe($joinsLesson?->content);
 });
 
-it('shows the binary deck to every member of its workspace', function () {
+it('shows the seeded catalog only to members of its workspace', function () {
     $admin = User::factory()->superAdmin()->create(['email' => 'admin@example.com']);
 
-    $this->seed(StudyDeckSeeder::class);
+    $this->seed(CourseCatalogSeeder::class);
 
     $workspace = $admin->workspaces()->firstOrFail();
     $learners = User::factory()->count(2)->create();
@@ -98,8 +107,7 @@ it('shows the binary deck to every member of its workspace', function () {
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Study/Index')
-                ->has('decks', 48)
-                ->where('decks.0.title', 'Abstraction & Interfaces')
+                ->has('decks', 144)
                 ->where('decks.0.sections', []));
     }
 
@@ -114,21 +122,29 @@ it('shows the binary deck to every member of its workspace', function () {
         ->assertInertia(fn ($page) => $page->has('decks', 0));
 });
 
-it('seeds all four 12-topic courses in DatabaseSeeder and makes all seeded decks answerable in practice', function () {
+it('seeds all twelve courses through DatabaseSeeder with answerable decks', function () {
     $this->seed(DatabaseSeeder::class);
 
     expect(Course::withoutGlobalScopes()->orderBy('name')->pluck('name')->all())
         ->toBe([
             'AI & Machine Learning Foundations',
-            'Computer Science Foundations',
-            'Object-Oriented Programming & Design',
-            'Web Development Essentials',
+            'Cloud Computing Foundations',
+            'Computer Networking & TCP/IP Fundamentals',
+            'Cybersecurity & Information Assurance Fundamentals',
+            'Data Structures & Algorithms',
+            'DevOps & CI/CD Engineering',
+            'Git, GitHub & Collaborative Engineering',
+            'IT Support & Service Management',
+            'Linux System Administration',
+            'Python Programming & Automation',
+            'SQL & Relational Database Engineering',
+            'Web Development Foundations',
         ]);
 
     $practice = app(StudyPracticeService::class);
     $decks = StudyDeck::withoutGlobalScopes()->with('cards')->get();
 
-    expect($decks)->toHaveCount(48);
+    expect($decks)->toHaveCount(144);
 
     foreach ($decks as $deck) {
         expect($practice->answerableCount($deck))->toBe($deck->cards->count());

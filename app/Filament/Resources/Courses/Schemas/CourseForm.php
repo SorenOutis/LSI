@@ -32,6 +32,11 @@ class CourseForm
                     ->default(true)
                     ->helperText('Turn off to hide this entire course from the student Study Hub without deleting it.')
                     ->columnSpanFull(),
+                Toggle::make('enforce_sequence')
+                    ->label('Lock lessons sequentially')
+                    ->default(true)
+                    ->helperText('When enabled, students must complete each lesson in order before unlocking the next topic. Turn off to allow jumping to any lesson freely.')
+                    ->columnSpanFull(),
                 Select::make('sections')
                     ->relationship('sections', 'name')
                     ->label('Visible to sections')

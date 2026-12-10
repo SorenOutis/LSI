@@ -20,6 +20,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -67,14 +68,16 @@ class CourseController extends Controller
             ->get()
             ->keyBy('lesson_id');
 
+        $lockedLessonIds = $this->lockedLessonIds($course, $user, $allProgress);
+
         // Build progress for each lesson
-        $modules = $course->modules->map(function ($module) use ($allProgress) {
+        $modules = $course->modules->map(function ($module) use ($allProgress, $lockedLessonIds) {
             return [
                 'id' => $module->id,
                 'title' => $module->title,
                 'description' => $module->description,
                 'sortOrder' => $module->sort_order,
-                'lessons' => $module->lessons->map(function ($lesson) use ($allProgress) {
+                'lessons' => $module->lessons->map(function ($lesson) use ($allProgress, $lockedLessonIds) {
                     $progress = $allProgress->get($lesson->id);
 
                     return [
@@ -83,6 +86,7 @@ class CourseController extends Controller
                         'title' => $lesson->title,
                         'sortOrder' => $lesson->sort_order,
                         'completed' => $progress?->completed ?? false,
+                        'locked' => isset($lockedLessonIds[$lesson->id]),
                         'quizScore' => $progress?->quiz_score,
                         'hasQuiz' => $lesson->relationLoaded('quiz') && $lesson->quiz !== null,
                         'estimatedMinutes' => $lesson->estimated_minutes,
@@ -91,30 +95,41 @@ class CourseController extends Controller
             ];
         })->values();
 
-        // Decks attached to this course's lessons drive the Practice tab.
-        $decks = StudyDeck::query()
-            ->whereIn('id', LessonItem::query()
-                ->whereIn('lesson_id', $lessonIds)
-                ->whereNotNull('study_deck_id')
-                ->distinct()
-                ->pluck('study_deck_id'))
-            ->published()
-            ->visibleToSections($user->sections()->pluck('sections.id')->all())
-            ->with([
-                'sourceLesson:id,title',
-                'cards:id,study_deck_id,type,front,back,options,answer_text,position',
-            ])
-            ->withCount('cards')
-            ->orderBy('title')
-            ->get()
-            ->map(fn (StudyDeck $deck): array => [
-                'id' => $deck->id,
-                'title' => $deck->title,
-                'lesson_title' => $deck->sourceLesson?->title,
-                'cards_count' => (int) $deck->cards_count,
-                'practice_count' => $path->practiceCount($deck),
-            ])
-            ->values();
+        // Decks attached to this course's lessons drive the Practice section.
+        // When sequential locking is enabled, only reveal decks whose topic the
+        // student has already completed (admins always see every deck).
+        $deckLessonIds = $course->enforcesSequence() && ! $user->is_admin
+            ? $allProgress
+                ->filter(fn (LessonUserProgress $item): bool => (bool) $item->completed)
+                ->keys()
+                ->values()
+            : $lessonIds;
+
+        $decks = $deckLessonIds->isEmpty()
+            ? collect()
+            : StudyDeck::query()
+                ->whereIn('id', LessonItem::query()
+                    ->whereIn('lesson_id', $deckLessonIds)
+                    ->whereNotNull('study_deck_id')
+                    ->distinct()
+                    ->pluck('study_deck_id'))
+                ->published()
+                ->visibleToSections($user->sections()->pluck('sections.id')->all())
+                ->with([
+                    'sourceLesson:id,title',
+                    'cards:id,study_deck_id,type,front,back,options,answer_text,position',
+                ])
+                ->withCount('cards')
+                ->orderBy('title')
+                ->get()
+                ->map(fn (StudyDeck $deck): array => [
+                    'id' => $deck->id,
+                    'title' => $deck->title,
+                    'lesson_title' => $deck->sourceLesson?->title,
+                    'cards_count' => (int) $deck->cards_count,
+                    'practice_count' => $path->practiceCount($deck),
+                ])
+                ->values();
 
         $certificateStatus = $course->certificateStatus();
         $certificateId = $course->certificatesEnabled()
@@ -138,6 +153,7 @@ class CourseController extends Controller
                     : 0,
                 'certificateStatus' => $certificateStatus,
                 'certificateId' => $certificateId !== null ? (int) $certificateId : null,
+                'enforceSequence' => $course->enforcesSequence(),
             ],
             'modules' => $modules,
             'decks' => $decks,
@@ -187,15 +203,22 @@ class CourseController extends Controller
             ->keyBy('lesson_id');
 
         $completedLessons = $allProgress->where('completed', true)->count();
+        $lockedLessonIds = $this->lockedLessonIds($course, $user, $allProgress);
+
+        if (isset($lockedLessonIds[$lesson->id])) {
+            return redirect()
+                ->route('courses.show', $course)
+                ->with('warning', 'Complete the previous lesson to unlock this topic.');
+        }
 
         // Build modules for sidebar
-        $modules = $course->modules->map(function ($module) use ($allProgress) {
+        $modules = $course->modules->map(function ($module) use ($allProgress, $lockedLessonIds) {
             return [
                 'id' => $module->id,
                 'title' => $module->title,
                 'description' => $module->description,
                 'sortOrder' => $module->sort_order,
-                'lessons' => $module->lessons->map(function ($l) use ($allProgress) {
+                'lessons' => $module->lessons->map(function ($l) use ($allProgress, $lockedLessonIds) {
                     $progress = $allProgress->get($l->id);
 
                     return [
@@ -204,6 +227,7 @@ class CourseController extends Controller
                         'title' => $l->title,
                         'sortOrder' => $l->sort_order,
                         'completed' => $progress?->completed ?? false,
+                        'locked' => isset($lockedLessonIds[$l->id]),
                         'quizScore' => $progress?->quiz_score,
                         'hasQuiz' => $l->relationLoaded('quiz') && $l->quiz !== null,
                         'estimatedMinutes' => $l->estimated_minutes,
@@ -273,6 +297,7 @@ class CourseController extends Controller
                 'id' => $course->id,
                 'uuid' => $course->uuid,
                 'name' => $course->name,
+                'enforceSequence' => $course->enforcesSequence(),
             ],
             'lesson' => [
                 'id' => $lesson->id,
@@ -323,6 +348,7 @@ class CourseController extends Controller
             'nextLessonId' => $nextLessonId,
             'prevLessonUuid' => $prevLesson?->uuid,
             'nextLessonUuid' => $nextLesson?->uuid,
+            'nextLessonLocked' => $nextLesson !== null && isset($lockedLessonIds[$nextLesson->id]),
             'modules' => $modules,
             'courseProgress' => [
                 'totalLessons' => $totalLessons,
@@ -453,6 +479,10 @@ class CourseController extends Controller
         $this->ensureLessonInCourse($lesson, $course);
         $this->ensureEnrolled($user, $course);
 
+        if ($this->isLessonLockedFor($user, $course, $lesson)) {
+            abort(403, 'Complete the previous lesson to unlock this topic.');
+        }
+
         if ($item->lesson_id !== $lesson->id) {
             abort(404);
         }
@@ -496,6 +526,10 @@ class CourseController extends Controller
         $this->ensureLessonInCourse($lesson, $course);
         $this->ensureEnrolled($user, $course);
 
+        if ($this->isLessonLockedFor($user, $course, $lesson)) {
+            abort(403, 'Complete the previous lesson to unlock this topic.');
+        }
+
         if ($item->lesson_id !== $lesson->id) {
             abort(404);
         }
@@ -530,6 +564,10 @@ class CourseController extends Controller
         $this->ensureLessonInCourse($lesson, $course);
         $this->ensureEnrolled($user, $course);
 
+        if ($this->isLessonLockedFor($user, $course, $lesson)) {
+            abort(403, 'Complete the previous lesson to unlock this topic.');
+        }
+
         if ($item->lesson_id !== $lesson->id) {
             abort(404);
         }
@@ -561,6 +599,10 @@ class CourseController extends Controller
         $this->ensureLessonInCourse($lesson, $course);
         $this->ensureEnrolled($user, $course);
 
+        if ($this->isLessonLockedFor($user, $course, $lesson)) {
+            abort(403, 'Complete the previous lesson to unlock this topic.');
+        }
+
         if ($item->lesson_id !== $lesson->id) {
             abort(404);
         }
@@ -590,6 +632,10 @@ class CourseController extends Controller
         $user = auth()->user();
         $this->ensureLessonInCourse($lesson, $course);
         $this->ensureEnrolled($user, $course);
+
+        if ($this->isLessonLockedFor($user, $course, $lesson)) {
+            abort(403, 'Complete the previous lesson to unlock this topic.');
+        }
 
         abort_if(
             StudentPageRegistry::controlFor('chats')['mode'] === StudentPageRegistry::MODE_DISABLED,
@@ -667,6 +713,10 @@ class CourseController extends Controller
             abort(403, 'You are not enrolled in this course.');
         }
 
+        if ($this->isLessonLockedFor($user, $course, $lesson)) {
+            abort(403, 'Complete the previous lesson to unlock this topic.');
+        }
+
         if ($lesson->quiz()->exists()) {
             return redirect()->back()->withErrors([
                 'lesson' => 'This lesson has a quiz. Pass the quiz to complete this lesson.',
@@ -710,6 +760,10 @@ class CourseController extends Controller
         // Check enrollment (direct or via section-shared study decks)
         if (! $course->isVisibleTo($user)) {
             abort(403, 'You are not enrolled in this course.');
+        }
+
+        if ($this->isLessonLockedFor($user, $course, $lesson)) {
+            abort(403, 'Complete the previous lesson to unlock this topic.');
         }
 
         $quiz = $lesson->quiz;
@@ -782,5 +836,69 @@ class CourseController extends Controller
             'totalQuestions' => $totalQuestions,
             'correctAnswers' => $correctAnswers,
         ]);
+    }
+
+    /**
+     * Map of lesson IDs that are sequentially locked for this user.
+     *
+     * Completed lessons remain reviewable; the first incomplete lesson is
+     * unlocked ("Up next"); every subsequent incomplete lesson stays locked
+     * until earlier lessons are finished. Admins bypass the lock.
+     *
+     * @param  Collection<int, LessonUserProgress>  $allProgress
+     * @return array<int, true>
+     */
+    private function lockedLessonIds(Course $course, $user, Collection $allProgress): array
+    {
+        if (! $course->enforcesSequence() || $user?->is_admin) {
+            return [];
+        }
+
+        $locked = [];
+        $hasIncompletePrior = false;
+
+        foreach ($course->modules as $module) {
+            foreach ($module->lessons as $lesson) {
+                $isCompleted = (bool) ($allProgress->get($lesson->id)?->completed ?? false);
+
+                if (! $isCompleted && $hasIncompletePrior) {
+                    $locked[$lesson->id] = true;
+                }
+
+                if (! $isCompleted) {
+                    $hasIncompletePrior = true;
+                }
+            }
+        }
+
+        return $locked;
+    }
+
+    /**
+     * Check whether a single lesson is currently locked for the given student.
+     */
+    private function isLessonLockedFor($user, Course $course, Lesson $lesson): bool
+    {
+        if (! $course->enforcesSequence() || $user?->is_admin) {
+            return false;
+        }
+
+        $course->loadMissing(['modules' => function ($query) use ($user) {
+            $query->orderBy('sort_order')->with(['lessons' => function ($lessonQuery) use ($user) {
+                $lessonQuery
+                    ->when(! $user->is_admin, fn ($q) => $q->published())
+                    ->orderBy('sort_order');
+            }]);
+        }]);
+
+        $lessonIds = $course->modules->pluck('lessons.*.id')->flatten();
+        $allProgress = LessonUserProgress::where('user_id', $user->id)
+            ->whereIn('lesson_id', $lessonIds)
+            ->get()
+            ->keyBy('lesson_id');
+
+        $lockedLessonIds = $this->lockedLessonIds($course, $user, $allProgress);
+
+        return isset($lockedLessonIds[$lesson->id]);
     }
 }

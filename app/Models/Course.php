@@ -25,6 +25,7 @@ class Course extends Model
         'description',
         'total_lessons',
         'is_published',
+        'enforce_sequence',
         'certificate_status',
         'cover_photo',
         'certificate_template_image',
@@ -42,6 +43,7 @@ class Course extends Model
     protected $casts = [
         'total_lessons' => 'integer',
         'is_published' => 'boolean',
+        'enforce_sequence' => 'boolean',
         'certificate_config' => 'array',
     ];
 
@@ -89,6 +91,14 @@ class Course extends Model
     public function certificatesComingSoon(): bool
     {
         return $this->certificateStatus() === self::CERTIFICATE_COMING_SOON;
+    }
+
+    /**
+     * Whether students must complete lessons in sequence before unlocking later topics.
+     */
+    public function enforcesSequence(): bool
+    {
+        return (bool) ($this->enforce_sequence ?? true);
     }
 
     /**

@@ -363,7 +363,7 @@ onMounted(() => {
         <div
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
-            <div class="mx-auto w-full max-w-7xl">
+            <div class="w-full">
                 <Link
                     :href="studyIndex().url"
                     class="-ml-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-semibold text-muted-foreground hover:text-foreground"

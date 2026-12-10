@@ -50,7 +50,8 @@ describe('course lesson completion summary', () => {
             /:disabled="\s*isDeckAnswerLocked\(\s*activeItem,\s*\)/,
         );
         expect(lesson).toContain('Review cards');
-        expect(lesson).toContain('Start to answer');
+        expect(lesson).toContain("return 'Review';");
+        expect(lesson).toContain('Take Test');
         expect(lesson).toContain('Review all');
         expect(lesson).toContain('cards to unlock answering.');
     });
@@ -79,7 +80,7 @@ describe('course lesson completion summary', () => {
     it('keeps step lessons focused on the active step', () => {
         const normalized = lesson.replace(/\s+/g, ' ');
 
-        expect(lesson).toContain("items.length ? 'max-w-3xl' : 'max-w-5xl'");
+        expect(lesson).toContain('class="w-full min-w-0"');
         expect(
             lesson.match(/v-if="outline.length && !items.length"/g),
         ).toHaveLength(2);
