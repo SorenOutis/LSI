@@ -3,7 +3,6 @@
 namespace App\Study;
 
 use App\Models\Course;
-use App\Models\CourseCertificate;
 use App\Models\LessonUserProgress;
 use App\Models\StudyCardState;
 use App\Models\StudyDeck;
@@ -133,30 +132,23 @@ final class StudyDeckPath
 
         $lesson = $deck->sourceLesson;
         $course = $lesson?->module?->course;
-        $lessonUrl = $course !== null && $course->isVisibleTo($user)
+        $courseIsVisible = $course !== null && $course->isVisibleTo($user);
+        $courseUrl = $courseIsVisible
+            ? route('courses.show', ['course' => $course])
+            : null;
+        $lessonUrl = $courseIsVisible
             ? route('courses.lesson', [
                 'course' => $course,
                 'lesson' => $lesson,
             ])
             : null;
 
-        if ($lessonUrl !== null) {
-            if ($context === 'practice' && $course !== null) {
-                $certificate = CourseCertificate::query()
-                    ->where('user_id', $user->id)
-                    ->where('course_id', $course->id)
-                    ->first();
-
-                if ($certificate !== null) {
-                    return [
-                        'kind' => 'continue_course',
-                        'label' => 'View certificate',
-                        'url' => route('study.certificates', ['preview' => $certificate->id]),
-                    ];
-                }
-            }
-
-            return ['kind' => 'continue_course', 'label' => 'Continue course', 'url' => $lessonUrl];
+        if ($courseUrl !== null) {
+            return [
+                'kind' => 'continue_course',
+                'label' => 'Continue course',
+                'url' => $context === 'practice' ? $courseUrl : ($lessonUrl ?? $courseUrl),
+            ];
         }
 
         return ['kind' => 'continue_course', 'label' => 'Back to Study', 'url' => route('study.index')];

@@ -99,6 +99,24 @@ class CourseProgressService
     public function completePracticeItem(User $user, StudyDeck $deck, CarbonImmutable $now): void
     {
         $this->completeDeckItemsOfType($user, $deck, $now, [LessonItemType::Practice]);
+
+        // A course test is the terminal assessment for its lesson, so passing
+        // it completes the lesson even when optional reading or review steps
+        // were skipped. Review remains repeatable; only the graded test is
+        // one-shot.
+        $lesson = $deck->sourceLesson()->with('module.course')->first();
+        $course = $lesson?->module?->course;
+
+        if (
+            $lesson === null
+            || $course === null
+            || (int) $course->workspace_id !== (int) $deck->workspace_id
+            || ! $course->isVisibleTo($user)
+        ) {
+            return;
+        }
+
+        $this->completeLessonFromTest($user, $course, $lesson, $now);
     }
 
     /**
@@ -126,18 +144,7 @@ class CourseProgressService
                 continue;
             }
 
-            $isDirectlyEnrolled = $course->users()->whereKey($user->id)->exists();
-            $hasSectionAccess = $deck->sections()
-                ->where('sections.workspace_id', $deck->workspace_id)
-                ->whereIn('sections.id', $user->sections()
-                    ->where('sections.workspace_id', $deck->workspace_id)
-                    ->select('sections.id'))
-                ->exists();
-
-            if (
-                (int) $course->workspace_id !== (int) $deck->workspace_id
-                || (! $isDirectlyEnrolled && ! $hasSectionAccess)
-            ) {
+            if (! $this->userTracksDeckCourse($user, $course, $deck)) {
                 continue;
             }
 
@@ -164,23 +171,36 @@ class CourseProgressService
                 continue;
             }
 
-            $isDirectlyEnrolled = $course->users()->whereKey($user->id)->exists();
-            $hasSectionAccess = $deck->sections()
-                ->where('sections.workspace_id', $deck->workspace_id)
-                ->whereIn('sections.id', $user->sections()
-                    ->where('sections.workspace_id', $deck->workspace_id)
-                    ->select('sections.id'))
-                ->exists();
-
-            if (
-                (int) $course->workspace_id !== (int) $deck->workspace_id
-                || (! $isDirectlyEnrolled && ! $hasSectionAccess)
-            ) {
+            if (! $this->userTracksDeckCourse($user, $course, $deck)) {
                 continue;
             }
 
             $this->completeItem($user, $lesson, $item, $now);
         }
+    }
+
+    /**
+     * Whether a student participates in this deck's source course, either by
+     * direct enrollment or through a shared section in the same workspace.
+     * Course-test completion uses course visibility instead, so a student
+     * learning through the open workspace catalog still gets credit.
+     */
+    private function userTracksDeckCourse(User $user, Course $course, StudyDeck $deck): bool
+    {
+        if ((int) $course->workspace_id !== (int) $deck->workspace_id) {
+            return false;
+        }
+
+        if ($course->users()->whereKey($user->id)->exists()) {
+            return true;
+        }
+
+        return $deck->sections()
+            ->where('sections.workspace_id', $deck->workspace_id)
+            ->whereIn('sections.id', $user->sections()
+                ->where('sections.workspace_id', $deck->workspace_id)
+                ->select('sections.id'))
+            ->exists();
     }
 
     /**
@@ -237,12 +257,18 @@ class CourseProgressService
             $progress = $this->lockProgress($user->id, $lesson->id);
             $wasCompleted = (bool) ($progress?->completed ?? false);
 
-            if ($lessonComplete === $wasCompleted) {
-                // Keep the derived flag truthful even without a transition.
-                if ($lessonComplete && $progress !== null && $progress->completed_at === null) {
+            // Completion is monotonic: a lesson finished by its graded test
+            // must not flip back to incomplete when a reading or review item
+            // is completed afterwards.
+            if ($wasCompleted) {
+                if ($progress !== null && $progress->completed_at === null) {
                     $progress->forceFill(['completed_at' => $now])->save();
                 }
 
+                return ['newly_completed' => false, 'xp_awarded' => 0];
+            }
+
+            if (! $lessonComplete) {
                 return ['newly_completed' => false, 'xp_awarded' => 0];
             }
 
@@ -252,13 +278,9 @@ class CourseProgressService
             ]);
 
             $progress->forceFill([
-                'completed' => $lessonComplete,
-                'completed_at' => $lessonComplete ? $now : null,
+                'completed' => true,
+                'completed_at' => $now,
             ])->save();
-
-            if (! $lessonComplete) {
-                return ['newly_completed' => false, 'xp_awarded' => 0];
-            }
 
             $xp = $this->awardLessonXp($user, (int) $lesson->module->course_id, $lesson);
             $this->recountPivot($user, (int) $lesson->module->course_id, $xp);
@@ -287,6 +309,32 @@ class CourseProgressService
             return ['newly_completed' => false, 'xp_awarded' => 0, 'rejected' => true];
         }
 
+        return $this->markLessonComplete($user, $course, $lesson, $now);
+    }
+
+    /**
+     * Complete a lesson after its course test has been graded.
+     *
+     * The test is the lesson's terminal assessment, so it can finish a lesson
+     * whose reading or review items were skipped. Completion remains monotonic
+     * and XP is paid only on the first transition.
+     *
+     * @return array{newly_completed: bool, xp_awarded: int}
+     */
+    public function completeLessonFromTest(User $user, Course $course, Lesson $lesson, CarbonImmutable $now): array
+    {
+        if ($lesson->module === null || (int) $lesson->module->course_id !== (int) $course->id) {
+            return ['newly_completed' => false, 'xp_awarded' => 0];
+        }
+
+        return $this->markLessonComplete($user, $course, $lesson, $now);
+    }
+
+    /**
+     * @return array{newly_completed: bool, xp_awarded: int}
+     */
+    private function markLessonComplete(User $user, Course $course, Lesson $lesson, CarbonImmutable $now): array
+    {
         return DB::transaction(function () use ($user, $course, $lesson, $now): array {
             $progress = $this->lockProgress($user->id, $lesson->id);
 

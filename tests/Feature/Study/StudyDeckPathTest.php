@@ -342,7 +342,7 @@ it('suggests continuing the course after practice for lesson decks', function ()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Study/Practice')
             ->where('results.next_step.kind', 'continue_course')
-            ->where('results.next_step.url', route('courses.lesson', ['course' => $course, 'lesson' => $lesson])));
+            ->where('results.next_step.url', route('courses.show', ['course' => $course])));
 });
 
 it('falls back to back-to-deck as the next step for standalone decks', function () {
