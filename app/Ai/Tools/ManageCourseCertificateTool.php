@@ -18,7 +18,7 @@ class ManageCourseCertificateTool extends PendingWriteTool implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Prepare updates to a course’s learner badge metadata (learner_badge_name, learner_badge_description) and certificate text overlay settings (name_x, name_y, name_color, name_size, show_date, date_y, show_code) for human review. Never writes directly; stages an approval card.';
+        return 'Prepare updates to a course’s learner badge metadata (learner_badge_name, learner_badge_description) and certificate text overlay settings (name_x, name_y, name_color, name_size, show_date, date_y, show_code, code_size, code_x, code_y, verify_x, verify_y) for human review. Never writes directly; stages an approval card.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -128,6 +128,24 @@ class ManageCourseCertificateTool extends PendingWriteTool implements Tool
         if (array_key_exists('show_code', $all)) {
             $nextConfig['show_code'] = (bool) $all['show_code'];
         }
+        if (array_key_exists('code_size', $all)) {
+            $size = trim((string) $all['code_size']);
+            if (in_array($size, ['sm', 'md', 'lg', 'xl'], true)) {
+                $nextConfig['code_size'] = $size;
+            }
+        }
+        if (array_key_exists('code_x', $all)) {
+            $nextConfig['code_x'] = max(10, min(90, (int) $all['code_x']));
+        }
+        if (array_key_exists('code_y', $all)) {
+            $nextConfig['code_y'] = max(15, min(95, (int) $all['code_y']));
+        }
+        if (array_key_exists('verify_x', $all)) {
+            $nextConfig['verify_x'] = max(10, min(90, (int) $all['verify_x']));
+        }
+        if (array_key_exists('verify_y', $all)) {
+            $nextConfig['verify_y'] = max(15, min(95, (int) $all['verify_y']));
+        }
 
         if ($nextConfig !== $currentConfig) {
             $changes['certificate_config'] = $nextConfig;
@@ -174,6 +192,11 @@ class ManageCourseCertificateTool extends PendingWriteTool implements Tool
             'signature_x' => $schema->integer()->description('Horizontal position % for authorized signature & printed name (10-90).'),
             'signature_y' => $schema->integer()->description('Vertical position % for authorized signature & printed name (15-95).'),
             'show_code' => $schema->boolean()->description('Whether to render the Certificate ID and Verify ID on the certificate.'),
+            'code_size' => $schema->string()->description('Bottom line text size preset for the completion date, Certificate ID and Verify ID: sm, md, lg, or xl.'),
+            'code_x' => $schema->integer()->description('Horizontal position % for the Certificate ID (10-90).'),
+            'code_y' => $schema->integer()->description('Vertical position % for the Certificate ID (15-95).'),
+            'verify_x' => $schema->integer()->description('Horizontal position % for the Verify ID (10-90).'),
+            'verify_y' => $schema->integer()->description('Vertical position % for the Verify ID (15-95).'),
         ];
     }
 }

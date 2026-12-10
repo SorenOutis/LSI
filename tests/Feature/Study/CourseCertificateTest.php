@@ -12,6 +12,7 @@ use App\Models\Season;
 use App\Models\Section;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\CertificateImageRenderer;
 use App\Support\WorkspaceContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -191,6 +192,138 @@ it('issues a certificate with mixed alphanumeric IDs, hides blank templates, and
             ->component('Certificates/Verify')
             ->where('valid', false)
             ->where('certificate', null));
+});
+
+it('draws each course title on the shared certificate template', function (): void {
+    Storage::fake('local');
+    Storage::disk('local')->put('course-certificates/shared.png', makeTinyPngBytes(800, 560));
+
+    app(WorkspaceContext::class)->set($this->workspace);
+
+    $courses = collect([
+        'SQL & Relational Database Engineering',
+        'Git, GitHub & Collaborative Engineering',
+    ])->map(fn (string $name): Course => Course::factory()->forWorkspace($this->workspace)->create([
+        'name' => $name,
+        'certificate_template_image' => 'course-certificates/shared.png',
+    ]));
+
+    $certificates = $courses->map(fn (Course $course): CourseCertificate => CourseCertificate::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'user_id' => $this->student->id,
+        'course_id' => $course->id,
+    ]));
+
+    $renderer = app(CertificateImageRenderer::class);
+    $first = $renderer->renderPng($certificates[0], 'Ada Lovelace');
+    $second = $renderer->renderPng($certificates[1], 'Ada Lovelace');
+
+    expect(substr($first, 0, 8))->toBe("\x89PNG\r\n\x1a\n")
+        ->and($first)->not->toBe($second)
+        ->and($courses[0]->normalizedCertificateConfig())
+        ->toHaveKeys(['title_x', 'title_y', 'title_color', 'title_size'])
+        ->and($courses[0]->normalizedCertificateConfig()['date_x'])->toBe(16)
+        ->and($courses[0]->normalizedCertificateConfig()['date_y'])->toBe(84)
+        ->and($courses[0]->normalizedCertificateConfig())
+        ->toHaveKeys(['code_x', 'code_y', 'verify_x', 'verify_y'])
+        ->and($courses[0]->normalizedCertificateConfig()['code_size'])->toBe('md');
+
+    $courses[0]->update(['certificate_config' => ['code_size' => 'xl']]);
+    expect($courses[0]->fresh()->normalizedCertificateConfig()['code_size'])->toBe('xl');
+
+    $courses[0]->update(['certificate_config' => ['code_size' => 'huge']]);
+    expect($courses[0]->fresh()->normalizedCertificateConfig()['code_size'])->toBe('md');
+});
+
+it('uses one text size for the completion date, Certificate ID and Verify ID', function (): void {
+    Storage::fake('local');
+    Storage::disk('local')->put('course-certificates/shared.png', makeTinyPngBytes(800, 560));
+
+    app(WorkspaceContext::class)->set($this->workspace);
+
+    $course = Course::factory()->forWorkspace($this->workspace)->create([
+        'name' => 'SQL & Relational Database Engineering',
+        'certificate_template_image' => 'course-certificates/shared.png',
+    ]);
+
+    $certificate = CourseCertificate::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'user_id' => $this->student->id,
+        'course_id' => $course->id,
+    ]);
+
+    $renderer = app(CertificateImageRenderer::class);
+
+    $regionHashes = function (string $size) use ($course, $certificate, $renderer): array {
+        $course->update(['certificate_config' => ['code_size' => $size]]);
+        $image = imagecreatefromstring($renderer->renderPng($certificate->fresh(), 'Ada Lovelace'));
+
+        $hashes = [];
+
+        foreach (['date' => 0.16, 'code' => 0.65, 'verify' => 0.84] as $key => $centerXRatio) {
+            $centerX = (int) round(800 * $centerXRatio);
+            $crop = imagecrop($image, ['x' => $centerX - 70, 'y' => 448, 'width' => 140, 'height' => 36]);
+            ob_start();
+            imagepng($crop);
+            $hashes[$key] = md5((string) ob_get_clean());
+        }
+
+        return $hashes;
+    };
+
+    $small = $regionHashes('sm');
+    $large = $regionHashes('xl');
+
+    expect($small['date'])->not->toBe($large['date'])
+        ->and($small['code'])->not->toBe($large['code'])
+        ->and($small['verify'])->not->toBe($large['verify']);
+});
+
+it('prints the signatory name and title above the line and clear of the QR code', function (): void {
+    Storage::fake('local');
+    Storage::disk('local')->put('course-certificates/shared.png', makeTinyPngBytes(800, 560));
+
+    app(WorkspaceContext::class)->set($this->workspace);
+
+    $course = Course::factory()->forWorkspace($this->workspace)->create([
+        'name' => 'SQL & Relational Database Engineering',
+        'certificate_template_image' => 'course-certificates/shared.png',
+    ]);
+
+    $certificate = CourseCertificate::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'user_id' => $this->student->id,
+        'course_id' => $course->id,
+    ]);
+
+    $renderer = app(CertificateImageRenderer::class);
+
+    $cropHash = function (array $box, ?string $name, ?string $title) use ($course, $certificate, $renderer): string {
+        $course->update([
+            'certificate_signatory_name' => $name,
+            'certificate_signatory_title' => $title,
+        ]);
+
+        $image = imagecreatefromstring($renderer->renderPng($certificate->fresh(), 'Ada Lovelace'));
+        $crop = imagecrop($image, $box);
+
+        ob_start();
+        imagepng($crop);
+
+        return md5((string) ob_get_clean());
+    };
+
+    $signatureBox = ['x' => 180, 'y' => 420, 'width' => 170, 'height' => 80];
+    $qrBox = ['x' => 368, 'y' => 435, 'width' => 60, 'height' => 60];
+
+    $blankSignature = $cropHash($signatureBox, null, null);
+    $blankQr = $cropHash($qrBox, null, null);
+
+    $signedSignature = $cropHash($signatureBox, 'Soren Outis', 'Full Stack Developer & AI Engineer');
+    $signedQr = $cropHash($qrBox, 'Soren Outis', 'Full Stack Developer & AI Engineer');
+
+    expect($signedSignature)->not->toBe($blankSignature)
+        ->and($signedQr)->toBe($blankQr);
 });
 
 it('keeps certificates and rendered PNGs private to the owning student', function (): void {
