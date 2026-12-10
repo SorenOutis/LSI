@@ -104,7 +104,7 @@ class Course extends Model
     /**
      * Default certificate text/signature/QR overlay configuration.
      *
-     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_qr: bool, qr_x: int, qr_y: int, qr_size: int, show_code: bool}
+     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, title_x: int, title_y: int, title_color: string, title_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_qr: bool, qr_x: int, qr_y: int, qr_size: int, show_code: bool, code_size: string, code_x: int, code_y: int, verify_x: int, verify_y: int}
      */
     public static function defaultCertificateConfig(): array
     {
@@ -113,16 +113,25 @@ class Course extends Model
             'name_y' => 48,
             'name_color' => '#FFFFFF',
             'name_size' => 'md',
+            'title_x' => 50,
+            'title_y' => 66,
+            'title_color' => '#FFFFFF',
+            'title_size' => 'md',
             'show_date' => true,
-            'date_x' => 26,
-            'date_y' => 82,
-            'signature_x' => 74,
-            'signature_y' => 82,
+            'date_x' => 16,
+            'date_y' => 84,
+            'signature_x' => 34,
+            'signature_y' => 84,
             'show_qr' => true,
             'qr_x' => 50,
             'qr_y' => 83,
             'qr_size' => 13,
             'show_code' => true,
+            'code_size' => 'md',
+            'code_x' => 65,
+            'code_y' => 84,
+            'verify_x' => 84,
+            'verify_y' => 84,
         ];
     }
 
@@ -131,17 +140,15 @@ class Course extends Model
      * completion date, authorized signature, and verification QR code on the
      * certificate template.
      *
-     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_qr: bool, qr_x: int, qr_y: int, qr_size: int, show_code: bool}
+     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, title_x: int, title_y: int, title_color: string, title_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_qr: bool, qr_x: int, qr_y: int, qr_size: int, show_code: bool, code_size: string, code_x: int, code_y: int, verify_x: int, verify_y: int}
      */
     public function normalizedCertificateConfig(): array
     {
         $defaults = self::defaultCertificateConfig();
         $config = is_array($this->certificate_config) ? $this->certificate_config : [];
-        $size = (string) ($config['name_size'] ?? $defaults['name_size']);
-
-        if (! in_array($size, ['sm', 'md', 'lg', 'xl'], true)) {
-            $size = 'md';
-        }
+        $size = $this->normalizeSizePreset($config['name_size'] ?? $defaults['name_size']);
+        $titleSize = $this->normalizeSizePreset($config['title_size'] ?? $defaults['title_size']);
+        $codeSize = $this->normalizeSizePreset($config['code_size'] ?? $defaults['code_size']);
 
         return [
             'name_x' => max(10, min(90, (int) ($config['name_x'] ?? $defaults['name_x']))),
@@ -150,6 +157,12 @@ class Course extends Model
                 ? trim($config['name_color'])
                 : $defaults['name_color'],
             'name_size' => $size,
+            'title_x' => max(10, min(90, (int) ($config['title_x'] ?? $defaults['title_x']))),
+            'title_y' => max(10, min(90, (int) ($config['title_y'] ?? $defaults['title_y']))),
+            'title_color' => is_string($config['title_color'] ?? null) && trim($config['title_color']) !== ''
+                ? trim($config['title_color'])
+                : $defaults['title_color'],
+            'title_size' => $titleSize,
             'show_date' => (bool) ($config['show_date'] ?? $defaults['show_date']),
             'date_x' => max(10, min(90, (int) ($config['date_x'] ?? $defaults['date_x']))),
             'date_y' => max(15, min(95, (int) ($config['date_y'] ?? $defaults['date_y']))),
@@ -160,7 +173,22 @@ class Course extends Model
             'qr_y' => max(15, min(95, (int) ($config['qr_y'] ?? $defaults['qr_y']))),
             'qr_size' => max(6, min(28, (int) ($config['qr_size'] ?? $defaults['qr_size']))),
             'show_code' => (bool) ($config['show_code'] ?? $defaults['show_code']),
+            'code_size' => $codeSize,
+            'code_x' => max(10, min(90, (int) ($config['code_x'] ?? $defaults['code_x']))),
+            'code_y' => max(15, min(95, (int) ($config['code_y'] ?? $defaults['code_y']))),
+            'verify_x' => max(10, min(90, (int) ($config['verify_x'] ?? $defaults['verify_x']))),
+            'verify_y' => max(15, min(95, (int) ($config['verify_y'] ?? $defaults['verify_y']))),
         ];
+    }
+
+    /**
+     * Keep a text size preset on one of the supported steps.
+     */
+    private function normalizeSizePreset(mixed $value): string
+    {
+        $size = (string) $value;
+
+        return in_array($size, ['sm', 'md', 'lg', 'xl'], true) ? $size : 'md';
     }
 
     public function certificates()

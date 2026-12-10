@@ -17,6 +17,11 @@ export interface CertificateConfig {
     qr_y?: number;
     qr_size?: number;
     show_code: boolean;
+    code_size?: 'sm' | 'md' | 'lg' | 'xl' | string;
+    code_x?: number;
+    code_y?: number;
+    verify_x?: number;
+    verify_y?: number;
 }
 
 export interface CertificateRecord {

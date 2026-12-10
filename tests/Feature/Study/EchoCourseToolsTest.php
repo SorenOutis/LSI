@@ -161,6 +161,11 @@ it('lets Echo update course certificates, disable individual lessons, and sync l
         'learner_badge_name' => 'Systems Architect',
         'name_y' => 52,
         'name_size' => 'xl',
+        'code_size' => 'lg',
+        'code_x' => 66,
+        'code_y' => 85,
+        'verify_x' => 85,
+        'verify_y' => 85,
     ]));
     expect($certOut)->toContain('PENDING HUMAN APPROVAL');
     $certAction = PendingAiAction::query()->where('action_type', 'manage_course_certificate')->latest('id')->firstOrFail();
@@ -168,7 +173,12 @@ it('lets Echo update course certificates, disable individual lessons, and sync l
 
     expect($course->fresh()->learner_badge_name)->toBe('Systems Architect')
         ->and($course->fresh()->normalizedCertificateConfig()['name_y'])->toBe(52)
-        ->and($course->fresh()->normalizedCertificateConfig()['name_size'])->toBe('xl');
+        ->and($course->fresh()->normalizedCertificateConfig()['name_size'])->toBe('xl')
+        ->and($course->fresh()->normalizedCertificateConfig()['code_size'])->toBe('lg')
+        ->and($course->fresh()->normalizedCertificateConfig()['code_x'])->toBe(66)
+        ->and($course->fresh()->normalizedCertificateConfig()['code_y'])->toBe(85)
+        ->and($course->fresh()->normalizedCertificateConfig()['verify_x'])->toBe(85)
+        ->and($course->fresh()->normalizedCertificateConfig()['verify_y'])->toBe(85);
 
     // 2. Unpublish study deck with sync_lesson = true disables linked lesson too.
     $deckOut = (string) (new UpdateStudyDeckTool)->handle(new AiToolRequest([
