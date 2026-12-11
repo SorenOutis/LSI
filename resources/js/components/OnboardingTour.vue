@@ -638,7 +638,7 @@ const cardStyle = computed(() => {
                             class="flex items-center justify-between gap-2 px-3 py-2.5"
                         >
                             <p class="text-xs font-medium text-foreground">
-                                Schedule-safe quiz · Retry missed
+                                Graded course test · Pass to complete the lesson
                             </p>
                             <span
                                 class="shrink-0 text-[11px] font-medium text-muted-foreground"

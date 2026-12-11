@@ -316,21 +316,23 @@ const studyDeckTourSteps: TourStep[] = [
     {
         id: 'deck-review',
         target: 'study-deck-review',
-        title: 'Spaced-Repetition Review',
-        body: 'Flip through flashcards and rate Again, Hard, Good, or Easy. The scheduler brings back tough cards sooner and earns +1 XP per card.',
+        mobileTarget: 'study-deck-review',
+        title: 'Review your cards',
+        body: 'Flip each flashcard, then rate Again, Hard, Good, or Easy. Tough cards return sooner, and each review earns XP toward your streak.',
         visual: {
             kind: 'review-flip',
-            badge: 'SM-2+ Review',
+            badge: 'Spaced review',
         },
     },
     {
         id: 'deck-practice',
         target: 'study-deck-practice',
-        title: 'Zero-Risk Practice Drill',
-        body: 'Test yourself with auto-graded quiz questions ordered weakest-first. Wrong answers never hurt your review schedule, and you can retry missed items in 1 click.',
+        mobileTarget: 'study-deck-practice',
+        title: 'Pass the graded course test',
+        body: 'Course decks end with an auto-graded test. Pass it to complete the lesson. Wrong answers never hurt your review schedule, and a finished test cannot be retaken.',
         visual: {
             kind: 'practice-drill',
-            badge: 'Schedule-safe',
+            badge: 'Graded test',
         },
     },
 ];

@@ -74,7 +74,7 @@ const slides = computed<WelcomeSlide[]>(() => {
             {
                 id: 'study-flow',
                 title: 'How Study works, step by step',
-                body: 'Pick a deck from Study Hub, choose Spaced Review or Practice Mode, flip flashcards, and drill weak spots before exams.',
+                body: 'Open a course from Study Hub, complete its lessons, and pass the graded course test at the end of each deck to unlock the next lesson. Finish every lesson to earn your certificate.',
             },
             {
                 id: 'spaced-review',
@@ -84,7 +84,7 @@ const slides = computed<WelcomeSlide[]>(() => {
             {
                 id: 'practice-drills',
                 title: 'Practice without schedule risk',
-                body: 'Take auto-graded drills ordered weakest-cards-first and retry missed items in one click. Wrong guesses never affect your review intervals.',
+                body: 'Course tests are auto-graded and one-shot: pass it to complete the lesson. Review the missed questions it shows you, then keep reviewing your flashcards to stay sharp.',
             },
         ];
     }
@@ -114,7 +114,7 @@ const studyFlowStages: StudyFlowStage[] = [
     {
         key: 'hub',
         label: 'Hub',
-        caption: '1. Pick a deck & check what’s due today',
+        caption: '1. Pick a course & start what’s due today',
         image: '/images/onboarding/study-hub.png',
         alt: 'Study Hub screen',
         target: [60, 66],
@@ -122,7 +122,7 @@ const studyFlowStages: StudyFlowStage[] = [
     {
         key: 'deck',
         label: 'Deck',
-        caption: '2. Choose Spaced Review or Practice Mode',
+        caption: '2. Choose Review your cards or Practice',
         image: '/images/onboarding/study-deck.png',
         alt: 'Study Deck overview screen',
         target: [56, 54],
@@ -130,7 +130,7 @@ const studyFlowStages: StudyFlowStage[] = [
     {
         key: 'review',
         label: 'Review',
-        caption: '3. Reveal flashcards & rate your recall',
+        caption: '3. Flip each card & rate your recall',
         image: '/images/onboarding/study-session.png',
         alt: 'Spaced Review flashcard session screen',
         target: [50, 74],
@@ -138,7 +138,7 @@ const studyFlowStages: StudyFlowStage[] = [
     {
         key: 'practice',
         label: 'Practice',
-        caption: '4. Take schedule-safe auto-graded drills',
+        caption: '4. Pass the graded course test to complete the lesson',
         image: '/images/onboarding/study-practice.png',
         alt: 'Practice Mode quiz screen',
         target: [44, 62],
@@ -859,8 +859,8 @@ onBeforeUnmount(() => {
                                             <span>
                                                 {{
                                                     practiceAnswered
-                                                        ? '90% · +10 XP · Schedule-safe'
-                                                        : 'Question 4 of 10 · Schedule-safe'
+                                                        ? '90% · +10 XP · Lesson complete'
+                                                        : 'Question 4 of 10 · Graded test'
                                                 }}
                                             </span>
                                             <span
@@ -871,7 +871,11 @@ onBeforeUnmount(() => {
                                                         : 'text-foreground'
                                                 "
                                             >
-                                                Retry missed
+                                                {{
+                                                    practiceAnswered
+                                                        ? 'Review missed'
+                                                        : 'Graded test'
+                                                }}
                                             </span>
                                         </div>
                                     </div>
