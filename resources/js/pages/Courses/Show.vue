@@ -166,81 +166,37 @@ const deckMeta = (deck: CourseDeck): string => {
                 </div>
 
                 <!-- Course Roadmap Hero -->
-                <header class="surface-card overflow-hidden p-5 sm:p-7">
-                    <div
-                        class="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between"
-                    >
-                        <div class="min-w-0 flex-1">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span
-                                    class="inline-flex items-center gap-1.5 rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold text-brand"
-                                >
-                                    <GraduationCap class="h-3.5 w-3.5" />
-                                    Learning path
-                                </span>
-                                <span
-                                    v-if="course.progress >= 100"
-                                    class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
-                                >
-                                    <CheckCircle2 class="h-3 w-3" />
-                                    Completed
-                                </span>
-                            </div>
-
-                            <h1
-                                class="mt-2.5 text-2xl font-semibold tracking-tight text-balance sm:text-3xl"
+                <header
+                    class="surface-card ui-enter overflow-hidden p-4 sm:p-7"
+                >
+                    <div class="flex items-start justify-between gap-4">
+                        <div
+                            class="flex min-w-0 flex-wrap items-center gap-2 pt-0.5"
+                        >
+                            <span
+                                class="inline-flex items-center gap-1.5 rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold text-brand"
                             >
-                                {{ course.name }}
-                            </h1>
-
-                            <p
-                                v-if="course.description"
-                                class="mt-2 max-w-4xl text-sm leading-6 text-muted-foreground"
+                                <GraduationCap class="h-3.5 w-3.5" />
+                                Learning path
+                            </span>
+                            <span
+                                v-if="course.progress >= 100"
+                                class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
                             >
-                                {{ course.description }}
-                            </p>
-
-                            <div
-                                class="mt-4 flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground tabular-nums"
-                            >
-                                <span
-                                    class="inline-flex items-center gap-1.5 rounded-lg bg-muted/70 px-2.5 py-1"
-                                >
-                                    <BookOpen class="h-3.5 w-3.5" />
-                                    {{ modules.length }}
-                                    {{
-                                        modules.length === 1
-                                            ? 'module'
-                                            : 'modules'
-                                    }}
-                                </span>
-                                <span
-                                    class="inline-flex items-center gap-1.5 rounded-lg bg-muted/70 px-2.5 py-1"
-                                >
-                                    {{ course.completedLessons }}/{{
-                                        course.totalLessons
-                                    }}
-                                    lessons complete
-                                </span>
-                                <span
-                                    v-if="decks.length > 0"
-                                    class="inline-flex items-center gap-1.5 rounded-lg bg-muted/70 px-2.5 py-1"
-                                >
-                                    <Layers class="h-3.5 w-3.5" />
-                                    {{ decks.length }} practice
-                                    {{ decks.length === 1 ? 'deck' : 'decks' }}
-                                </span>
-                            </div>
+                                <CheckCircle2 class="h-3 w-3" />
+                                Completed
+                            </span>
                         </div>
 
-                        <!-- Circular Progress Ring -->
+                        <!-- Circular Progress Ring: always anchored top-right -->
                         <div
-                            class="relative flex h-20 w-20 shrink-0 items-center justify-center self-start"
+                            class="relative flex h-[4.5rem] w-[4.5rem] shrink-0 items-center justify-center sm:h-20 sm:w-20"
+                            role="img"
                             :aria-label="`${course.progress}% complete`"
                         >
                             <svg
                                 viewBox="0 0 68 68"
-                                class="h-20 w-20 -rotate-90"
+                                class="h-full w-full -rotate-90"
                                 aria-hidden="true"
                             >
                                 <circle
@@ -271,16 +227,57 @@ const deckMeta = (deck: CourseDeck): string => {
                                 />
                             </svg>
                             <span
-                                class="absolute text-sm font-bold tracking-tight tabular-nums"
+                                class="absolute text-[13px] font-bold tracking-tight tabular-nums sm:text-sm"
                             >
                                 {{ course.progress }}%
                             </span>
                         </div>
                     </div>
 
+                    <h1
+                        class="mt-3 text-[1.4rem] leading-tight font-semibold tracking-tight text-balance sm:mt-2.5 sm:text-3xl"
+                    >
+                        {{ course.name }}
+                    </h1>
+
+                    <p
+                        v-if="course.description"
+                        class="mt-2 max-w-4xl text-sm leading-6 text-muted-foreground"
+                    >
+                        {{ course.description }}
+                    </p>
+
+                    <div
+                        class="mt-4 flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground tabular-nums"
+                    >
+                        <span
+                            class="inline-flex items-center gap-1.5 rounded-lg bg-muted/70 px-2.5 py-1"
+                        >
+                            <BookOpen class="h-3.5 w-3.5" />
+                            {{ modules.length }}
+                            {{ modules.length === 1 ? 'module' : 'modules' }}
+                        </span>
+                        <span
+                            class="inline-flex items-center gap-1.5 rounded-lg bg-muted/70 px-2.5 py-1"
+                        >
+                            {{ course.completedLessons }}/{{
+                                course.totalLessons
+                            }}
+                            lessons complete
+                        </span>
+                        <span
+                            v-if="decks.length > 0"
+                            class="inline-flex items-center gap-1.5 rounded-lg bg-muted/70 px-2.5 py-1"
+                        >
+                            <Layers class="h-3.5 w-3.5" />
+                            {{ decks.length }} practice
+                            {{ decks.length === 1 ? 'deck' : 'decks' }}
+                        </span>
+                    </div>
+
                     <!-- Progress bar + Next Lesson CTA Strip -->
                     <div
-                        class="mt-6 flex flex-col gap-4 rounded-2xl bg-muted/45 p-4 sm:flex-row sm:items-center sm:justify-between"
+                        class="mt-5 flex flex-col gap-3.5 rounded-2xl bg-muted/45 p-3.5 sm:mt-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-4"
                     >
                         <div class="min-w-0 flex-1">
                             <p
@@ -327,7 +324,7 @@ const deckMeta = (deck: CourseDeck): string => {
                             v-if="nextLesson"
                             :href="lessonHref(nextLesson.id)"
                             data-testid="course-continue"
-                            class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
+                            class="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97] sm:w-auto"
                         >
                             <PlayCircle class="h-4 w-4" />
                             {{
@@ -667,3 +664,23 @@ const deckMeta = (deck: CourseDeck): string => {
         </div>
     </AppLayout>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+    .ui-enter {
+        animation: course-enter 300ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+    }
+}
+
+@keyframes course-enter {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+</style>
