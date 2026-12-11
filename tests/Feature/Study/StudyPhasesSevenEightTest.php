@@ -242,10 +242,16 @@ it('generates draft cards via GenerateStudyDeckJob without auto-publishing and r
 });
 
 it('registers StudyTool on AssistantAgent and returns scoped study counts', function () {
+    $course = Course::factory()->forWorkspace($this->workspace)->create([
+        'name' => 'Networking Course',
+        'is_published' => true,
+    ]);
+    $module = CourseModule::factory()->forCourse($course)->create(['title' => 'Module 1']);
+    $lesson = Lesson::factory()->forModule($module)->create(['title' => 'Networking lesson']);
     $deck = StudyDeck::factory()
         ->published()
         ->forWorkspace($this->workspace)
-        ->create(['title' => 'Networking Fundamentals']);
+        ->create(['title' => 'Networking Fundamentals', 'source_lesson_id' => $lesson->id]);
     StudyCard::factory()->count(2)->for($deck, 'deck')->create();
 
     $hiddenDeck = StudyDeck::factory()
