@@ -145,11 +145,11 @@ const studyTourSteps: TourStep[] = [
     {
         id: 'study-today',
         target: 'study-today',
-        title: '2. Start with what is due',
+        title: "2. Start with what's due",
         body: 'Your reviews come first. Once they are clear, learn a few new cards while they are fresh.',
         visual: {
             kind: 'study-hub',
-            image: '/images/onboarding/study-deck.png',
+            image: '/images/onboarding/study-hub.png',
         },
     },
     {
@@ -160,6 +160,17 @@ const studyTourSteps: TourStep[] = [
         visual: {
             kind: 'practice-drill',
             image: '/images/onboarding/study-practice.png',
+        },
+    },
+    {
+        id: 'study-certificates',
+        target: 'study-certificates',
+        title: '4. Earn your certificate',
+        body: 'Finish every lesson in a course to earn a certificate with your name, QR code, and verify ID. Open it here anytime.',
+        visual: {
+            kind: 'study-hub',
+            image: '/images/onboarding/study-hub.png',
+            badge: 'Certificate',
         },
     },
 ];
@@ -383,6 +394,7 @@ const courseInitials = (name: string): string =>
                         </div>
                         <Link
                             :href="studyCertificates().url"
+                            data-tour="study-certificates"
                             data-testid="study-certificates-button"
                             class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted md:hidden"
                         >
@@ -437,6 +449,7 @@ const courseInitials = (name: string): string =>
                             <div class="flex items-center gap-1">
                                 <Link
                                     :href="studyCertificates().url"
+                                    data-tour="study-certificates"
                                     data-testid="study-certificates-desktop"
                                     class="hidden min-h-10 items-center gap-1.5 rounded-full border border-border/80 bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted md:inline-flex"
                                 >

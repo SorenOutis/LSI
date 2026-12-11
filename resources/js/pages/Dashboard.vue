@@ -332,11 +332,10 @@ const dashboardTourSteps: TourStep[] = [
         id: 'study',
         target: 'dashboard-study',
         title: 'Today’s study queue',
-        body: 'New in v2: jump straight into spaced-repetition flashcards and risk-free practice drills. Reviewing cards earns Study XP and keeps your streak moving.',
+        body: 'Jump straight into spaced-repetition flashcards and practice drills. Reviewing cards earns Study XP and keeps your streak moving.',
         visual: {
             kind: 'study-hub',
             image: '/images/onboarding/study-hub.png',
-            badge: 'New in v2',
         },
     },
     {
