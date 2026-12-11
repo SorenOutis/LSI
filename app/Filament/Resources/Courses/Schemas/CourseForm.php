@@ -154,28 +154,79 @@ class CourseForm
                                     ->numeric()
                                     ->minValue(10)
                                     ->maxValue(90)
-                                    ->default(26)
+                                    ->default(16)
                                     ->columnSpan(1),
                                 TextInput::make('certificate_config.date_y')
                                     ->label('Date Y position (%)')
                                     ->numeric()
                                     ->minValue(15)
                                     ->maxValue(95)
-                                    ->default(82)
+                                    ->default(84)
                                     ->columnSpan(1),
                                 TextInput::make('certificate_config.signature_x')
                                     ->label('Signature X position (%)')
                                     ->numeric()
                                     ->minValue(10)
                                     ->maxValue(90)
-                                    ->default(74)
+                                    ->default(34)
                                     ->columnSpan(1),
                                 TextInput::make('certificate_config.signature_y')
                                     ->label('Signature Y position (%)')
                                     ->numeric()
                                     ->minValue(15)
                                     ->maxValue(95)
-                                    ->default(82)
+                                    ->default(84)
+                                    ->columnSpan(1),
+                            ]),
+                        Grid::make(4)
+                            ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
+                            ->columnSpanFull()
+                            ->schema([
+                                TextInput::make('certificate_config.code_x')
+                                    ->label('Certificate ID X position (%)')
+                                    ->numeric()
+                                    ->minValue(10)
+                                    ->maxValue(90)
+                                    ->default(65)
+                                    ->helperText('Over the template\'s Certificate ID label.')
+                                    ->columnSpan(1),
+                                TextInput::make('certificate_config.code_y')
+                                    ->label('Certificate ID Y position (%)')
+                                    ->numeric()
+                                    ->minValue(15)
+                                    ->maxValue(95)
+                                    ->default(84)
+                                    ->columnSpan(1),
+                                TextInput::make('certificate_config.verify_x')
+                                    ->label('Verify ID X position (%)')
+                                    ->numeric()
+                                    ->minValue(10)
+                                    ->maxValue(90)
+                                    ->default(84)
+                                    ->helperText('Over the template\'s Verify ID label.')
+                                    ->columnSpan(1),
+                                TextInput::make('certificate_config.verify_y')
+                                    ->label('Verify ID Y position (%)')
+                                    ->numeric()
+                                    ->minValue(15)
+                                    ->maxValue(95)
+                                    ->default(84)
+                                    ->columnSpan(1),
+                            ]),
+                        Grid::make(4)
+                            ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
+                            ->columnSpanFull()
+                            ->schema([
+                                Select::make('certificate_config.code_size')
+                                    ->label('Bottom line text size')
+                                    ->options([
+                                        'sm' => 'Small',
+                                        'md' => 'Medium',
+                                        'lg' => 'Large',
+                                        'xl' => 'Extra Large',
+                                    ])
+                                    ->default('md')
+                                    ->helperText('Applies to the completion date, Certificate ID and Verify ID.')
                                     ->columnSpan(1),
                             ]),
                         Grid::make(4)

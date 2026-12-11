@@ -101,7 +101,6 @@ class CertificateImageRenderer
 
         [$r, $g, $b] = $this->parseHexColor((string) ($config['name_color'] ?? '#FFFFFF'));
         $primaryColor = imagecolorallocate($canvas, $r, $g, $b);
-        $subtleColor = imagecolorallocatealpha($canvas, $r, $g, $b, 28);
         $mutedColor = imagecolorallocatealpha($canvas, $r, $g, $b, 48);
 
         $serifFont = $this->resolveFont('serif');
@@ -130,10 +129,45 @@ class CertificateImageRenderer
             (int) round($width * 0.82),
         );
 
-        // 2. Automatic Date of Completion
+        // 2. Course title (drawn here so one shared template serves every course)
+        $courseName = trim((string) ($course?->name ?? ($certificate->meta['course_name'] ?? '')));
+
+        if ($courseName !== '') {
+            $titleRatio = match ((string) ($config['title_size'] ?? 'md')) {
+                'sm' => 0.032,
+                'lg' => 0.048,
+                'xl' => 0.056,
+                default => 0.040,
+            };
+            $titleFontSize = max(16.0, $width * $titleRatio);
+            $titleX = (int) round(($width * (int) ($config['title_x'] ?? 50)) / 100);
+            $titleY = (int) round(($height * (int) ($config['title_y'] ?? 66)) / 100);
+            [$tr, $tg, $tb] = $this->parseHexColor((string) ($config['title_color'] ?? '#FFFFFF'));
+
+            $this->drawCenteredText(
+                $canvas,
+                $courseName,
+                $titleX,
+                $titleY,
+                $titleFontSize,
+                $sansBold ?? $sansRegular,
+                imagecolorallocate($canvas, $tr, $tg, $tb),
+                (int) round($width * 0.72),
+            );
+        }
+
+        // One size preset for the whole bottom line (date, Certificate ID, Verify ID).
+        $bottomRatio = match ((string) ($config['code_size'] ?? 'md')) {
+            'sm' => 0.0095,
+            'lg' => 0.0130,
+            'xl' => 0.0145,
+            default => 0.0115,
+        };
+        $bottomFontSize = max(9.5, $width * $bottomRatio);
+
+        // 3. Automatic Date of Completion
         if ((bool) ($config['show_date'] ?? true)) {
             $dateLabel = $certificate->issued_at->format('F j, Y');
-            $dateSize = max(12.0, $width * 0.0165);
             $dateX = (int) round(($width * (int) ($config['date_x'] ?? 26)) / 100);
             $dateY = (int) round(($height * (int) ($config['date_y'] ?? 82)) / 100);
 
@@ -142,14 +176,14 @@ class CertificateImageRenderer
                 $dateLabel,
                 $dateX,
                 $dateY,
-                $dateSize,
-                $sansBold ?? $sansRegular,
-                $subtleColor,
+                $bottomFontSize,
+                $sansRegular,
+                $primaryColor,
                 (int) round($width * 0.32),
             );
         }
 
-        // 3. Authorized Signature image + Printed Name over signature
+        // 4. Authorized Signature image + Printed Name over signature
         $sigX = (int) round(($width * (int) ($config['signature_x'] ?? 74)) / 100);
         $sigY = (int) round(($height * (int) ($config['signature_y'] ?? 82)) / 100);
         $signatoryName = trim((string) ($course?->certificate_signatory_name ?? ''));
@@ -202,16 +236,16 @@ class CertificateImageRenderer
                     $canvas,
                     $signatoryTitle,
                     $sigX,
-                    $sigY + (int) round($height * 0.028),
+                    $sigY - (int) round($height * 0.043),
                     $sigTitleSize,
                     $sansRegular,
                     $mutedColor,
-                    (int) round($width * 0.32),
+                    (int) round($width * 0.20),
                 );
             }
         }
 
-        // 4. Scannable QR Code (lower center by default — cleanly replaces template QR placeholder)
+        // 5. Scannable QR Code (lower center by default — cleanly replaces template QR placeholder)
         if ((bool) ($config['show_qr'] ?? true)) {
             $qrCenterX = (int) round(($width * (int) ($config['qr_x'] ?? 50)) / 100);
             $qrCenterY = (int) round(($height * (int) ($config['qr_y'] ?? 83)) / 100);
@@ -220,26 +254,36 @@ class CertificateImageRenderer
             $this->drawVerificationQrCode($canvas, $certificate, $qrCenterX, $qrCenterY, $qrPixelSize);
         }
 
-        // 5. Certificate ID + Verify ID
+        // 6. Certificate ID + Verify ID, printed over the template's own label lines
         if ((bool) ($config['show_code'] ?? true)) {
-            $parts = ['ID: '.$certificate->certificate_code];
+            $codeX = (int) round(($width * (int) ($config['code_x'] ?? 65)) / 100);
+            $codeY = (int) round(($height * (int) ($config['code_y'] ?? 84)) / 100);
+            $verifyX = (int) round(($width * (int) ($config['verify_x'] ?? 84)) / 100);
+            $verifyY = (int) round(($height * (int) ($config['verify_y'] ?? 84)) / 100);
+
+            $this->drawCenteredText(
+                $canvas,
+                (string) $certificate->certificate_code,
+                $codeX,
+                $codeY,
+                $bottomFontSize,
+                $sansRegular,
+                $primaryColor,
+                (int) round($width * 0.20),
+            );
 
             if (filled($certificate->verification_code)) {
-                $parts[] = 'Verify: '.$certificate->verification_code;
+                $this->drawCenteredText(
+                    $canvas,
+                    (string) $certificate->verification_code,
+                    $verifyX,
+                    $verifyY,
+                    $bottomFontSize,
+                    $sansRegular,
+                    $primaryColor,
+                    (int) round($width * 0.20),
+                );
             }
-
-            $codeText = implode('  |  ', $parts);
-            $codeSize = max(9.5, $width * 0.011);
-
-            $this->drawRightAlignedText(
-                $canvas,
-                $codeText,
-                (int) round($width * 0.96),
-                (int) round($height * 0.965),
-                $codeSize,
-                $sansRegular,
-                $mutedColor,
-            );
         }
     }
 

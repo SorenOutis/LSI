@@ -33,6 +33,11 @@ const baseCertificate = {
         signature_x: 74,
         signature_y: 82,
         show_code: true,
+        code_size: 'lg',
+        code_x: 66,
+        code_y: 85,
+        verify_x: 85,
+        verify_y: 85,
     },
     learner_badge: {
         name: 'CS Foundations Graduate',
