@@ -3,6 +3,22 @@ import { Link } from '@inertiajs/vue3';
 import { ArrowRight, Layers, Sparkles, X } from 'lucide-vue-next';
 import { ref } from 'vue';
 
+interface StudyTodayDeck {
+    id: number;
+    title: string;
+    slug: string;
+    due: number;
+    new: number;
+}
+
+interface StudyTodayCourse {
+    id: number;
+    title: string;
+    due: number;
+    new: number;
+    decks: StudyTodayDeck[];
+}
+
 defineProps<{
     study: {
         due: number;
@@ -11,13 +27,8 @@ defineProps<{
         reviews_today: number;
         xp_today: number;
         practice_today: number;
-        decks: {
-            id: number;
-            title: string;
-            slug: string;
-            due: number;
-            new: number;
-        }[];
+        courses?: StudyTodayCourse[];
+        decks: StudyTodayDeck[];
     };
 }>();
 
@@ -92,7 +103,25 @@ const dismissed = ref(false);
         </div>
 
         <ul
-            v-if="study.decks.length > 0"
+            v-if="study.courses && study.courses.length > 0"
+            class="mt-3 flex flex-wrap gap-2 border-t border-border/40 pt-3"
+        >
+            <li v-for="course in study.courses" :key="course.id">
+                <Link
+                    href="/study"
+                    class="inline-flex items-center gap-2 rounded-full border border-border/50 bg-card px-3 py-1.5 text-[12px] font-medium text-foreground transition-colors hover:border-brand/40 hover:bg-brand/[0.07]"
+                >
+                    <span class="max-w-[14rem] truncate">{{
+                        course.title
+                    }}</span>
+                    <span v-if="course.due + course.new > 0" class="text-brand">
+                        {{ course.due + course.new }}
+                    </span>
+                </Link>
+            </li>
+        </ul>
+        <ul
+            v-else-if="study.decks.length > 0"
             class="mt-3 flex flex-wrap gap-2 border-t border-border/40 pt-3"
         >
             <li v-for="deck in study.decks" :key="deck.id">
