@@ -1,0 +1,589 @@
+<script setup lang="ts">
+import { router } from '@inertiajs/vue3';
+import { Check, Clock, GraduationCap, Target } from 'lucide-vue-next';
+import { computed, ref, watch } from 'vue';
+import HoldToConfirmButton from '@/components/study/HoldToConfirmButton.vue';
+import { store as studySetupStore } from '@/routes/study/setup';
+
+/**
+ * The five-question Study setup, shown once per account (gate: the
+ * `study-setup` onboarding tour) and replayable from "How it works".
+ *
+ * One question per screen, a segmented progress bar, Back and Continue.
+ * No name is asked — the account already has one.
+ */
+
+interface SetupPrefs {
+    goals: string[];
+    subjects: string[];
+    level: string | null;
+    daily_minutes: number | null;
+}
+
+type StepId = 'goals' | 'subjects' | 'level' | 'time' | 'plan';
+
+const props = withDefaults(
+    defineProps<{
+        open: boolean;
+        subjects?: string[];
+        prefs?: SetupPrefs | null;
+    }>(),
+    {
+        subjects: () => [],
+        prefs: null,
+    },
+);
+
+const emit = defineEmits<{
+    finish: [];
+    skip: [];
+}>();
+
+const GOAL_OPTIONS = [
+    { value: 'pass_exams', label: 'Pass my exams' },
+    { value: 'keep_up', label: 'Keep up in class' },
+    { value: 'master_flashcards', label: 'Master my flashcards' },
+    { value: 'earn_certificate', label: 'Earn a certificate' },
+] as const;
+
+const LEVEL_OPTIONS = [
+    {
+        value: 'starting',
+        label: 'Just starting',
+        detail: 'New to these topics. Start from the basics.',
+    },
+    {
+        value: 'getting_there',
+        label: 'Getting there',
+        detail: 'I know some of it and want more practice.',
+    },
+    {
+        value: 'confident',
+        label: 'Confident',
+        detail: 'I know the basics. Push me harder.',
+    },
+] as const;
+
+const TIME_OPTIONS = [
+    { value: 5, label: 'Light', detail: '5 min · about 5 new cards a day' },
+    {
+        value: 10,
+        label: 'Regular',
+        detail: '10 min · about 10 new cards a day',
+    },
+    {
+        value: 20,
+        label: 'Focused',
+        detail: '20 min · about 20 new cards a day',
+    },
+] as const;
+
+const stepIndex = ref(0);
+const goals = ref<string[]>([]);
+const selectedSubjects = ref<string[]>([]);
+const level = ref<string>('starting');
+const dailyMinutes = ref<number>(10);
+const submitting = ref(false);
+const error = ref<string | null>(null);
+
+const steps = computed<StepId[]>(() => {
+    const list: StepId[] = ['goals'];
+
+    if (props.subjects.length > 0) {
+        list.push('subjects');
+    }
+
+    list.push('level', 'time', 'plan');
+
+    return list;
+});
+
+const currentStep = computed<StepId>(
+    () => steps.value[stepIndex.value] ?? 'plan',
+);
+const total = computed(() => steps.value.length);
+const isLastStep = computed(() => stepIndex.value === steps.value.length - 1);
+
+const canContinue = computed(() => {
+    if (currentStep.value === 'goals') {
+        return goals.value.length > 0;
+    }
+
+    return true;
+});
+
+const progressPercent = computed(
+    () => ((stepIndex.value + 1) / total.value) * 100,
+);
+
+const goalLabel = (value: string): string =>
+    GOAL_OPTIONS.find((option) => option.value === value)?.label ?? value;
+
+const levelLabel = (value: string): string =>
+    LEVEL_OPTIONS.find((option) => option.value === value)?.label ?? value;
+
+const timeLabel = (value: number): string =>
+    TIME_OPTIONS.find((option) => option.value === value)?.label ??
+    `${value} min`;
+
+const reset = (): void => {
+    stepIndex.value = 0;
+    goals.value = props.prefs?.goals?.length ? [...props.prefs.goals] : [];
+    selectedSubjects.value = props.prefs?.subjects?.length
+        ? [...props.prefs.subjects]
+        : [];
+    level.value = props.prefs?.level ?? 'starting';
+    dailyMinutes.value = props.prefs?.daily_minutes ?? 10;
+    submitting.value = false;
+    error.value = null;
+};
+
+watch(
+    () => props.open,
+    (open) => {
+        if (open) {
+            reset();
+        }
+    },
+    { immediate: true },
+);
+
+const toggleGoal = (value: string): void => {
+    goals.value = goals.value.includes(value)
+        ? goals.value.filter((goal) => goal !== value)
+        : [...goals.value, value];
+};
+
+const toggleSubject = (subject: string): void => {
+    selectedSubjects.value = selectedSubjects.value.includes(subject)
+        ? selectedSubjects.value.filter((item) => item !== subject)
+        : [...selectedSubjects.value, subject];
+};
+
+const back = (): void => {
+    if (stepIndex.value > 0) {
+        stepIndex.value -= 1;
+    }
+};
+
+const next = (): void => {
+    if (!canContinue.value) {
+        return;
+    }
+
+    if (!isLastStep.value) {
+        stepIndex.value += 1;
+    }
+};
+
+const payload = () => ({
+    goals: goals.value,
+    subjects: selectedSubjects.value,
+    level: level.value,
+    daily_minutes: dailyMinutes.value,
+});
+
+const finish = (): void => {
+    if (submitting.value) {
+        return;
+    }
+
+    submitting.value = true;
+    error.value = null;
+
+    router.post(studySetupStore.url(), payload(), {
+        preserveScroll: true,
+        onSuccess: () => {
+            submitting.value = false;
+            emit('finish');
+        },
+        onError: () => {
+            submitting.value = false;
+            error.value = 'Could not save your plan. Please try again.';
+        },
+    });
+};
+
+const skip = (): void => {
+    if (submitting.value) {
+        return;
+    }
+
+    submitting.value = true;
+    error.value = null;
+
+    router.post(
+        studySetupStore.url(),
+        { skipped: true },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                submitting.value = false;
+                emit('skip');
+            },
+            onError: () => {
+                submitting.value = false;
+                error.value = 'Could not skip right now. Please try again.';
+            },
+        },
+    );
+};
+</script>
+
+<template>
+    <div
+        v-if="open"
+        class="fixed inset-0 z-[140] flex items-center justify-center bg-background/95 p-3 backdrop-blur-sm sm:p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="study-setup-title"
+    >
+        <div
+            class="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[520px] flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-[0_24px_60px_-24px_rgb(0_0_0/0.35)] sm:max-h-[min(680px,calc(100dvh-3rem))]"
+        >
+            <!-- Top bar -->
+            <div class="flex items-center gap-3 px-5 pt-5 sm:px-7 sm:pt-6">
+                <p
+                    class="flex-1 text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase"
+                >
+                    Study setup
+                </p>
+                <p
+                    class="text-[11px] font-semibold text-muted-foreground tabular-nums"
+                >
+                    Step {{ stepIndex + 1 }} of {{ total }}
+                </p>
+                <button
+                    type="button"
+                    class="inline-flex min-h-9 cursor-pointer items-center rounded-full px-2.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    :disabled="submitting"
+                    @click="skip"
+                >
+                    Skip
+                </button>
+            </div>
+
+            <!-- Progress -->
+            <div class="mt-3 px-5 sm:px-7" aria-hidden="true">
+                <div class="flex h-1.5 gap-1">
+                    <span
+                        v-for="(step, index) in steps"
+                        :key="step"
+                        class="h-full flex-1 rounded-full transition-colors duration-200 motion-reduce:transition-none"
+                        :class="index <= stepIndex ? 'bg-brand' : 'bg-muted'"
+                    />
+                </div>
+            </div>
+
+            <!-- Body -->
+            <div class="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-2 sm:px-7">
+                <div :key="currentStep" class="setup-step">
+                    <!-- 1. Goals -->
+                    <div v-if="currentStep === 'goals'">
+                        <h2
+                            id="study-setup-title"
+                            class="text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-[1.75rem]"
+                        >
+                            What do you want to get out of Study?
+                        </h2>
+                        <p class="mt-1.5 text-sm text-muted-foreground">
+                            Pick all that apply. This sets your daily plan.
+                        </p>
+
+                        <div class="mt-5 grid gap-2">
+                            <button
+                                v-for="option in GOAL_OPTIONS"
+                                :key="option.value"
+                                type="button"
+                                :aria-pressed="goals.includes(option.value)"
+                                class="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border px-4 text-left text-sm font-medium transition-[transform,background-color,border-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.99] motion-reduce:transition-none"
+                                :class="
+                                    goals.includes(option.value)
+                                        ? 'border-brand bg-brand/10 text-foreground'
+                                        : 'border-border bg-background hover:border-brand/40'
+                                "
+                                @click="toggleGoal(option.value)"
+                            >
+                                <span
+                                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
+                                    :class="
+                                        goals.includes(option.value)
+                                            ? 'border-brand bg-brand text-white'
+                                            : 'border-border'
+                                    "
+                                    aria-hidden="true"
+                                >
+                                    <Check
+                                        v-if="goals.includes(option.value)"
+                                        class="h-3 w-3"
+                                    />
+                                </span>
+                                {{ option.label }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 2. Subjects -->
+                    <div v-else-if="currentStep === 'subjects'">
+                        <h2
+                            id="study-setup-title"
+                            class="text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-[1.75rem]"
+                        >
+                            Which subjects matter most?
+                        </h2>
+                        <p class="mt-1.5 text-sm text-muted-foreground">
+                            Leave all off to see every subject in Study.
+                        </p>
+
+                        <div class="mt-5 flex flex-wrap gap-2">
+                            <button
+                                v-for="subject in subjects"
+                                :key="subject"
+                                type="button"
+                                :aria-pressed="
+                                    selectedSubjects.includes(subject)
+                                "
+                                class="min-h-10 cursor-pointer rounded-full border px-3.5 text-sm font-medium transition-[transform,background-color,border-color] duration-150 active:scale-[0.98] motion-reduce:transition-none"
+                                :class="
+                                    selectedSubjects.includes(subject)
+                                        ? 'border-brand bg-brand/10 text-foreground'
+                                        : 'border-border bg-background hover:border-brand/40'
+                                "
+                                @click="toggleSubject(subject)"
+                            >
+                                {{ subject }}
+                            </button>
+                        </div>
+                        <p
+                            v-if="selectedSubjects.length === 0"
+                            class="mt-4 text-xs font-medium text-muted-foreground"
+                        >
+                            All subjects selected.
+                        </p>
+                    </div>
+
+                    <!-- 3. Level -->
+                    <div v-else-if="currentStep === 'level'">
+                        <h2
+                            id="study-setup-title"
+                            class="text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-[1.75rem]"
+                        >
+                            Where are you today?
+                        </h2>
+                        <p class="mt-1.5 text-sm text-muted-foreground">
+                            Pick the one that fits best.
+                        </p>
+
+                        <div class="mt-5 grid gap-2">
+                            <button
+                                v-for="option in LEVEL_OPTIONS"
+                                :key="option.value"
+                                type="button"
+                                :aria-pressed="level === option.value"
+                                class="flex cursor-pointer flex-col gap-0.5 rounded-2xl border px-4 py-3 text-left transition-[transform,background-color,border-color] duration-150 active:scale-[0.99] motion-reduce:transition-none"
+                                :class="
+                                    level === option.value
+                                        ? 'border-brand bg-brand/10'
+                                        : 'border-border bg-background hover:border-brand/40'
+                                "
+                                @click="level = option.value"
+                            >
+                                <span class="text-sm font-semibold">
+                                    {{ option.label }}
+                                </span>
+                                <span class="text-xs text-muted-foreground">
+                                    {{ option.detail }}
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 4. Daily time -->
+                    <div v-else-if="currentStep === 'time'">
+                        <h2
+                            id="study-setup-title"
+                            class="text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-[1.75rem]"
+                        >
+                            How much time each day?
+                        </h2>
+                        <p class="mt-1.5 text-sm text-muted-foreground">
+                            Short daily sessions beat one long cram.
+                        </p>
+
+                        <div class="mt-5 grid gap-2">
+                            <button
+                                v-for="option in TIME_OPTIONS"
+                                :key="option.value"
+                                type="button"
+                                :aria-pressed="dailyMinutes === option.value"
+                                class="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition-[transform,background-color,border-color] duration-150 active:scale-[0.99] motion-reduce:transition-none"
+                                :class="
+                                    dailyMinutes === option.value
+                                        ? 'border-brand bg-brand/10'
+                                        : 'border-border bg-background hover:border-brand/40'
+                                "
+                                @click="dailyMinutes = option.value"
+                            >
+                                <span>
+                                    <span class="block text-sm font-semibold">
+                                        {{ option.label }}
+                                    </span>
+                                    <span
+                                        class="mt-0.5 block text-xs text-muted-foreground"
+                                    >
+                                        {{ option.detail }}
+                                    </span>
+                                </span>
+                                <Clock
+                                    class="h-4 w-4 shrink-0 text-muted-foreground"
+                                />
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 5. Plan + hold -->
+                    <div v-else>
+                        <h2
+                            id="study-setup-title"
+                            class="text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-[1.75rem]"
+                        >
+                            Your plan
+                        </h2>
+                        <p class="mt-1.5 text-sm text-muted-foreground">
+                            Reviews come first, then new cards, then practice.
+                        </p>
+
+                        <dl
+                            class="mt-5 divide-y divide-border/60 rounded-2xl border border-border bg-background px-4"
+                        >
+                            <div class="flex items-start gap-3 py-3">
+                                <Target
+                                    class="mt-0.5 h-4 w-4 shrink-0 text-brand"
+                                />
+                                <div class="min-w-0">
+                                    <dt
+                                        class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                    >
+                                        Goal
+                                    </dt>
+                                    <dd class="mt-0.5 text-sm font-medium">
+                                        {{
+                                            goals.map(goalLabel).join(' · ') ||
+                                            'Not set'
+                                        }}
+                                    </dd>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-3 py-3">
+                                <GraduationCap
+                                    class="mt-0.5 h-4 w-4 shrink-0 text-brand"
+                                />
+                                <div class="min-w-0">
+                                    <dt
+                                        class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                    >
+                                        Subjects
+                                    </dt>
+                                    <dd class="mt-0.5 text-sm font-medium">
+                                        {{
+                                            selectedSubjects.length > 0
+                                                ? selectedSubjects.join(', ')
+                                                : 'All subjects'
+                                        }}
+                                    </dd>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-3 py-3">
+                                <Clock
+                                    class="mt-0.5 h-4 w-4 shrink-0 text-brand"
+                                />
+                                <div class="min-w-0">
+                                    <dt
+                                        class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                    >
+                                        Daily plan
+                                    </dt>
+                                    <dd class="mt-0.5 text-sm font-medium">
+                                        {{ levelLabel(level) }} ·
+                                        {{ timeLabel(dailyMinutes) }}
+                                        {{ dailyMinutes }} min a day
+                                    </dd>
+                                </div>
+                            </div>
+                        </dl>
+
+                        <p class="mt-3 text-xs text-muted-foreground">
+                            You can change this later in Study.
+                        </p>
+
+                        <div class="mt-5">
+                            <HoldToConfirmButton
+                                label="Hold to start studying"
+                                holding-label="Keep holding…"
+                                :disabled="submitting"
+                                @confirm="finish"
+                            />
+                        </div>
+                    </div>
+
+                    <p
+                        v-if="error"
+                        class="mt-3 text-xs font-semibold text-destructive"
+                        role="alert"
+                    >
+                        {{ error }}
+                    </p>
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div
+                class="flex items-center justify-between gap-2 border-t border-border/60 px-5 py-4 sm:px-7"
+            >
+                <button
+                    type="button"
+                    class="inline-flex min-h-11 cursor-pointer items-center rounded-full px-4 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                    :disabled="stepIndex === 0 || submitting"
+                    @click="back"
+                >
+                    Back
+                </button>
+                <button
+                    v-if="!isLastStep"
+                    type="button"
+                    class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
+                    :disabled="!canContinue"
+                    @click="next"
+                >
+                    Continue
+                </button>
+                <span
+                    v-else
+                    class="text-[11px] font-medium text-muted-foreground"
+                >
+                    Press and hold, then let go
+                </span>
+            </div>
+        </div>
+    </div>
+</template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+    .setup-step {
+        animation: setup-step-in 240ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+    }
+}
+
+@keyframes setup-step-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+</style>

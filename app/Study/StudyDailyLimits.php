@@ -5,6 +5,7 @@ namespace App\Study;
 use App\Models\StudyDeck;
 use App\Models\StudyReviewLog;
 use App\Models\User;
+use App\Support\StudyPreferences;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -76,10 +77,16 @@ class StudyDailyLimits
         }
 
         $result = [];
+        $userNewCardCap = StudyPreferences::for($user)->dailyMinutes();
 
         foreach ($decks as $deck) {
             $deckId = (int) $deck->id;
             $newLimit = max(0, (int) ($deck->new_cards_per_day ?? config('study.daily.new_cards')));
+
+            if ($userNewCardCap !== null) {
+                $newLimit = min($newLimit, $userNewCardCap);
+            }
+
             $reviewLimit = max(0, (int) ($deck->reviews_per_day ?? config('study.daily.reviews')));
             $introducedCount = count($introduced[$deckId] ?? []);
             $reviewedCount = count($reviewed[$deckId] ?? []);

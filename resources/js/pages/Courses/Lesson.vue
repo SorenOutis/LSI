@@ -26,6 +26,7 @@ import LessonReadingCompleteModal from '@/components/lesson/LessonReadingComplet
 import LessonReadingProgress from '@/components/lesson/LessonReadingProgress.vue';
 import LessonTopicStepper from '@/components/lesson/LessonTopicStepper.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import PathHero from '@/components/study/PathHero.vue';
 import { extractLessonOutline } from '@/lib/lessonOutline';
 import { applyActiveTopic, groupContentIntoTopics } from '@/lib/lessonTopics';
 import type { LessonTopic } from '@/lib/lessonTopics';
@@ -1208,13 +1209,11 @@ watch(showResult, (val) => {
                             </div>
 
                             <!-- ─── Lesson Header ─── -->
-                            <div>
-                                <div
-                                    class="flex flex-wrap items-start justify-between gap-4"
-                                >
-                                    <div class="flex-1">
+                            <PathHero>
+                                <template #left>
+                                    <div class="space-y-2">
                                         <h1
-                                            class="text-3xl font-semibold tracking-tight sm:text-4xl"
+                                            class="text-3xl font-extrabold tracking-tight sm:text-4xl"
                                         >
                                             {{ lesson.title }}
                                         </h1>
@@ -1277,8 +1276,17 @@ watch(showResult, (val) => {
                                             </template>
                                         </p>
                                     </div>
-                                </div>
-                            </div>
+                                </template>
+                                <template #right>
+                                    <div
+                                        class="flex h-full min-h-[12rem] items-center justify-center"
+                                    >
+                                        <BookOpen
+                                            class="h-16 w-16 text-primary/40"
+                                        />
+                                    </div>
+                                </template>
+                            </PathHero>
 
                             <!-- In this lesson (narrow screens) -->
                             <LessonOutline

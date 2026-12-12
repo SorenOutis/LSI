@@ -45,6 +45,10 @@
     */
     --color-brand: #d97757;
 
+    /* Soft/accent stops for the Study path hero. Peach in light mode. */
+    --color-brand-soft: #fbeee7;
+    --color-brand-strong: #c05a38;
+
     --color-sidebar: #faf7f2;
     --color-sidebar-foreground: #1a1a1e;
     --color-sidebar-primary: #1a1a1e;
@@ -113,6 +117,8 @@
    ════════════════════════════════════════════════════ */
 .dark {
     --color-background: #1a1410;
+    --color-brand-soft: #2a1d18;
+    --color-brand-strong: #f0a184;
     --color-foreground: #f5f0eb;
 
     --color-card: #221c18;
@@ -2120,7 +2126,8 @@ html[data-low-end] *:not(
     .animate-spin,
     .animate-spin *,
     [class*='animate-spin'],
-    [class*='animate-spin'] *
+    [class*='animate-spin'] *,
+    [data-hold-fill]
 ) {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

@@ -16,6 +16,7 @@ import { computed, onMounted, ref } from 'vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
 import StudentV2WelcomeModal from '@/components/onboarding/StudentV2WelcomeModal.vue';
 import OnboardingTour from '@/components/OnboardingTour.vue';
+import StudySetupFlow from '@/components/study/StudySetupFlow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import {
     getTourStatus,
@@ -90,6 +91,13 @@ interface ForecastDay {
     count: number;
 }
 
+interface SetupPrefs {
+    goals: string[];
+    subjects: string[];
+    level: string | null;
+    daily_minutes: number | null;
+}
+
 interface StudyCategory {
     id: number;
     name: string;
@@ -115,6 +123,7 @@ const props = withDefaults(
         };
         streak?: number;
         certificates_count?: number;
+        setup?: { needed: boolean; prefs: SetupPrefs | null };
     }>(),
     {
         resume: null,
@@ -125,6 +134,7 @@ const props = withDefaults(
         mastery: () => ({ total: 0, seen: 0, mastered: 0, percent: 0 }),
         streak: 0,
         certificates_count: 0,
+        setup: () => ({ needed: false, prefs: null }),
     },
 );
 
@@ -171,9 +181,13 @@ const studyWelcomeReplayInit =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('welcome') === 'replay';
 
+const setupNeededInit = props.setup?.needed ?? false;
+const setupOpen = ref(false);
+
 const studyWelcomePending = ref(
     typeof window !== 'undefined' &&
         !tourReplayInit &&
+        !setupNeededInit &&
         (studyWelcomeReplayInit ||
             getTourStatus(
                 'study-welcome',
@@ -197,8 +211,44 @@ const replayStudyTour = (): void => {
     studyTourRef.value?.begin();
 };
 
+const planSummary = computed((): string => {
+    const prefs = props.setup?.prefs;
+
+    if (!prefs) {
+        return '';
+    }
+
+    const subjects =
+        prefs.subjects.length > 0 ? prefs.subjects.join(', ') : 'All subjects';
+    const minutes = prefs.daily_minutes
+        ? `${prefs.daily_minutes} min a day`
+        : '';
+
+    return [subjects, minutes].filter(Boolean).join(' \u00b7 ');
+});
+
+const openSetup = (): void => {
+    setupOpen.value = true;
+};
+
+const onSetupFinished = (): void => {
+    setupOpen.value = false;
+    // The setup already covers what the welcome showcase says, so retire it.
+    setTourStatus(
+        'study-welcome',
+        'done',
+        page.props.auth.user?.public_id ?? '',
+    );
+};
+
 onMounted(() => {
     if (typeof window === 'undefined') return;
+
+    if (setupNeededInit) {
+        setupOpen.value = true;
+
+        return;
+    }
 
     if (tourReplayInit) {
         const params = new URLSearchParams(window.location.search);
@@ -463,6 +513,15 @@ const courseInitials = (name: string): string =>
                                     How it works
                                 </button>
                                 <button
+                                    type="button"
+                                    data-testid="study-plan-setup"
+                                    class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:text-xs"
+                                    @click="openSetup"
+                                >
+                                    <Sparkles class="h-3.5 w-3.5" />
+                                    Plan
+                                </button>
+                                <button
                                     v-if="hasDecks || props.courses.length > 0"
                                     type="button"
                                     data-testid="study-replay-tour"
@@ -476,6 +535,25 @@ const courseInitials = (name: string): string =>
                         </div>
                     </div>
                 </header>
+
+                <p
+                    v-if="planSummary"
+                    class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-muted-foreground"
+                >
+                    <span
+                        class="whitespace-nowrap rounded-full bg-brand/10 px-2.5 py-0.5 font-semibold text-brand"
+                    >
+                        Your plan
+                    </span>
+                    <span class="whitespace-nowrap">{{ planSummary }}</span>
+                    <button
+                        type="button"
+                        class="whitespace-nowrap cursor-pointer underline decoration-border underline-offset-2 hover:text-foreground"
+                        @click="openSetup"
+                    >
+                        Change
+                    </button>
+                </p>
 
                 <!-- Hero Stage: Continue Learning Path + Today's Spaced Recall -->
                 <section
@@ -1076,6 +1154,14 @@ const courseInitials = (name: string): string =>
                 </section>
             </div>
         </div>
+
+        <StudySetupFlow
+            :open="setupOpen"
+            :subjects="props.subjects"
+            :prefs="props.setup?.prefs ?? null"
+            @finish="onSetupFinished"
+            @skip="onSetupFinished"
+        />
 
         <StudentV2WelcomeModal
             mode="study"

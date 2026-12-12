@@ -58,6 +58,7 @@ use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StudyCertificateController;
 use App\Http\Controllers\StudyController;
 use App\Http\Controllers\StudyPracticeController;
+use App\Http\Controllers\StudySetupController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\TermsController;
 use App\Http\Controllers\UserFollowController;
@@ -466,6 +467,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::get('study', [StudyController::class, 'index'])
         ->middleware('student.page:study')
         ->name('study.index');
+    Route::post('study/setup', [StudySetupController::class, 'store'])
+        ->middleware(['student.page:study', 'throttle:30,1'])
+        ->name('study.setup.store');
     Route::get('study/certificates', [StudyCertificateController::class, 'index'])
         ->middleware('student.page:study')
         ->name('study.certificates');

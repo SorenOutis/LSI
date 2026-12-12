@@ -424,3 +424,18 @@ it('reports accurate courseProgress and serializes legacy question prompts on th
             ->where('quiz.questions.0.text', 'Legacy seeded prompt?')
             ->where('quiz.questions.0.question', 'Legacy seeded prompt?'));
 });
+
+it('exposes nextLesson, totalMinutes and lessonCount on the course page', function () {
+    $course = courseFixture();
+    lessonFixture($course, ['title' => 'First Topic', 'estimated_minutes' => 12]);
+    lessonFixture($course, ['title' => 'Second Topic', 'estimated_minutes' => 8]);
+    $this->student->courses()->attach($course->id);
+
+    $this->get(route('courses.show', $course))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Courses/Show')
+            ->where('course.totalMinutes', 20)
+            ->where('course.lessonCount', 2)
+            ->where('course.nextLesson.title', 'First Topic'));
+});

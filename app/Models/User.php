@@ -289,6 +289,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
             'profile_show_achievements' => 'boolean',
             'banned_at' => 'datetime',
             'onboarding_tours' => 'array',
+            'study_preferences' => 'array',
         ];
     }
 

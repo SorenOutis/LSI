@@ -23,6 +23,7 @@ use App\Study\StudyPracticeService;
 use App\Study\StudySessionService;
 use App\Study\StudyXpService;
 use App\Support\StudentPageRegistry;
+use App\Support\StudyPreferences;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
@@ -59,6 +60,10 @@ class StudyController extends Controller
         $search = trim((string) $request->query('search', ''));
         $subject = trim((string) $request->query('subject', ''));
         $category = trim((string) $request->query('category', ''));
+
+        $preferences = StudyPreferences::for($user);
+        $preferredSubjects = $preferences->subjects();
+        $setupNeeded = ! isset($user->onboardingTours()['study-setup']);
 
         $base = StudyDeck::query()
             ->published()
@@ -115,6 +120,7 @@ class StudyController extends Controller
                         ->where('name', 'like', '%'.$search.'%')),
             ))
             ->when($subject !== '', fn (Builder $query) => $query->where('subject', $subject))
+            ->when($subject === '' && $preferredSubjects !== [], fn (Builder $query) => $query->whereIn('subject', $preferredSubjects))
             ->when($category !== '', fn (Builder $query) => $query->whereHas(
                 'category',
                 fn (Builder $categoryQuery) => $categoryQuery
@@ -202,6 +208,10 @@ class StudyController extends Controller
             'mastery' => $this->mastery($deckIds, $user),
             'streak' => $this->streak($user, $now),
             'certificates_count' => $certificatesCount,
+            'setup' => [
+                'needed' => $setupNeeded,
+                'prefs' => $preferences->isComplete() ? $preferences->toArray() : null,
+            ],
         ]);
     }
 
