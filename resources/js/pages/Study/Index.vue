@@ -541,14 +541,14 @@ const courseInitials = (name: string): string =>
                     class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-muted-foreground"
                 >
                     <span
-                        class="whitespace-nowrap rounded-full bg-brand/10 px-2.5 py-0.5 font-semibold text-brand"
+                        class="rounded-full bg-brand/10 px-2.5 py-0.5 font-semibold whitespace-nowrap text-brand"
                     >
                         Your plan
                     </span>
                     <span class="whitespace-nowrap">{{ planSummary }}</span>
                     <button
                         type="button"
-                        class="whitespace-nowrap cursor-pointer underline decoration-border underline-offset-2 hover:text-foreground"
+                        class="cursor-pointer whitespace-nowrap underline decoration-border underline-offset-2 hover:text-foreground"
                         @click="openSetup"
                     >
                         Change

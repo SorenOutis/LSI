@@ -2,7 +2,6 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
     ArrowLeft,
-    ArrowRight,
     Award,
     BookOpen,
     CheckCircle2,
@@ -16,10 +15,10 @@ import {
     Sparkles,
 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
-import AppLayout from '@/layouts/AppLayout.vue';
 import PathHero from '@/components/study/PathHero.vue';
 import PathRail from '@/components/study/PathRail.vue';
 import PathSteps from '@/components/study/PathSteps.vue';
+import AppLayout from '@/layouts/AppLayout.vue';
 import { dashboard } from '@/routes';
 import {
     certificates as studyCertificates,
@@ -163,15 +162,6 @@ const lessonCount = computed(
 );
 
 const moduleCount = computed(() => props.modules.length);
-
-const RING_RADIUS = 26;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-
-const ringDashOffset = computed(
-    () =>
-        RING_CIRCUMFERENCE *
-        (1 - Math.min(100, Math.max(0, props.course.progress)) / 100),
-);
 
 const deckMeta = (deck: CourseDeck): string => {
     const parts = [`${deck.cards_count} cards`];

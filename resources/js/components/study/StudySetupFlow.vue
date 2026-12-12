@@ -112,10 +112,6 @@ const canContinue = computed(() => {
     return true;
 });
 
-const progressPercent = computed(
-    () => ((stepIndex.value + 1) / total.value) * 100,
-);
-
 const goalLabel = (value: string): string =>
     GOAL_OPTIONS.find((option) => option.value === value)?.label ?? value;
 

@@ -14,8 +14,8 @@ import {
 } from 'lucide-vue-next';
 import { computed, onMounted, ref } from 'vue';
 import OnboardingTour from '@/components/OnboardingTour.vue';
-import AppLayout from '@/layouts/AppLayout.vue';
 import PathHero from '@/components/study/PathHero.vue';
+import AppLayout from '@/layouts/AppLayout.vue';
 import { resetTourStatus } from '@/lib/onboarding';
 import type { TourStep } from '@/lib/onboarding';
 import { dashboard } from '@/routes';
@@ -474,9 +474,7 @@ onMounted(() => {
                                             v-if="props.deck.estimated_minutes"
                                         >
                                             · ≈
-                                            {{
-                                                props.deck.estimated_minutes
-                                            }}
+                                            {{ props.deck.estimated_minutes }}
                                             min
                                         </template>
                                         <template
