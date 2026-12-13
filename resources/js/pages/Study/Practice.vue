@@ -424,7 +424,7 @@ watch(
 
                 <template v-if="props.results">
                     <section
-                        class="surface-card ui-enter mt-3 p-4 sm:mt-4 sm:p-5"
+                        class="surface-card animate-rise mt-3 p-4 sm:mt-4 sm:p-5"
                     >
                         <div class="flex items-start gap-3">
                             <span
@@ -578,22 +578,32 @@ watch(
                                         {{ item.front }}
                                     </p>
                                     <p
-                                        class="mt-1 text-xs text-muted-foreground"
+                                        class="mt-1 text-xs"
+                                        :class="
+                                            item.is_correct
+                                                ? 'text-muted-foreground'
+                                                : 'text-rose-600 dark:text-rose-400'
+                                        "
                                     >
                                         Your answer:
                                         <span
-                                            class="font-semibold text-foreground"
+                                            class="font-semibold"
+                                            :class="
+                                                item.is_correct
+                                                    ? 'text-foreground'
+                                                    : 'text-rose-700 dark:text-rose-300'
+                                            "
                                         >
                                             {{ item.your_answer }}
                                         </span>
                                     </p>
                                     <p
                                         v-if="!item.is_correct"
-                                        class="mt-0.5 text-xs text-muted-foreground"
+                                        class="mt-0.5 text-xs text-emerald-700 dark:text-emerald-300"
                                     >
                                         Correct answer:
                                         <span
-                                            class="font-semibold text-foreground"
+                                            class="rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold"
                                         >
                                             {{ item.correct_answer }}
                                         </span>
@@ -703,7 +713,8 @@ watch(
                     <div
                         v-if="courseFinish"
                         data-testid="course-finish"
-                        class="ui-enter-1 mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 sm:p-5"
+                        style="animation-delay: 50ms"
+                        class="animate-rise mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 sm:p-5"
                     >
                         <p
                             class="text-[10px] font-bold tracking-widest text-emerald-700 uppercase dark:text-emerald-300"
@@ -726,7 +737,8 @@ watch(
                     </div>
 
                     <div
-                        class="ui-enter-1 mt-5 flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap"
+                        style="animation-delay: 50ms"
+                        class="animate-rise mt-5 flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap"
                     >
                         <Link
                             v-if="resultsNextStep?.kind === 'continue_course'"
@@ -1019,26 +1031,5 @@ watch(
 </template>
 
 <style scoped>
-@media (prefers-reduced-motion: no-preference) {
-    .ui-enter,
-    .ui-enter-1 {
-        animation: practice-enter 260ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
-    }
-
-    .ui-enter-1 {
-        animation-delay: 50ms;
-    }
-}
-
-@keyframes practice-enter {
-    from {
-        opacity: 0;
-        transform: translateY(6px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
+/* Motion tokens (rise) live in `resources/css/app.css`. */
 </style>

@@ -494,7 +494,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
 
                 <template v-if="props.results">
                     <section
-                        class="surface-card ui-enter mt-3 p-4 sm:mt-4 sm:p-5"
+                        class="surface-card animate-rise mt-3 p-4 sm:mt-4 sm:p-5"
                     >
                         <div class="flex items-start gap-3">
                             <span
@@ -760,7 +760,8 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                     <div
                         v-if="courseFinish"
                         data-testid="course-finish"
-                        class="ui-enter-1 mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 sm:p-5"
+                        style="animation-delay: 50ms"
+                        class="animate-rise mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 sm:p-5"
                     >
                         <p
                             class="text-[10px] font-bold tracking-widest text-emerald-700 uppercase dark:text-emerald-300"
@@ -783,7 +784,8 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                     </div>
 
                     <div
-                        class="ui-enter-1 mt-5 flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap"
+                        style="animation-delay: 50ms"
+                        class="animate-rise mt-5 flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap"
                     >
                         <Link
                             v-if="
@@ -851,7 +853,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                                     question, segmentIndex
                                 ) in props.questions"
                                 :key="question.id"
-                                class="check-seg h-1.5 flex-1 rounded-full"
+                                class="animate-seg h-1.5 flex-1 rounded-full"
                                 :class="
                                     segmentIndex < index ||
                                     (segmentIndex === index && feedback)
@@ -890,7 +892,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
 
                     <section
                         :key="current.id"
-                        class="surface-card check-rise mt-4 p-4 sm:p-5"
+                        class="surface-card animate-rise mt-4 p-4 sm:p-5"
                     >
                         <p class="text-base leading-snug font-bold sm:text-lg">
                             {{ current.front }}
@@ -958,7 +960,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
 
                         <div
                             v-if="feedback"
-                            class="check-pop mt-4 rounded-xl border px-4 py-3"
+                            class="animate-pop mt-4 rounded-xl border px-4 py-3"
                             :class="
                                 feedback.correct
                                     ? 'border-emerald-500/40 bg-emerald-500/10'
@@ -1061,53 +1063,5 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
 </template>
 
 <style scoped>
-@media (prefers-reduced-motion: no-preference) {
-    .check-rise {
-        animation: check-rise 220ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
-    }
-
-    .check-pop {
-        animation: check-pop 180ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
-    }
-
-    .check-seg {
-        animation: check-seg 200ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
-    }
-}
-
-@keyframes check-rise {
-    from {
-        opacity: 0;
-        transform: translateY(6px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-@keyframes check-pop {
-    from {
-        opacity: 0;
-        transform: scale(0.98);
-    }
-
-    to {
-        opacity: 1;
-        transform: scale(1);
-    }
-}
-
-@keyframes check-seg {
-    from {
-        opacity: 0;
-        transform: scaleY(0.5);
-    }
-
-    to {
-        opacity: 1;
-        transform: scaleY(1);
-    }
-}
+/* Motion tokens (rise/pop/seg) live in `resources/css/app.css`. */
 </style>

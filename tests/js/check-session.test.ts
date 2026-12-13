@@ -62,7 +62,7 @@ describe('check session helpers', () => {
 describe('check session page', () => {
     it('shows segmented progress and pick-one options', () => {
         expect(checkPage).toContain('Pick one');
-        expect(checkPage).toContain('check-seg');
+        expect(checkPage).toContain('animate-seg');
         expect(checkPage).toContain('data-testid="check-option"');
         expect(checkPage).toContain('role="radiogroup"');
     });

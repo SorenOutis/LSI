@@ -41,7 +41,7 @@ describe('lesson page lead and chips', () => {
 
     it('animates the lead and chips only when motion is allowed', () => {
         expect(lessonPage).toContain('prefers-reduced-motion: no-preference');
-        expect(lessonPage).toContain('lesson-lead-in');
+        expect(lessonPage).toContain('animate-rise');
         expect(lessonPage).toContain('lesson-chip-in');
     });
 });

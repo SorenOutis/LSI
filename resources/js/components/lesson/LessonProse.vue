@@ -372,21 +372,15 @@ watch(
         opacity: 0.45;
     }
 }
-@keyframes lesson-diagram-flow {
-    from {
-        stroke-dashoffset: 100;
-    }
-    to {
-        stroke-dashoffset: 0;
-    }
-}
+/* Diagram pulse/flow use the shared study motion tokens in `app.css`:
+   `flow` (dashoffset) for .ld-flow, pulse below for .ld-step. */
 @media (prefers-reduced-motion: no-preference) {
     :deep(.lesson-diagram-svg .ld-step) {
         animation: lesson-diagram-pulse 2.7s ease-in-out infinite;
     }
     :deep(.lesson-diagram-svg .ld-flow) {
         stroke-dasharray: 100;
-        animation: lesson-diagram-flow 2.7s linear infinite;
+        animation: flow 2.7s linear infinite;
     }
 }
 :deep(.lesson-diagram.is-paused .ld-step),

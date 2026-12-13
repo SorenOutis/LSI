@@ -948,21 +948,5 @@ const nextLessonUrl = computed(() => {
 </template>
 
 <style scoped>
-@media (prefers-reduced-motion: no-preference) {
-    .ui-enter {
-        animation: course-enter 300ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
-    }
-}
-
-@keyframes course-enter {
-    from {
-        opacity: 0;
-        transform: translateY(8px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
+/* Motion tokens (rise) live in `resources/css/app.css`. */
 </style>

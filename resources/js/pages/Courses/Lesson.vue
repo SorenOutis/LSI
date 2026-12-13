@@ -1397,7 +1397,7 @@ watch(showResult, (val) => {
                                         <p
                                             v-if="lessonIntro"
                                             data-testid="lesson-lead"
-                                            class="lesson-lead-in text-base leading-relaxed text-foreground/80 sm:text-lg"
+                                            class="animate-rise text-base leading-relaxed text-foreground/80 sm:text-lg"
                                         >
                                             {{ lessonIntro }}
                                         </p>
@@ -1407,14 +1407,14 @@ watch(showResult, (val) => {
                                         >
                                             <span
                                                 v-if="readingSource"
-                                                class="lesson-chip-in inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                                                class="lesson-chip-in animate-rise inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground"
                                             >
                                                 <Clock class="h-3.5 w-3.5" />
                                                 {{ readingTime }}
                                             </span>
                                             <span
                                                 v-if="sectionCount > 0"
-                                                class="lesson-chip-in inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                                                class="lesson-chip-in animate-rise inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground"
                                             >
                                                 <FileText class="h-3.5 w-3.5" />
                                                 {{ sectionCount }}
@@ -1426,7 +1426,7 @@ watch(showResult, (val) => {
                                             </span>
                                             <span
                                                 v-if="totalQuestions > 0"
-                                                class="lesson-chip-in inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                                                class="lesson-chip-in animate-rise inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground"
                                             >
                                                 <Sparkles class="h-3.5 w-3.5" />
                                                 {{ totalQuestions }}
@@ -2824,45 +2824,15 @@ watch(showResult, (val) => {
 </template>
 
 <style scoped>
+/* Lead/chip entrances use the shared `rise` token in `app.css`; the chip
+   delays below only add the stagger. */
 @media (prefers-reduced-motion: no-preference) {
-    .lesson-lead-in {
-        animation: lesson-lead-in 320ms cubic-bezier(0.23, 1, 0.32, 1) both;
-    }
-
-    .lesson-chip-in {
-        animation: lesson-chip-in 320ms cubic-bezier(0.23, 1, 0.32, 1) both;
-    }
-
     .lesson-chip-in:nth-child(2) {
         animation-delay: 60ms;
     }
 
     .lesson-chip-in:nth-child(3) {
         animation-delay: 120ms;
-    }
-}
-
-@keyframes lesson-lead-in {
-    from {
-        opacity: 0;
-        transform: translateY(6px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-@keyframes lesson-chip-in {
-    from {
-        opacity: 0;
-        transform: translateY(4px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
     }
 }
 </style>
