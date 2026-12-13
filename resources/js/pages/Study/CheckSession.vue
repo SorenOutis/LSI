@@ -19,7 +19,6 @@ import type { StudyXpSummary } from '@/components/study/StudyXpSummaryModal.vue'
 import StudyXpSummaryModal from '@/components/study/StudyXpSummaryModal.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import {
-    CHECK_HINT_COST_XP,
     checkVerdict,
     formatCheckDuration,
     streakTail,
@@ -932,7 +931,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                                 @click="useHintBeforeCheck"
                             >
                                 <Lightbulb class="h-4 w-4 text-amber-500" />
-                                Hint −{{ CHECK_HINT_COST_XP }} XP
+                                Hint
                             </button>
                             <button
                                 type="button"

@@ -17,8 +17,6 @@ export interface CheckPick {
     explanation: string | null;
 }
 
-export const CHECK_HINT_COST_XP = 10;
-
 /** One random wrong option to strike, excluding picked and struck options. */
 export const pickHintOption = (
     correctIndex: number,

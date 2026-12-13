@@ -74,7 +74,11 @@ describe('check session page', () => {
     });
 
     it('offers a hint that strikes one wrong option', () => {
-        expect(checkPage).toContain('Hint −');
+        expect(checkPage).toContain('Hint');
+        // The server deducts no XP for a hint, so the label must not claim a cost.
+        expect(checkPage).not.toContain('Hint −');
+        expect(checkPage).not.toContain('Hint -');
+        expect(checkPage).not.toContain('CHECK_HINT_COST_XP');
         expect(checkPage).toContain('studyPracticeHint');
         expect(checkPage).toContain('data-testid="check-hint"');
     });
