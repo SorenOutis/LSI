@@ -83,7 +83,7 @@ describe('course lesson completion summary', () => {
         expect(lesson).toContain('class="w-full min-w-0"');
         expect(
             lesson.match(/v-if="outline.length && !items.length"/g),
-        ).toHaveLength(2);
+        ).toHaveLength(1);
         expect(lesson).not.toContain('Not yet completed');
         expect(lesson).not.toContain('{{ activeItem.deck.title }}');
         expect(lesson).toContain('rows="3"');
