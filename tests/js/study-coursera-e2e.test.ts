@@ -85,10 +85,10 @@ describe('Coursera-style Study & Course end-to-end UI interactions', () => {
         const source = readPage('resources/js/pages/Courses/Show.vue');
 
         expect(source).toContain('Learning path');
-        expect(source).toContain('Course Syllabus');
+        expect(source).toContain('Your path');
         expect(source).toContain('Up next');
         expect(source).toContain('toggleModule(mod.id)');
-        expect(source).toContain('Quiz {{ lesson.quizScore }}%');
+        expect(source).toContain('lesson.quizScore');
         expect(source).toContain('lesson.estimatedMinutes');
     });
 

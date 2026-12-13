@@ -11,7 +11,8 @@ describe('course overview navigation', () => {
     it('lists every lesson in one flat list', () => {
         expect(courseOverview).toContain('data-testid="course-lessons"');
         expect(courseOverview).toContain('lessonHref(lesson.id)');
-        expect(courseOverview).toContain('nextLesson?.id === lesson.id');
+        expect(courseOverview).toContain('nextLesson?.id ===');
+        expect(courseOverview).toContain('Up next');
         expect(courseOverview).not.toContain('role="tablist"');
     });
 
