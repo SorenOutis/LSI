@@ -172,7 +172,7 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     ['Which object provides a stable virtual IP for a set of pods?', 'A Service.'],
                     ['What does a readiness probe control?', 'Whether a pod receives traffic from a Service.'],
                     ['What is the difference between a Deployment and a StatefulSet?', 'Deployments manage interchangeable pods; StatefulSets provide stable identity and ordering for stateful workloads.'],
-                    ['Why back up etcd?', 'It stores cluster state; losing it can make the cluster unrecoverable.'],
+                    ['Why back up etcd?', 'It stores cluster state; losing it can make the cluster unrecoverable, so etcd snapshots are backed up and tested with regular restore drills.'],
                 ],
                 mcq: [
                     'front' => 'Which Kubernetes object provides a stable virtual IP for pods?',

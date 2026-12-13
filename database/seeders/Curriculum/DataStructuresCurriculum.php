@@ -258,7 +258,7 @@ class DataStructuresCurriculum extends CourseCurriculum
                 takeaways: ['Hash tables optimize membership and key lookup.', 'Worst-case performance degrades under adversarial collisions.', 'Range queries usually need a tree or sorted structure instead.'],
                 basicPairs: [
                     ['What is a hash collision?', 'Two different keys mapping to the same bucket or slot.'],
-                    ['What is load factor?', 'The number of stored entries divided by the number of buckets.'],
+                    ['What is load factor?', 'The number of stored entries divided by the number of buckets; keeping it bounded keeps average lookup and insertion close to constant time.'],
                     ['Why is resizing amortized O(1)?', 'Rehashing costs O(n), but it happens rarely enough that the total across insertions is linear.'],
                     ['When should a hash map not be used?', 'When ordered iteration or range queries are required.'],
                 ],
@@ -345,9 +345,9 @@ class DataStructuresCurriculum extends CourseCurriculum
                 objectives: ['Explain tree terminology and representations', 'Implement preorder, inorder, postorder, and level-order traversal', 'Choose iterative or recursive traversal by constraints'],
                 takeaways: ['Inorder traversal of a BST is sorted.', 'Postorder is useful when children must be processed first.', 'BFS uses a queue and explores by level.'],
                 basicPairs: [
-                    ['Which traversal visits a binary search tree in sorted order?', 'Inorder traversal.'],
+                    ['Which traversal visits a binary search tree in sorted order?', 'Inorder traversal: left subtree, node, then right subtree, which visits a BST in sorted order.'],
                     ['Which traversal processes children before the parent?', 'Postorder traversal.'],
-                    ['What data structure drives level-order traversal?', 'A queue.'],
+                    ['What data structure drives level-order traversal?', 'A queue, holding nodes level by level.'],
                     ['What is the height of a tree?', 'The number of edges on the longest path from the root to a leaf.'],
                 ],
                 mcq: [
@@ -389,10 +389,10 @@ class DataStructuresCurriculum extends CourseCurriculum
                 objectives: ['Implement BST search, insertion, and deletion', 'Explain why balancing guarantees logarithmic height', 'Use heaps for priority and top-k problems'],
                 takeaways: ['Sorted insertion can degenerate a naive BST.', 'Balanced trees guarantee O(log n) operations.', 'A heap is not fully sorted; only the root is guaranteed.'],
                 basicPairs: [
-                    ['What is the worst-case search cost in an unbalanced BST?', 'O(n), when the tree becomes a chain.'],
-                    ['What does a min-heap guarantee?', 'The minimum element is at the root; children are not globally sorted.'],
+                    ['What is the worst-case search cost in an unbalanced BST?', 'O(n), when the tree becomes a chain, because each search may visit every node on the path.'],
+                    ['What does a min-heap guarantee?', 'The minimum element is at the root; children are not globally sorted, and only parent-child order is guaranteed.'],
                     ['What is the cost of heap push and pop?', 'O(log n).'],
-                    ['Which tree structure is common for database indexes?', 'B-trees or B+ trees, which keep many keys per node to reduce I/O.'],
+                    ['Which tree structure is common for database indexes?', 'B-trees or B+ trees, which keep many keys per node to reduce I/O and keep lookups shallow.'],
                 ],
                 mcq: [
                     'front' => 'What does a min-heap guarantee?',

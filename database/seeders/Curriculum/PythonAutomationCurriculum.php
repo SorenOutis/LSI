@@ -348,7 +348,7 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     ['Why does Python cache imported modules?', 'To avoid re-executing module code; subsequent imports reuse the object in sys.modules.'],
                     ['What does the main guard prevent?', 'Running script-only code when the module is imported as a library.'],
                     ['How do you avoid circular imports?', 'Move shared contracts to a lower-level module, separate domain logic from I/O, and import inside functions only as a last resort.'],
-                    ['Why keep __init__.py small?', 'It avoids heavy import side effects and makes the package\'s public API explicit.'],
+                    ['Why keep __init__.py small?', 'It avoids heavy import side effects and makes the package\'s public API explicit, so importing the package stays cheap and predictable.'],
                 ],
                 mcq: [
                     'front' => 'What does the main guard prevent?',
