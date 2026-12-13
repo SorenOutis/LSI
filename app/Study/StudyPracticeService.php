@@ -562,10 +562,6 @@ class StudyPracticeService
                 return false;
             }
 
-            if (isset($response[self::OPTIONS_VERSION_KEY]) && (int) $response[self::OPTIONS_VERSION_KEY] === self::OPTIONS_VERSION) {
-                return false;
-            }
-
             return $this->itemOptionsNeedRebuild($item);
         });
 
@@ -587,12 +583,17 @@ class StudyPracticeService
 
             $response = is_array($item->response) ? $item->response : [];
 
+            // Stamp the version even when no options can be built (a Basic
+            // card with no usable distractors, or an authored card with too
+            // few choices). Without the stamp, the item looks stale again
+            // and every load retries a rebuild that cannot succeed.
+            $response[self::OPTIONS_VERSION_KEY] = self::OPTIONS_VERSION;
+
             if ($card->type === StudyCardType::Basic && $allDeckCards !== null) {
                 $generated = $this->buildGeneratedOptions($card, $allDeckCards);
 
                 if ($generated !== []) {
                     $response['generated_options'] = $generated;
-                    $response[self::OPTIONS_VERSION_KEY] = self::OPTIONS_VERSION;
                     unset($response['display_options']);
                 }
             } elseif ($card->type === StudyCardType::MultipleChoice) {
@@ -600,7 +601,6 @@ class StudyPracticeService
 
                 if ($display !== []) {
                     $response['display_options'] = $display;
-                    $response[self::OPTIONS_VERSION_KEY] = self::OPTIONS_VERSION;
                     unset($response['generated_options']);
                 }
             }

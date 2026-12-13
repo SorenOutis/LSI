@@ -810,3 +810,44 @@ it('keeps the shown order stable after one rebuild of an authored question', fun
         ->and($item->refresh()->response['display_options'] ?? [])
         ->toBe($savedAfterFirstView['display_options'] ?? []);
 });
+
+it('stamps the version once on a stale item that cannot build options', function () {
+    $deck = practiceDeck();
+
+    // A lone Basic card has no other answer to use as a wrong choice, so
+    // a rebuild can never build options for it. The item must still be
+    // stamped once, so later loads do not retry the rebuild each time.
+    $card = practiceCard($deck, StudyCardType::Basic, [
+        'front' => 'What is the only answer in this deck?',
+        'back' => 'The only answer.',
+    ]);
+
+    $now = CarbonImmutable::now();
+    $service = app(StudyPracticeService::class);
+
+    $session = StudySession::factory()->create([
+        'user_id' => $this->student->id,
+        'study_deck_id' => $deck->id,
+        'mode' => StudySession::MODE_PRACTICE,
+        'status' => StudySession::STATUS_ACTIVE,
+        'started_at' => $now,
+        'expires_at' => $now->addHours(24),
+    ]);
+    $item = StudySessionItem::factory()->create([
+        'study_session_id' => $session->id,
+        'study_card_id' => $card->id,
+        'position' => 0,
+        'response' => null,
+    ]);
+
+    $service->questions($session->refresh());
+    $savedAfterFirstView = $item->refresh()->response ?? [];
+
+    expect($savedAfterFirstView['options_version'] ?? null)->toBe(2)
+        ->and($savedAfterFirstView['generated_options'] ?? null)->toBeNull();
+
+    // A later load must not rewrite the item again.
+    $service->questions($session->refresh());
+
+    expect($item->refresh()->response)->toBe($savedAfterFirstView);
+});
