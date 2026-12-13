@@ -1,49 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0b1220"/>
-      <stop offset="1" stop-color="#111c31"/>
-    </linearGradient>
-    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-      <path d="M0,0 L6,3 L0,6 Z" fill="#f472b6" fill-opacity="0.8"/>
-    </marker>
-  </defs>
-  <rect width="960" height="540" fill="url(#bg)"/>
-  <circle cx="900" cy="40" r="180" fill="#f472b6" fill-opacity="0.06"/>
-  <rect x="48" y="42" width="252" height="26" rx="13" fill="#f472b6" fill-opacity="0.12" stroke="#f472b6" stroke-opacity="0.35"/>
-  <text x="64" y="60" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" letter-spacing="1.6" fill="#f472b6">LSI · WEB</text>
-  <text x="48" y="124" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="36" font-weight="700" fill="#f8fafc">XSS, CSRF, Injection, and Browser</text>
-  <text x="48" y="166" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="36" font-weight="700" fill="#f8fafc">Security Controls</text>
-  <text x="48" y="206" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" fill="#94a3b8">LSI certification track · lesson diagram</text>
-  <line x1="48" y1="232" x2="912" y2="232" stroke="#334155" stroke-opacity="0.7"/>
-    <g>
-    <rect x="48" y="276" width="200" height="146" rx="16" fill="#172033" stroke="#f472b6" stroke-opacity="0.45"/>
-    <circle cx="80" cy="308" r="14" fill="#f472b6" fill-opacity="0.16" stroke="#f472b6" stroke-opacity="0.6"/>
-    <text x="80" y="313" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#f472b6">1</text>
-    <text x="70" y="350" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" fill="#e2e8f0">XSS</text>
-  </g>
-  <g>
-    <rect x="278" y="276" width="200" height="146" rx="16" fill="#172033" stroke="#f472b6" stroke-opacity="0.45"/>
-    <circle cx="310" cy="308" r="14" fill="#f472b6" fill-opacity="0.16" stroke="#f472b6" stroke-opacity="0.6"/>
-    <text x="310" y="313" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#f472b6">2</text>
-    <text x="300" y="350" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" fill="#e2e8f0">CSRF</text>
-  </g>
-  <g>
-    <rect x="508" y="276" width="200" height="146" rx="16" fill="#172033" stroke="#f472b6" stroke-opacity="0.45"/>
-    <circle cx="540" cy="308" r="14" fill="#f472b6" fill-opacity="0.16" stroke="#f472b6" stroke-opacity="0.6"/>
-    <text x="540" y="313" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#f472b6">3</text>
-    <text x="530" y="350" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" fill="#e2e8f0">CSP &amp; headers</text>
-  </g>
-  <g>
-    <rect x="738" y="276" width="200" height="146" rx="16" fill="#172033" stroke="#f472b6" stroke-opacity="0.45"/>
-    <circle cx="770" cy="308" r="14" fill="#f472b6" fill-opacity="0.16" stroke="#f472b6" stroke-opacity="0.6"/>
-    <text x="770" y="313" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#f472b6">4</text>
-    <text x="760" y="350" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" fill="#e2e8f0">Cookies</text>
-  </g>
-  <line x1="252" y1="349" x2="274" y2="349" stroke="#f472b6" stroke-opacity="0.55" stroke-width="2" marker-end="url(#arrow)"/>
-  <line x1="482" y1="349" x2="504" y2="349" stroke="#f472b6" stroke-opacity="0.55" stroke-width="2" marker-end="url(#arrow)"/>
-  <line x1="712" y1="349" x2="734" y2="349" stroke="#f472b6" stroke-opacity="0.55" stroke-width="2" marker-end="url(#arrow)"/>
-  <line x1="48" y1="474" x2="912" y2="474" stroke="#334155" stroke-opacity="0.7"/>
-  <text x="48" y="502" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12" fill="#94a3b8">Learning Systems Institute</text>
-  <text x="912" y="502" text-anchor="end" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12" fill="#94a3b8">Wave 1 · Certification Curriculum</text>
+<rect width="960" height="540" fill="#ffffff"/>
+<rect x="48" y="52" width="864" height="172" rx="24" fill="#f5e6df"/>
+<text x="72" y="96" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2" fill="#d97757">WEB</text>
+<text x="72" y="150" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="40" font-weight="700" fill="#1c1917">XSS, CSRF, Injection, and Browser Security</text>
+<text x="72" y="200" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="40" font-weight="700" fill="#1c1917">Controls</text>
+<text x="72" y="232" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="17" fill="#78716c">Output encoding and browser isolation contain injected content.</text>
+<line x1="150" y1="330" x2="810" y2="330" stroke="#e7e5e4" stroke-width="3"/>
+<line x1="150" y1="330" x2="810" y2="330" stroke="#d97757" stroke-width="3" stroke-linecap="round" class="ld-flow"/>
+<circle cx="150" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:0.00s"/>
+<text x="150" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">1</text>
+<text x="150" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.00s">XSS</text>
+<circle cx="370" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:0.45s"/>
+<text x="370" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">2</text>
+<text x="370" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.45s">CSRF</text>
+<circle cx="590" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:0.90s"/>
+<text x="590" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">3</text>
+<text x="590" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.90s">CSP &amp; headers</text>
+<circle cx="810" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:1.35s"/>
+<text x="810" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">4</text>
+<text x="810" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:1.35s">Cookies</text>
+<line x1="72" y1="492" x2="888" y2="492" stroke="#e7e5e4"/>
+<text x="72" y="518" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#78716c">Learning Systems Institute</text>
 </svg>

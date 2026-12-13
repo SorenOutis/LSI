@@ -70,6 +70,12 @@ class CourseController extends Controller
 
         $lockedLessonIds = $this->lockedLessonIds($course, $user, $allProgress);
 
+        // Real, ordered lesson list for the course page: next lesson and
+        // total minutes are derived from it (no invented data).
+        $allLessons = $course->modules->flatMap(fn ($module) => $module->lessons)->values();
+        $totalMinutes = (int) $allLessons->sum(fn ($lesson) => (int) ($lesson->estimated_minutes ?? 0));
+        $nextLessonModel = $allLessons->first(fn ($lesson) => ! (bool) ($allProgress->get($lesson->id)?->completed ?? false));
+
         // Build progress for each lesson
         $modules = $course->modules->map(function ($module) use ($allProgress, $lockedLessonIds) {
             return [
@@ -154,6 +160,17 @@ class CourseController extends Controller
                 'certificateStatus' => $certificateStatus,
                 'certificateId' => $certificateId !== null ? (int) $certificateId : null,
                 'enforceSequence' => $course->enforcesSequence(),
+                'totalMinutes' => $totalMinutes,
+                'lessonCount' => $totalLessons,
+                'nextLesson' => $nextLessonModel !== null ? [
+                    'id' => (int) $nextLessonModel->id,
+                    'uuid' => (string) $nextLessonModel->uuid,
+                    'title' => (string) $nextLessonModel->title,
+                    'url' => route('courses.lesson', [
+                        'course' => $course,
+                        'lesson' => $nextLessonModel,
+                    ]),
+                ] : null,
             ],
             'modules' => $modules,
             'decks' => $decks,

@@ -19,6 +19,7 @@ class OnboardingController extends Controller
     private const ALLOWED_TOURS = [
         'welcome-v2',
         'study-welcome',
+        'study-setup',
         'dashboard',
         'study',
         'study-deck',

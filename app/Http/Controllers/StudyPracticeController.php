@@ -11,6 +11,7 @@ use App\Study\StudyDeckPath;
 use App\Study\StudyPracticeService;
 use App\Study\StudyXpService;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -67,7 +68,7 @@ class StudyPracticeController extends Controller
             return redirect()->route('study.show', ['deck' => $session->study_deck_id, 'expired' => 1]);
         }
 
-        $session->loadMissing('deck:id,title,slug,practice_xp,explain_with_echo');
+        $session->loadMissing('deck:id,title,slug,practice_xp,explain_with_echo,source_lesson_id');
 
         $results = $session->isComplete() ? $this->practice->results($session, $request->user()) : null;
 
@@ -92,7 +93,16 @@ class StudyPracticeController extends Controller
             }
         }
 
-        return Inertia::render('Study/Practice', [
+        $questions = $session->isComplete() ? [] : $this->practice->questions($session);
+        $isCourseTest = $session->study_deck_id !== null
+            && $session->deck !== null
+            && $this->isCourseTest($session->deck);
+
+        if ($isCourseTest && ! $session->isComplete() && ! $this->practice->isChoiceOnly($session)) {
+            $isCourseTest = false;
+        }
+
+        return Inertia::render($isCourseTest ? 'Study/CheckSession' : 'Study/Practice', [
             'session' => [
                 'id' => $session->id,
                 'status' => $session->status,
@@ -103,9 +113,62 @@ class StudyPracticeController extends Controller
                 'total' => $session->cards_total,
                 'explain_with_echo' => (bool) $session->deck?->explain_with_echo,
             ],
-            'questions' => $session->isComplete() ? [] : $this->practice->questions($session),
+            'questions' => $session->isComplete() ? [] : $questions,
             'results' => $results,
         ]);
+    }
+
+    /**
+     * Check one pick without submitting the attempt. Choice questions only:
+     * the response says if the pick is right and which option is right.
+     */
+    public function check(Request $request, StudySession $session): JsonResponse
+    {
+        $this->ensurePracticeBelongsTo($session, $request->user());
+
+        abort_if($session->isComplete(), 422, 'This check is already finished.');
+
+        $validated = $request->validate([
+            'item_id' => ['required', 'integer'],
+            'picked' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $feedback = $this->practice->checkAnswer(
+            $session,
+            (int) $validated['item_id'],
+            (int) $validated['picked'],
+        );
+
+        abort_if($feedback === null, 422, 'This question cannot be checked this way.');
+
+        return response()->json($feedback);
+    }
+
+    /**
+     * One wrong option to strike for a hint. The student still has to pick
+     * and check, so a hint never reveals the answer by itself.
+     */
+    public function hint(Request $request, StudySession $session): JsonResponse
+    {
+        $this->ensurePracticeBelongsTo($session, $request->user());
+
+        abort_if($session->isComplete(), 422, 'This check is already finished.');
+
+        $validated = $request->validate([
+            'item_id' => ['required', 'integer'],
+            'excluded' => ['nullable', 'array'],
+            'excluded.*' => ['integer', 'min:0'],
+        ]);
+
+        $index = $this->practice->hintOption(
+            $session,
+            (int) $validated['item_id'],
+            array_map('intval', $validated['excluded'] ?? []),
+        );
+
+        abort_if($index === null, 422, 'No hint is available for this question.');
+
+        return response()->json(['strike_index' => $index]);
     }
 
     public function submit(Request $request, StudySession $session): RedirectResponse

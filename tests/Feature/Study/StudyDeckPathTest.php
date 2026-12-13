@@ -340,7 +340,7 @@ it('suggests continuing the course after practice for lesson decks', function ()
     $this->get(route('study.practice.show', $session))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Study/Practice')
+            ->component('Study/CheckSession')
             ->where('results.next_step.kind', 'continue_course')
             ->where('results.next_step.url', route('courses.show', ['course' => $course])));
 });

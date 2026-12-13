@@ -9,7 +9,7 @@ const lesson = readFileSync(
 
 describe('course lesson completion summary', () => {
     it('avoids duplicate confirmation on completed quiz lessons', () => {
-        expect(lesson).toContain('v-if="userProgress.completed && !quiz"');
+        expect(lesson).toContain('userProgress.completed && !quiz');
         expect(lesson).toMatch(
             /v-if="\s*quizResult &&\s*showResult &&\s*!userProgress\.completed\s*"/,
         );
@@ -50,10 +50,11 @@ describe('course lesson completion summary', () => {
             /:disabled="\s*isDeckAnswerLocked\(\s*activeItem,\s*\)/,
         );
         expect(lesson).toContain('Review cards');
-        expect(lesson).toContain("return 'Review';");
+        expect(lesson).toContain('data-testid="lesson-reading-continuation"');
+        expect(lesson).toContain('>Review</template');
         expect(lesson).toContain('Take Test');
         expect(lesson).toContain('Review all');
-        expect(lesson).toContain('cards to unlock answering.');
+        expect(lesson).toContain('cards to unlock');
     });
 
     it('opens on reading and hands off to the next step', () => {
@@ -61,7 +62,7 @@ describe('course lesson completion summary', () => {
             "props.items.find((item) => item.type === 'reading')?.id",
         );
         expect(lesson).toContain('goToNextStep');
-        expect(lesson).toContain("return 'Next step'");
+        expect(lesson).toContain('>Next step</template');
         expect(lesson).not.toContain('Continue to the steps');
         expect(lesson).not.toContain('Continue to the quiz');
     });
@@ -83,7 +84,7 @@ describe('course lesson completion summary', () => {
         expect(lesson).toContain('class="w-full min-w-0"');
         expect(
             lesson.match(/v-if="outline.length && !items.length"/g),
-        ).toHaveLength(2);
+        ).toHaveLength(1);
         expect(lesson).not.toContain('Not yet completed');
         expect(lesson).not.toContain('{{ activeItem.deck.title }}');
         expect(lesson).toContain('rows="3"');

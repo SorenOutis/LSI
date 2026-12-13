@@ -81,6 +81,43 @@ const revealed = ref(false);
 const submitting = ref(false);
 const xpModalOpen = ref(false);
 const shownAt = ref(Date.now());
+const prefersReducedMotion = ((): boolean =>
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches)();
+const animatedCounts = ref<Record<string, number>>({});
+let countAnimationFrame = 0;
+
+const animateRatingCounts = (ratings: Record<string, number>): void => {
+    if (prefersReducedMotion) {
+        animatedCounts.value = { ...ratings };
+        return;
+    }
+
+    cancelAnimationFrame(countAnimationFrame);
+    const targets = { ...ratings };
+    animatedCounts.value = Object.fromEntries(
+        Object.keys(targets).map((key) => [key, 0]),
+    );
+    const startedAt = performance.now();
+    const durationMs = 700;
+
+    const tick = (now: number): void => {
+        const progress = Math.min(1, (now - startedAt) / durationMs);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        animatedCounts.value = Object.fromEntries(
+            Object.entries(targets).map(([key, target]) => [
+                key,
+                Math.round(target * eased),
+            ]),
+        );
+
+        if (progress < 1) {
+            countAnimationFrame = requestAnimationFrame(tick);
+        }
+    };
+
+    countAnimationFrame = requestAnimationFrame(tick);
+};
 const studyError = computed(() => page.props.errors?.study ?? null);
 const isLearn = computed(() => props.session.mode === 'learn');
 const canExplainWithEcho = computed(
@@ -228,8 +265,11 @@ const onKeydown = (event: KeyboardEvent): void => {
 };
 
 watch(
-    () => props.card,
+    () => props.card?.id,
     () => {
+        // Keyed on the card id: a fresh card object for the same card must
+        // not hide an answer the student already revealed, and a new card
+        // resets at once so the old answer never flashes.
         revealed.value = false;
         shownAt.value = Date.now();
     },
@@ -237,16 +277,27 @@ watch(
 
 watch(
     () => props.summary,
-    () => {
+    (summary) => {
         maybeOpenXpModal();
+
+        if (summary) {
+            animateRatingCounts(summary.ratings);
+        }
     },
 );
 
 onMounted(() => {
     window.addEventListener('keydown', onKeydown);
     maybeOpenXpModal();
+
+    if (props.summary) {
+        animateRatingCounts(props.summary.ratings);
+    }
 });
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', onKeydown);
+    cancelAnimationFrame(countAnimationFrame);
+});
 
 type RatingKey = 'again' | 'hard' | 'good' | 'easy';
 
@@ -665,8 +716,9 @@ watch(
                                         </span>
                                         <span
                                             class="font-bold text-foreground tabular-nums"
+                                            data-testid="session-rating-count"
                                         >
-                                            {{ count }}
+                                            {{ animatedCounts[key] ?? count }}
                                         </span>
                                     </div>
                                 </div>
@@ -897,42 +949,49 @@ watch(
                         </div>
 
                         <div
-                            class="mt-6 flex flex-1 flex-col items-center justify-center text-center"
+                            class="card-flip mt-6 flex flex-1 flex-col items-center justify-center text-center"
+                            :class="{ 'is-flipped': revealed }"
                         >
-                            <p
-                                class="max-w-xl text-lg leading-relaxed font-bold whitespace-pre-line sm:text-xl"
+                            <div
+                                class="card-flip-face card-face-front flex flex-col items-center justify-center"
                             >
-                                {{ props.card.front }}
-                            </p>
-
-                            <img
-                                v-if="props.card.image_url"
-                                :src="props.card.image_url"
-                                :alt="
-                                    props.card.image_alt || 'Study card diagram'
-                                "
-                                loading="lazy"
-                                class="mx-auto mt-4 max-h-64 w-auto max-w-full rounded-xl border border-border/50 bg-white/95 object-contain"
-                                data-testid="study-card-image"
-                            />
-
-                            <ul
-                                v-if="props.card.options?.length"
-                                class="mt-4 grid w-full max-w-xl gap-2 text-left text-sm"
-                            >
-                                <li
-                                    v-for="option in props.card.options"
-                                    :key="`${option.label}-${option.text}`"
-                                    class="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/30 px-3.5 py-2.5"
+                                <p
+                                    class="max-w-xl text-lg leading-relaxed font-bold whitespace-pre-line sm:text-xl"
                                 >
-                                    <span class="font-black text-primary"
-                                        >{{ option.label }}.</span
+                                    {{ props.card.front }}
+                                </p>
+
+                                <img
+                                    v-if="props.card.image_url"
+                                    :src="props.card.image_url"
+                                    :alt="
+                                        props.card.image_alt ||
+                                        'Study card diagram'
+                                    "
+                                    loading="lazy"
+                                    class="mx-auto mt-4 max-h-64 w-auto max-w-full rounded-xl border border-border/50 bg-white/95 object-contain"
+                                    data-testid="study-card-image"
+                                />
+
+                                <ul
+                                    v-if="props.card.options?.length"
+                                    class="mt-4 grid w-full max-w-xl gap-2 text-left text-sm"
+                                >
+                                    <li
+                                        v-for="option in props.card.options"
+                                        :key="`${option.label}-${option.text}`"
+                                        class="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/30 px-3.5 py-2.5"
                                     >
-                                    <span class="font-medium text-foreground">{{
-                                        option.text
-                                    }}</span>
-                                </li>
-                            </ul>
+                                        <span class="font-black text-primary"
+                                            >{{ option.label }}.</span
+                                        >
+                                        <span
+                                            class="font-medium text-foreground"
+                                            >{{ option.text }}</span
+                                        >
+                                    </li>
+                                </ul>
+                            </div>
 
                             <Transition
                                 enter-active-class="transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
@@ -941,7 +1000,7 @@ watch(
                             >
                                 <div
                                     v-if="revealed"
-                                    class="mt-6 w-full max-w-xl rounded-2xl border border-border/60 bg-muted/35 p-5"
+                                    class="card-face-back mt-6 w-full max-w-xl rounded-2xl border border-border/60 bg-muted/35 p-5"
                                     aria-live="polite"
                                 >
                                     <p
@@ -1145,3 +1204,40 @@ watch(
         </div>
     </AppLayout>
 </template>
+
+<style scoped>
+/* Review card flip (Phase 6). The front face turns away as the answer
+   rises in; both faces stay in flow so the card keeps one height. Motion
+   stops under reduced-motion and on low-end devices (the guard already
+   collapses durations). */
+.card-flip {
+    perspective: 1200px;
+}
+
+.card-face-front {
+    transform-origin: center;
+    transition:
+        opacity 220ms cubic-bezier(0.23, 1, 0.32, 1),
+        transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+    backface-visibility: hidden;
+}
+
+.is-flipped .card-face-front {
+    opacity: 0;
+    transform: rotateX(-8deg) scale(0.98);
+    pointer-events: none;
+}
+
+.card-face-back {
+    transform-origin: center;
+    transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .card-face-front,
+    .card-face-back {
+        transition: none;
+        transform: none;
+    }
+}
+</style>

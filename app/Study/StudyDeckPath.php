@@ -3,6 +3,7 @@
 namespace App\Study;
 
 use App\Models\Course;
+use App\Models\CourseCertificate;
 use App\Models\LessonUserProgress;
 use App\Models\StudyCardState;
 use App\Models\StudyDeck;
@@ -118,7 +119,7 @@ final class StudyDeckPath
      * practice, the student goes back to the course when the deck belongs
      * to one.
      *
-     * @return array{kind: 'practice'|'continue_course', label: string, url: string}
+     * @return array{kind: 'practice'|'continue_course', label: string, url: string, finish?: array{course_complete: bool, certificate_url: string}}
      */
     public function nextStep(StudyDeck $deck, User $user, string $context = 'review'): array
     {
@@ -143,6 +144,18 @@ final class StudyDeckPath
             ])
             : null;
 
+        if ($courseUrl !== null && $context === 'practice' && $course !== null) {
+            $finish = $this->courseFinish($course, $user);
+
+            if ($finish !== null) {
+                return [
+                    'kind' => 'continue_course',
+                    'label' => 'Continue course',
+                    'url' => $courseUrl,
+                ] + ['finish' => $finish];
+            }
+        }
+
         if ($courseUrl !== null) {
             return [
                 'kind' => 'continue_course',
@@ -152,6 +165,51 @@ final class StudyDeckPath
         }
 
         return ['kind' => 'continue_course', 'label' => 'Back to Study', 'url' => route('study.index')];
+    }
+
+    /**
+     * Course finish facts for the results screen after the last lesson test.
+     * Returns null until every lesson in the course is complete.
+     *
+     * @return array{course_complete: true, certificate_url: string}|null
+     */
+    public function courseFinish(Course $course, User $user): ?array
+    {
+        $lessonIds = $course->modules()
+            ->with('lessons:id,course_module_id,is_published')
+            ->get()
+            ->flatMap(fn ($module) => $module->lessons)
+            ->filter(fn ($lesson) => (bool) ($lesson->is_published ?? true))
+            ->pluck('id')
+            ->values();
+
+        if ($lessonIds->isEmpty()) {
+            return null;
+        }
+
+        $completed = LessonUserProgress::query()
+            ->where('user_id', $user->id)
+            ->whereIn('lesson_id', $lessonIds)
+            ->where('completed', true)
+            ->count();
+
+        if ($completed < $lessonIds->count()) {
+            return null;
+        }
+
+        $certificateId = $course->certificatesEnabled()
+            ? CourseCertificate::query()
+                ->where('user_id', $user->id)
+                ->where('course_id', $course->id)
+                ->value('id')
+            : null;
+
+        return [
+            'course_complete' => true,
+            'certificate_url' => $certificateId !== null
+                ? route('study.certificates', ['query' => ['preview' => (int) $certificateId]])
+                : route('study.certificates'),
+        ];
     }
 
     public function practiceCount(StudyDeck $deck): int

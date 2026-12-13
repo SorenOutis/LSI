@@ -11,6 +11,141 @@ const props = withDefaults(
 
 const root = ref<HTMLElement | null>(null);
 
+// Lesson diagrams changed shape, so version their URLs. A browser that
+// cached the old dark diagram must fetch the new one instead.
+const DIAGRAM_VERSION = 'v3';
+
+const versionDiagramImages = (): void => {
+    const container = root.value;
+
+    if (!container) return;
+
+    container
+        .querySelectorAll<HTMLImageElement>('img[src*="/images/lessons/"]')
+        .forEach((img) => {
+            const src = img.getAttribute('src') ?? '';
+
+            if (!src || src.includes(`?${DIAGRAM_VERSION}`)) return;
+
+            img.setAttribute('src', `${src.split('?')[0]}?${DIAGRAM_VERSION}`);
+        });
+};
+
+const prefersReducedMotion = (): boolean =>
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * A fetched diagram is inlined only when it is a plain SVG: no scripts,
+ * no foreign content, and no event handlers or javascript: links.
+ */
+const isSafeInlineSvg = (svg: SVGSVGElement): boolean => {
+    if (svg.querySelector('script, foreignObject')) return false;
+
+    return ![...svg.querySelectorAll('*')].some((el) =>
+        [...el.attributes].some(
+            (attr) =>
+                attr.name.toLowerCase().startsWith('on') ||
+                attr.value.trim().toLowerCase().startsWith('javascript:'),
+        ),
+    );
+};
+
+/**
+ * Inline lesson diagram SVGs so the page CSS can animate them.
+ *
+ * Lesson diagrams are stored as `<img src="….svg">`. An image cannot be
+ * paused, so each SVG file is fetched, checked, and swapped in place of
+ * its `<img>`. Any failure (network, parse, unsafe content) keeps the
+ * plain image, which still shows the static diagram.
+ */
+const inlineLessonDiagrams = async (): Promise<void> => {
+    const container = root.value;
+
+    if (!container) return;
+
+    const images = [
+        ...container.querySelectorAll<HTMLImageElement>('img'),
+    ].filter((img) => /\.svg(\?|$)/.test(img.getAttribute('src') ?? ''));
+
+    for (const img of images) {
+        if (!img.isConnected) continue;
+
+        const src = (img.getAttribute('src') ?? '').split('?')[0];
+
+        try {
+            const response = await fetch(src);
+
+            if (!response.ok) continue;
+
+            const text = await response.text();
+            const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+            const svg = doc.querySelector('svg');
+
+            if (!svg || doc.querySelector('parsererror')) continue;
+            if (!isSafeInlineSvg(svg)) continue;
+            if (!img.isConnected) continue;
+
+            svg.setAttribute('class', 'lesson-diagram-svg');
+            svg.setAttribute('role', 'img');
+
+            const alt = img.getAttribute('alt')?.trim();
+
+            if (alt) svg.setAttribute('aria-label', alt);
+
+            img.replaceWith(svg);
+        } catch {
+            // Keep the plain image when the fetch fails.
+        }
+    }
+
+    enhanceDiagramControls();
+};
+
+/**
+ * Wraps each inlined diagram in a panel and, for animated diagrams,
+ * adds a Pause animation button. Readers who reduce motion get a still
+ * diagram and no button.
+ */
+const enhanceDiagramControls = (): void => {
+    const container = root.value;
+
+    if (!container) return;
+
+    container.querySelectorAll('figure').forEach((figure) => {
+        const svg = figure.querySelector('svg.lesson-diagram-svg');
+
+        if (!svg) return;
+
+        figure.classList.add('lesson-diagram', 'lesson-diagram-panel');
+
+        const animated = svg.querySelector('.ld-step, .ld-flow');
+
+        if (!animated) return;
+
+        if (prefersReducedMotion()) {
+            figure.classList.add('is-paused');
+            return;
+        }
+
+        if (figure.querySelector('.lesson-diagram-pause')) return;
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'lesson-diagram-pause';
+        button.textContent = 'Pause animation';
+        button.setAttribute('data-testid', 'lesson-diagram-pause');
+        button.setAttribute('aria-pressed', 'false');
+
+        button.addEventListener('click', () => {
+            const paused = figure.classList.toggle('is-paused');
+            button.textContent = paused ? 'Play animation' : 'Pause animation';
+            button.setAttribute('aria-pressed', String(paused));
+        });
+
+        figure.appendChild(button);
+    });
+};
+
 /**
  * Adds a copy button to every code block inside the rendered lesson content.
  */
@@ -43,10 +178,19 @@ const enhanceCodeBlocks = (): void => {
     });
 };
 
-onMounted(enhanceCodeBlocks);
+onMounted(() => {
+    enhanceCodeBlocks();
+    versionDiagramImages();
+    void inlineLessonDiagrams();
+});
 watch(
     () => props.contentKey,
-    () => nextTick(enhanceCodeBlocks),
+    () =>
+        nextTick(() => {
+            enhanceCodeBlocks();
+            versionDiagramImages();
+            void inlineLessonDiagrams();
+        }),
 );
 </script>
 
@@ -204,6 +348,55 @@ watch(
     :deep(.lesson-topic.is-entering) {
         animation: none;
     }
+}
+
+/* ── Animated diagram figures ─────────────────────────────────── */
+:deep(figure.lesson-diagram) {
+    @apply relative;
+}
+:deep(figure.lesson-diagram-panel) {
+    @apply rounded-3xl border border-primary/20 bg-primary/[0.04] p-3 sm:p-4;
+}
+:deep(figure.lesson-diagram-panel svg) {
+    @apply rounded-2xl;
+}
+:deep(.lesson-diagram-pause) {
+    @apply absolute right-4 bottom-4 inline-flex items-center gap-2 rounded-full bg-foreground px-3.5 py-1.5 text-xs font-semibold text-background shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground;
+}
+@keyframes lesson-diagram-pulse {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.45;
+    }
+}
+/* Diagram pulse/flow use the shared study motion tokens in `app.css`:
+   `flow` (dashoffset) for .ld-flow, pulse below for .ld-step. */
+@media (prefers-reduced-motion: no-preference) {
+    :deep(.lesson-diagram-svg .ld-step) {
+        animation: lesson-diagram-pulse 2.7s ease-in-out infinite;
+    }
+    :deep(.lesson-diagram-svg .ld-flow) {
+        stroke-dasharray: 100;
+        animation: flow 2.7s linear infinite;
+    }
+}
+:deep(.lesson-diagram.is-paused .ld-step),
+:deep(.lesson-diagram.is-paused .ld-flow) {
+    animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+    :deep(.lesson-diagram-svg .ld-step),
+    :deep(.lesson-diagram-svg .ld-flow) {
+        animation: none;
+    }
+}
+
+/* ── Ask Echo at each topic heading ───────────────────────────── */
+:deep(.lesson-ask-echo-h) {
+    @apply ml-3 inline-flex -translate-y-0.5 items-center rounded-full border border-border/70 bg-card px-2.5 py-1 align-middle text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground;
 }
 
 /* ── Quotes, figures & SVG diagrams ───────────────────────────── */

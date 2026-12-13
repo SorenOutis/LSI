@@ -14,6 +14,7 @@ import {
 } from 'lucide-vue-next';
 import { computed, onMounted, ref } from 'vue';
 import OnboardingTour from '@/components/OnboardingTour.vue';
+import PathHero from '@/components/study/PathHero.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { resetTourStatus } from '@/lib/onboarding';
 import type { TourStep } from '@/lib/onboarding';
@@ -446,95 +447,112 @@ onMounted(() => {
                     </div>
                 </section>
 
-                <header
-                    class="surface-card mt-3 hidden flex-col gap-3 p-4 sm:mt-4 sm:p-6 md:flex"
-                >
-                    <div class="flex items-center gap-3">
-                        <span
-                            class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"
-                        >
-                            <Layers class="h-5 w-5" />
-                        </span>
-                        <div>
-                            <h1
-                                class="text-xl font-black tracking-tight sm:text-2xl md:text-3xl"
-                            >
-                                {{ props.deck.title }}
-                            </h1>
+                <PathHero>
+                    <template #left>
+                        <div class="hidden flex-col gap-3 md:flex">
+                            <div class="flex items-center gap-3">
+                                <span
+                                    class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                                >
+                                    <Layers class="h-5 w-5" />
+                                </span>
+                                <div>
+                                    <h1
+                                        class="text-xl font-black tracking-tight sm:text-2xl md:text-3xl"
+                                    >
+                                        {{ props.deck.title }}
+                                    </h1>
+                                    <p
+                                        class="text-[11px] leading-tight font-semibold text-muted-foreground sm:text-xs"
+                                    >
+                                        {{ props.deck.cards_count }} cards
+                                        <template v-if="props.deck.subject">
+                                            · {{ props.deck.subject }}
+                                        </template>
+                                        <template v-if="props.deck.category">
+                                            · {{ props.deck.category.name }}
+                                        </template>
+                                        <template
+                                            v-if="props.deck.estimated_minutes"
+                                        >
+                                            · ≈
+                                            {{ props.deck.estimated_minutes }}
+                                            min
+                                        </template>
+                                        <template
+                                            v-if="props.deck.sections.length"
+                                        >
+                                            ·
+                                            {{
+                                                props.deck.sections
+                                                    .map((s) => s.name)
+                                                    .join(' · ')
+                                            }}
+                                        </template>
+                                        <template v-else>
+                                            · Open to everyone</template
+                                        >
+                                    </p>
+                                </div>
+                            </div>
                             <p
-                                class="text-[11px] leading-tight font-semibold text-muted-foreground sm:text-xs"
+                                v-if="props.deck.description"
+                                class="max-w-2xl text-sm leading-relaxed text-muted-foreground"
                             >
-                                {{ props.deck.cards_count }} cards
-                                <template v-if="props.deck.subject">
-                                    · {{ props.deck.subject }}
-                                </template>
-                                <template v-if="props.deck.category">
-                                    · {{ props.deck.category.name }}
-                                </template>
-                                <template v-if="props.deck.estimated_minutes">
-                                    · ≈ {{ props.deck.estimated_minutes }} min
-                                </template>
-                                <template v-if="props.deck.sections.length">
-                                    ·
-                                    {{
-                                        props.deck.sections
-                                            .map((s) => s.name)
-                                            .join(' · ')
-                                    }}
-                                </template>
-                                <template v-else> · Open to everyone</template>
+                                {{ props.deck.description }}
                             </p>
+                            <div v-if="props.deck.source">
+                                <div
+                                    v-if="
+                                        props.deck.source.kind === 'lesson' &&
+                                        props.deck.source.url
+                                    "
+                                    class="flex flex-wrap items-center gap-2"
+                                >
+                                    <span
+                                        class="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground"
+                                    >
+                                        <BookOpen class="h-3.5 w-3.5" />
+                                        {{ props.deck.source.label }}
+                                    </span>
+                                    <Link
+                                        :href="props.deck.source.url"
+                                        data-testid="study-open-lesson"
+                                        class="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+                                    >
+                                        <BookOpen class="h-4 w-4" />
+                                        View lesson
+                                    </Link>
+                                </div>
+                                <a
+                                    v-else-if="props.deck.source.url"
+                                    :href="props.deck.source.url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/15"
+                                >
+                                    <BookOpen class="h-3.5 w-3.5" />
+                                    {{ props.deck.source.label }}
+                                    <ExternalLink class="h-3 w-3" />
+                                </a>
+                                <span
+                                    v-else
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground"
+                                >
+                                    <BookOpen class="h-3.5 w-3.5" />
+                                    {{ props.deck.source.label }}
+                                </span>
+                            </div>
                         </div>
-                    </div>
-                    <p
-                        v-if="props.deck.description"
-                        class="max-w-2xl text-sm leading-relaxed text-muted-foreground"
-                    >
-                        {{ props.deck.description }}
-                    </p>
-                    <div v-if="props.deck.source">
+                    </template>
+                    <template #right>
                         <div
-                            v-if="
-                                props.deck.source.kind === 'lesson' &&
-                                props.deck.source.url
-                            "
-                            class="flex flex-wrap items-center gap-2"
+                            class="flex h-full min-h-[12rem] items-center justify-center"
                         >
-                            <span
-                                class="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground"
-                            >
-                                <BookOpen class="h-3.5 w-3.5" />
-                                {{ props.deck.source.label }}
-                            </span>
-                            <Link
-                                :href="props.deck.source.url"
-                                data-testid="study-open-lesson"
-                                class="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90"
-                            >
-                                <BookOpen class="h-4 w-4" />
-                                View lesson
-                            </Link>
+                            <Layers class="h-16 w-16 text-primary/40" />
                         </div>
-                        <a
-                            v-else-if="props.deck.source.url"
-                            :href="props.deck.source.url"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/15"
-                        >
-                            <BookOpen class="h-3.5 w-3.5" />
-                            {{ props.deck.source.label }}
-                            <ExternalLink class="h-3 w-3" />
-                        </a>
-                        <span
-                            v-else
-                            class="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground"
-                        >
-                            <BookOpen class="h-3.5 w-3.5" />
-                            {{ props.deck.source.label }}
-                        </span>
-                    </div>
-                </header>
+                    </template>
+                </PathHero>
 
                 <!-- Learning path: one primary action driven by where the student is -->
                 <section

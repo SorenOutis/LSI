@@ -58,7 +58,8 @@ describe('security quick wins', () => {
         );
 
         expect(lesson).toContain('sanitizeRichHtml');
-        expect(lesson).toContain('v-html="sanitizedContent"');
+        expect(lesson).toContain('v-html="displayedContentHtml"');
+        expect(lesson).toContain('sanitizedContent.value');
         expect(twoFactor).toContain('sanitizeSvg');
         expect(twoFactor).toContain('v-html="sanitizedQrCodeSvg"');
     });
