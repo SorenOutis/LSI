@@ -88,7 +88,7 @@ onUnmounted(() => {
         v-if="variant === 'rail'"
         data-testid="lesson-outline"
         aria-label="Lesson outline"
-        class="sticky top-24 hidden pt-10 xl:block"
+        class="sticky top-20 hidden xl:block"
     >
         <p
             class="text-xs font-bold tracking-wider text-muted-foreground uppercase"

@@ -844,6 +844,11 @@ const markTopicViewed = (index: number): void => {
     }
 };
 
+// Set when the student advances to another lesson from this page, so the
+// next lesson starts on its first topic instead of inheriting this
+// lesson's URL hash or saved topic position.
+let pendingFreshStart = false;
+
 const regroupTopics = (): void => {
     const el = lessonContentEl.value;
 
@@ -863,11 +868,15 @@ const regroupTopics = (): void => {
         return;
     }
 
-    const hashId = decodeURIComponent(window.location.hash.replace(/^#/, ''));
+    const freshStart = pendingFreshStart;
+    pendingFreshStart = false;
+    const hashId = freshStart
+        ? ''
+        : decodeURIComponent(window.location.hash.replace(/^#/, ''));
     const hashIndex = grouped.findIndex(
         (topic) => topic.id === hashId || topic.headingIds.includes(hashId),
     );
-    const storedId = readStoredTopicId();
+    const storedId = freshStart ? null : readStoredTopicId();
     const storedIndex = grouped.findIndex((topic) => topic.id === storedId);
     const start =
         hashIndex >= 0 ? hashIndex : storedIndex >= 0 ? storedIndex : 0;
@@ -894,7 +903,6 @@ const goToTopic = (index: number, options: { scroll?: boolean } = {}): void => {
     applyTopicsVisibility(true);
     markTopicViewed(index);
     persistTopic(topic.id);
-    window.history.replaceState(null, '', `#${topic.id}`);
 
     if (options.scroll !== false) {
         el.querySelector(`[data-topic-id="${topic.id}"]`)?.scrollIntoView({
@@ -1104,7 +1112,6 @@ const onOutlineSelect = (headingId: string): void => {
         behavior: reduced ? 'auto' : 'smooth',
         block: 'start',
     });
-    window.history.replaceState(null, '', `#${headingId}`);
 };
 
 // Regroup whenever the rendered content (or its container) changes.
@@ -1120,7 +1127,10 @@ const navigateToLesson = (
         .flatMap((mod) => mod.lessons)
         .find((l) => l.id === lessonId);
     const key = lessonUuid ?? match?.uuid ?? lessonId;
-    router.get(`/courses/${courseRouteKey.value}/lessons/${key}`);
+    const url = `/courses/${courseRouteKey.value}/lessons/${key}`;
+    pendingFreshStart = true;
+    window.history.replaceState(null, '', url);
+    router.get(url);
 };
 
 // ─── Keyboard Shortcuts ───
@@ -1191,13 +1201,13 @@ watch(showResult, (val) => {
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
             <div
-                class="w-full lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-8"
+                class="w-full lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start lg:gap-6"
             >
                 <div class="w-full min-w-0">
                     <div
                         :class="
                             outline.length
-                                ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start xl:gap-10'
+                                ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_13rem] xl:items-start xl:gap-6'
                                 : ''
                         "
                     >
@@ -1309,7 +1319,7 @@ watch(showResult, (val) => {
                                 </template>
                                 <template #right>
                                     <div
-                                        class="flex h-full min-h-[12rem] items-center justify-center"
+                                        class="flex h-full min-h-[8rem] items-center justify-center"
                                     >
                                         <BookOpen
                                             class="h-16 w-16 text-primary/40"

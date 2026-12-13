@@ -12,9 +12,14 @@ const layout = readFileSync(
     'utf8',
 );
 
+const lessonPage = readFileSync(
+    join(process.cwd(), 'resources/js/pages/Courses/Lesson.vue'),
+    'utf8',
+);
+
 describe('lesson on this page rail', () => {
     it('is sticky and titled On this page', () => {
-        expect(outline).toContain('sticky top-24');
+        expect(outline).toContain('sticky top-20');
         expect(outline).toContain('On this page');
     });
 
@@ -33,5 +38,12 @@ describe('lesson on this page rail', () => {
         expect(layout).toContain(
             "isLearningRoute.value ? 'overflow-x-clip' : 'overflow-x-hidden'",
         );
+    });
+
+    it('keeps the rail tight against the article', () => {
+        expect(outline).not.toContain('pt-10');
+        expect(lessonPage).toContain('xl:grid-cols-[minmax(0,1fr)_13rem]');
+        expect(lessonPage).toContain('xl:gap-6');
+        expect(lessonPage).not.toContain('xl:gap-10');
     });
 });
