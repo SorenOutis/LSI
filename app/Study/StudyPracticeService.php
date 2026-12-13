@@ -133,6 +133,18 @@ class StudyPracticeService
                     if ($generated !== []) {
                         $response = json_encode(['generated_options' => $generated], JSON_THROW_ON_ERROR);
                     }
+                } elseif ($card !== null && $card->type === StudyCardType::MultipleChoice) {
+                    // Authored cards usually store the correct choice first.
+                    // Fixing that order in the data would not help cards a
+                    // teacher wrote by hand, so shuffle a copy for this
+                    // attempt and keep the shuffled order on the item. Every
+                    // later step (payload, hint, check, grading, results)
+                    // reads this same order, never the stored card order.
+                    $display = $this->shuffledAuthoredOptions($card);
+
+                    if ($display !== []) {
+                        $response = json_encode(['display_options' => $display], JSON_THROW_ON_ERROR);
+                    }
                 }
 
                 return [
@@ -199,7 +211,12 @@ class StudyPracticeService
                     'front' => $card->front,
                     'image_url' => $card->imageUrl(),
                     'image_alt' => $card->image_alt,
-                    'options' => $this->optionTexts($card),
+                    'options' => $this->displayOptions($item) !== null
+                        ? array_map(
+                            static fn (array $option): array => ['text' => (string) ($option['text'] ?? '')],
+                            $this->displayOptions($item),
+                        )
+                        : $this->optionTexts($card),
                 ];
             })
             ->values()
@@ -346,7 +363,7 @@ class StudyPracticeService
 
         $card = $item->card;
         $generated = $this->generatedOptions($item);
-        $options = $generated ?? $this->optionTexts($card);
+        $options = $generated ?? $this->displayOptions($item) ?? $this->optionTexts($card);
 
         if ($options === null || $options === [] || $picked < 0 || $picked >= count($options)) {
             return null;
@@ -391,6 +408,18 @@ class StudyPracticeService
             return null;
         }
 
+        $display = $this->displayOptions($item);
+
+        if ($display !== null) {
+            foreach ($display as $index => $option) {
+                if (($option['is_correct'] ?? false) === true) {
+                    return $index;
+                }
+            }
+
+            return null;
+        }
+
         foreach ($card->options ?? [] as $index => $option) {
             if (($option['is_correct'] ?? false) === true) {
                 return $index;
@@ -429,7 +458,7 @@ class StudyPracticeService
         }
 
         $generated = $this->generatedOptions($item);
-        $options = $generated ?? $this->optionTexts($item->card);
+        $options = $generated ?? $this->displayOptions($item) ?? $this->optionTexts($item->card);
         $correctIndex = $this->correctOptionIndex($item);
 
         if ($options === null || $options === [] || $correctIndex === null) {
@@ -474,7 +503,7 @@ class StudyPracticeService
     public function isChoiceOnly(StudySession $session): bool
     {
         foreach ($this->items($session) as $item) {
-            $options = $this->generatedOptions($item) ?? $this->optionTexts($item->card);
+            $options = $this->generatedOptions($item) ?? $this->displayOptions($item) ?? $this->optionTexts($item->card);
 
             if ($options === null || $options === []) {
                 return false;
@@ -541,6 +570,54 @@ class StudyPracticeService
         $index = (int) $value;
 
         return (bool) ($options[$index]['is_correct'] ?? false);
+    }
+
+    /**
+     * The authored multiple-choice options for one attempt, in a shuffled
+     * order fixed at session start. Null for every other card type and for
+     * items created before this order was stored (they keep the card order).
+     *
+     * @return array<int, array{text: string, is_correct: bool}>|null
+     */
+    private function displayOptions(StudySessionItem $item): ?array
+    {
+        if ($item->card?->type !== StudyCardType::MultipleChoice) {
+            return null;
+        }
+
+        $options = is_array($item->response) ? ($item->response['display_options'] ?? null) : null;
+
+        if (! is_array($options) || $options === []) {
+            return null;
+        }
+
+        return array_values($options);
+    }
+
+    /**
+     * A shuffled copy of a card's authored options. The stored card is
+     * never changed; the copy is saved on the session item instead.
+     *
+     * @return array<int, array{text: string, is_correct: bool}>
+     */
+    private function shuffledAuthoredOptions(StudyCard $card): array
+    {
+        $options = collect($card->options ?? [])
+            ->map(static fn (array $option): array => [
+                'text' => (string) ($option['text'] ?? ''),
+                'is_correct' => (bool) ($option['is_correct'] ?? false),
+            ])
+            ->filter(static fn (array $option): bool => $option['text'] !== '')
+            ->values()
+            ->all();
+
+        if (count($options) < 2) {
+            return [];
+        }
+
+        shuffle($options);
+
+        return array_values($options);
     }
 
     /**
@@ -896,6 +973,18 @@ class StudyPracticeService
             return $this->clozeIsCorrect($card, $value);
         }
 
+        if ($card->type === StudyCardType::MultipleChoice) {
+            $display = $this->displayOptions($item);
+
+            if ($display !== null) {
+                if (! is_int($value) && ! (is_string($value) && ctype_digit($value))) {
+                    return false;
+                }
+
+                return (bool) ($display[(int) $value]['is_correct'] ?? false);
+            }
+        }
+
         return $this->isCorrect($card, $value);
     }
 
@@ -947,12 +1036,14 @@ class StudyPracticeService
     private function displayAnswerItem(StudySessionItem $item, mixed $value): string
     {
         $generated = $this->generatedOptions($item);
+        $display = $this->displayOptions($item);
+        $options = $generated !== null ? $generated : $display;
 
-        if ($generated !== null) {
+        if ($options !== null) {
             $hasIndex = is_int($value) || (is_string($value) && ctype_digit($value));
 
-            if ($hasIndex && isset($generated[(int) $value])) {
-                return (string) ($generated[(int) $value]['text'] ?? '');
+            if ($hasIndex && isset($options[(int) $value])) {
+                return (string) ($options[(int) $value]['text'] ?? '');
             }
 
             return 'No answer';

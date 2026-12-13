@@ -441,7 +441,7 @@ class CybersecurityCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What does MITRE ATT&CK provide?',
                     'correct' => 'A knowledge base of adversary tactics and techniques',
-                    'distractors' => ['A patch management database', 'A firewall rule set'],
+                    'distractors' => ['A patch management database', 'A firewall rule set for perimeter filtering'],
                     'explanation' => 'ATT&CK maps adversary behaviour and is used to assess detection coverage.',
                 ],
             ),
@@ -529,7 +529,7 @@ class CybersecurityCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What does data minimisation require?',
                     'correct' => 'Collecting only the personal data necessary for a specified purpose',
-                    'distractors' => ['Encrypting all data with one shared key', 'Deleting all logs after 24 hours'],
+                    'distractors' => ['Encrypting all data with one shared key', 'Deleting all logs after 24 hours regardless of audit needs'],
                     'explanation' => 'Data minimisation limits collection and retention to what the purpose requires.',
                 ],
             ),

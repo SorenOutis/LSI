@@ -13,6 +13,7 @@ use App\Models\StudyDeckCategory;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Study\StudyPracticeService;
+use App\Support\AnswerNormalizer;
 use Database\Seeders\CourseCatalogSeeder;
 use Database\Seeders\DatabaseSeeder;
 
@@ -187,4 +188,40 @@ it('updates authored card wording on an existing deck without wiping student pro
         ->and(StudyCardState::query()->findOrFail($state->id)->study_card_id)->toBe($stale->id)
         ->and(StudyCardState::query()->findOrFail($state->id)->repetitions)->toBe(3)
         ->and(StudyCard::query()->where('study_deck_id', $deck->id)->count())->toBe(5);
+});
+
+it('keeps every authored multiple-choice card fair to guess by', function () {
+    $admin = User::factory()->superAdmin()->create(['email' => 'admin@example.com']);
+
+    $this->seed(CourseCatalogSeeder::class);
+
+    $cards = StudyCard::query()->where('type', StudyCardType::MultipleChoice)->get();
+
+    expect($cards)->toHaveCount(144);
+
+    foreach ($cards as $card) {
+        $options = collect($card->options ?? []);
+        $correct = $options->firstWhere('is_correct', true);
+
+        expect($correct)->not->toBeNull()
+            ->and($options->where('is_correct', true)->count())->toBe(1)
+            ->and($options->count())->toBeGreaterThanOrEqual(2);
+
+        $texts = $options->pluck('text')->map(fn ($text): string => (string) $text)->all();
+        $normalized = array_map(static fn (string $text): string => AnswerNormalizer::normalize($text), $texts);
+
+        // No two choices are the same after normalization.
+        expect($normalized)->toHaveCount(count(array_unique($normalized)));
+
+        // The correct choice is not obvious by length alone: it must not
+        // be at least 1.5x the longest wrong choice and 20+ chars longer.
+        $correctLength = mb_strlen((string) $correct['text']);
+        $longestWrong = $options
+            ->reject(fn (array $option): bool => (bool) ($option['is_correct'] ?? false))
+            ->map(fn (array $option): int => mb_strlen((string) ($option['text'] ?? '')))
+            ->max() ?? 0;
+
+        expect($correctLength >= $longestWrong * 1.5 && $correctLength - $longestWrong >= 20)
+            ->toBeFalse("Card {$card->id} ({$card->front}) has an obvious longest correct choice");
+    }
 });

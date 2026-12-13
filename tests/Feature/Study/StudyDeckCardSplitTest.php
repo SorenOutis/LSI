@@ -200,13 +200,15 @@ it('drills an automatically generated practice card end to end', function (): vo
         ->assertInertia(fn (Assert $page) => $page
             ->component('Study/Practice')
             ->has('questions', 1)
-            ->where('questions.0.type', 'multiple_choice')
-            ->where('questions.0.options.0.text', 'Network'));
+            ->where('questions.0.type', 'multiple_choice'));
 
     $item = $session->items()->firstOrFail();
+    $display = is_array($item->response) ? ($item->response['display_options'] ?? []) : [];
+    $correctIndex = collect($display)->search(static fn (array $opt): bool => ($opt['text'] ?? '') === 'Network');
+    expect($correctIndex)->not->toBeFalse();
 
     $this->post(route('study.practice.submit', $session), [
-        'answers' => [$item->id => 0],
+        'answers' => [$item->id => (int) $correctIndex],
     ])->assertRedirect();
 
     $this->get(route('study.practice.show', $session))

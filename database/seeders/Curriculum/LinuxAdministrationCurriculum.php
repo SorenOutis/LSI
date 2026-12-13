@@ -353,7 +353,7 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What does systemctl enable do?',
                     'correct' => 'Makes the unit start at boot without starting it now',
-                    'distractors' => ['Starts the unit immediately', 'Reloads the unit file only'],
+                    'distractors' => ['Starts the unit immediately', 'Reloads the unit file only, with no restart'],
                     'explanation' => 'Enablement configures boot-time activation; start activates the unit now.',
                 ],
             ),
@@ -441,7 +441,7 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What does LVM let you do?',
                     'correct' => 'Resize logical volumes across physical devices',
-                    'distractors' => ['Replace DNS resolution', 'Compress network traffic'],
+                    'distractors' => ['Replace DNS resolution', 'Compress network traffic between data centres'],
                     'explanation' => 'LVM abstracts physical storage into volume groups and resizable logical volumes.',
                 ],
             ),

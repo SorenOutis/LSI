@@ -11,6 +11,7 @@ use App\Models\StudySession;
 use App\Models\StudySessionItem;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Study\StudyPracticeService;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function (): void {
@@ -41,6 +42,28 @@ function practiceCard(StudyDeck $deck, StudyCardType $type, array $attributes = 
         'study_deck_id' => $deck->id,
         'type' => $type,
     ], $attributes));
+}
+
+/**
+ * Shown index of a choice by its text in a live practice session.
+ * Practice shuffles authored options at session start, so tests must
+ * read the shown order from the page, never assume stored order.
+ */
+function shownIndexOf(StudySession $session, string $text): int
+{
+    $questions = test()->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->viewData('page')['props']['questions'];
+    $question = collect($questions)
+        ->first(fn (array $q): bool => collect($q['options'] ?? [])->contains(fn (array $opt): bool => ($opt['text'] ?? '') === $text));
+
+    if ($question === null) {
+        throw new RuntimeException("No shown question contains [{$text}]");
+    }
+
+    $index = collect($question['options'])->search(fn (array $opt): bool => ($opt['text'] ?? '') === $text);
+
+    return $index === false ? -1 : (int) $index;
 }
 
 it('starts practice over gradable cards and withholds the answer key', function () {
@@ -75,7 +98,6 @@ it('starts practice over gradable cards and withholds the answer key', function 
             ->component('Study/Practice')
             ->has('questions', 3)
             ->where('questions.0.type', 'multiple_choice')
-            ->where('questions.0.options.0.text', 'ATP')
             ->where('questions.2.type', 'multiple_choice')
             ->missing('questions.0.back')
             ->missing('questions.0.explanation')
@@ -108,7 +130,7 @@ it('grades a submitted attempt and persists the score', function () {
 
     $this->post(route('study.practice.submit', $session), [
         'answers' => [
-            $items[0]->id => 0,
+            $items[0]->id => shownIndexOf($session, 'ATP'),
             $items[1]->id => '  atp! ',
         ],
     ])->assertRedirect(route('study.practice.show', $session));
@@ -148,7 +170,7 @@ it('counts wrong and missing answers as incorrect', function () {
     $items = StudySessionItem::query()->orderBy('position')->get();
 
     $this->post(route('study.practice.submit', $session), [
-        'answers' => [$items[0]->id => 1],
+        'answers' => [$items[0]->id => shownIndexOf($session, 'DNA')],
     ]);
 
     $session->refresh();
@@ -203,6 +225,7 @@ it('keeps practice sessions private and separate from review', function () {
 
 it('ignores a repeated submit after the attempt is graded', function () {
     $deck = practiceDeck();
+
     practiceCard($deck, StudyCardType::MultipleChoice, [
         'options' => [
             ['text' => 'ATP', 'is_correct' => true],
@@ -214,8 +237,11 @@ it('ignores a repeated submit after the attempt is graded', function () {
     $session = StudySession::query()->firstOrFail();
     $item = StudySessionItem::query()->firstOrFail();
 
-    $this->post(route('study.practice.submit', $session), ['answers' => [$item->id => 0]]);
-    $this->post(route('study.practice.submit', $session), ['answers' => [$item->id => 1]])
+    $correctIndex = shownIndexOf($session, 'ATP');
+    $wrongIndex = $correctIndex === 0 ? 1 : 0;
+
+    $this->post(route('study.practice.submit', $session), ['answers' => [$item->id => $correctIndex]]);
+    $this->post(route('study.practice.submit', $session), ['answers' => [$item->id => $wrongIndex]])
         ->assertRedirect(route('study.practice.show', $session));
 
     expect($session->refresh()->cards_correct)->toBe(1);
@@ -360,6 +386,84 @@ it('auto-generates multiple-choice distractors for a pure Basic deck and grades 
             ->where('results.correct', 4)
             ->where('results.accuracy', 100)
             ->where('results.items.0.correct_answer', 'Only 0 and 1.'));
+});
+
+it('shuffles authored multiple-choice options and grades by the shown order', function () {
+    $deck = practiceDeck();
+
+    $card = practiceCard($deck, StudyCardType::MultipleChoice, [
+        'front' => 'Which molecule stores energy?',
+        'options' => [
+            ['label' => 'A', 'text' => 'ATP', 'is_correct' => true],
+            ['label' => 'B', 'text' => 'DNA', 'is_correct' => false],
+        ],
+        'explanation' => 'ATP is the energy currency.',
+    ]);
+
+    $this->post(route('study.practice.start', $deck))->assertRedirect();
+    $session = StudySession::query()->firstOrFail();
+
+    // The stored card keeps the authored order. Only the shown order moves.
+    expect($card->refresh()->options[0]['text'])->toBe('ATP');
+
+    $questions = $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->viewData('page')['props']['questions'];
+    $question = collect($questions)->firstWhere('study_card_id', $card->id);
+
+    expect($question)->not->toBeNull();
+
+    $item = $session->items()->firstOrFail();
+    $correctIndex = collect($question['options'])->search(fn (array $opt): bool => $opt['text'] === 'ATP');
+    $wrongIndex = collect($question['options'])->search(fn (array $opt): bool => $opt['text'] === 'DNA');
+    expect($correctIndex)->not->toBeFalse()
+        ->and($wrongIndex)->not->toBeFalse();
+
+    // The stored correct index (0) is not used. Only the shown correct
+    // index grades as correct; the other shown choice does not.
+    $this->post(route('study.practice.submit', $session), [
+        'answers' => [$item->id => $wrongIndex],
+    ]);
+    expect($session->refresh()->cards_correct)->toBe(0);
+
+    $retry = app(StudyPracticeService::class)->activeAttempt($deck, $this->student, now()->toImmutable());
+    expect($retry)->toBeNull();
+});
+
+it('grades an authored choice by shown order in a second attempt', function () {
+    $deck = practiceDeck();
+
+    $card = practiceCard($deck, StudyCardType::MultipleChoice, [
+        'front' => 'Which molecule stores energy?',
+        'options' => [
+            ['label' => 'A', 'text' => 'ATP', 'is_correct' => true],
+            ['label' => 'B', 'text' => 'DNA', 'is_correct' => false],
+        ],
+        'explanation' => 'ATP is the energy currency.',
+    ]);
+
+    $this->post(route('study.practice.start', $deck))->assertRedirect();
+    $session = StudySession::query()->firstOrFail();
+
+    $questions = $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->viewData('page')['props']['questions'];
+    $question = collect($questions)->firstWhere('study_card_id', $card->id);
+    $item = $session->items()->firstOrFail();
+    $correctIndex = collect($question['options'])->search(fn (array $opt): bool => $opt['text'] === 'ATP');
+
+    $this->post(route('study.practice.submit', $session), [
+        'answers' => [$item->id => $correctIndex],
+    ]);
+
+    expect($session->refresh()->cards_correct)->toBe(1);
+
+    $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('results.items.0.is_correct', true)
+            ->where('results.items.0.your_answer', 'ATP')
+            ->where('results.items.0.correct_answer', 'ATP'));
 });
 
 it('keeps near-duplicate twins out of generated practice options', function () {

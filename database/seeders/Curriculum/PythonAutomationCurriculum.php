@@ -133,7 +133,7 @@ class PythonAutomationCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What happens when one list is assigned to another name and then mutated?',
                     'correct' => 'Both names refer to the same list, so the change is visible through either name',
-                    'distractors' => ['The list is copied automatically', 'Python raises an error'],
+                    'distractors' => ['The list is copied automatically', 'Python raises an error on mutation and requires an explicit copy first'],
                     'explanation' => 'Assignment binds a reference; it does not copy the list.',
                 ],
             ),
@@ -529,7 +529,7 @@ class PythonAutomationCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'Why avoid shell=True with untrusted input?',
                     'correct' => 'It allows command injection through shell metacharacters',
-                    'distractors' => ['It disables exit codes', 'It prevents subprocess timeouts'],
+                    'distractors' => ['It disables exit codes', 'It runs a shell command string without a timeout or argument escaping'],
                     'explanation' => 'Passing an argument list avoids shell interpretation of untrusted values.',
                 ],
             ),
@@ -573,7 +573,7 @@ class PythonAutomationCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'Why test an installed wheel in a clean environment?',
                     'correct' => 'To catch missing files and undeclared dependencies',
-                    'distractors' => ['To improve runtime speed', 'To generate type hints'],
+                    'distractors' => ['To improve runtime speed', 'To generate type hints for the packaged modules'],
                     'explanation' => 'A clean install verifies the package is self-contained and correctly declared.',
                 ],
             ),

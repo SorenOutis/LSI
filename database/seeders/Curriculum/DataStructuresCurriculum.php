@@ -529,7 +529,7 @@ class DataStructuresCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What is required for binary search over a predicate?',
                     'correct' => 'The predicate must be monotonic over the search space',
-                    'distractors' => ['All values must be unique', 'The array must be unsorted'],
+                    'distractors' => ['All values must be unique', 'The array must be unsorted and scanned from both ends'],
                     'explanation' => 'Monotonicity guarantees that once the predicate changes, it stays changed.',
                 ],
             ),

@@ -265,7 +265,7 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What is the primary purpose of continuous integration?',
                     'correct' => 'Validate small changes quickly and keep the main branch healthy',
-                    'distractors' => ['Deploy every commit to production', 'Replace all testing with monitoring'],
+                    'distractors' => ['Deploy every commit to production without staging or approval gates', 'Replace all testing with monitoring'],
                     'explanation' => 'CI integrates and validates frequently, providing fast feedback.',
                 ],
             ),
@@ -485,7 +485,7 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What is an SLI?',
                     'correct' => 'A measured indicator of service behaviour',
-                    'distractors' => ['A deployment strategy', 'A type of secret'],
+                    'distractors' => ['A deployment strategy', 'A type of secret stored in the configuration vault'],
                     'explanation' => 'SLIs are measurements; SLOs are targets applied to those measurements.',
                 ],
             ),

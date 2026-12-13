@@ -133,7 +133,7 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'Why must time-series data be split chronologically?',
                     'correct' => 'To prevent future information from leaking into training',
-                    'distractors' => ['To make the dataset smaller', 'To balance the classes'],
+                    'distractors' => ['To make the dataset smaller', 'To balance classes and keep every period equally represented'],
                     'explanation' => 'Random splits allow the model to train on later events, which is unavailable in production.',
                 ],
             ),
@@ -353,7 +353,7 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'Why do neural networks need nonlinear activations?',
                     'correct' => 'To represent nonlinear functions beyond a single linear transformation',
-                    'distractors' => ['To reduce the number of parameters', 'To eliminate the need for gradients'],
+                    'distractors' => ['To reduce the number of parameters in each layer sharply', 'To eliminate the need for gradients'],
                     'explanation' => 'Without nonlinearity, composed linear layers remain linear.',
                 ],
             ),
@@ -529,7 +529,7 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'Why can fairness metrics conflict?',
                     'correct' => 'They encode different definitions of fair treatment',
-                    'distractors' => ['They all measure accuracy', 'They only apply to regression'],
+                    'distractors' => ['They all measure accuracy', 'They only apply to regression models and rankings'],
                     'explanation' => 'Equal selection rates and equal error rates can require incompatible model behaviour.',
                 ],
             ),
