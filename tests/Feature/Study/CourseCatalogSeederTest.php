@@ -7,6 +7,7 @@ use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\LessonItem;
 use App\Models\StudyCard;
+use App\Models\StudyCardState;
 use App\Models\StudyDeck;
 use App\Models\StudyDeckCategory;
 use App\Models\User;
@@ -149,4 +150,41 @@ it('seeds all twelve courses through DatabaseSeeder with answerable decks', func
     foreach ($decks as $deck) {
         expect($practice->answerableCount($deck))->toBe($deck->cards->count());
     }
+});
+
+it('updates authored card wording on an existing deck without wiping student progress', function () {
+    $admin = User::factory()->superAdmin()->create(['email' => 'admin@example.com']);
+
+    $this->seed(CourseCatalogSeeder::class);
+
+    // A stale short answer from before the authored lengthening, plus
+    // student progress that points at the same card row.
+    $deck = StudyDeck::withoutGlobalScopes()->where('slug', 'modules-and-packages')->firstOrFail();
+    $stale = StudyCard::query()
+        ->where('study_deck_id', $deck->id)
+        ->where('front', 'Why keep __init__.py small?')
+        ->firstOrFail();
+    $stale->forceFill([
+        'back' => "It avoids heavy import side effects and makes the package's public API explicit.",
+    ])->save();
+
+    $learner = User::factory()->create([
+        'current_workspace_id' => $deck->workspace_id,
+    ]);
+    $state = StudyCardState::factory()->create([
+        'user_id' => $learner->id,
+        'study_card_id' => $stale->id,
+        'repetitions' => 3,
+        'lapses' => 1,
+    ]);
+
+    $this->seed(CourseCatalogSeeder::class);
+
+    $refreshed = StudyCard::query()->findOrFail($stale->id);
+
+    expect($refreshed->back)->toContain('so importing the package stays cheap and predictable')
+        ->and(mb_strlen((string) $refreshed->back))->toBeGreaterThan(100)
+        ->and(StudyCardState::query()->findOrFail($state->id)->study_card_id)->toBe($stale->id)
+        ->and(StudyCardState::query()->findOrFail($state->id)->repetitions)->toBe(3)
+        ->and(StudyCard::query()->where('study_deck_id', $deck->id)->count())->toBe(5);
 });
