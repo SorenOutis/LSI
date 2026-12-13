@@ -1204,13 +1204,7 @@ watch(showResult, (val) => {
                 class="w-full lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start lg:gap-6"
             >
                 <div class="w-full min-w-0">
-                    <div
-                        :class="
-                            outline.length
-                                ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_13rem] xl:items-start xl:gap-6'
-                                : ''
-                        "
-                    >
+                    <div>
                         <div class="min-w-0" data-lesson-article>
                             <LessonReadingProgress />
 
@@ -1655,6 +1649,21 @@ watch(showResult, (val) => {
                                         @next="nextTopic"
                                     />
 
+                                    <!-- On this page, below the topic buttons -->
+                                    <LessonOutline
+                                        v-if="
+                                            outline.length && topics.length > 1
+                                        "
+                                        :headings="outline"
+                                        :viewed-ids="viewedTopicIds"
+                                        :active-topic-id="activeTopicId"
+                                        :current-id="activeTopicId"
+                                        :read-percent="readPercent"
+                                        variant="rail"
+                                        class="hidden xl:block"
+                                        @select="onOutlineSelect"
+                                    />
+
                                     <!-- Quick Review / Answer bar once reading is completed -->
                                     <div
                                         v-if="
@@ -1956,6 +1965,19 @@ watch(showResult, (val) => {
                                     :prev-disabled="activeTopicIndex === 0"
                                     @prev="prevTopic"
                                     @next="nextTopic"
+                                />
+
+                                <!-- On this page, below the topic buttons -->
+                                <LessonOutline
+                                    v-if="outline.length && topics.length > 1"
+                                    :headings="outline"
+                                    :viewed-ids="viewedTopicIds"
+                                    :active-topic-id="activeTopicId"
+                                    :current-id="activeTopicId"
+                                    :read-percent="readPercent"
+                                    variant="rail"
+                                    class="hidden xl:block"
+                                    @select="onOutlineSelect"
                                 />
                             </div>
 
@@ -2505,19 +2527,6 @@ watch(showResult, (val) => {
                                     </Link>
                                 </div>
                             </div>
-                        </div>
-
-                        <!-- On this page (wide screens) -->
-                        <div v-if="outline.length" class="self-stretch">
-                            <LessonOutline
-                                :headings="outline"
-                                :viewed-ids="viewedTopicIds"
-                                :active-topic-id="activeTopicId"
-                                :current-id="activeTopicId"
-                                :read-percent="readPercent"
-                                variant="rail"
-                                @select="onOutlineSelect"
-                            />
                         </div>
                     </div>
                 </div>
