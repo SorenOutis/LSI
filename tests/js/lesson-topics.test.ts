@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { applyActiveTopic, groupContentIntoTopics } from '@/lib/lessonTopics';
+import {
+    groupContentIntoTopics,
+    revealAllTopics,
+    topicIdAtScroll,
+} from '@/lib/lessonTopics';
 
 const mountContent = (html: string): HTMLElement => {
     const container = document.createElement('div');
@@ -113,8 +117,8 @@ describe('lesson topic grouping', () => {
     });
 });
 
-describe('applyActiveTopic', () => {
-    it('reveals the active topic and hides the rest', () => {
+describe('continuous reading helpers', () => {
+    it('reveals every topic section instead of hiding all but one', () => {
         const container = mountContent(`
             <h2 id="a">First</h2>
             <p>One</p>
@@ -124,15 +128,61 @@ describe('applyActiveTopic', () => {
 
         groupContentIntoTopics(container);
 
-        const active = applyActiveTopic(container, 'b', { animate: true });
+        const sections = revealAllTopics(container);
 
-        expect(active?.dataset.topicId).toBe('b');
-        expect(active?.hidden).toBe(false);
-        expect(active?.classList.contains('is-entering')).toBe(true);
+        expect(sections).toHaveLength(2);
+        expect(sections.every((section) => !section.hidden)).toBe(true);
         expect(
-            container.querySelector<HTMLElement>(
-                'section.lesson-topic[data-topic-id="a"]',
-            )?.hidden,
-        ).toBe(true);
+            container.querySelectorAll('section.lesson-topic:not([hidden])'),
+        ).toHaveLength(2);
+    });
+
+    it('finds the last topic whose heading reached the reading line', () => {
+        const container = mountContent(
+            `<div id="a"></div><div id="b"></div><div id="c"></div>`,
+        );
+        const elements = new Map<string, HTMLElement>([
+            ['a', container.querySelector('#a') as HTMLElement],
+            ['b', container.querySelector('#b') as HTMLElement],
+            ['c', container.querySelector('#c') as HTMLElement],
+        ]);
+        const topics = [
+            { id: 'a', title: 'A', headingIds: ['a'] },
+            { id: 'b', title: 'B', headingIds: ['b'] },
+            { id: 'c', title: 'C', headingIds: ['c'] },
+        ];
+
+        elements.get('a')!.getBoundingClientRect = () =>
+            ({ top: -400 }) as DOMRect;
+        elements.get('b')!.getBoundingClientRect = () =>
+            ({ top: 50 }) as DOMRect;
+        elements.get('c')!.getBoundingClientRect = () =>
+            ({ top: 900 }) as DOMRect;
+
+        expect(topicIdAtScroll(topics, elements, 140)).toBe('b');
+    });
+
+    it('returns the first topic when no heading has reached the line yet', () => {
+        const container = mountContent(`<div id="a"></div><div id="b"></div>`);
+        const elements = new Map<string, HTMLElement>([
+            ['a', container.querySelector('#a') as HTMLElement],
+            ['b', container.querySelector('#b') as HTMLElement],
+        ]);
+
+        elements.get('a')!.getBoundingClientRect = () =>
+            ({ top: 300 }) as DOMRect;
+        elements.get('b')!.getBoundingClientRect = () =>
+            ({ top: 700 }) as DOMRect;
+
+        expect(
+            topicIdAtScroll(
+                [
+                    { id: 'a', title: 'A', headingIds: ['a'] },
+                    { id: 'b', title: 'B', headingIds: ['b'] },
+                ],
+                elements,
+                140,
+            ),
+        ).toBe('a');
     });
 });

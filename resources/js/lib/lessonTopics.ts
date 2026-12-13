@@ -25,6 +25,52 @@ const slugify = (text: string): string =>
         .replace(/^-+|-+$/g, '');
 
 /**
+ * Reveal every topic section (continuous reading) and return all sections.
+ *
+ * Phase 1 reads the whole lesson in one scroll. Topic wrappers still give
+ * stable anchors and heading ids, but nothing stays hidden.
+ */
+export const revealAllTopics = (container: HTMLElement): HTMLElement[] => {
+    const sections = Array.from(
+        container.querySelectorAll<HTMLElement>(TOPIC_SELECTOR),
+    );
+
+    sections.forEach((section) => {
+        section.hidden = false;
+        section.classList.remove('is-entering');
+    });
+
+    return sections;
+};
+
+/**
+ * Find the topic whose heading is currently at the reading position.
+ *
+ * The last heading that has reached `offset` pixels from the top of the
+ * viewport is current. When no heading has reached it yet, the first topic
+ * is current.
+ */
+export const topicIdAtScroll = (
+    topics: LessonTopic[],
+    elements: Map<string, HTMLElement>,
+    offset = 140,
+): string | null => {
+    if (topics.length === 0) return null;
+
+    let current = topics[0].id;
+
+    for (const topic of topics) {
+        const element = elements.get(topic.id);
+
+        if (element && element.getBoundingClientRect().top <= offset) {
+            current = topic.id;
+        }
+    }
+
+    return current;
+};
+
+/**
  * Reveal the topic with `activeId` and hide the rest. Returns the revealed
  * section, or null when the container has no topics.
  */

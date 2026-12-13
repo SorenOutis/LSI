@@ -18,10 +18,9 @@ const lessonPage = readFileSync(
 );
 
 describe('lesson on this page rail', () => {
-    it('sits below the topic buttons and is titled On this page', () => {
+    it('sticks on wide screens and is titled On this page', () => {
         expect(outline).toContain('On this page');
-        expect(outline).not.toContain('sticky top-20');
-        expect(outline).toContain('border-t border-border/40 pt-6');
+        expect(outline).toContain('sticky top-20');
     });
 
     it('shows the read percent with a small bar', () => {
@@ -41,20 +40,18 @@ describe('lesson on this page rail', () => {
         );
     });
 
-    it('keeps the rail tight against the article', () => {
-        expect(outline).not.toContain('pt-10');
-        expect(lessonPage).not.toContain('xl:grid-cols-[minmax(0,1fr)_13rem]');
+    it('uses a 13rem rail column without a wide gap or self-stretch wrapper', () => {
+        expect(lessonPage).toContain('xl:grid-cols-[minmax(0,1fr)_13rem]');
         expect(lessonPage).not.toContain('xl:gap-10');
         expect(lessonPage).not.toContain('class="self-stretch"');
     });
 
-    it('is placed after the topic stepper, not in a side column', () => {
-        const stepperIndex = lessonPage.indexOf(
-            'data-testid="lesson-topic-stepper"',
+    it('is placed in the right rail column, not below topic buttons', () => {
+        expect(lessonPage).toContain('data-testid="lesson-outline-rail"');
+        expect(lessonPage).toContain(
+            'data-testid="lesson-reading-continuation"',
         );
-        expect(lessonPage.indexOf('variant="rail"')).toBeGreaterThan(
-            lessonPage.indexOf('@next="nextTopic"'),
-        );
-        expect(stepperIndex).toBe(-1);
+        expect(lessonPage).not.toContain('LessonTopicStepper');
+        expect(lessonPage).not.toContain('@next="nextTopic"');
     });
 });

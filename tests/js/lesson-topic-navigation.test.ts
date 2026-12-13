@@ -24,12 +24,12 @@ describe('lesson topic navigation', () => {
     it('does not carry the topic hash into a fresh lesson navigation', () => {
         expect(lessonPage).toContain('pendingFreshStart');
         expect(lessonPage).toContain('freshStart ? null : readStoredTopicId()');
-        expect(lessonPage).toContain('freshStart\n        ? \'\'');
+        expect(lessonPage).toContain('pendingFreshStart = true');
     });
 
     it('does not write the topic id into the URL while stepping', () => {
-        expect(lessonPage).not.toContain("`#${topic.id}`");
-        expect(lessonPage).not.toContain("`#${headingId}`");
+        expect(lessonPage).not.toContain('`#${topic.id}`');
+        expect(lessonPage).not.toContain('`#${headingId}`');
     });
 
     it('clears the old hash before it requests the next lesson', () => {

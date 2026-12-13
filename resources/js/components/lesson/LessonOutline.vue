@@ -83,12 +83,12 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <!-- On this page, below the topic buttons (wide screens) -->
+    <!-- On this page, sticky rail on wide screens -->
     <nav
         v-if="variant === 'rail'"
         data-testid="lesson-outline"
         aria-label="Lesson outline"
-        class="mt-8 border-t border-border/40 pt-6"
+        class="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto pb-2"
     >
         <p
             class="text-xs font-bold tracking-wider text-muted-foreground uppercase"

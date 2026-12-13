@@ -50,7 +50,8 @@ describe('course lesson completion summary', () => {
             /:disabled="\s*isDeckAnswerLocked\(\s*activeItem,\s*\)/,
         );
         expect(lesson).toContain('Review cards');
-        expect(lesson).toContain("return 'Review';");
+        expect(lesson).toContain('data-testid="lesson-reading-continuation"');
+        expect(lesson).toContain('>Review</template');
         expect(lesson).toContain('Take Test');
         expect(lesson).toContain('Review all');
         expect(lesson).toContain('cards to unlock answering.');
@@ -61,7 +62,7 @@ describe('course lesson completion summary', () => {
             "props.items.find((item) => item.type === 'reading')?.id",
         );
         expect(lesson).toContain('goToNextStep');
-        expect(lesson).toContain("return 'Next step'");
+        expect(lesson).toContain('>Next step</template');
         expect(lesson).not.toContain('Continue to the steps');
         expect(lesson).not.toContain('Continue to the quiz');
     });
