@@ -531,9 +531,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                                         </span>
                                         <span v-else>
                                             Level
-                                            {{
-                                                props.results.xp_summary.level
-                                            }}
+                                            {{ props.results.xp_summary.level }}
                                             ·
                                             {{
                                                 props.results.xp_summary
