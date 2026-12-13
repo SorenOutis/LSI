@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { lessonIntroFromHtml } from '@/lib/lessonIntro';
+import {
+    lessonIntroFromHtml,
+    removeIntroSentenceFromHtml,
+} from '@/lib/lessonIntro';
 
 describe('lesson intro', () => {
     it('takes the first sentence of the first paragraph', () => {
@@ -41,5 +44,27 @@ describe('lesson intro', () => {
 
         expect(intro?.endsWith('…')).toBe(true);
         expect(intro?.length).toBeLessThanOrEqual(41);
+    });
+
+    it('removes the lead sentence from the first paragraph only', () => {
+        const html =
+            '<h2>Why</h2><p>Rows need identity. Keys give rows identity.</p>' +
+            '<p>Rows need identity. This second paragraph keeps it.</p>';
+
+        const body = removeIntroSentenceFromHtml(html, 'Rows need identity.');
+
+        expect(body).toContain('<p> Keys give rows identity.</p>');
+        expect(body).toContain(
+            '<p>Rows need identity. This second paragraph keeps it.</p>',
+        );
+        expect(body.match(/Rows need identity\./g)).toHaveLength(1);
+    });
+
+    it('leaves the HTML alone when the sentence is not the first paragraph', () => {
+        const html = '<p>Something else.</p><p>Rows need identity.</p>';
+
+        expect(removeIntroSentenceFromHtml(html, 'Rows need identity.')).toBe(
+            html,
+        );
     });
 });

@@ -70,3 +70,44 @@ export const lessonIntroFromHtml = (
 
     return `${(lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trim()}…`;
 };
+
+/**
+ * Remove the lead sentence from the first paragraph so the reading does not
+ * repeat what the page already shows above it. Other paragraphs stay intact.
+ */
+export const removeIntroSentenceFromHtml = (
+    html: string,
+    sentence: string,
+): string => {
+    if (sentence === '') {
+        return html;
+    }
+
+    const match = html.match(/<p[^>]*>[\s\S]*?<\/p>/i);
+
+    if (match === null || match.index === undefined) {
+        return html;
+    }
+
+    const block = match[0];
+    const inner = block.replace(/^<p[^>]*>/i, '').replace(/<\/p>$/i, '');
+
+    if (!plainText(inner).startsWith(sentence)) {
+        return html;
+    }
+
+    const at = inner.indexOf(sentence);
+
+    if (at === -1) {
+        return html;
+    }
+
+    const cleaned = inner.slice(0, at) + inner.slice(at + sentence.length);
+    const newBlock = block.replace(inner, cleaned);
+
+    return (
+        html.slice(0, match.index) +
+        newBlock +
+        html.slice(match.index + block.length)
+    );
+};

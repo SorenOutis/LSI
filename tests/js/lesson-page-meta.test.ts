@@ -18,6 +18,12 @@ describe('lesson page lead and chips', () => {
         expect(lessonPage).toContain('data-testid="lesson-lead"');
     });
 
+    it('removes the intro sentence from the reading body', () => {
+        expect(lessonPage).toContain('removeIntroSentenceFromHtml');
+        expect(lessonPage).toContain('v-html="displayedContentHtml"');
+        expect(lessonPage).not.toContain('v-html="activeItemBody"');
+    });
+
     it('shows read time, section count and question count chips', () => {
         expect(lessonPage).toContain('data-testid="lesson-meta-chips"');
         expect(lessonPage).toContain('{{ readingTime }}');

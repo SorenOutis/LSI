@@ -27,7 +27,10 @@ import LessonReadingProgress from '@/components/lesson/LessonReadingProgress.vue
 import LessonTopicStepper from '@/components/lesson/LessonTopicStepper.vue';
 import PathHero from '@/components/study/PathHero.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { lessonIntroFromHtml } from '@/lib/lessonIntro';
+import {
+    lessonIntroFromHtml,
+    removeIntroSentenceFromHtml,
+} from '@/lib/lessonIntro';
 import { extractLessonOutline } from '@/lib/lessonOutline';
 import { applyActiveTopic, groupContentIntoTopics } from '@/lib/lessonTopics';
 import type { LessonTopic } from '@/lib/lessonTopics';
@@ -750,9 +753,15 @@ const sanitizedContent = computed(() =>
 );
 
 // Outline for the "In this lesson" rail, built from the content headings.
-const displayedContentHtml = computed(() =>
-    props.items.length ? activeItemBody.value : sanitizedContent.value,
-);
+const displayedContentHtml = computed(() => {
+    const html = props.items.length
+        ? activeItemBody.value
+        : sanitizedContent.value;
+
+    return lessonIntro.value
+        ? removeIntroSentenceFromHtml(html, lessonIntro.value)
+        : html;
+});
 
 const outline = computed(() =>
     extractLessonOutline(displayedContentHtml.value),
@@ -1374,7 +1383,7 @@ watch(showResult, (val) => {
                                     >
                                         <div
                                             ref="lessonContentEl"
-                                            v-html="activeItemBody"
+                                            v-html="displayedContentHtml"
                                         ></div>
                                     </LessonProse>
 
@@ -1904,7 +1913,7 @@ watch(showResult, (val) => {
                                 <LessonProse content-key="legacy">
                                     <div
                                         ref="lessonContentEl"
-                                        v-html="sanitizedContent"
+                                        v-html="displayedContentHtml"
                                     ></div>
                                 </LessonProse>
 
