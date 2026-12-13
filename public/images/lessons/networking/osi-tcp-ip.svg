@@ -1,28 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img">
 <rect width="960" height="540" fill="#ffffff"/>
+<rect x="48" y="52" width="864" height="172" rx="24" fill="#f5e6df"/>
 <text x="72" y="96" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2" fill="#d97757">COMPUTER NETWORKING</text>
 <text x="72" y="150" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="40" font-weight="700" fill="#1c1917">The OSI Model and the TCP/IP Protocol</text>
 <text x="72" y="200" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="40" font-weight="700" fill="#1c1917">Suite</text>
 <text x="72" y="232" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="17" fill="#78716c">Each layer adds its own header and solves a narrower problem.</text>
 <line x1="150" y1="330" x2="810" y2="330" stroke="#e7e5e4" stroke-width="3"/>
-<circle cx="150" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4"/>
+<line x1="150" y1="330" x2="810" y2="330" stroke="#d97757" stroke-width="3" stroke-linecap="round" class="ld-flow"/>
+<circle cx="150" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:0.00s"/>
 <text x="150" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">1</text>
-<text x="150" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917">Physical &amp;</text>
-<text x="150" y="404" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917">link</text>
-<circle cx="315" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4"/>
+<text x="150" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.00s">Physical &amp;</text>
+<text x="150" y="404" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.00s">link</text>
+<circle cx="315" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:0.45s"/>
 <text x="315" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">2</text>
-<text x="315" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917">Network</text>
-<text x="315" y="404" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917">routing</text>
-<circle cx="480" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4"/>
+<text x="315" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.45s">Network</text>
+<text x="315" y="404" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.45s">routing</text>
+<circle cx="480" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:0.90s"/>
 <text x="480" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">3</text>
-<text x="480" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917">Transport</text>
-<text x="480" y="404" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917">ports</text>
-<circle cx="645" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4"/>
+<text x="480" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.90s">Transport</text>
+<text x="480" y="404" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.90s">ports</text>
+<circle cx="645" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:1.35s"/>
 <text x="645" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">4</text>
-<text x="645" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917">Application</text>
-<circle cx="810" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4"/>
+<text x="645" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:1.35s">Application</text>
+<circle cx="810" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:1.80s"/>
 <text x="810" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">5</text>
-<text x="810" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917">protocols</text>
+<text x="810" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:1.80s">protocols</text>
 <line x1="72" y1="492" x2="888" y2="492" stroke="#e7e5e4"/>
 <text x="72" y="518" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#78716c">Learning Systems Institute</text>
 </svg>

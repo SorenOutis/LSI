@@ -6,6 +6,12 @@ imageCaption. The old SVGs repeated one dark template. This script keeps
 the same files and labels but draws a light, plain timeline in the app
 brand colour, sized to the number of diagram steps each file already has.
 
+The timeline animates when the SVG is inline in the lesson page (CSS
+classes `ld-step`, `ld-line`, `ld-flow`). The animation is gentle: a
+soft pulse moves along the steps in order. Page CSS stops it when the
+reader pauses the figure or reduces motion. Unused classes are harmless
+when the file is opened as a plain image.
+
 Run from the project root:  python3 scripts/generate-lesson-diagrams.py
 """
 
@@ -108,6 +114,9 @@ def diagram(title, subject, caption, steps):
     )
     out.append(f'<rect width="{w}" height="{h}" fill="{WHITE}"/>')
     out.append(
+        f'<rect x="48" y="52" width="864" height="172" rx="24" fill="{BRAND_SOFT}"/>'
+    )
+    out.append(
         f'<text x="72" y="96" font-family="{FONT}" font-size="13" '
         f'font-weight="700" letter-spacing="2" fill="{BRAND}">'
         f'{esc(subject.upper())}</text>'
@@ -139,12 +148,18 @@ def diagram(title, subject, caption, steps):
             f'<line x1="{xs[0]:.0f}" y1="{y_circle}" x2="{xs[-1]:.0f}" '
             f'y2="{y_circle}" stroke="{LINE}" stroke-width="3"/>'
         )
+        out.append(
+            f'<line x1="{xs[0]:.0f}" y1="{y_circle}" x2="{xs[-1]:.0f}" '
+            f'y2="{y_circle}" stroke="{BRAND}" stroke-width="3" '
+            f'stroke-linecap="round" class="ld-flow"/>'
+        )
 
     label_w = max(120, min(200, (x1 - x0) / max(n, 1) - 8))
     for i, (cx, label) in enumerate(zip(xs, steps), start=1):
         out.append(
             f'<circle cx="{cx:.0f}" cy="{y_circle}" r="21" fill="{BRAND}" '
-            f'stroke="{WHITE}" stroke-width="4"/>'
+            f'stroke="{WHITE}" stroke-width="4" class="ld-step" '
+            f'style="animation-delay:{(i - 1) * 0.45:.2f}s"/>'
         )
         out.append(
             f'<text x="{cx:.0f}" y="{y_circle + 6}" text-anchor="middle" '
@@ -155,7 +170,9 @@ def diagram(title, subject, caption, steps):
         for line in wrap(label, max(10, int(label_w / 9)))[:3]:
             out.append(
                 f'<text x="{cx:.0f}" y="{ly}" text-anchor="middle" '
-                f'font-family="{FONT}" font-size="16" fill="{INK}">'
+                f'font-family="{FONT}" font-size="16" fill="{INK}" '
+                f'class="ld-step" '
+                f'style="animation-delay:{(i - 1) * 0.45:.2f}s">'
                 f'{esc(line)}</text>'
             )
             ly += 22
