@@ -1,0 +1,34 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const lessonPage = readFileSync(
+    join(process.cwd(), 'resources/js/pages/Courses/Lesson.vue'),
+    'utf8',
+);
+
+describe('lesson page lead and chips', () => {
+    it('does not reserve a fixed reading height that leaves a blank gap', () => {
+        expect(lessonPage).not.toContain('min-h-[22rem]');
+        expect(lessonPage).not.toContain('lg:min-h-[32rem]');
+    });
+
+    it('shows a one-sentence intro above the reading', () => {
+        expect(lessonPage).toContain('lessonIntroFromHtml');
+        expect(lessonPage).toContain('data-testid="lesson-lead"');
+    });
+
+    it('shows read time, section count and question count chips', () => {
+        expect(lessonPage).toContain('data-testid="lesson-meta-chips"');
+        expect(lessonPage).toContain('{{ readingTime }}');
+        expect(lessonPage).toContain('{{ sectionCount }}');
+        expect(lessonPage).toContain('{{ totalQuestions }}');
+        expect(lessonPage).toContain('at the end');
+    });
+
+    it('animates the lead and chips only when motion is allowed', () => {
+        expect(lessonPage).toContain('prefers-reduced-motion: no-preference');
+        expect(lessonPage).toContain('lesson-lead-in');
+        expect(lessonPage).toContain('lesson-chip-in');
+    });
+});

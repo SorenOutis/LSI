@@ -27,6 +27,7 @@ import LessonReadingProgress from '@/components/lesson/LessonReadingProgress.vue
 import LessonTopicStepper from '@/components/lesson/LessonTopicStepper.vue';
 import PathHero from '@/components/study/PathHero.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { lessonIntroFromHtml } from '@/lib/lessonIntro';
 import { extractLessonOutline } from '@/lib/lessonOutline';
 import { applyActiveTopic, groupContentIntoTopics } from '@/lib/lessonTopics';
 import type { LessonTopic } from '@/lib/lessonTopics';
@@ -238,10 +239,17 @@ const timeEstimate = computed(() => {
 });
 
 // ─── Reading Time ───
+const readingSource = computed(
+    () =>
+        props.items.find((item) => item.type === 'reading')?.body ??
+        props.lesson.content ??
+        '',
+);
+
 const readingTime = computed(() => {
-    if (!props.lesson.content) return '1 min';
-    const words = props.lesson.content
-        .replace(/<[^>]*>/g, '')
+    if (!readingSource.value) return '1 min read';
+    const words = readingSource.value
+        .replace(/<[^>]*>/g, ' ')
         .split(/\s+/)
         .filter(Boolean).length;
     const mins = Math.max(1, Math.ceil(words / 200));
@@ -434,6 +442,12 @@ const activeItemBody = computed(() =>
               props.lesson.content ||
                   '<p class="text-muted-foreground">No content available for this lesson yet.</p>',
           ),
+);
+
+const lessonIntro = computed(() => lessonIntroFromHtml(activeItemBody.value));
+
+const sectionCount = computed(
+    () => (readingSource.value.match(/<h2[\s>]/gi) ?? []).length,
 );
 
 interface LessonStep {
@@ -1227,19 +1241,6 @@ watch(showResult, (val) => {
                                                 Lesson {{ lessonNumber }} of
                                                 {{ totalLessonsInCourse }}
                                             </span>
-                                            <template v-if="lessonNumber > 0">
-                                                <span
-                                                    class="text-muted-foreground/40"
-                                                    aria-hidden="true"
-                                                    >·</span
-                                                >
-                                            </template>
-                                            <span
-                                                class="inline-flex items-center gap-1.5"
-                                            >
-                                                <Clock class="h-3.5 w-3.5" />
-                                                {{ timeEstimate }}
-                                            </span>
                                             <template
                                                 v-if="userProgress.completed"
                                             >
@@ -1288,6 +1289,62 @@ watch(showResult, (val) => {
                                 </template>
                             </PathHero>
 
+                            <!-- Lesson lead: one-sentence intro and quick facts -->
+                            <div
+                                v-if="
+                                    readingSource ||
+                                    sectionCount > 0 ||
+                                    totalQuestions > 0
+                                "
+                                class="mt-6 max-w-3xl"
+                                data-testid="lesson-meta"
+                            >
+                                <p
+                                    v-if="lessonIntro"
+                                    data-testid="lesson-lead"
+                                    class="lesson-lead-in text-base leading-relaxed text-foreground/80 sm:text-lg"
+                                >
+                                    {{ lessonIntro }}
+                                </p>
+                                <div
+                                    class="mt-4 flex flex-wrap items-center gap-2"
+                                    data-testid="lesson-meta-chips"
+                                >
+                                    <span
+                                        v-if="readingSource"
+                                        class="lesson-chip-in inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                                    >
+                                        <Clock class="h-3.5 w-3.5" />
+                                        {{ readingTime }}
+                                    </span>
+                                    <span
+                                        v-if="sectionCount > 0"
+                                        class="lesson-chip-in inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                                    >
+                                        <FileText class="h-3.5 w-3.5" />
+                                        {{ sectionCount }}
+                                        {{
+                                            sectionCount === 1
+                                                ? 'section'
+                                                : 'sections'
+                                        }}
+                                    </span>
+                                    <span
+                                        v-if="totalQuestions > 0"
+                                        class="lesson-chip-in inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                                    >
+                                        <Sparkles class="h-3.5 w-3.5" />
+                                        {{ totalQuestions }}
+                                        {{
+                                            totalQuestions === 1
+                                                ? 'question'
+                                                : 'questions'
+                                        }}
+                                        at the end
+                                    </span>
+                                </div>
+                            </div>
+
                             <!-- In this lesson (narrow screens) -->
                             <LessonOutline
                                 v-if="outline.length && !items.length"
@@ -1314,11 +1371,6 @@ watch(showResult, (val) => {
                                             activeItem.type === 'reading'
                                         "
                                         :content-key="activeItemId"
-                                        :class="
-                                            topics.length > 1
-                                                ? 'min-h-[22rem] sm:min-h-[28rem] lg:min-h-[32rem]'
-                                                : ''
-                                        "
                                     >
                                         <div
                                             ref="lessonContentEl"
@@ -1849,14 +1901,7 @@ watch(showResult, (val) => {
                                     </div>
                                 </div>
 
-                                <LessonProse
-                                    content-key="legacy"
-                                    :class="
-                                        topics.length > 1
-                                            ? 'min-h-[22rem] sm:min-h-[28rem] lg:min-h-[32rem]'
-                                            : ''
-                                    "
-                                >
+                                <LessonProse content-key="legacy">
                                     <div
                                         ref="lessonContentEl"
                                         v-html="sanitizedContent"
@@ -2488,3 +2533,47 @@ watch(showResult, (val) => {
         </div>
     </AppLayout>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+    .lesson-lead-in {
+        animation: lesson-lead-in 320ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    }
+
+    .lesson-chip-in {
+        animation: lesson-chip-in 320ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    }
+
+    .lesson-chip-in:nth-child(2) {
+        animation-delay: 60ms;
+    }
+
+    .lesson-chip-in:nth-child(3) {
+        animation-delay: 120ms;
+    }
+}
+
+@keyframes lesson-lead-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes lesson-chip-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+</style>
