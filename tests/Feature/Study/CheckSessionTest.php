@@ -2,8 +2,10 @@
 
 use App\Enums\StudyCardType;
 use App\Models\Course;
+use App\Models\CourseCertificate;
 use App\Models\CourseModule;
 use App\Models\Lesson;
+use App\Models\LessonUserProgress;
 use App\Models\Season;
 use App\Models\Section;
 use App\Models\StudyCard;
@@ -120,7 +122,46 @@ it('renders the check results for a completed course test', function (): void {
         );
 });
 
-it('renders the old practice page for a non-course drill', function (): void {
+it('shows the course finish state after the last lesson test', function (): void {
+    $course = Course::factory()->forWorkspace($this->workspace)->create();
+    $module = CourseModule::factory()->forCourse($course)->create();
+    $first = Lesson::factory()->forModule($module)->create(['estimated_minutes' => 30]);
+    $last = Lesson::factory()->forModule($module)->create(['estimated_minutes' => 45]);
+    LessonUserProgress::factory()->create([
+        'user_id' => $this->student->id,
+        'lesson_id' => $first->id,
+        'completed' => true,
+    ]);
+
+    $deck = StudyDeck::factory()->published()->create([
+        'workspace_id' => $this->workspace->id,
+        'source_lesson_id' => $last->id,
+        'practice_xp' => 10,
+    ]);
+    checkCard($deck);
+    $session = startCheck($deck);
+    $itemId = $session->items()->firstOrFail()->id;
+
+    $this->post(route('study.practice.submit', $session), [
+        'answers' => [$itemId => 1],
+    ])->assertRedirect(route('study.practice.show', $session));
+
+    $certificateId = CourseCertificate::query()
+        ->where('user_id', $this->student->id)
+        ->where('course_id', $course->id)
+        ->value('id');
+
+    $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Study/CheckSession')
+            ->where('results.next_step.kind', 'continue_course')
+            ->where('results.next_step.finish.course_complete', true)
+            ->where('results.next_step.finish.certificate_url', fn ($value) => is_string($value) && $value !== '')
+        );
+});
+
+it('shows the old practice page for a non-course drill', function (): void {
     $deck = checkDeck($this->workspace, [], courseTest: false);
     checkCard($deck);
     $session = startCheck($deck);

@@ -61,7 +61,15 @@ interface Results {
     duration_seconds?: number;
     hints_used?: number;
     items: ResultItem[];
-    next_step?: { kind: string; label: string; url: string } | null;
+    next_step?: {
+        kind: string;
+        label: string;
+        url: string;
+        finish?: {
+            course_complete: boolean;
+            certificate_url: string | null;
+        } | null;
+    } | null;
     retake_locked?: boolean;
 }
 
@@ -297,6 +305,7 @@ const onContinue = (): void => {
 };
 
 const retakeLocked = computed(() => props.results?.retake_locked === true);
+const courseFinish = computed(() => props.results?.next_step?.finish ?? null);
 const missedCount = computed(
     () => props.results?.items.filter((item) => !item.is_correct).length ?? 0,
 );
@@ -747,6 +756,31 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                             </div>
                         </article>
                     </section>
+
+                    <div
+                        v-if="courseFinish"
+                        data-testid="course-finish"
+                        class="ui-enter-1 mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 sm:p-5"
+                    >
+                        <p
+                            class="text-[10px] font-bold tracking-widest text-emerald-700 uppercase dark:text-emerald-300"
+                        >
+                            Course complete
+                        </p>
+                        <p class="mt-1 text-sm text-muted-foreground">
+                            Step done — you finished every lesson in this
+                            course.
+                        </p>
+                        <Link
+                            v-if="courseFinish.certificate_url"
+                            :href="courseFinish.certificate_url"
+                            data-testid="course-finish-certificate"
+                            class="mt-3 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white transition-[transform,background-color,opacity] duration-150 hover:opacity-90 active:scale-[0.98]"
+                        >
+                            View certificate
+                            <ArrowRight class="h-4 w-4" />
+                        </Link>
+                    </div>
 
                     <div
                         class="ui-enter-1 mt-5 flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap"

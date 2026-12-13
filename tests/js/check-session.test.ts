@@ -107,4 +107,11 @@ describe('check session page', () => {
         expect(checkPage).toContain('resultBestStreak');
         expect(checkPage).toContain('hints_used');
     });
+
+    it('shows a course finish state on the last lesson results', () => {
+        expect(checkPage).toContain('data-testid="course-finish"');
+        expect(checkPage).toContain('Course complete');
+        expect(checkPage).toContain('data-testid="course-finish-certificate"');
+        expect(checkPage).toContain('certificate_url');
+    });
 });

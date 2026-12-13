@@ -207,3 +207,20 @@ it('shows the certificate teaser when the course is complete', function () {
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('course.progress', 100));
 });
+
+it('sends roadmap wording data for hero steps and time left', function (): void {
+    $first = Lesson::factory()->forModule($this->module)->create(['estimated_minutes' => 20]);
+    $second = Lesson::factory()->forModule($this->module)->create(['estimated_minutes' => 25]);
+    $third = Lesson::factory()->forModule($this->module)->create(['estimated_minutes' => 15]);
+
+    app(CourseProgressService::class)->completeLesson($this->student, $this->course, $first, CarbonImmutable::now());
+
+    $this->get(route('courses.show', $this->course))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('course.completedLessons', 1)
+            ->where('course.totalLessons', 4)
+            ->where('course.totalMinutes', fn ($value) => is_int($value) && $value >= 40)
+            ->where('course.nextLesson.id', $this->lesson->id)
+            ->where('modules.0.lessons.1.estimatedMinutes', 20));
+});

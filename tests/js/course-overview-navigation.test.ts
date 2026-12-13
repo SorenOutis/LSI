@@ -38,4 +38,19 @@ describe('course overview navigation', () => {
         expect(courseOverview).toContain('startPractice(deck.id)');
         expect(courseOverview).not.toContain('deck.url');
     });
+
+    it('shows step count and time left in the course hero', () => {
+        expect(courseOverview).toContain('stepsDoneLabel');
+        expect(courseOverview).toContain('steps done');
+        expect(courseOverview).toContain('minutesLeftLabel');
+        expect(courseOverview).toContain('min left');
+        expect(courseOverview).toContain('Not started yet');
+    });
+
+    it('labels done rows and the next row in the roadmap list', () => {
+        expect(courseOverview).toContain('Done · Open again');
+        expect(courseOverview).toContain('Continue · Read');
+        expect(courseOverview).toContain('Locked');
+        expect(courseOverview).toContain('Up next');
+    });
 });

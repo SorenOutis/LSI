@@ -139,6 +139,34 @@ const toggleModule = (moduleId: number): void => {
     collapsedModules.value = next;
 };
 
+const remainingMinutes = computed(() =>
+    flatLessons.value
+        .filter((lesson) => !lesson.completed)
+        .reduce((sum, lesson) => sum + (lesson.estimatedMinutes ?? 0), 0),
+);
+
+const minutesLeftLabel = computed(() => {
+    const minutes = remainingMinutes.value;
+
+    if (minutes <= 0) {
+        return null;
+    }
+
+    if (minutes < 60) {
+        return `${minutes} min left`;
+    }
+
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+
+    return rest > 0 ? `${hours} hr ${rest} min left` : `${hours} hr left`;
+});
+
+const stepsDoneLabel = computed(
+    () =>
+        `${props.course.completedLessons} of ${props.course.totalLessons} steps done`,
+);
+
 const moduleCompletedCount = (mod: Module): number =>
     mod.lessons.filter((lesson) => lesson.completed).length;
 
@@ -294,9 +322,13 @@ const nextLessonUrl = computed(() => {
                                         }}
                                     </span>
                                     <span class="tabular-nums">
-                                        {{ course.completedLessons }}/{{
-                                            course.totalLessons
-                                        }}
+                                        {{ stepsDoneLabel }}
+                                        <span
+                                            v-if="minutesLeftLabel"
+                                            class="text-muted-foreground/70"
+                                        >
+                                            · {{ minutesLeftLabel }}
+                                        </span>
                                     </span>
                                 </div>
                                 <div
@@ -716,10 +748,22 @@ const nextLessonUrl = computed(() => {
                                                 </span>
                                                 <template v-else>
                                                     <span
-                                                        v-if="
+                                                        v-if="lesson.completed"
+                                                        class="hidden shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 sm:inline-flex dark:text-emerald-300"
+                                                    >
+                                                        Done · Open again
+                                                    </span>
+                                                    <span
+                                                        v-else-if="
                                                             nextLesson?.id ===
                                                             lesson.id
                                                         "
+                                                        class="hidden shrink-0 rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold text-brand sm:inline-flex"
+                                                    >
+                                                        Continue · Read
+                                                    </span>
+                                                    <span
+                                                        v-else
                                                         class="hidden shrink-0 rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold text-brand sm:inline-flex"
                                                     >
                                                         Up next
