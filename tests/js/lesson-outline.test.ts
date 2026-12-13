@@ -43,7 +43,8 @@ describe('lesson on this page rail', () => {
     it('uses a 13rem rail column without a wide gap or self-stretch wrapper', () => {
         expect(lessonPage).toContain('xl:grid-cols-[minmax(0,1fr)_13rem]');
         expect(lessonPage).not.toContain('xl:gap-10');
-        expect(lessonPage).not.toContain('class="self-stretch"');
+        expect(lessonPage).toContain('xl:self-stretch');
+        expect(lessonPage).toContain('data-testid="lesson-outline-rail"');
     });
 
     it('is placed in the right rail column, not below topic buttons', () => {
