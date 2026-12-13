@@ -30,7 +30,7 @@ describe('lesson diagram animation', () => {
     it('keeps the generator idempotent for animated diagrams', () => {
         // Reading steps back out of an animated file must recover the
         // same labels, so a second run writes the same diagram.
-        expect(generator).toContain("#ffffff");
+        expect(generator).toContain('#ffffff');
         expect(generator).toContain('ld-step');
         expect(generator).toContain('ld-flow');
     });
@@ -38,7 +38,7 @@ describe('lesson diagram animation', () => {
     it('inlines lesson SVGs so the page can animate them', () => {
         expect(prose).toContain('inlineLessonDiagrams');
         expect(prose).toContain('lesson-diagram-svg');
-        expect(prose).toContain("new DOMParser().parseFromString(");
+        expect(prose).toContain('new DOMParser().parseFromString(');
     });
 
     it('checks fetched SVGs before it inlines them', () => {
@@ -73,11 +73,14 @@ describe('lesson diagram animation', () => {
         expect(prose).not.toContain("'v2'");
     });
 
-    it('styles the LARPR block types in prose', () => {
+    it('styles the diagram panel in prose', () => {
         expect(prose).toContain('lesson-diagram-panel');
-        expect(prose).toContain('lesson-estimate');
-        expect(prose).toContain('lesson-checklist');
-        expect(prose).toContain('lesson-pair');
         expect(prose).toContain('animation-play-state: paused');
+    });
+
+    it('does not carry unused diagram block styles', () => {
+        expect(prose).not.toContain('lesson-estimate');
+        expect(prose).not.toContain('lesson-checklist');
+        expect(prose).not.toContain('lesson-pair');
     });
 });

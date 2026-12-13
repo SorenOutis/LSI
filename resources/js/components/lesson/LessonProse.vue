@@ -400,53 +400,9 @@ watch(
     }
 }
 
-/* ── Diagram panel block types ────────────────────────────────── */
-/* Dark mono estimate box: a figure with class `lesson-estimate` whose
-   caption reads as the estimate note under the dark box. */
-:deep(figure.lesson-estimate) {
-    @apply rounded-2xl bg-foreground p-4;
-}
-:deep(figure.lesson-estimate svg),
-:deep(figure.lesson-estimate img) {
-    @apply border-0 bg-transparent font-mono;
-}
-:deep(figure.lesson-estimate figcaption) {
-    @apply mt-3 font-mono text-background/70;
-}
-/* Numbered checklist: an ordered list with class `lesson-checklist`. */
-:deep(ol.lesson-checklist) {
-    @apply space-y-3 pl-0;
-    counter-reset: lesson-check;
-    list-style: none;
-}
-:deep(ol.lesson-checklist li) {
-    @apply relative pl-10;
-    counter-increment: lesson-check;
-}
-:deep(ol.lesson-checklist li::before) {
-    content: counter(lesson-check);
-    @apply absolute top-0.5 left-0 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary;
-}
-/* Avoid / prefer pair: a wrapper with class `lesson-pair` holding two
-   code blocks; the first is labelled to avoid, the second to prefer. */
-:deep(.lesson-pair) {
-    @apply my-6 grid gap-4 md:grid-cols-2;
-}
-:deep(.lesson-pair > *:first-child) {
-    @apply border-rose-500/25;
-}
-:deep(.lesson-pair > *:last-child) {
-    @apply border-emerald-500/25;
-}
-/* Glossary list. */
-:deep(dl) {
-    @apply my-6 space-y-3;
-}
-:deep(dt) {
-    @apply font-semibold text-foreground;
-}
-:deep(dd) {
-    @apply text-foreground/80;
+/* ── Ask Echo at each topic heading ───────────────────────────── */
+:deep(.lesson-ask-echo-h) {
+    @apply ml-3 inline-flex -translate-y-0.5 items-center rounded-full border border-border/70 bg-card px-2.5 py-1 align-middle text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground;
 }
 
 /* ── Quotes, figures & SVG diagrams ───────────────────────────── */

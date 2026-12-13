@@ -400,6 +400,63 @@ const askEcho = (item: LessonItemData): void => {
         });
 };
 
+const inlineNotesEl = ref<HTMLElement | null>(null);
+
+const focusInlineNotes = (): void => {
+    inlineNotesEl.value?.scrollIntoView({
+        behavior: 'auto',
+        block: 'center',
+    });
+    window.setTimeout(
+        () =>
+            document
+                .querySelector<HTMLTextAreaElement>(
+                    '[data-testid="lesson-inline-note"]',
+                )
+                ?.focus({ preventScroll: true }),
+        350,
+    );
+};
+
+// Small "Ask Echo" button at each topic heading in the reading scroll.
+// It asks about the whole reading step, then shows the answer in the
+// study tools at the end of the lesson.
+const enhanceHeadingEchoButtons = (): void => {
+    if (!echoEnabled.value || !activeItem.value) return;
+
+    const container = lessonContentEl.value;
+
+    if (!container) return;
+
+    container.querySelectorAll('section.lesson-topic').forEach((section) => {
+        const head = section.querySelector('h2');
+        if (!head) return;
+        if (head.querySelector('.lesson-ask-echo-h')) return;
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'lesson-ask-echo-h';
+        button.textContent = 'Ask Echo';
+        button.setAttribute('data-testid', 'lesson-ask-echo-heading');
+        button.addEventListener('click', () => {
+            toolTab.value = 'echo';
+
+            askEcho(activeItem.value as LessonItemData);
+            window.setTimeout(
+                () =>
+                    showStudyToolsRef.value?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'center',
+                    }),
+                900,
+            );
+        });
+        head.appendChild(button);
+    });
+};
+
+const showStudyToolsRef = ref<HTMLElement | null>(null);
+
 const activeTranscript = computed(() =>
     activeItem.value?.type === 'video' ? activeItem.value.transcript : null,
 );
@@ -917,6 +974,7 @@ const regroupTopics = (): void => {
     activeTopicId.value = grouped[start].id;
     viewedTopicIds.value = grouped.slice(0, start + 1).map((topic) => topic.id);
     revealAllTopics(el);
+    enhanceHeadingEchoButtons();
 
     // Resume position: scroll to the saved or linked section once all topics are visible.
     if (start > 0) {
@@ -1163,6 +1221,16 @@ watch(showResult, (val) => {
     <Head :title="`${lesson.title} — ${course.name}`" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
+        <button
+            v-if="activeItem?.type === 'reading' && topics.length > 1"
+            type="button"
+            data-testid="lesson-notes-pill"
+            class="fixed right-4 bottom-4 z-40 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background shadow-lg hover:bg-foreground/90"
+            @click="focusInlineNotes"
+        >
+            <FileText class="h-4 w-4" />
+            Notes
+        </button>
         <div
             class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
         >
@@ -1805,9 +1873,86 @@ watch(showResult, (val) => {
                                             </div>
                                         </div>
 
+                                        <!-- Your notes: inline notes at the end of the reading scroll -->
+                                        <div
+                                            v-if="
+                                                activeItem?.type ===
+                                                    'reading' &&
+                                                topics.length > 1
+                                            "
+                                            ref="inlineNotesEl"
+                                            data-testid="lesson-inline-notes"
+                                            class="mt-10 scroll-mt-24 border-t border-border/40 pt-6"
+                                        >
+                                            <h2
+                                                class="text-xl font-bold tracking-tight text-foreground"
+                                            >
+                                                Your notes
+                                            </h2>
+                                            <p
+                                                class="mt-1 text-sm text-muted-foreground"
+                                            >
+                                                Write what you want to remember
+                                                from this lesson.
+                                            </p>
+                                            <textarea
+                                                :value="
+                                                    noteDraftFor(activeItem)
+                                                "
+                                                data-testid="lesson-inline-note"
+                                                rows="4"
+                                                placeholder="Write a note about this lesson…"
+                                                class="mt-4 w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground outline-none focus:border-primary/60"
+                                                @input="
+                                                    setNoteDraft(
+                                                        activeItem,
+                                                        (
+                                                            $event.target as HTMLTextAreaElement
+                                                        ).value,
+                                                    )
+                                                "
+                                            ></textarea>
+                                            <div
+                                                class="mt-2 flex items-center gap-3"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    data-testid="lesson-inline-note-save"
+                                                    :disabled="
+                                                        noteState[
+                                                            activeItem.id
+                                                        ] === 'saving'
+                                                    "
+                                                    class="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-semibold text-foreground hover:bg-muted disabled:opacity-50"
+                                                    @click="
+                                                        saveNote(activeItem)
+                                                    "
+                                                >
+                                                    {{
+                                                        noteState[
+                                                            activeItem.id
+                                                        ] === 'saving'
+                                                            ? 'Saving…'
+                                                            : 'Save notes'
+                                                    }}
+                                                </button>
+                                                <span
+                                                    v-if="
+                                                        noteState[
+                                                            activeItem.id
+                                                        ] === 'saved'
+                                                    "
+                                                    class="text-xs font-semibold text-emerald-600 dark:text-emerald-400"
+                                                >
+                                                    Saved
+                                                </span>
+                                            </div>
+                                        </div>
+
                                         <!-- Study tools: notes / transcript / Ask Echo -->
                                         <div
                                             v-if="showStudyTools"
+                                            ref="showStudyToolsRef"
                                             data-testid="lesson-study-tools"
                                             class="mt-8 border-t border-border/40 pt-4"
                                         >
