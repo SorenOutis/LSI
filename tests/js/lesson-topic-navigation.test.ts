@@ -15,6 +15,11 @@ const diagram = readFileSync(
     'utf8',
 );
 
+const prose = readFileSync(
+    join(process.cwd(), 'resources/js/components/lesson/LessonProse.vue'),
+    'utf8',
+);
+
 describe('lesson topic navigation', () => {
     it('does not carry the topic hash into a fresh lesson navigation', () => {
         expect(lessonPage).toContain('pendingFreshStart');
@@ -44,6 +49,12 @@ describe('lesson diagram svg', () => {
         expect(diagram).not.toContain('#0b1220');
         expect(diagram).not.toContain('linearGradient');
         expect(diagram).not.toContain('Wave 1');
+    });
+
+    it('versions lesson diagram urls so cached diagrams are refetched', () => {
+        expect(prose).toContain('DIAGRAM_VERSION');
+        expect(prose).toContain('versionDiagramImages');
+        expect(prose).toContain('/images/lessons/');
     });
 
     it('keeps the lesson steps from the old diagram', () => {

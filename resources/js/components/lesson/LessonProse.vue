@@ -11,6 +11,26 @@ const props = withDefaults(
 
 const root = ref<HTMLElement | null>(null);
 
+// Lesson diagrams changed shape, so version their URLs. A browser that
+// cached the old dark diagram must fetch the new one instead.
+const DIAGRAM_VERSION = 'v2';
+
+const versionDiagramImages = (): void => {
+    const container = root.value;
+
+    if (!container) return;
+
+    container
+        .querySelectorAll<HTMLImageElement>('img[src*="/images/lessons/"]')
+        .forEach((img) => {
+            const src = img.getAttribute('src') ?? '';
+
+            if (!src || src.includes(`?${DIAGRAM_VERSION}`)) return;
+
+            img.setAttribute('src', `${src.split('?')[0]}?${DIAGRAM_VERSION}`);
+        });
+};
+
 /**
  * Adds a copy button to every code block inside the rendered lesson content.
  */
@@ -43,10 +63,17 @@ const enhanceCodeBlocks = (): void => {
     });
 };
 
-onMounted(enhanceCodeBlocks);
+onMounted(() => {
+    enhanceCodeBlocks();
+    versionDiagramImages();
+});
 watch(
     () => props.contentKey,
-    () => nextTick(enhanceCodeBlocks),
+    () =>
+        nextTick(() => {
+            enhanceCodeBlocks();
+            versionDiagramImages();
+        }),
 );
 </script>
 
