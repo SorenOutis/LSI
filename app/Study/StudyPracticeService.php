@@ -22,6 +22,13 @@ class StudyPracticeService
 {
     public const MAX_QUESTIONS = 30;
 
+    // Version of the Q1 and authored-shuffle rules, stored on each saved
+    // option set. Items without this version predate those fixes and get
+    // one rebuild.
+    private const OPTIONS_VERSION = 2;
+
+    private const OPTIONS_VERSION_KEY = 'options_version';
+
     /**
      * Start a practice attempt, weakest cards first. The ordering uses the
      * student's lapse count so repeated practice focuses on trouble spots
@@ -131,7 +138,7 @@ class StudyPracticeService
                     $generated = $this->buildGeneratedOptions($card, $allDeckCards);
 
                     if ($generated !== []) {
-                        $response = json_encode(['generated_options' => $generated], JSON_THROW_ON_ERROR);
+                        $response = json_encode(['generated_options' => $generated, self::OPTIONS_VERSION_KEY => self::OPTIONS_VERSION], JSON_THROW_ON_ERROR);
                     }
                 } elseif ($card !== null && $card->type === StudyCardType::MultipleChoice) {
                     // Authored cards usually store the correct choice first.
@@ -143,7 +150,7 @@ class StudyPracticeService
                     $display = $this->shuffledAuthoredOptions($card);
 
                     if ($display !== []) {
-                        $response = json_encode(['display_options' => $display], JSON_THROW_ON_ERROR);
+                        $response = json_encode(['display_options' => $display, self::OPTIONS_VERSION_KEY => self::OPTIONS_VERSION], JSON_THROW_ON_ERROR);
                     }
                 }
 
@@ -169,6 +176,8 @@ class StudyPracticeService
      */
     public function questions(StudySession $session): array
     {
+        $this->rebuildStaleOptions($session);
+
         return $this->items($session)
             ->map(function (StudySessionItem $item): array {
                 $card = $item->card;
@@ -241,6 +250,8 @@ class StudyPracticeService
             if ($session->status !== StudySession::STATUS_ACTIVE) {
                 return false;
             }
+
+            $this->rebuildStaleOptions($session);
 
             $items = $this->items($session);
             $correct = 0;
@@ -355,6 +366,8 @@ class StudyPracticeService
      */
     public function checkAnswer(StudySession $session, int $itemId, int $picked): ?array
     {
+        $this->rebuildStaleOptions($session);
+
         $item = $this->items($session)->firstWhere('id', $itemId);
 
         if ($item === null) {
@@ -451,6 +464,8 @@ class StudyPracticeService
      */
     public function hintOption(StudySession $session, int $itemId, array $excludedIndexes): ?int
     {
+        $this->rebuildStaleOptions($session);
+
         $item = $this->items($session)->firstWhere('id', $itemId);
 
         if ($item === null) {
@@ -502,6 +517,8 @@ class StudyPracticeService
     /** True when every question in the attempt is a choice question. */
     public function isChoiceOnly(StudySession $session): bool
     {
+        $this->rebuildStaleOptions($session);
+
         foreach ($this->items($session) as $item) {
             $options = $this->generatedOptions($item) ?? $this->displayOptions($item) ?? $this->optionTexts($item->card);
 
@@ -511,6 +528,105 @@ class StudyPracticeService
         }
 
         return true;
+    }
+
+    /**
+     * Rebuild saved choices for an active session that was started before
+     * the Q1 and authored shuffle fixes. Completed sessions keep their
+     * saved choices, so past results and grades never change.
+     *
+     * A saved set is rebuilt only when its stored version is not the
+     * current rules version. Rebuilding stamps the current version, so
+     * the next viewing or checking call sees the same order and skips the
+     * shuffle. New sessions are stamped at creation and never rebuild.
+     */
+    private function rebuildStaleOptions(StudySession $session): void
+    {
+        if ($session->status !== StudySession::STATUS_ACTIVE) {
+            return;
+        }
+
+        $items = $this->items($session);
+
+        // Items already answered by the student keep their shown choices.
+        // Changing them would break the pick and the hint strikes that
+        // refer to those positions. Only unanswered items rebuild.
+        $staleItems = $items->filter(function (StudySessionItem $item): bool {
+            if ($item->answered_at !== null) {
+                return false;
+            }
+
+            $response = is_array($item->response) ? $item->response : [];
+
+            if ($response !== [] && isset($response['hints_used'])) {
+                return false;
+            }
+
+            if (isset($response[self::OPTIONS_VERSION_KEY]) && (int) $response[self::OPTIONS_VERSION_KEY] === self::OPTIONS_VERSION) {
+                return false;
+            }
+
+            return $this->itemOptionsNeedRebuild($item);
+        });
+
+        if ($staleItems->isEmpty()) {
+            return;
+        }
+
+        $allDeckCards = $session->deck?->cards()
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($staleItems as $item) {
+            $card = $item->card;
+
+            if ($card === null) {
+                continue;
+            }
+
+            $response = is_array($item->response) ? $item->response : [];
+
+            if ($card->type === StudyCardType::Basic && $allDeckCards !== null) {
+                $generated = $this->buildGeneratedOptions($card, $allDeckCards);
+
+                if ($generated !== []) {
+                    $response['generated_options'] = $generated;
+                    $response[self::OPTIONS_VERSION_KEY] = self::OPTIONS_VERSION;
+                    unset($response['display_options']);
+                }
+            } elseif ($card->type === StudyCardType::MultipleChoice) {
+                $display = $this->shuffledAuthoredOptions($card);
+
+                if ($display !== []) {
+                    $response['display_options'] = $display;
+                    $response[self::OPTIONS_VERSION_KEY] = self::OPTIONS_VERSION;
+                    unset($response['generated_options']);
+                }
+            }
+
+            $item->forceFill(['response' => $response])->save();
+        }
+    }
+
+    /**
+     * True when saved choices predate the current rules version. Only the
+     * version decides. A valid authored question can still look like a
+     * near duplicate (the intentional contrasts), so re-checking content
+     * on every load would reshuffle it again and again. The stamped
+     * version makes a rebuild happen once and then stay stable.
+     */
+    private function itemOptionsNeedRebuild(StudySessionItem $item): bool
+    {
+        $card = $item->card;
+
+        if ($card === null || ! in_array($card->type, [StudyCardType::Basic, StudyCardType::MultipleChoice], true)) {
+            return false;
+        }
+
+        $response = is_array($item->response) ? $item->response : [];
+
+        return (int) ($response[self::OPTIONS_VERSION_KEY] ?? 0) !== self::OPTIONS_VERSION;
     }
 
     /**

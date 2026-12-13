@@ -12,6 +12,7 @@ use App\Models\StudySessionItem;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Study\StudyPracticeService;
+use Carbon\CarbonImmutable;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function (): void {
@@ -594,4 +595,218 @@ it('includes Cloze cards in practice with masked prompts and grades normalized b
         ->assertInertia(fn (Assert $page) => $page
             ->where('results.correct', 1)
             ->where('results.items.0.correct_answer', 'eight'));
+});
+
+it('rebuilds stale choices in an active session started before the Q1 fix', function () {
+    $deck = practiceDeck();
+
+    $correct = 'A primary key is the chosen row identity: unique and never null, so other tables can point to it safely.';
+    $longDistractor = 'A unique index enforces uniqueness on a column set but may still allow null values in some rows.';
+    $shortDistractor = 'A short label.';
+
+    $ids = [];
+    foreach ([
+        ['What makes a primary key different?', $correct],
+        ['Which long sentence is a distractor?', $longDistractor],
+        ['Which short label?', $shortDistractor],
+        ['Which other label?', 'Another label.'],
+    ] as $index => [$front, $back]) {
+        $ids[] = practiceCard($deck, StudyCardType::Basic, [
+            'front' => $front,
+            'back' => $back,
+            'position' => $index,
+        ])->id;
+    }
+
+    $this->post(route('study.practice.start', $deck));
+    $session = StudySession::query()->firstOrFail();
+
+    $item = $session->items()->where('study_card_id', $ids[0])->firstOrFail();
+    $item->forceFill([
+        'response' => [
+            'generated_options' => [
+                ['text' => $correct, 'is_correct' => true],
+                ['text' => $shortDistractor, 'is_correct' => false],
+            ],
+        ],
+    ])->save();
+
+    $questions = $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->viewData('page')['props']['questions'];
+
+    $target = collect($questions)->firstWhere('study_card_id', $ids[0]);
+    $texts = collect($target['options'])->pluck('text')->all();
+
+    expect($texts)->toContain($correct)
+        ->and($texts)->toContain($longDistractor)
+        ->and($texts)->toHaveCount(4);
+
+    $stored = collect($item->refresh()->response['generated_options'] ?? [])->pluck('text')->all();
+    expect($stored)->toContain($longDistractor);
+});
+
+it('shuffles authored choices in an active session with correct first', function () {
+    $deck = practiceDeck();
+
+    $card = practiceCard($deck, StudyCardType::MultipleChoice, [
+        'front' => 'Which molecule stores energy?',
+        'options' => [
+            ['label' => 'A', 'text' => 'ATP', 'is_correct' => true],
+            ['label' => 'B', 'text' => 'DNA', 'is_correct' => false],
+            ['label' => 'C', 'text' => 'RNA', 'is_correct' => false],
+        ],
+        'explanation' => 'ATP is the energy currency.',
+    ]);
+
+    $now = CarbonImmutable::now();
+    $service = app(StudyPracticeService::class);
+
+    $session = StudySession::factory()->create([
+        'user_id' => $this->student->id,
+        'study_deck_id' => $deck->id,
+        'mode' => StudySession::MODE_PRACTICE,
+        'status' => StudySession::STATUS_ACTIVE,
+        'started_at' => $now,
+        'expires_at' => $now->addHours(24),
+    ]);
+    $item = StudySessionItem::factory()->create([
+        'study_session_id' => $session->id,
+        'study_card_id' => $card->id,
+        'position' => 0,
+        'response' => null,
+    ]);
+
+    // A stale session can shuffle ATP to position 1 or 2 by chance. Grade by the shown order, so any of those positions still passes.
+    for ($attempt = 0; $attempt < 20; $attempt++) {
+        $item->forceFill(['response' => null])->save();
+        $questions = $service->questions($session->refresh());
+        $question = collect($questions)->firstWhere('study_card_id', $card->id);
+        $texts = collect($question['options'])->pluck('text')->all();
+
+        expect($texts)->toContain('ATP')
+            ->and($item->refresh()->response['display_options'] ?? null)->not->toBeNull();
+
+        if (($texts[0] ?? '') !== 'ATP') {
+            break;
+        }
+    }
+
+    $correctIndex = collect($texts)->search(fn (string $text): bool => $text === 'ATP');
+    expect($correctIndex)->not->toBeFalse();
+
+    $this->post(route('study.practice.submit', $session), [
+        'answers' => [$item->id => $correctIndex],
+    ]);
+
+    expect($session->refresh()->cards_correct)->toBe(1);
+});
+
+it('keeps saved choices in a completed session', function () {
+    $deck = practiceDeck();
+
+    $correct = 'A primary key is the chosen row identity: unique and never null, so other tables can point to it safely.';
+    $shortDistractor = 'A short label.';
+
+    $ids = [];
+    foreach ([
+        ['What makes a primary key different?', $correct],
+        ['Which short label?', $shortDistractor],
+    ] as $index => [$front, $back]) {
+        $ids[] = practiceCard($deck, StudyCardType::Basic, [
+            'front' => $front,
+            'back' => $back,
+            'position' => $index,
+        ])->id;
+    }
+
+    $now = CarbonImmutable::now();
+    $session = StudySession::factory()->create([
+        'user_id' => $this->student->id,
+        'study_deck_id' => $deck->id,
+        'mode' => StudySession::MODE_PRACTICE,
+        'status' => StudySession::STATUS_COMPLETED,
+        'started_at' => $now,
+        'completed_at' => $now,
+        'expires_at' => null,
+    ]);
+    $item = StudySessionItem::factory()->create([
+        'study_session_id' => $session->id,
+        'study_card_id' => $ids[0],
+        'position' => 0,
+        'is_correct' => true,
+        'response' => [
+            'generated_options' => [
+                ['text' => $correct, 'is_correct' => true],
+                ['text' => $shortDistractor, 'is_correct' => false],
+            ],
+            'value' => 0,
+        ],
+    ]);
+
+    $results = app(StudyPracticeService::class)->results($session);
+
+    expect($results['items'][0]['correct_answer'])->toBe($correct)
+        ->and($results['items'][0]['your_answer'])->toBe($correct)
+        ->and($item->refresh()->response['generated_options'])->toHaveCount(2);
+});
+
+it('keeps the shown order stable after one rebuild of an authored question', function () {
+    $deck = practiceDeck();
+
+    // The correct choice and one wrong choice share most words. That is a
+    // valid contrast, not a tell to rebuild on every load.
+    $card = practiceCard($deck, StudyCardType::MultipleChoice, [
+        'front' => 'Which predicate finds rows where email is missing?',
+        'options' => [
+            ['label' => 'A', 'text' => 'Use email IS NULL to find missing rows', 'is_correct' => true],
+            ['label' => 'B', 'text' => 'Use email = NULL to find missing rows', 'is_correct' => false],
+            ['label' => 'C', 'text' => 'Use email empty text value for every row', 'is_correct' => false],
+        ],
+        'explanation' => 'Only IS NULL tests for a missing value.',
+    ]);
+
+    $now = CarbonImmutable::now();
+    $service = app(StudyPracticeService::class);
+
+    $session = StudySession::factory()->create([
+        'user_id' => $this->student->id,
+        'study_deck_id' => $deck->id,
+        'mode' => StudySession::MODE_PRACTICE,
+        'status' => StudySession::STATUS_ACTIVE,
+        'started_at' => $now,
+        'expires_at' => $now->addHours(24),
+    ]);
+    $item = StudySessionItem::factory()->create([
+        'study_session_id' => $session->id,
+        'study_card_id' => $card->id,
+        'position' => 0,
+        'response' => null,
+    ]);
+
+    $firstView = collect($service->questions($session->refresh()))
+        ->firstWhere('study_card_id', $card->id);
+    $savedAfterFirstView = $item->refresh()->response ?? [];
+    $firstTexts = collect($firstView['options'])->pluck('text')->all();
+    $correctIndex = collect($firstTexts)->search(
+        fn (string $text): bool => $text === 'Use email IS NULL to find missing rows',
+    );
+
+    expect($savedAfterFirstView['options_version'] ?? null)->toBe(2)
+        ->and($correctIndex)->not->toBeFalse();
+
+    // Viewing again and checking the pick must not shuffle the order again.
+    $secondView = collect($service->questions($session->refresh()))
+        ->firstWhere('study_card_id', $card->id);
+    $check = $service->checkAnswer($session->refresh(), $item->id, (int) $correctIndex);
+    $thirdView = collect($service->questions($session->refresh()))
+        ->firstWhere('study_card_id', $card->id);
+
+    expect(collect($secondView['options'])->pluck('text')->all())->toBe($firstTexts)
+        ->and(collect($thirdView['options'])->pluck('text')->all())->toBe($firstTexts)
+        ->and($check)->not->toBeNull()
+        ->and($check['correct'])->toBeTrue()
+        ->and($check['correct_index'])->toBe((int) $correctIndex)
+        ->and($item->refresh()->response['display_options'] ?? [])
+        ->toBe($savedAfterFirstView['display_options'] ?? []);
 });
