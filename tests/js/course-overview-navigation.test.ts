@@ -7,6 +7,11 @@ const courseOverview = readFileSync(
     'utf8',
 );
 
+const pathRail = readFileSync(
+    join(process.cwd(), 'resources/js/components/study/PathRail.vue'),
+    'utf8',
+);
+
 describe('course overview navigation', () => {
     it('lists every lesson in one flat list', () => {
         expect(courseOverview).toContain('data-testid="course-lessons"');
@@ -14,6 +19,10 @@ describe('course overview navigation', () => {
         expect(courseOverview).toContain('nextLesson?.id ===');
         expect(courseOverview).toContain('Up next');
         expect(courseOverview).not.toContain('role="tablist"');
+    });
+
+    it('gives the right rail four of the twelve grid columns on large screens', () => {
+        expect(pathRail).toContain('lg:col-span-4');
     });
 
     it('jumps straight to the next unfinished lesson', () => {
