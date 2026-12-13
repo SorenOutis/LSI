@@ -51,7 +51,10 @@ const blurMessage = computed(
 );
 const contentClass = computed(() =>
     [
-        'overflow-x-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0',
+        'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0',
+        // clip, not hidden: hidden makes this the scroll container and breaks
+        // the sticky rails in lessons and course overviews.
+        isLearningRoute.value ? 'overflow-x-clip' : 'overflow-x-hidden',
         props.hideSidebar ? 'w-full ml-0' : '',
     ]
         .filter(Boolean)

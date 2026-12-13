@@ -11,8 +11,18 @@ const props = withDefaults(
         viewedIds?: string[];
         /** Re-runs the active-section tracking when the topic changes. */
         activeTopicId?: string | null;
+        /** Shows the current topic in the list instead of scroll position. */
+        currentId?: string | null;
+        /** Share of the lesson topics the student has read. */
+        readPercent?: number;
     }>(),
-    { variant: 'rail', viewedIds: () => [], activeTopicId: null },
+    {
+        variant: 'rail',
+        viewedIds: () => [],
+        activeTopicId: null,
+        currentId: null,
+        readPercent: 0,
+    },
 );
 
 const emit = defineEmits<{
@@ -52,6 +62,9 @@ const select = (id: string): void => {
     emit('select', id);
 };
 
+const isCurrent = (id: string): boolean =>
+    props.currentId !== null ? props.currentId === id : activeId.value === id;
+
 watch(
     () => props.activeTopicId,
     () => nextTick(updateActive),
@@ -80,7 +93,7 @@ onUnmounted(() => {
         <p
             class="text-xs font-bold tracking-wider text-muted-foreground uppercase"
         >
-            In this lesson
+            On this page
         </p>
         <ul class="mt-3 space-y-1 border-l border-border/50">
             <li v-for="heading in headings" :key="heading.id">
@@ -89,11 +102,11 @@ onUnmounted(() => {
                     class="-ml-px w-full border-l-2 py-1 pr-2 text-left text-[13px] leading-snug transition-colors"
                     :class="[
                         indented.includes(heading.id) ? 'pl-5' : 'pl-3',
-                        activeId === heading.id
+                        isCurrent(heading.id)
                             ? 'border-foreground font-semibold text-foreground'
                             : 'border-transparent text-muted-foreground hover:text-foreground',
                     ]"
-                    :aria-current="activeId === heading.id ? 'true' : undefined"
+                    :aria-current="isCurrent(heading.id) ? 'true' : undefined"
                     @click="select(heading.id)"
                 >
                     <span class="flex items-start justify-between gap-2">
@@ -107,6 +120,20 @@ onUnmounted(() => {
                 </button>
             </li>
         </ul>
+
+        <div class="mt-4" data-testid="lesson-outline-read">
+            <div class="h-1 overflow-hidden rounded-full bg-muted">
+                <div
+                    class="h-full rounded-full bg-foreground/70 transition-[width] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+                    :style="{ width: `${readPercent}%` }"
+                ></div>
+            </div>
+            <p
+                class="mt-1.5 text-[11px] font-medium text-muted-foreground tabular-nums"
+            >
+                {{ readPercent }}% read
+            </p>
+        </div>
     </nav>
 
     <!-- Collapsible contents (narrow screens) -->
@@ -118,8 +145,15 @@ onUnmounted(() => {
         <summary
             class="cursor-pointer list-none text-sm font-medium text-foreground"
         >
-            <span class="flex items-center justify-between">
-                In this lesson
+            <span class="flex items-center justify-between gap-3">
+                <span>
+                    On this page
+                    <span
+                        class="ml-1.5 text-xs font-medium text-muted-foreground tabular-nums"
+                    >
+                        {{ readPercent }}% read
+                    </span>
+                </span>
                 <span
                     class="text-xs font-semibold text-muted-foreground transition-transform group-open:rotate-180"
                     aria-hidden="true"

@@ -763,15 +763,35 @@ const displayedContentHtml = computed(() => {
         : html;
 });
 
-const outline = computed(() =>
-    extractLessonOutline(displayedContentHtml.value),
-);
-
 // ─── Topic stepping: one content section at a time ───
 const lessonContentEl = ref<HTMLElement | null>(null);
 const topics = ref<LessonTopic[]>([]);
 const activeTopicId = ref<string | null>(null);
 const viewedTopicIds = ref<string[]>([]);
+
+const readPercent = computed(() => {
+    if (topics.value.length === 0) {
+        return 0;
+    }
+
+    const viewed = topics.value.filter((topic) =>
+        viewedTopicIds.value.includes(topic.id),
+    ).length;
+
+    return Math.round((viewed / topics.value.length) * 100);
+});
+
+// Topic ids get their anchors when the reading is grouped, so the rail reads
+// from the grouped topics first and falls back to the raw headings.
+const outline = computed(() =>
+    topics.value.length
+        ? topics.value.map((topic) => ({
+              id: topic.id,
+              text: topic.title,
+              level: 2,
+          }))
+        : extractLessonOutline(displayedContentHtml.value),
+);
 
 const activeTopicIndex = computed(() => {
     const index = topics.value.findIndex(
@@ -1176,9 +1196,9 @@ watch(showResult, (val) => {
                 <div class="w-full min-w-0">
                     <div
                         :class="
-                            items.length
-                                ? ''
-                                : 'xl:grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start xl:gap-10'
+                            outline.length
+                                ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start xl:gap-10'
+                                : ''
                         "
                     >
                         <div class="min-w-0" data-lesson-article>
@@ -1360,6 +1380,7 @@ watch(showResult, (val) => {
                                 :headings="outline"
                                 :viewed-ids="viewedTopicIds"
                                 :active-topic-id="activeTopicId"
+                                :read-percent="readPercent"
                                 variant="mobile"
                                 class="mt-6 xl:hidden"
                                 @select="onOutlineSelect"
@@ -2476,15 +2497,18 @@ watch(showResult, (val) => {
                             </div>
                         </div>
 
-                        <!-- In this lesson (wide screens) -->
-                        <LessonOutline
-                            v-if="outline.length && !items.length"
-                            :headings="outline"
-                            :viewed-ids="viewedTopicIds"
-                            :active-topic-id="activeTopicId"
-                            variant="rail"
-                            @select="onOutlineSelect"
-                        />
+                        <!-- On this page (wide screens) -->
+                        <div v-if="outline.length" class="self-stretch">
+                            <LessonOutline
+                                :headings="outline"
+                                :viewed-ids="viewedTopicIds"
+                                :active-topic-id="activeTopicId"
+                                :current-id="activeTopicId"
+                                :read-percent="readPercent"
+                                variant="rail"
+                                @select="onOutlineSelect"
+                            />
+                        </div>
                     </div>
                 </div>
 
