@@ -362,6 +362,106 @@ it('auto-generates multiple-choice distractors for a pure Basic deck and grades 
             ->where('results.items.0.correct_answer', 'Only 0 and 1.'));
 });
 
+it('keeps near-duplicate twins out of generated practice options', function () {
+    $deck = practiceDeck();
+
+    // The second card restates the first card's answer with only a trailing
+    // period added, and the last card is its short-form twin. Both must be
+    // rejected as distractors for the first card, or the student sees two
+    // choices that both read as correct.
+    $cards = [
+        ['Which command updates remote-tracking refs?', 'git fetch', 0],
+        ['Restated command?', 'git fetch.', 1],
+        ['Which branch integrates work?', 'git merge --no-ff creates a merge commit even on a fast-forward.', 2],
+        ['Which command creates a branch?', 'git branch feature-login', 3],
+        ['Which command shows history?', 'git log --oneline', 4],
+        ['Short twin of the fetch answer?', 'git fetch', 5],
+    ];
+
+    $ids = [];
+    foreach ($cards as [$front, $back, $position]) {
+        $ids[] = practiceCard($deck, StudyCardType::Basic, [
+            'front' => $front,
+            'back' => $back,
+            'position' => $position,
+        ])->id;
+    }
+
+    $this->post(route('study.practice.start', $deck))->assertRedirect();
+    $session = StudySession::query()->firstOrFail();
+
+    $questions = $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->viewData('page')['props']['questions'];
+
+    $first = collect($questions)->firstWhere('study_card_id', $ids[0]);
+    expect($first)->not->toBeNull();
+
+    $texts = collect($first['options'])->pluck('text')->all();
+    $normalized = array_map(static fn (string $text): string => mb_strtolower(rtrim(trim($text), '.')), $texts);
+
+    expect($texts)->toContain('git fetch')
+        ->and($texts)->not->toContain('git fetch.')
+        ->and(count(array_keys($normalized, 'git fetch', true)))->toBe(1)
+        ->and($texts)->toHaveCount(4);
+
+    // Every generated question keeps distinct options.
+    foreach ($questions as $question) {
+        $optionTexts = collect($question['options'])->pluck('text')->all();
+        expect($optionTexts)->toHaveCount(count(array_unique($optionTexts)));
+    }
+});
+
+it('does not make the correct answer obvious by length alone', function () {
+    $deck = practiceDeck();
+
+    // The correct answer is a long sentence. The deck also holds a short
+    // answer and a much longer sentence. Length matching must pick the
+    // long distractor, not the short one, or the long correct choice is
+    // the only plausible pick.
+    $correct = 'A primary key is the chosen row identity: unique and never null, so other tables can point to it safely.';
+    $longDistractor = 'A unique index enforces uniqueness on a column set but may still allow null values in some rows.';
+    $shortDistractor = 'A foreign key.';
+    $midDistractor = 'A check constraint validates a boolean rule.';
+
+    $ids = [];
+    foreach ([
+        ['What makes a primary key different from a unique index?', $correct],
+        ['Which part is short?', $shortDistractor],
+        ['Which long sentence is a distractor?', $longDistractor],
+        ['Which mid sentence is a distractor?', $midDistractor],
+    ] as $index => [$front, $back]) {
+        $ids[] = practiceCard($deck, StudyCardType::Basic, [
+            'front' => $front,
+            'back' => $back,
+            'position' => $index,
+        ])->id;
+    }
+
+    $this->post(route('study.practice.start', $deck))->assertRedirect();
+    $session = StudySession::query()->firstOrFail();
+
+    $questions = $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->viewData('page')['props']['questions'];
+
+    $target = collect($questions)->firstWhere('study_card_id', $ids[0]);
+    expect($target)->not->toBeNull();
+
+    $texts = collect($target['options'])->pluck('text')->all();
+    expect($texts)->toContain($correct)
+        ->and($texts)->toContain($longDistractor)
+        ->and($texts)->toHaveCount(4);
+
+    $distractorLengths = collect($texts)
+        ->reject(fn (string $text): bool => $text === $correct)
+        ->map(fn (string $text): int => mb_strlen($text))
+        ->all();
+    $longestDistractor = max($distractorLengths);
+
+    expect(mb_strlen($correct) / max(1, $longestDistractor))->toBeLessThan(1.5);
+});
+
 it('includes Cloze cards in practice with masked prompts and grades normalized blank answers', function () {
     $deck = practiceDeck();
 

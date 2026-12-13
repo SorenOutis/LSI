@@ -700,8 +700,9 @@ class StudyPracticeService
             return [];
         }
 
-        $correctLower = mb_strtolower($correct);
-        $seen = [$correctLower => true];
+        $correctNormalized = AnswerNormalizer::normalize($correct);
+        $seen = [$correctNormalized => true];
+        $chosenTexts = [$correct];
         $distractors = [];
 
         foreach ($allDeckCards as $other) {
@@ -710,13 +711,30 @@ class StudyPracticeService
             }
 
             $candidate = $this->distractorPoolAnswer($other);
-            $lower = mb_strtolower($candidate);
+            $normalized = AnswerNormalizer::normalize($candidate);
 
-            if ($candidate === '' || isset($seen[$lower])) {
+            if ($candidate === '' || $normalized === '' || isset($seen[$normalized])) {
                 continue;
             }
 
-            $seen[$lower] = true;
+            // A distractor that only restates the correct answer ("git fetch."
+            // next to "git fetch") reads as a second correct choice. Reject
+            // anything that is a near copy of an already chosen option.
+            $nearDuplicate = false;
+
+            foreach ($chosenTexts as $chosenText) {
+                if ($this->optionsLookAlike($chosenText, $candidate)) {
+                    $nearDuplicate = true;
+                    break;
+                }
+            }
+
+            if ($nearDuplicate) {
+                continue;
+            }
+
+            $seen[$normalized] = true;
+            $chosenTexts[] = $candidate;
             $distractors[] = $candidate;
         }
 
@@ -725,7 +743,7 @@ class StudyPracticeService
         }
 
         shuffle($distractors);
-        $chosenDistractors = array_slice($distractors, 0, 3);
+        $chosenDistractors = $this->pickLengthMatchedDistractors($correct, $distractors);
 
         $options = array_merge(
             [['text' => $correct, 'is_correct' => true]],
@@ -738,6 +756,108 @@ class StudyPracticeService
         shuffle($options);
 
         return array_values($options);
+    }
+
+    /**
+     * Pick up to three distractors. Length is only a clue, but a student who
+     * sees one long choice and three short ones can guess without knowing
+     * the answer. Prefer distractors near the correct length so no choice
+     * stands out by size alone; if the pool has no close lengths, the
+     * longest available distractors still come first.
+     *
+     * @param  list<string>  $distractors
+     * @return list<string>
+     */
+    private function pickLengthMatchedDistractors(string $correct, array $distractors): array
+    {
+        $correctLength = mb_strlen($correct);
+        $sorted = $distractors;
+
+        usort($sorted, static fn (string $a, string $b): int => abs(mb_strlen($a) - $correctLength) <=> abs(mb_strlen($b) - $correctLength));
+
+        $picked = [];
+
+        foreach (array_slice($sorted, 0, 3) as $candidate) {
+            if ($this->optionsLookAlike($candidate, $correct)) {
+                continue;
+            }
+
+            $looksLikePicked = false;
+
+            foreach ($picked as $pickedText) {
+                if ($this->optionsLookAlike($pickedText, $candidate)) {
+                    $looksLikePicked = true;
+                    break;
+                }
+            }
+
+            if (! $looksLikePicked) {
+                $picked[] = $candidate;
+            }
+        }
+
+        if (count($picked) < min(3, count($distractors))) {
+            foreach ($sorted as $candidate) {
+                if (count($picked) >= 3) {
+                    break;
+                }
+
+                if (! in_array($candidate, $picked, true) && ! $this->optionsLookAlike($candidate, $correct)) {
+                    $picked[] = $candidate;
+                }
+            }
+        }
+
+        return array_slice($picked, 0, 3);
+    }
+
+    /**
+     * Two options are near duplicates when their normalized texts share most
+     * words, or when one is a short prefix of the other (the long/short twin
+     * of the same answer). Such a distractor can read as correct.
+     */
+    private function optionsLookAlike(string $left, string $right): bool
+    {
+        $leftNormalized = AnswerNormalizer::normalize($left);
+        $rightNormalized = AnswerNormalizer::normalize($right);
+
+        if ($leftNormalized === '' || $rightNormalized === '') {
+            return false;
+        }
+
+        if ($leftNormalized === $rightNormalized) {
+            return true;
+        }
+
+        [$shorter, $longer] = mb_strlen($leftNormalized) <= mb_strlen($rightNormalized)
+            ? [$leftNormalized, $rightNormalized]
+            : [$rightNormalized, $leftNormalized];
+
+        if (mb_strlen($shorter) >= 8 && str_starts_with($longer, $shorter)) {
+            return true;
+        }
+
+        $leftWords = $this->optionWordSet($leftNormalized);
+        $rightWords = $this->optionWordSet($rightNormalized);
+
+        if ($leftWords === [] || $rightWords === []) {
+            return false;
+        }
+
+        $shared = count(array_intersect($leftWords, $rightWords));
+        $union = count(array_unique([...$leftWords, ...$rightWords]));
+
+        return $union > 0 && $shared / $union >= 0.6;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function optionWordSet(string $normalized): array
+    {
+        $words = preg_split('/\s+/u', $normalized) ?: [];
+
+        return array_values(array_filter($words, static fn (string $word): bool => mb_strlen($word) > 2));
     }
 
     /**
