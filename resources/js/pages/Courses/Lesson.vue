@@ -361,14 +361,18 @@ const echoState = ref<
 const echoFor = (itemId: number) =>
     echoState.value[itemId] ?? { status: 'idle', text: '', error: '' };
 
-const askEcho = (item: LessonItemData): void => {
+const echoInFlight = ref<Record<number, Promise<void>>>({});
+
+const askEcho = (item: LessonItemData): Promise<void> => {
     const state = echoFor(item.id);
 
-    if (state.status === 'loading') return;
+    if (state.status === 'loading') {
+        return echoInFlight.value[item.id] ?? Promise.resolve();
+    }
 
     echoState.value[item.id] = { ...state, status: 'loading', error: '' };
 
-    axios
+    const request = axios
         .post<{ explanation: string }>(
             lessonExplainRoute({
                 course: courseRouteKey.value,
@@ -398,6 +402,10 @@ const askEcho = (item: LessonItemData): void => {
                 error: message,
             };
         });
+
+    echoInFlight.value[item.id] = request;
+
+    return request;
 };
 
 const inlineNotesEl = ref<HTMLElement | null>(null);
@@ -439,17 +447,18 @@ const enhanceHeadingEchoButtons = (): void => {
         button.textContent = 'Ask Echo';
         button.setAttribute('data-testid', 'lesson-ask-echo-heading');
         button.addEventListener('click', () => {
+            if (!activeItem.value) return;
+
             toolTab.value = 'echo';
 
-            askEcho(activeItem.value as LessonItemData);
-            window.setTimeout(
-                () =>
-                    showStudyToolsRef.value?.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'center',
-                    }),
-                900,
-            );
+            // Scroll to the answer only after Echo finishes, never on a timer.
+            void askEcho(activeItem.value).then(async () => {
+                await nextTick();
+                showStudyToolsRef.value?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center',
+                });
+            });
         });
         head.appendChild(button);
     });
@@ -467,8 +476,14 @@ interface ToolTabOption {
     show: boolean;
 }
 
+// In continuous reading the notes box sits inline at the end of the scroll.
+// The footer study tools must not show a second notes box for the same step.
+const showInlineNotes = computed(
+    () => activeItem.value?.type === 'reading' && topics.value.length > 1,
+);
+
 const toolTabs = computed<ToolTabOption[]>(() => [
-    { key: 'notes', label: 'Notes', show: true },
+    { key: 'notes', label: 'Notes', show: !showInlineNotes.value },
     {
         key: 'transcript',
         label: 'Transcript',
@@ -478,9 +493,7 @@ const toolTabs = computed<ToolTabOption[]>(() => [
 ]);
 
 const showStudyTools = computed(
-    () =>
-        props.items.length > 0 &&
-        (echoEnabled.value || activeItem.value !== null),
+    () => props.items.length > 0 && toolTabs.value.some((tab) => tab.show),
 );
 
 // ─── Lesson items (Coursera-style sequence) ───
@@ -1980,7 +1993,8 @@ watch(showResult, (val) => {
                                             <div
                                                 v-if="
                                                     toolTab === 'notes' &&
-                                                    activeItem
+                                                    activeItem &&
+                                                    !showInlineNotes
                                                 "
                                                 class="mt-4"
                                             >

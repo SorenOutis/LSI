@@ -52,4 +52,22 @@ describe('lesson notes and Ask Echo in the flow', () => {
         expect(lessonPage).toContain('data-testid="lesson-study-tools"');
         expect(lessonPage).toContain('data-testid="lesson-ask-echo"');
     });
+
+    it('shows only one notes box in continuous reading', () => {
+        expect(lessonPage).toContain('const showInlineNotes = computed(');
+        expect(lessonPage).toContain(
+            "{ key: 'notes', label: 'Notes', show: !showInlineNotes.value }",
+        );
+        expect(lessonPage).toContain('!showInlineNotes');
+        expect(lessonPage).toContain('data-testid="lesson-item-note"');
+    });
+
+    it('scrolls to the Echo answer when Echo finishes', () => {
+        expect(lessonPage).toContain(
+            'const askEcho = (item: LessonItemData): Promise<void>',
+        );
+        expect(lessonPage).toContain('void askEcho(activeItem.value).then(');
+        expect(lessonPage).toContain('await nextTick()');
+        expect(lessonPage).not.toContain('900');
+    });
 });
