@@ -99,4 +99,12 @@ describe('check session page', () => {
         expect(practicePage).toContain('Submit practice');
         expect(practicePage).toContain('studyPracticeSubmit');
     });
+
+    it('shows best streak, time, and hints used on the results screen', () => {
+        expect(checkPage).toContain('Best streak');
+        expect(checkPage).toContain('Time {{ resultDuration }}');
+        expect(checkPage).toContain('resultHintsUsed');
+        expect(checkPage).toContain('resultBestStreak');
+        expect(checkPage).toContain('hints_used');
+    });
 });

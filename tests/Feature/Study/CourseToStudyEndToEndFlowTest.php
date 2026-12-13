@@ -252,7 +252,7 @@ it('completes the full end-to-end student learning flow from Study Hub through c
     $this->get(route('study.practice.show', $practiceSession))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Study/Practice')
+            ->component('Study/CheckSession')
             ->where('results.accuracy', 100)
             ->where('results.next_step.kind', 'continue_course'));
 

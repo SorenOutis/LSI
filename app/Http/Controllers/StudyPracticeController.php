@@ -96,10 +96,9 @@ class StudyPracticeController extends Controller
         $questions = $session->isComplete() ? [] : $this->practice->questions($session);
         $isCourseTest = $session->study_deck_id !== null
             && $session->deck !== null
-            && $this->isCourseTest($session->deck)
-            && ! $session->isComplete();
+            && $this->isCourseTest($session->deck);
 
-        if ($isCourseTest && ! $this->practice->isChoiceOnly($session)) {
+        if ($isCourseTest && ! $session->isComplete() && ! $this->practice->isChoiceOnly($session)) {
             $isCourseTest = false;
         }
 

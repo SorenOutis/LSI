@@ -19,6 +19,7 @@ import type { StudyXpSummary } from '@/components/study/StudyXpSummaryModal.vue'
 import StudyXpSummaryModal from '@/components/study/StudyXpSummaryModal.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import {
+    bestStreak,
     checkVerdict,
     formatCheckDuration,
     streakTail,
@@ -56,6 +57,9 @@ interface Results {
     xp_already_claimed?: boolean;
     xp_cap_reached: boolean;
     xp_summary?: StudyXpSummary;
+    best_streak?: number;
+    duration_seconds?: number;
+    hints_used?: number;
     items: ResultItem[];
     next_step?: { kind: string; label: string; url: string } | null;
     retake_locked?: boolean;
@@ -116,6 +120,19 @@ const checkVerdictLabel = computed(() =>
         ? checkVerdict(props.results.correct, props.results.total)
         : summary.value.verdict,
 );
+const resultBestStreak = computed(() => {
+    if (props.results?.best_streak !== undefined) {
+        return props.results.best_streak;
+    }
+
+    return bestStreak(
+        (props.results?.items ?? []).map((item) => item.is_correct),
+    );
+});
+const resultDuration = computed(() =>
+    formatCheckDuration(props.results?.duration_seconds ?? 0),
+);
+const resultHintsUsed = computed(() => props.results?.hints_used ?? 0);
 const canUseHint = computed(
     () =>
         isChoice.value &&
@@ -501,8 +518,41 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                                 </div>
                                 <p class="mt-1 text-xs text-muted-foreground">
                                     {{ props.results.correct }} of
-                                    {{ props.results.total }} correct
+                                    {{ props.results.total }} correct ·
+                                    {{ resultDuration }}
                                 </p>
+                                <div
+                                    class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+                                >
+                                    <span
+                                        class="inline-flex items-center gap-1"
+                                    >
+                                        <Flame
+                                            class="h-3.5 w-3.5 text-amber-500"
+                                        />
+                                        Best streak {{ resultBestStreak }}
+                                    </span>
+                                    <span
+                                        class="inline-flex items-center gap-1"
+                                    >
+                                        <Clock class="h-3.5 w-3.5" />
+                                        Time {{ resultDuration }}
+                                    </span>
+                                    <span
+                                        class="inline-flex items-center gap-1"
+                                    >
+                                        <Lightbulb
+                                            class="h-3.5 w-3.5 text-amber-500"
+                                        />
+                                        {{ resultHintsUsed }}
+                                        {{
+                                            resultHintsUsed === 1
+                                                ? 'hint'
+                                                : 'hints'
+                                        }}
+                                        used
+                                    </span>
+                                </div>
                                 <div
                                     class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
                                 >

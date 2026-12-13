@@ -80,6 +80,46 @@ it('renders the check session for a course test and withholds answers', function
         );
 });
 
+it('renders the check results for a completed course test', function (): void {
+    $deck = checkDeck($this->workspace);
+    $first = checkCard($deck);
+    checkCard($deck, [
+        'front' => 'Second question?',
+        'options' => [
+            ['text' => 'Right too', 'is_correct' => true],
+            ['text' => 'Wrong too', 'is_correct' => false],
+        ],
+    ]);
+    $session = startCheck($deck);
+    $items = $session->items()->orderBy('position')->get();
+    $firstItem = $items->firstWhere('study_card_id', $first->id);
+
+    $this->postJson(route('study.practice.hint', $session), [
+        'item_id' => $firstItem->id,
+        'excluded' => [],
+    ])->assertOk();
+
+    $answers = [];
+    foreach ($items as $item) {
+        $answers[$item->id] = $item->study_card_id === $first->id ? 0 : 0;
+    }
+
+    $this->post(route('study.practice.submit', $session), [
+        'answers' => $answers,
+    ])->assertRedirect(route('study.practice.show', $session));
+
+    $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Study/CheckSession')
+            ->where('results.correct', 1)
+            ->where('results.total', 2)
+            ->where('results.best_streak', 1)
+            ->where('results.hints_used', 1)
+            ->where('results.duration_seconds', fn ($value) => is_int($value) && $value >= 0)
+        );
+});
+
 it('renders the old practice page for a non-course drill', function (): void {
     $deck = checkDeck($this->workspace, [], courseTest: false);
     checkCard($deck);

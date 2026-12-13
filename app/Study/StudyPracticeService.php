@@ -259,9 +259,10 @@ class StudyPracticeService
 
     /**
      * Result payload shown only after submit: each question with the student's
-     * answer, the correct answer and the explanation.
+     * answer, the correct answer and the explanation, plus the check header
+     * facts (best streak, seconds taken, hints used) for lesson tests.
      *
-     * @return array{correct: int, total: int, accuracy: int, xp_earned: int, xp_already_claimed: bool, xp_cap_reached: bool, xp_summary: array<string, int|bool>, items: array<int, array<string, mixed>>}
+     * @return array{correct: int, total: int, accuracy: int, xp_earned: int, xp_already_claimed: bool, xp_cap_reached: bool, xp_summary: array<string, int|bool>, best_streak: int, duration_seconds: int, hints_used: int, items: array<int, array<string, mixed>>}
      */
     public function results(StudySession $session, ?User $user = null): array
     {
@@ -280,6 +281,22 @@ class StudyPracticeService
             ? $session->user
             : User::query()->findOrFail($session->user_id));
 
+        $bestStreak = 0;
+        $run = 0;
+        $hintsUsed = 0;
+
+        foreach ($items as $item) {
+            $run = $item->is_correct ? $run + 1 : 0;
+            $bestStreak = max($bestStreak, $run);
+
+            $response = is_array($item->response) ? $item->response : [];
+            $hintsUsed += max(0, (int) ($response['hints_used'] ?? 0));
+        }
+
+        $durationSeconds = $session->started_at !== null && $session->completed_at !== null
+            ? max(0, (int) $session->started_at->diffInSeconds($session->completed_at))
+            : 0;
+
         return [
             'correct' => $session->cards_correct,
             'total' => $items->count(),
@@ -290,6 +307,9 @@ class StudyPracticeService
             'xp_already_claimed' => $alreadyClaimed,
             'xp_cap_reached' => $alreadyClaimed,
             'xp_summary' => app(StudyXpService::class)->summaryForSession($owner, $session),
+            'best_streak' => $bestStreak,
+            'duration_seconds' => $durationSeconds,
+            'hints_used' => $hintsUsed,
             'items' => $items->map(function (StudySessionItem $item): array {
                 $card = $item->card;
                 $submitted = is_array($item->response) ? ($item->response['value'] ?? null) : null;
@@ -428,7 +448,26 @@ class StudyPracticeService
             return null;
         }
 
-        return $candidates[array_rand($candidates)];
+        $strike = $candidates[array_rand($candidates)];
+
+        // Count the hint on the item itself. The client's counter dies with
+        // the page, so the results header needs the count from the server.
+        $existingResponse = is_array($item->response) ? $item->response : [];
+        $hintsUsed = max(0, (int) ($existingResponse['hints_used'] ?? 0)) + 1;
+        $struckIndexes = $existingResponse['hint_struck'] ?? [];
+
+        if (! in_array($strike, $struckIndexes, true)) {
+            $struckIndexes[] = $strike;
+        }
+
+        $item->forceFill([
+            'response' => array_merge($existingResponse, [
+                'hints_used' => $hintsUsed,
+                'hint_struck' => $struckIndexes,
+            ]),
+        ])->save();
+
+        return $strike;
     }
 
     /** True when every question in the attempt is a choice question. */
