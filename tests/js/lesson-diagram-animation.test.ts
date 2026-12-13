@@ -78,9 +78,19 @@ describe('lesson diagram animation', () => {
         expect(prose).toContain('animation-play-state: paused');
     });
 
-    it('does not carry unused diagram block styles', () => {
-        expect(prose).not.toContain('lesson-estimate');
+    it('styles the authored content blocks beside the diagrams', () => {
+        for (const block of [
+            'lesson-think',
+            'lesson-estimate',
+            'lesson-steps',
+            'lesson-pair',
+            'lesson-avoid',
+            'lesson-prefer',
+            'lesson-glossary',
+        ]) {
+            expect(prose).toContain(`.${block}`);
+        }
+
         expect(prose).not.toContain('lesson-checklist');
-        expect(prose).not.toContain('lesson-pair');
     });
 });

@@ -92,6 +92,40 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                     'distractors' => ['The choice of neural network', 'The cloud provider'],
                     'explanation' => 'The decision determines the target, timing, data, and metric.',
                 ],
+                extraHtml: <<<'HTML'
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>Size the first model before you build it.</p>
+    <p>1,000 rows, 12 features, 1 target → a baseline model trains in seconds.<br>
+    About 200 labelled examples are enough for the first evaluation.</p>
+</aside>
+
+<ol class="lesson-steps">
+    <li>Name the decision and the person who makes it.</li>
+    <li>Write the prediction target so it is known before the decision.</li>
+    <li>Set a trivial baseline and one metric that maps to the outcome.</li>
+    <li>Choose a model family only after the first three steps.</li>
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>A target that is only known after the decision, such as the final refund amount.</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>A target that is known at decision time, such as the risk score before the sale.</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>If a simple rule already solves the problem, ship the rule and record it as the baseline.</p>
+</aside>
+
+<dl class="lesson-glossary">
+    <dt>Prediction target</dt>
+    <dd>The value the model estimates at the moment the decision is made.</dd>
+    <dt>Leakage</dt>
+    <dd>Using information at training time that is not available at prediction time.</dd>
+</dl>
+HTML,
             ),
             $this->topic(
                 slug: 'data-and-features',
@@ -136,6 +170,40 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                     'distractors' => ['To make the dataset smaller', 'To balance classes and keep every period equally represented'],
                     'explanation' => 'Random splits allow the model to train on later events, which is unavailable in production.',
                 ],
+                extraHtml: <<<'HTML'
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>Check the size before you split.</p>
+    <p>100,000 rows, 4% label error, 30% missing in one feature → audit first.<br>
+    Hold out 20% as test and keep it untouched.</p>
+</aside>
+
+<ol class="lesson-steps">
+    <li>Profile each column for missing values, duplicates, and range.</li>
+    <li>Pick a split that matches production: random, grouped, or time based.</li>
+    <li>Fit imputers and encoders inside the training pipeline.</li>
+    <li>Freeze a test set and record the data version.</li>
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>A random split that puts the same user in training and in test.</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>A grouped split that keeps every record of one user in one split.</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>If a column is filled after the outcome is known, drop it.</p>
+</aside>
+
+<dl class="lesson-glossary">
+    <dt>Feature</dt>
+    <dd>An input value the model reads at prediction time.</dd>
+    <dt>Data leakage</dt>
+    <dd>Information in training that the model will not have at prediction time.</dd>
+</dl>
+HTML,
             ),
             $this->topic(
                 slug: 'regression',
@@ -180,6 +248,40 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                     'distractors' => ['Ridge with an L2 penalty', 'Ordinary least squares'],
                     'explanation' => 'L1 regularization can shrink some coefficients exactly to zero.',
                 ],
+                extraHtml: <<<'HTML'
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>Estimate the fit cost first.</p>
+    <p>1,000 rows, 20 features, ridge → seconds on a laptop.<br>
+    Cross-validate 5 folds to choose the penalty strength.</p>
+</aside>
+
+<ol class="lesson-steps">
+    <li>Standardize the features before you fit a penalty.</li>
+    <li>Fit ordinary least squares and keep its score as the baseline.</li>
+    <li>Sweep the penalty strength across cross-validation folds.</li>
+    <li>Plot residuals against predictions before you trust the score.</li>
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>A coefficient read as a one-unit effect while its features are correlated.</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>A coefficient read together with its scale and its correlation to other features.</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>If two features are near duplicates, keep one and fit again.</p>
+</aside>
+
+<dl class="lesson-glossary">
+    <dt>Residual</dt>
+    <dd>The difference between an observed value and the predicted value.</dd>
+    <dt>Shrinkage</dt>
+    <dd>The reduction in coefficient size that a penalty applies.</dd>
+</dl>
+HTML,
             ),
             $this->topic(
                 slug: 'classification',
@@ -224,6 +326,40 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                     'distractors' => ['The share of predicted positives that are correct', 'The overall accuracy'],
                     'explanation' => 'Recall is true positives divided by all actual positives.',
                 ],
+                extraHtml: <<<'HTML'
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>Size the imbalance first.</p>
+    <p>1,000 rows with 20 positives → accuracy near 98% means very little.<br>
+    Report precision, recall, and the confusion matrix.</p>
+</aside>
+
+<ol class="lesson-steps">
+    <li>Count positives and negatives before you train.</li>
+    <li>Fit logistic regression and read the predicted probabilities.</li>
+    <li>Set the threshold from the cost of each error type.</li>
+    <li>Report the confusion matrix at that threshold.</li>
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>One accuracy number for a rare class.</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>Precision and recall at the threshold you chose.</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>When the error costs change, move the threshold, not the model.</p>
+</aside>
+
+<dl class="lesson-glossary">
+    <dt>Precision</dt>
+    <dd>The share of predicted positives that are truly positive.</dd>
+    <dt>Threshold</dt>
+    <dd>The probability value that turns a score into a positive label.</dd>
+</dl>
+HTML,
             ),
             $this->topic(
                 slug: 'evaluation-and-validation',
@@ -268,6 +404,40 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                     'distractors' => ['High bias or underfitting', 'Data leakage only'],
                     'explanation' => 'The model fits training data much better than unseen validation data.',
                 ],
+                extraHtml: <<<'HTML'
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>Estimate the validation cost first.</p>
+    <p>5-fold cross-validation on 50,000 rows and 20 features → minutes in one process.<br>
+    Keep the test set for one final score.</p>
+</aside>
+
+<ol class="lesson-steps">
+    <li>Pick the fold type: random, stratified, grouped, or temporal.</li>
+    <li>Fit the full pipeline inside each fold.</li>
+    <li>Plot the learning curve to separate bias from variance.</li>
+    <li>Score the test set once, after tuning ends.</li>
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>Tuning settings against the test set.</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>Tuning on validation folds and scoring the test set once.</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>Duplicate rows in two folds raise the score. Remove them first.</p>
+</aside>
+
+<dl class="lesson-glossary">
+    <dt>Cross-validation</dt>
+    <dd>Repeatedly holding out one fold to estimate performance.</dd>
+    <dt>Learning curve</dt>
+    <dd>A plot of training and validation score against training size.</dd>
+</dl>
+HTML,
             ),
             $this->topic(
                 slug: 'trees-and-ensembles',
@@ -312,6 +482,40 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                     'distractors' => ['It always reduces bias', 'It removes the need for validation'],
                     'explanation' => 'Averaging independently trained models smooths unstable predictions.',
                 ],
+                extraHtml: <<<'HTML'
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>Start with one tree, then grow the forest.</p>
+    <p>10,000 rows, 30 features → a depth-5 tree trains in under a second.<br>
+    A 300-tree forest takes seconds and is the stronger baseline.</p>
+</aside>
+
+<ol class="lesson-steps">
+    <li>Fit one shallow tree and read its first three splits.</li>
+    <li>Add a random forest and compare it with the tree.</li>
+    <li>Add gradient boosting and tune depth against the learning rate.</li>
+    <li>Check importance with permutation, not impurity alone.</li>
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>A deep single tree that memorises each training row.</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>A forest or a boosted model with depth and leaf limits.</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>Lower the learning rate and add more rounds to keep the same fit.</p>
+</aside>
+
+<dl class="lesson-glossary">
+    <dt>Bagging</dt>
+    <dd>Training many models on resampled data and averaging the results.</dd>
+    <dt>Boosting</dt>
+    <dd>Fitting each new model to the errors of the current ensemble.</dd>
+</dl>
+HTML,
             ),
             $this->topic(
                 slug: 'neural-networks',
@@ -356,6 +560,40 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                     'distractors' => ['To reduce the number of parameters in each layer sharply', 'To eliminate the need for gradients'],
                     'explanation' => 'Without nonlinearity, composed linear layers remain linear.',
                 ],
+                extraHtml: <<<'HTML'
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>Estimate the run before you tune.</p>
+    <p>50,000 rows, 3 hidden layers, batch 64 → one epoch in seconds on a GPU.<br>
+    Watch validation loss for 10 epochs before you change the architecture.</p>
+</aside>
+
+<ol class="lesson-steps">
+    <li>Set the input shape, the output shape, and the loss for the task.</li>
+    <li>Start with one hidden layer and a small learning rate.</li>
+    <li>Plot training and validation loss on the same axis.</li>
+    <li>Add regularization only when validation loss turns upward.</li>
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>A stack of linear layers with no activation between them.</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>A nonlinear activation after every hidden layer.</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>Divide the learning rate by ten when the loss oscillates.</p>
+</aside>
+
+<dl class="lesson-glossary">
+    <dt>Backpropagation</dt>
+    <dd>The method that computes each weight's gradient from the loss.</dd>
+    <dt>Epoch</dt>
+    <dd>One full pass over the training data.</dd>
+</dl>
+HTML,
             ),
             $this->topic(
                 slug: 'transformers-and-llms',
@@ -400,6 +638,40 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                     'distractors' => ['To reduce vocabulary size', 'To prevent all hallucinations'],
                     'explanation' => 'Positional encodings let the model distinguish sequences with the same tokens in different orders.',
                 ],
+                extraHtml: <<<'HTML'
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>Size the window before you write the prompt.</p>
+    <p>A 4,000-token window with 8,000 tokens of context → the tail is cut off.<br>
+    Fit the instruction, the context, and the answer in one window.</p>
+</aside>
+
+<ol class="lesson-steps">
+    <li>Tokenize a sample and measure the real token count.</li>
+    <li>Reserve room for the answer inside the window.</li>
+    <li>Supply facts through retrieval, not through model memory.</li>
+    <li>Check every high-stakes claim against a source.</li>
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>Fluent output accepted as a verified fact.</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>A cited source for each high-stakes claim.</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>Long prompts cost more per call. Trim the context before you raise the limit.</p>
+</aside>
+
+<dl class="lesson-glossary">
+    <dt>Token</dt>
+    <dd>The unit of text that a language model reads and predicts.</dd>
+    <dt>Hallucination</dt>
+    <dd>Fluent output that no source supports.</dd>
+</dl>
+HTML,
             ),
             $this->topic(
                 slug: 'embeddings-rag-and-agents',
@@ -444,6 +716,40 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                     'distractors' => ['The size of the model vocabulary', 'The temperature setting alone'],
                     'explanation' => 'Generation can only ground itself in context that retrieval supplies.',
                 ],
+                extraHtml: <<<'HTML'
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>Estimate the context cost first.</p>
+    <p>10,000 chunks at 200 tokens → 20 retrieved chunks add about 4,000 tokens per answer.<br>
+    Rerank to 5 chunks before you call the model.</p>
+</aside>
+
+<ol class="lesson-steps">
+    <li>Chunk the documents with their headings and source metadata.</li>
+    <li>Embed the chunks and store each vector with its metadata.</li>
+    <li>Retrieve candidates, then rerank them with a stronger model.</li>
+    <li>Require a citation and test retrieval apart from generation.</li>
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>Sending every retrieved chunk to the model.</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>Reranking to the few chunks that answer the question.</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>When an answer is wrong, test the retrieval before you change the prompt.</p>
+</aside>
+
+<dl class="lesson-glossary">
+    <dt>Embedding</dt>
+    <dd>A vector that places similar content close together.</dd>
+    <dt>Reranking</dt>
+    <dd>Reordering retrieved candidates with a more precise model.</dd>
+</dl>
+HTML,
             ),
             $this->topic(
                 slug: 'mlops-and-monitoring',
@@ -488,6 +794,40 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                     'distractors' => ['A change in server hardware', 'A rise in API latency'],
                     'explanation' => 'Concept drift means the mapping the model learned no longer matches reality.',
                 ],
+                extraHtml: <<<'HTML'
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>Size the monitoring load first.</p>
+    <p>One prediction per second → 86,400 rows a day to store and compare.<br>
+    Log the model version with every row.</p>
+</aside>
+
+<ol class="lesson-steps">
+    <li>Register the model with its preprocessing code and its version.</li>
+    <li>Serve it behind a shadow or a canary before full traffic.</li>
+    <li>Monitor the input distributions and the prediction distributions.</li>
+    <li>Compare against the live model before you promote a retrain.</li>
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>A live model replaced with no shadow run and no rollback path.</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>A canary release with a tested rollback path.</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>Decide the response to a drift alert before the alert fires.</p>
+</aside>
+
+<dl class="lesson-glossary">
+    <dt>Data drift</dt>
+    <dd>A change in the distribution of the model inputs.</dd>
+    <dt>Model registry</dt>
+    <dd>The store of versioned model artifacts and their metadata.</dd>
+</dl>
+HTML,
             ),
             $this->topic(
                 slug: 'responsible-ai-and-governance',
@@ -532,6 +872,40 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                     'distractors' => ['They all measure accuracy', 'They only apply to regression models and rankings'],
                     'explanation' => 'Equal selection rates and equal error rates can require incompatible model behaviour.',
                 ],
+                extraHtml: <<<'HTML'
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>Size the review before launch.</p>
+    <p>One high-stakes decision a day and 5 affected groups → 5 error rates to report.<br>
+    Write down the trade-off you accept for each group.</p>
+</aside>
+
+<ol class="lesson-steps">
+    <li>List the affected groups and the decision each group sees.</li>
+    <li>Choose fairness metrics and report them per group.</li>
+    <li>Remove the personal data the decision does not need.</li>
+    <li>Write the appeal path and name the owner.</li>
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>One accuracy number for all groups.</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>Error rates reported for each affected group.</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>If you cannot explain a rejection to the person affected, add human review.</p>
+</aside>
+
+<dl class="lesson-glossary">
+    <dt>Demographic parity</dt>
+    <dd>Equal positive rates across groups.</dd>
+    <dt>Data minimisation</dt>
+    <dd>Collecting only the personal data that the purpose needs.</dd>
+</dl>
+HTML,
             ),
             $this->topic(
                 slug: 'computer-vision-and-multimodal',
@@ -576,6 +950,40 @@ class AiMachineLearningCurriculum extends CourseCurriculum
                     'distractors' => ['A segmentation mask for every pixel', 'A text caption only'],
                     'explanation' => 'Detection predicts both class labels and spatial boxes.',
                 ],
+                extraHtml: <<<'HTML'
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>Estimate the image cost first.</p>
+    <p>5,000 images at 512 pixels → a small model trains in minutes on a GPU.<br>
+    Resize once and keep training and serving identical.</p>
+</aside>
+
+<ol class="lesson-steps">
+    <li>Normalize image size and colour before training.</li>
+    <li>Compare a pretrained backbone with a new output layer against the baseline.</li>
+    <li>Measure IoU and mAP when boxes or masks are the output.</li>
+    <li>Check that each caption is grounded in the image.</li>
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>A different resize or crop at serving time.</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>The same preprocessing in training and in serving.</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>Small objects fail first. Add examples before you add capacity.</p>
+</aside>
+
+<dl class="lesson-glossary">
+    <dt>IoU</dt>
+    <dd>The overlap of the predicted and true boxes divided by their union.</dd>
+    <dt>Grounding</dt>
+    <dd>Tying model output to evidence in the input.</dd>
+</dl>
+HTML,
             ),
         ];
     }

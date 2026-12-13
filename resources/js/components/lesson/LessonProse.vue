@@ -147,6 +147,67 @@ const enhanceDiagramControls = (): void => {
 };
 
 /**
+ * Give the authored lesson blocks their study shape:
+ *
+ * - a plain blockquote reads as a peach "Think it through" panel
+ * - an ordered list reads as numbered step blocks
+ * - a definition list reads as a glossary
+ * - an avoid/prefer pair gets its two labels
+ *
+ * Blocks that already carry their class keep it. The function is idempotent,
+ * so a re-render never stacks a second label or a second animation.
+ */
+const enhanceContentBlocks = (): void => {
+    const container = root.value;
+
+    if (!container) return;
+
+    container.querySelectorAll('blockquote').forEach((quote) => {
+        quote.classList.add('lesson-think', 'lesson-block-in');
+
+        if (!quote.hasAttribute('data-label')) {
+            quote.setAttribute('data-label', 'Think it through');
+        }
+    });
+
+    container
+        .querySelectorAll<HTMLElement>('aside, .callout')
+        .forEach((block) => {
+            block.classList.add('lesson-block-in');
+        });
+
+    container.querySelectorAll<HTMLElement>('ol').forEach((list) => {
+        // Only top-level lists read as numbered blocks; lists inside a
+        // list item stay plain.
+        if (list.parentElement?.closest('li')) return;
+
+        list.classList.add('lesson-steps', 'lesson-block-in');
+    });
+
+    container.querySelectorAll<HTMLElement>('dl').forEach((list) => {
+        list.classList.add('lesson-glossary', 'lesson-block-in');
+    });
+
+    container.querySelectorAll<HTMLElement>('.lesson-pair').forEach((pair) => {
+        pair.classList.add('lesson-block-in');
+
+        pair.querySelectorAll<HTMLElement>('.lesson-avoid').forEach((cell) => {
+            if (!cell.hasAttribute('data-label')) {
+                cell.setAttribute('data-label', 'Avoid');
+            }
+        });
+
+        pair.querySelectorAll<HTMLElement>('.lesson-prefer').forEach(
+            (cell) => {
+                if (!cell.hasAttribute('data-label')) {
+                    cell.setAttribute('data-label', 'Prefer');
+                }
+            },
+        );
+    });
+};
+
+/**
  * Adds a copy button to every code block inside the rendered lesson content.
  */
 const enhanceCodeBlocks = (): void => {
@@ -179,6 +240,7 @@ const enhanceCodeBlocks = (): void => {
 };
 
 onMounted(() => {
+    enhanceContentBlocks();
     enhanceCodeBlocks();
     versionDiagramImages();
     void inlineLessonDiagrams();
@@ -187,6 +249,7 @@ watch(
     () => props.contentKey,
     () =>
         nextTick(() => {
+            enhanceContentBlocks();
             enhanceCodeBlocks();
             versionDiagramImages();
             void inlineLessonDiagrams();
@@ -324,6 +387,102 @@ watch(
 }
 :deep(.callout--example::before) {
     @apply text-brand;
+}
+
+/* ── LARPR-style content blocks ───────────────────────────────── */
+/* Shared motion: blocks use the `rise` token from `app.css`. */
+@media (prefers-reduced-motion: no-preference) {
+    :deep(.lesson-block-in) {
+        animation: rise 420ms ease-out both;
+    }
+}
+
+:deep(.lesson-think),
+:deep(.callout--think) {
+    @apply relative my-8 rounded-3xl border border-brand/25 bg-brand/[0.08] p-5 text-[1.0625rem] leading-[1.7] text-foreground/85;
+}
+:deep(.lesson-think)::before,
+:deep(.callout--think)::before {
+    content: attr(data-label);
+    @apply mb-2 block font-mono text-[11px] font-bold tracking-[0.14em] text-brand uppercase;
+}
+:deep(.lesson-think p),
+:deep(.callout--think p) {
+    @apply mb-2 text-inherit last:mb-0;
+}
+
+:deep(.lesson-estimate),
+:deep(.callout--estimate) {
+    @apply my-8 rounded-2xl bg-[#1c1917] px-5 py-4 font-mono text-sm leading-relaxed text-[#f5ede4];
+}
+:deep(.lesson-estimate)::before,
+:deep(.callout--estimate)::before {
+    content: attr(data-label);
+    @apply mb-2 block text-[10px] font-bold tracking-[0.18em] text-[#f5ede4]/60 uppercase;
+}
+:deep(.lesson-estimate p),
+:deep(.callout--estimate p) {
+    @apply mb-1.5 text-inherit last:mb-0;
+}
+:deep(.lesson-estimate figcaption),
+:deep(.callout--estimate figcaption) {
+    @apply mt-2 text-left text-[11px] text-[#f5ede4]/55;
+}
+
+:deep(ol.lesson-steps) {
+    counter-reset: lesson-step;
+    @apply my-8 list-none space-y-3 pl-0;
+}
+:deep(ol.lesson-steps > li) {
+    counter-increment: lesson-step;
+    @apply relative rounded-2xl border border-border/60 bg-card py-3.5 pr-4 pl-14 text-[1.0625rem] leading-[1.7] text-foreground/85;
+}
+:deep(ol.lesson-steps > li)::before {
+    content: counter(lesson-step);
+    @apply absolute top-3 left-3 grid size-8 place-items-center rounded-full bg-foreground font-mono text-sm font-bold text-background;
+}
+
+:deep(.lesson-pair) {
+    @apply my-8 grid gap-3 sm:grid-cols-2;
+}
+:deep(.lesson-avoid),
+:deep(.lesson-prefer) {
+    @apply relative rounded-2xl border p-4 pt-10 text-sm leading-relaxed text-foreground/85;
+}
+:deep(.lesson-avoid) {
+    @apply border-rose-500/25 bg-rose-500/[0.05];
+}
+:deep(.lesson-prefer) {
+    @apply border-emerald-500/25 bg-emerald-500/[0.06];
+}
+:deep(.lesson-avoid)::before,
+:deep(.lesson-prefer)::before {
+    content: attr(data-label);
+    @apply absolute top-3.5 left-4 font-mono text-[10px] font-bold tracking-[0.16em] uppercase;
+}
+:deep(.lesson-avoid)::before {
+    @apply text-rose-600 dark:text-rose-400;
+}
+:deep(.lesson-prefer)::before {
+    @apply text-emerald-600 dark:text-emerald-400;
+}
+:deep(.lesson-pair p),
+:deep(.lesson-avoid p),
+:deep(.lesson-prefer p) {
+    @apply mb-1.5 text-sm text-inherit last:mb-0;
+}
+:deep(.lesson-pair pre) {
+    @apply my-0 text-xs;
+}
+
+:deep(.lesson-glossary) {
+    @apply my-8 space-y-3 rounded-2xl border border-border/60 bg-muted/30 p-5;
+}
+:deep(.lesson-glossary dt) {
+    @apply font-mono text-[11px] font-bold tracking-[0.14em] text-brand uppercase;
+}
+:deep(.lesson-glossary dd) {
+    @apply m-0 mt-1 text-sm leading-relaxed text-foreground/85;
 }
 
 /* ── Topic stepping ───────────────────────────────────────────── */

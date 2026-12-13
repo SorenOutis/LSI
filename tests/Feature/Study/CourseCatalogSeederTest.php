@@ -15,6 +15,7 @@ use App\Models\Workspace;
 use App\Study\StudyPracticeService;
 use App\Support\AnswerNormalizer;
 use Database\Seeders\CourseCatalogSeeder;
+use Database\Seeders\Curriculum\AiMachineLearningCurriculum;
 use Database\Seeders\DatabaseSeeder;
 
 it('seeds the full catalog with decks, cards, and lesson diagrams and is safe to run twice', function () {
@@ -46,6 +47,18 @@ it('seeds the full catalog with decks, cards, and lesson diagrams and is safe to
 
     foreach (Course::withoutGlobalScopes()->get() as $course) {
         expect($course->total_lessons)->toBe(12);
+    }
+
+    foreach ((new AiMachineLearningCurriculum)->topics() as $topic) {
+        expect($topic['content'])
+            ->toContain('<blockquote>')
+            ->toContain('class="lesson-estimate"')
+            ->toContain('class="lesson-steps"')
+            ->toContain('class="lesson-pair"')
+            ->toContain('class="lesson-avoid"')
+            ->toContain('class="lesson-prefer"')
+            ->toContain('callout callout--tip')
+            ->toContain('class="lesson-glossary"');
     }
 
     $this->actingAs($admin);

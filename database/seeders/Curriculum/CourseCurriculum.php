@@ -71,6 +71,7 @@ abstract class CourseCurriculum
         array $takeaways,
         array $basicPairs,
         array $mcq,
+        string $extraHtml = '',
     ): array {
         return [
             'slug' => $slug,
@@ -90,6 +91,7 @@ abstract class CourseCurriculum
                 $sections,
                 $callout,
                 $takeaways,
+                $extraHtml,
             ),
             'objectives' => $objectives,
             'key_takeaways' => $takeaways,
@@ -112,6 +114,7 @@ abstract class CourseCurriculum
         array $sections,
         string $callout,
         array $takeaways,
+        string $extraHtml = '',
     ): string {
         $parts = [];
         $parts[] = "<h2>{$introHeading}</h2>";
@@ -132,6 +135,10 @@ abstract class CourseCurriculum
         }
 
         $parts[] = "<blockquote>{$callout}</blockquote>";
+
+        if ($extraHtml !== '') {
+            $parts[] = $extraHtml;
+        }
 
         $takeawayItems = array_map(
             static fn (string $point): string => "    <li>{$point}</li>",

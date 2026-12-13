@@ -41,6 +41,8 @@ class LessonContentFormatter
         'warning' => ['warning', 'Watch out'],
         'caution' => ['warning', 'Watch out'],
         'example' => ['example', 'Worked example'],
+        'think' => ['think', 'Think it through'],
+        'estimate' => ['estimate', 'Estimate'],
     ];
 
     /**
