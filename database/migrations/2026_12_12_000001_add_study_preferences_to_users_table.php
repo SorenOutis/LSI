@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table): void {
-            $table->json('study_preferences')->nullable()->after('onboarding_tours');
+            $table->jsonb('study_preferences')->nullable()->after('onboarding_tours');
         });
     }
 
