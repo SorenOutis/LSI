@@ -310,6 +310,142 @@ class StudyPracticeService
     }
 
     /**
+     * Check feedback for one question: is the pick right, which option is
+     * right, and the card explanation. Sent only after the student checks
+     * their pick, so the answer is never in the quiz payload.
+     *
+     * @return array{picked: int, correct: bool, correct_index: int, explanation: string|null}|null
+     */
+    public function checkAnswer(StudySession $session, int $itemId, int $picked): ?array
+    {
+        $item = $this->items($session)->firstWhere('id', $itemId);
+
+        if ($item === null) {
+            return null;
+        }
+
+        $card = $item->card;
+        $generated = $this->generatedOptions($item);
+        $options = $generated ?? $this->optionTexts($card);
+
+        if ($options === null || $options === [] || $picked < 0 || $picked >= count($options)) {
+            return null;
+        }
+
+        $correctIndex = $this->correctOptionIndex($item);
+
+        if ($correctIndex === null) {
+            return null;
+        }
+
+        return [
+            'picked' => $picked,
+            'correct' => $picked === $correctIndex,
+            'correct_index' => $correctIndex,
+            'explanation' => $card->explanation !== null && trim($card->explanation) !== ''
+                ? (string) $card->explanation
+                : null,
+        ];
+    }
+
+    /**
+     * Index of the correct option for a choice question, or null for
+     * non-choice questions.
+     */
+    private function correctOptionIndex(StudySessionItem $item): ?int
+    {
+        $card = $item->card;
+        $generated = $this->generatedOptions($item);
+
+        if ($generated !== null) {
+            foreach ($generated as $index => $option) {
+                if (($option['is_correct'] ?? false) === true) {
+                    return $index;
+                }
+            }
+
+            return null;
+        }
+
+        if (! in_array($card->type, [StudyCardType::MultipleChoice, StudyCardType::TrueFalse], true)) {
+            return null;
+        }
+
+        foreach ($card->options ?? [] as $index => $option) {
+            if (($option['is_correct'] ?? false) === true) {
+                return $index;
+            }
+        }
+
+        if ($card->type === StudyCardType::TrueFalse) {
+            $accepted = collect(explode('|', (string) $card->answer_text))
+                ->map(fn (string $answer): string => mb_strtolower(trim($answer)))
+                ->filter()
+                ->values()
+                ->all();
+
+            if ($accepted === []) {
+                return 0;
+            }
+
+            return $accepted[0] === 'false' ? 1 : 0;
+        }
+
+        return null;
+    }
+
+    /**
+     * One wrong option index to strike for a hint, at random. Null when the
+     * question is not a choice question or no wrong option remains.
+     *
+     * @param  array<int, int>  $excludedIndexes
+     */
+    public function hintOption(StudySession $session, int $itemId, array $excludedIndexes): ?int
+    {
+        $item = $this->items($session)->firstWhere('id', $itemId);
+
+        if ($item === null) {
+            return null;
+        }
+
+        $generated = $this->generatedOptions($item);
+        $options = $generated ?? $this->optionTexts($item->card);
+        $correctIndex = $this->correctOptionIndex($item);
+
+        if ($options === null || $options === [] || $correctIndex === null) {
+            return null;
+        }
+
+        $candidates = [];
+
+        foreach ($options as $index => $option) {
+            if ($index !== $correctIndex && ! in_array($index, $excludedIndexes, true)) {
+                $candidates[] = $index;
+            }
+        }
+
+        if ($candidates === []) {
+            return null;
+        }
+
+        return $candidates[array_rand($candidates)];
+    }
+
+    /** True when every question in the attempt is a choice question. */
+    public function isChoiceOnly(StudySession $session): bool
+    {
+        foreach ($this->items($session) as $item) {
+            $options = $this->generatedOptions($item) ?? $this->optionTexts($item->card);
+
+            if ($options === null || $options === []) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * @return Collection<int, StudySessionItem>
      */
     private function items(StudySession $session): Collection

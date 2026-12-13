@@ -1,0 +1,152 @@
+<?php
+
+use App\Enums\StudyCardType;
+use App\Models\Course;
+use App\Models\CourseModule;
+use App\Models\Lesson;
+use App\Models\Season;
+use App\Models\Section;
+use App\Models\StudyCard;
+use App\Models\StudyDeck;
+use App\Models\StudySession;
+use App\Models\User;
+use App\Models\Workspace;
+use Inertia\Testing\AssertableInertia as Assert;
+
+beforeEach(function (): void {
+    $this->workspace = Workspace::factory()->create();
+    $this->season = Season::factory()->active()->create(['workspace_id' => $this->workspace->id]);
+    $this->section = Section::factory()->forSeason($this->season)->create([
+        'workspace_id' => $this->workspace->id,
+        'name' => 'Alpha',
+    ]);
+    $this->student = User::factory()->create();
+    $this->student->sections()->attach($this->section->id, ['season_id' => $this->season->id]);
+
+    $this->actingAs($this->student);
+    $this->withoutVite();
+});
+
+function checkDeck(Workspace $workspace, array $deckAttributes = [], bool $courseTest = true): StudyDeck
+{
+    $attributes = array_merge(['workspace_id' => $workspace->id], $deckAttributes);
+
+    if ($courseTest) {
+        $course = Course::factory()->forWorkspace($workspace)->create();
+        $module = CourseModule::factory()->forCourse($course)->create();
+        $lesson = Lesson::factory()->forModule($module)->create();
+        $attributes['source_lesson_id'] = $lesson->id;
+    }
+
+    return StudyDeck::factory()->published()->create($attributes);
+}
+
+function checkCard(StudyDeck $deck, array $attributes = []): StudyCard
+{
+    return StudyCard::factory()->create(array_merge([
+        'study_deck_id' => $deck->id,
+        'type' => StudyCardType::MultipleChoice,
+        'front' => 'Which one is right?',
+        'options' => [
+            ['text' => 'Wrong A', 'is_correct' => false],
+            ['text' => 'Right', 'is_correct' => true],
+            ['text' => 'Wrong B', 'is_correct' => false],
+        ],
+        'explanation' => 'Right is correct because reasons.',
+    ], $attributes));
+}
+
+function startCheck(StudyDeck $deck): StudySession
+{
+    test()->post(route('study.practice.start', $deck))->assertRedirect();
+
+    return StudySession::query()->firstOrFail();
+}
+
+it('renders the check session for a course test and withholds answers', function (): void {
+    $deck = checkDeck($this->workspace);
+    checkCard($deck);
+    $session = startCheck($deck);
+
+    $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Study/CheckSession')
+            ->has('questions', 1)
+            ->where('questions.0.options.0.text', 'Wrong A')
+            ->missing('questions.0.options.0.is_correct')
+            ->missing('questions.0.explanation')
+            ->missing('questions.0.back')
+        );
+});
+
+it('renders the old practice page for a non-course drill', function (): void {
+    $deck = checkDeck($this->workspace, [], courseTest: false);
+    checkCard($deck);
+    $session = startCheck($deck);
+
+    $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Study/Practice')
+        );
+});
+
+it('checks one pick and returns feedback with the correct index', function (): void {
+    $deck = checkDeck($this->workspace);
+    checkCard($deck);
+    $session = startCheck($deck);
+    $itemId = $session->items()->firstOrFail()->id;
+
+    $this->postJson(route('study.practice.check', $session), [
+        'item_id' => $itemId,
+        'picked' => 1,
+    ])
+        ->assertOk()
+        ->assertJsonPath('correct', true)
+        ->assertJsonPath('correct_index', 1)
+        ->assertJsonPath('explanation', 'Right is correct because reasons.');
+
+    $this->postJson(route('study.practice.check', $session), [
+        'item_id' => $itemId,
+        'picked' => 0,
+    ])
+        ->assertOk()
+        ->assertJsonPath('correct', false)
+        ->assertJsonPath('correct_index', 1);
+});
+
+it('strikes one wrong option for a hint and never the correct one', function (): void {
+    $deck = checkDeck($this->workspace);
+    checkCard($deck);
+    $session = startCheck($deck);
+    $itemId = $session->items()->firstOrFail()->id;
+
+    $response = $this->postJson(route('study.practice.hint', $session), [
+        'item_id' => $itemId,
+        'excluded' => [],
+    ])->assertOk();
+
+    expect($response->json('strike_index'))->not->toBe(1)
+        ->and($response->json('strike_index'))->toBeIn([0, 2]);
+});
+
+it('requires a pick to check and rejects checks after finish', function (): void {
+    $deck = checkDeck($this->workspace);
+    checkCard($deck);
+    $session = startCheck($deck);
+    $itemId = $session->items()->firstOrFail()->id;
+
+    $this->postJson(route('study.practice.check', $session), [
+        'item_id' => $itemId,
+    ])->assertUnprocessable();
+
+    $this->post(route('study.practice.submit', $session), [
+        'answers' => [$itemId => 1],
+    ])->assertRedirect(route('study.practice.show', $session));
+
+    $this->postJson(route('study.practice.check', $session), [
+        'item_id' => $itemId,
+        'picked' => 1,
+    ])->assertStatus(422);
+});

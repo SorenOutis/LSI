@@ -504,6 +504,12 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::get('study/practice/{session}', [StudyPracticeController::class, 'show'])
         ->middleware('student.page:study')
         ->name('study.practice.show');
+    Route::post('study/practice/{session}/hint', [StudyPracticeController::class, 'hint'])
+        ->middleware(['student.page:study', 'throttle:120,1'])
+        ->name('study.practice.hint');
+    Route::post('study/practice/{session}/check', [StudyPracticeController::class, 'check'])
+        ->middleware(['student.page:study', 'throttle:120,1'])
+        ->name('study.practice.check');
     Route::post('study/practice/{session}/submit', [StudyPracticeController::class, 'submit'])
         ->middleware(['student.page:study', 'throttle:120,1'])
         ->name('study.practice.submit');
