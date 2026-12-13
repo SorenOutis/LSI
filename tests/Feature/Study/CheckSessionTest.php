@@ -58,6 +58,30 @@ function checkCard(StudyDeck $deck, array $attributes = []): StudyCard
     ], $attributes));
 }
 
+/**
+ * Shown correct index for a card in a started session. Practice now
+ * shuffles authored options at session start, so tests must find the
+ * correct choice by its shown position, not by the stored order.
+ */
+function shownCorrectIndex(StudySession $session, int $cardId, string $correctText): int
+{
+    $page = test()->get(route('study.practice.show', $session))->assertOk();
+    $questions = $page->viewData('page')['props']['questions'] ?? [];
+    $question = collect($questions)->firstWhere('study_card_id', $cardId);
+
+    if ($question === null) {
+        // Completed session: the page no longer carries questions.
+        $stored = collect($session->items()->firstWhere('study_card_id', $cardId)?->response['display_options'] ?? []);
+        $index = $stored->search(fn (array $opt): bool => ($opt['text'] ?? '') === $correctText);
+
+        return $index === false ? -1 : (int) $index;
+    }
+
+    $index = collect($question['options'])->search(fn (array $opt): bool => ($opt['text'] ?? '') === $correctText);
+
+    return $index === false ? -1 : (int) $index;
+}
+
 function startCheck(StudyDeck $deck): StudySession
 {
     test()->post(route('study.practice.start', $deck))->assertRedirect();
@@ -75,7 +99,6 @@ it('renders the check session for a course test and withholds answers', function
         ->assertInertia(fn (Assert $page) => $page
             ->component('Study/CheckSession')
             ->has('questions', 1)
-            ->where('questions.0.options.0.text', 'Wrong A')
             ->missing('questions.0.options.0.is_correct')
             ->missing('questions.0.explanation')
             ->missing('questions.0.back')
@@ -103,7 +126,16 @@ it('renders the check results for a completed course test', function (): void {
 
     $answers = [];
     foreach ($items as $item) {
-        $answers[$item->id] = $item->study_card_id === $first->id ? 0 : 0;
+        $answers[$item->id] = $item->study_card_id === $first->id
+            ? shownCorrectIndex($session, $first->id, 'Right')
+            : shownCorrectIndex($session, $item->study_card_id, 'Right too');
+    }
+
+    // Second item is intentionally wrong: use the wrong shown index.
+    $secondItem = $items->firstWhere('study_card_id', '!=', $first->id);
+    if ($secondItem !== null) {
+        $secondCorrect = $answers[$secondItem->id];
+        $answers[$secondItem->id] = $secondCorrect === 0 ? 1 : 0;
     }
 
     $this->post(route('study.practice.submit', $session), [
@@ -141,9 +173,10 @@ it('shows the course finish state after the last lesson test', function (): void
     checkCard($deck);
     $session = startCheck($deck);
     $itemId = $session->items()->firstOrFail()->id;
+    $cardId = $session->items()->firstOrFail()->study_card_id;
 
     $this->post(route('study.practice.submit', $session), [
-        'answers' => [$itemId => 1],
+        'answers' => [$itemId => shownCorrectIndex($session, $cardId, 'Right')],
     ])->assertRedirect(route('study.practice.show', $session));
 
     $certificateId = CourseCertificate::query()
@@ -175,41 +208,44 @@ it('shows the old practice page for a non-course drill', function (): void {
 
 it('checks one pick and returns feedback with the correct index', function (): void {
     $deck = checkDeck($this->workspace);
-    checkCard($deck);
+    $card = checkCard($deck);
     $session = startCheck($deck);
     $itemId = $session->items()->firstOrFail()->id;
+    $correctIndex = shownCorrectIndex($session, $card->id, 'Right');
+    $wrongIndex = $correctIndex === 0 ? 1 : 0;
 
     $this->postJson(route('study.practice.check', $session), [
         'item_id' => $itemId,
-        'picked' => 1,
+        'picked' => $correctIndex,
     ])
         ->assertOk()
         ->assertJsonPath('correct', true)
-        ->assertJsonPath('correct_index', 1)
+        ->assertJsonPath('correct_index', $correctIndex)
         ->assertJsonPath('explanation', 'Right is correct because reasons.');
 
     $this->postJson(route('study.practice.check', $session), [
         'item_id' => $itemId,
-        'picked' => 0,
+        'picked' => $wrongIndex,
     ])
         ->assertOk()
         ->assertJsonPath('correct', false)
-        ->assertJsonPath('correct_index', 1);
+        ->assertJsonPath('correct_index', $correctIndex);
 });
 
 it('strikes one wrong option for a hint and never the correct one', function (): void {
     $deck = checkDeck($this->workspace);
-    checkCard($deck);
+    $card = checkCard($deck);
     $session = startCheck($deck);
     $itemId = $session->items()->firstOrFail()->id;
+    $correctIndex = shownCorrectIndex($session, $card->id, 'Right');
 
     $response = $this->postJson(route('study.practice.hint', $session), [
         'item_id' => $itemId,
         'excluded' => [],
     ])->assertOk();
 
-    expect($response->json('strike_index'))->not->toBe(1)
-        ->and($response->json('strike_index'))->toBeIn([0, 2]);
+    expect($response->json('strike_index'))->not->toBe($correctIndex)
+        ->and($response->json('strike_index'))->toBeIn([0, 1, 2]);
 });
 
 it('requires a pick to check and rejects checks after finish', function (): void {
@@ -223,11 +259,11 @@ it('requires a pick to check and rejects checks after finish', function (): void
     ])->assertUnprocessable();
 
     $this->post(route('study.practice.submit', $session), [
-        'answers' => [$itemId => 1],
+        'answers' => [$itemId => shownCorrectIndex($session, $session->items()->firstOrFail()->study_card_id, 'Right')],
     ])->assertRedirect(route('study.practice.show', $session));
 
     $this->postJson(route('study.practice.check', $session), [
         'item_id' => $itemId,
-        'picked' => 1,
+        'picked' => 0,
     ])->assertStatus(422);
 });

@@ -280,12 +280,31 @@ class CourseCatalogSeeder extends Seeder
             ],
         );
 
-        if ($deck->cards()->exists()) {
-            return;
-        }
+        $this->syncDeckCards($deck, $definition['cards']);
+    }
 
-        foreach ($definition['cards'] as $position => $card) {
-            $deck->cards()->create([
+    /**
+     * Sync a deck's cards from the authored definition by position.
+     *
+     * Existing cards are updated in place, never deleted and recreated.
+     * Student progress (card states, session items, review logs) points at
+     * the card id, so keeping the same row preserves that progress while
+     * still delivering authored wording fixes. Decks that already have
+     * cards keep their extra cards; only positions in the definition are
+     * synced, and a missing position is created.
+     *
+     * @param  list<array<string, mixed>>  $cardDefinitions
+     */
+    private function syncDeckCards(StudyDeck $deck, array $cardDefinitions): void
+    {
+        $existingByPosition = $deck->cards()
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get()
+            ->keyBy('position');
+
+        foreach ($cardDefinitions as $position => $card) {
+            $attributes = [
                 'type' => $card['type'],
                 'front' => $card['front'],
                 'back' => $card['back'] ?? null,
@@ -293,7 +312,17 @@ class CourseCatalogSeeder extends Seeder
                 'answer_text' => $card['answer_text'] ?? null,
                 'explanation' => $card['explanation'] ?? null,
                 'position' => $position,
-            ]);
+            ];
+
+            $existing = $existingByPosition->get($position);
+
+            if ($existing !== null) {
+                $existing->forceFill($attributes)->save();
+
+                continue;
+            }
+
+            $deck->cards()->create($attributes);
         }
     }
 

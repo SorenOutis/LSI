@@ -333,8 +333,13 @@ it('suggests continuing the course after practice for lesson decks', function ()
     $session = StudySession::query()->where('mode', 'practice')->firstOrFail();
     $item = $session->items()->firstOrFail();
 
+    // Factory correct choice is stored first; shown order is shuffled.
+    $display = is_array($item->response) ? ($item->response['display_options'] ?? []) : [];
+    $correctIndex = collect($display)->search(static fn (array $opt): bool => (bool) ($opt['is_correct'] ?? false));
+    expect($correctIndex)->not->toBeFalse();
+
     $this->post(route('study.practice.submit', $session), [
-        'answers' => [$item->id => 0],
+        'answers' => [$item->id => (int) $correctIndex],
     ])->assertRedirect();
 
     $this->get(route('study.practice.show', $session))

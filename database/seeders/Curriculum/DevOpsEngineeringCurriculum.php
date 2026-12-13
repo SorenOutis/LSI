@@ -172,7 +172,7 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     ['Which object provides a stable virtual IP for a set of pods?', 'A Service.'],
                     ['What does a readiness probe control?', 'Whether a pod receives traffic from a Service.'],
                     ['What is the difference between a Deployment and a StatefulSet?', 'Deployments manage interchangeable pods; StatefulSets provide stable identity and ordering for stateful workloads.'],
-                    ['Why back up etcd?', 'It stores cluster state; losing it can make the cluster unrecoverable.'],
+                    ['Why back up etcd?', 'It stores cluster state; losing it can make the cluster unrecoverable, so etcd snapshots are backed up and tested with regular restore drills.'],
                 ],
                 mcq: [
                     'front' => 'Which Kubernetes object provides a stable virtual IP for pods?',
@@ -265,7 +265,7 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What is the primary purpose of continuous integration?',
                     'correct' => 'Validate small changes quickly and keep the main branch healthy',
-                    'distractors' => ['Deploy every commit to production', 'Replace all testing with monitoring'],
+                    'distractors' => ['Deploy every commit to production without staging or approval gates', 'Replace all testing with monitoring'],
                     'explanation' => 'CI integrates and validates frequently, providing fast feedback.',
                 ],
             ),
@@ -485,7 +485,7 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What is an SLI?',
                     'correct' => 'A measured indicator of service behaviour',
-                    'distractors' => ['A deployment strategy', 'A type of secret'],
+                    'distractors' => ['A deployment strategy', 'A type of secret stored in the configuration vault'],
                     'explanation' => 'SLIs are measurements; SLOs are targets applied to those measurements.',
                 ],
             ),

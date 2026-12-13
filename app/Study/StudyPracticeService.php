@@ -22,6 +22,13 @@ class StudyPracticeService
 {
     public const MAX_QUESTIONS = 30;
 
+    // Version of the Q1 and authored-shuffle rules, stored on each saved
+    // option set. Items without this version predate those fixes and get
+    // one rebuild.
+    private const OPTIONS_VERSION = 2;
+
+    private const OPTIONS_VERSION_KEY = 'options_version';
+
     /**
      * Start a practice attempt, weakest cards first. The ordering uses the
      * student's lapse count so repeated practice focuses on trouble spots
@@ -131,7 +138,19 @@ class StudyPracticeService
                     $generated = $this->buildGeneratedOptions($card, $allDeckCards);
 
                     if ($generated !== []) {
-                        $response = json_encode(['generated_options' => $generated], JSON_THROW_ON_ERROR);
+                        $response = json_encode(['generated_options' => $generated, self::OPTIONS_VERSION_KEY => self::OPTIONS_VERSION], JSON_THROW_ON_ERROR);
+                    }
+                } elseif ($card !== null && $card->type === StudyCardType::MultipleChoice) {
+                    // Authored cards usually store the correct choice first.
+                    // Fixing that order in the data would not help cards a
+                    // teacher wrote by hand, so shuffle a copy for this
+                    // attempt and keep the shuffled order on the item. Every
+                    // later step (payload, hint, check, grading, results)
+                    // reads this same order, never the stored card order.
+                    $display = $this->shuffledAuthoredOptions($card);
+
+                    if ($display !== []) {
+                        $response = json_encode(['display_options' => $display, self::OPTIONS_VERSION_KEY => self::OPTIONS_VERSION], JSON_THROW_ON_ERROR);
                     }
                 }
 
@@ -157,6 +176,8 @@ class StudyPracticeService
      */
     public function questions(StudySession $session): array
     {
+        $this->rebuildStaleOptions($session);
+
         return $this->items($session)
             ->map(function (StudySessionItem $item): array {
                 $card = $item->card;
@@ -199,7 +220,12 @@ class StudyPracticeService
                     'front' => $card->front,
                     'image_url' => $card->imageUrl(),
                     'image_alt' => $card->image_alt,
-                    'options' => $this->optionTexts($card),
+                    'options' => $this->displayOptions($item) !== null
+                        ? array_map(
+                            static fn (array $option): array => ['text' => (string) ($option['text'] ?? '')],
+                            $this->displayOptions($item),
+                        )
+                        : $this->optionTexts($card),
                 ];
             })
             ->values()
@@ -224,6 +250,8 @@ class StudyPracticeService
             if ($session->status !== StudySession::STATUS_ACTIVE) {
                 return false;
             }
+
+            $this->rebuildStaleOptions($session);
 
             $items = $this->items($session);
             $correct = 0;
@@ -338,6 +366,8 @@ class StudyPracticeService
      */
     public function checkAnswer(StudySession $session, int $itemId, int $picked): ?array
     {
+        $this->rebuildStaleOptions($session);
+
         $item = $this->items($session)->firstWhere('id', $itemId);
 
         if ($item === null) {
@@ -346,7 +376,7 @@ class StudyPracticeService
 
         $card = $item->card;
         $generated = $this->generatedOptions($item);
-        $options = $generated ?? $this->optionTexts($card);
+        $options = $generated ?? $this->displayOptions($item) ?? $this->optionTexts($card);
 
         if ($options === null || $options === [] || $picked < 0 || $picked >= count($options)) {
             return null;
@@ -391,6 +421,18 @@ class StudyPracticeService
             return null;
         }
 
+        $display = $this->displayOptions($item);
+
+        if ($display !== null) {
+            foreach ($display as $index => $option) {
+                if (($option['is_correct'] ?? false) === true) {
+                    return $index;
+                }
+            }
+
+            return null;
+        }
+
         foreach ($card->options ?? [] as $index => $option) {
             if (($option['is_correct'] ?? false) === true) {
                 return $index;
@@ -422,6 +464,8 @@ class StudyPracticeService
      */
     public function hintOption(StudySession $session, int $itemId, array $excludedIndexes): ?int
     {
+        $this->rebuildStaleOptions($session);
+
         $item = $this->items($session)->firstWhere('id', $itemId);
 
         if ($item === null) {
@@ -429,7 +473,7 @@ class StudyPracticeService
         }
 
         $generated = $this->generatedOptions($item);
-        $options = $generated ?? $this->optionTexts($item->card);
+        $options = $generated ?? $this->displayOptions($item) ?? $this->optionTexts($item->card);
         $correctIndex = $this->correctOptionIndex($item);
 
         if ($options === null || $options === [] || $correctIndex === null) {
@@ -473,8 +517,10 @@ class StudyPracticeService
     /** True when every question in the attempt is a choice question. */
     public function isChoiceOnly(StudySession $session): bool
     {
+        $this->rebuildStaleOptions($session);
+
         foreach ($this->items($session) as $item) {
-            $options = $this->generatedOptions($item) ?? $this->optionTexts($item->card);
+            $options = $this->generatedOptions($item) ?? $this->displayOptions($item) ?? $this->optionTexts($item->card);
 
             if ($options === null || $options === []) {
                 return false;
@@ -482,6 +528,105 @@ class StudyPracticeService
         }
 
         return true;
+    }
+
+    /**
+     * Rebuild saved choices for an active session that was started before
+     * the Q1 and authored shuffle fixes. Completed sessions keep their
+     * saved choices, so past results and grades never change.
+     *
+     * A saved set is rebuilt only when its stored version is not the
+     * current rules version. Rebuilding stamps the current version, so
+     * the next viewing or checking call sees the same order and skips the
+     * shuffle. New sessions are stamped at creation and never rebuild.
+     */
+    private function rebuildStaleOptions(StudySession $session): void
+    {
+        if ($session->status !== StudySession::STATUS_ACTIVE) {
+            return;
+        }
+
+        $items = $this->items($session);
+
+        // Items already answered by the student keep their shown choices.
+        // Changing them would break the pick and the hint strikes that
+        // refer to those positions. Only unanswered items rebuild.
+        $staleItems = $items->filter(function (StudySessionItem $item): bool {
+            if ($item->answered_at !== null) {
+                return false;
+            }
+
+            $response = is_array($item->response) ? $item->response : [];
+
+            if ($response !== [] && isset($response['hints_used'])) {
+                return false;
+            }
+
+            return $this->itemOptionsNeedRebuild($item);
+        });
+
+        if ($staleItems->isEmpty()) {
+            return;
+        }
+
+        $allDeckCards = $session->deck?->cards()
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($staleItems as $item) {
+            $card = $item->card;
+
+            if ($card === null) {
+                continue;
+            }
+
+            $response = is_array($item->response) ? $item->response : [];
+
+            // Stamp the version even when no options can be built (a Basic
+            // card with no usable distractors, or an authored card with too
+            // few choices). Without the stamp, the item looks stale again
+            // and every load retries a rebuild that cannot succeed.
+            $response[self::OPTIONS_VERSION_KEY] = self::OPTIONS_VERSION;
+
+            if ($card->type === StudyCardType::Basic && $allDeckCards !== null) {
+                $generated = $this->buildGeneratedOptions($card, $allDeckCards);
+
+                if ($generated !== []) {
+                    $response['generated_options'] = $generated;
+                    unset($response['display_options']);
+                }
+            } elseif ($card->type === StudyCardType::MultipleChoice) {
+                $display = $this->shuffledAuthoredOptions($card);
+
+                if ($display !== []) {
+                    $response['display_options'] = $display;
+                    unset($response['generated_options']);
+                }
+            }
+
+            $item->forceFill(['response' => $response])->save();
+        }
+    }
+
+    /**
+     * True when saved choices predate the current rules version. Only the
+     * version decides. A valid authored question can still look like a
+     * near duplicate (the intentional contrasts), so re-checking content
+     * on every load would reshuffle it again and again. The stamped
+     * version makes a rebuild happen once and then stay stable.
+     */
+    private function itemOptionsNeedRebuild(StudySessionItem $item): bool
+    {
+        $card = $item->card;
+
+        if ($card === null || ! in_array($card->type, [StudyCardType::Basic, StudyCardType::MultipleChoice], true)) {
+            return false;
+        }
+
+        $response = is_array($item->response) ? $item->response : [];
+
+        return (int) ($response[self::OPTIONS_VERSION_KEY] ?? 0) !== self::OPTIONS_VERSION;
     }
 
     /**
@@ -541,6 +686,54 @@ class StudyPracticeService
         $index = (int) $value;
 
         return (bool) ($options[$index]['is_correct'] ?? false);
+    }
+
+    /**
+     * The authored multiple-choice options for one attempt, in a shuffled
+     * order fixed at session start. Null for every other card type and for
+     * items created before this order was stored (they keep the card order).
+     *
+     * @return array<int, array{text: string, is_correct: bool}>|null
+     */
+    private function displayOptions(StudySessionItem $item): ?array
+    {
+        if ($item->card?->type !== StudyCardType::MultipleChoice) {
+            return null;
+        }
+
+        $options = is_array($item->response) ? ($item->response['display_options'] ?? null) : null;
+
+        if (! is_array($options) || $options === []) {
+            return null;
+        }
+
+        return array_values($options);
+    }
+
+    /**
+     * A shuffled copy of a card's authored options. The stored card is
+     * never changed; the copy is saved on the session item instead.
+     *
+     * @return array<int, array{text: string, is_correct: bool}>
+     */
+    private function shuffledAuthoredOptions(StudyCard $card): array
+    {
+        $options = collect($card->options ?? [])
+            ->map(static fn (array $option): array => [
+                'text' => (string) ($option['text'] ?? ''),
+                'is_correct' => (bool) ($option['is_correct'] ?? false),
+            ])
+            ->filter(static fn (array $option): bool => $option['text'] !== '')
+            ->values()
+            ->all();
+
+        if (count($options) < 2) {
+            return [];
+        }
+
+        shuffle($options);
+
+        return array_values($options);
     }
 
     /**
@@ -700,8 +893,9 @@ class StudyPracticeService
             return [];
         }
 
-        $correctLower = mb_strtolower($correct);
-        $seen = [$correctLower => true];
+        $correctNormalized = AnswerNormalizer::normalize($correct);
+        $seen = [$correctNormalized => true];
+        $chosenTexts = [$correct];
         $distractors = [];
 
         foreach ($allDeckCards as $other) {
@@ -710,13 +904,30 @@ class StudyPracticeService
             }
 
             $candidate = $this->distractorPoolAnswer($other);
-            $lower = mb_strtolower($candidate);
+            $normalized = AnswerNormalizer::normalize($candidate);
 
-            if ($candidate === '' || isset($seen[$lower])) {
+            if ($candidate === '' || $normalized === '' || isset($seen[$normalized])) {
                 continue;
             }
 
-            $seen[$lower] = true;
+            // A distractor that only restates the correct answer ("git fetch."
+            // next to "git fetch") reads as a second correct choice. Reject
+            // anything that is a near copy of an already chosen option.
+            $nearDuplicate = false;
+
+            foreach ($chosenTexts as $chosenText) {
+                if ($this->optionsLookAlike($chosenText, $candidate)) {
+                    $nearDuplicate = true;
+                    break;
+                }
+            }
+
+            if ($nearDuplicate) {
+                continue;
+            }
+
+            $seen[$normalized] = true;
+            $chosenTexts[] = $candidate;
             $distractors[] = $candidate;
         }
 
@@ -725,7 +936,7 @@ class StudyPracticeService
         }
 
         shuffle($distractors);
-        $chosenDistractors = array_slice($distractors, 0, 3);
+        $chosenDistractors = $this->pickLengthMatchedDistractors($correct, $distractors);
 
         $options = array_merge(
             [['text' => $correct, 'is_correct' => true]],
@@ -738,6 +949,108 @@ class StudyPracticeService
         shuffle($options);
 
         return array_values($options);
+    }
+
+    /**
+     * Pick up to three distractors. Length is only a clue, but a student who
+     * sees one long choice and three short ones can guess without knowing
+     * the answer. Prefer distractors near the correct length so no choice
+     * stands out by size alone; if the pool has no close lengths, the
+     * longest available distractors still come first.
+     *
+     * @param  list<string>  $distractors
+     * @return list<string>
+     */
+    private function pickLengthMatchedDistractors(string $correct, array $distractors): array
+    {
+        $correctLength = mb_strlen($correct);
+        $sorted = $distractors;
+
+        usort($sorted, static fn (string $a, string $b): int => abs(mb_strlen($a) - $correctLength) <=> abs(mb_strlen($b) - $correctLength));
+
+        $picked = [];
+
+        foreach (array_slice($sorted, 0, 3) as $candidate) {
+            if ($this->optionsLookAlike($candidate, $correct)) {
+                continue;
+            }
+
+            $looksLikePicked = false;
+
+            foreach ($picked as $pickedText) {
+                if ($this->optionsLookAlike($pickedText, $candidate)) {
+                    $looksLikePicked = true;
+                    break;
+                }
+            }
+
+            if (! $looksLikePicked) {
+                $picked[] = $candidate;
+            }
+        }
+
+        if (count($picked) < min(3, count($distractors))) {
+            foreach ($sorted as $candidate) {
+                if (count($picked) >= 3) {
+                    break;
+                }
+
+                if (! in_array($candidate, $picked, true) && ! $this->optionsLookAlike($candidate, $correct)) {
+                    $picked[] = $candidate;
+                }
+            }
+        }
+
+        return array_slice($picked, 0, 3);
+    }
+
+    /**
+     * Two options are near duplicates when their normalized texts share most
+     * words, or when one is a short prefix of the other (the long/short twin
+     * of the same answer). Such a distractor can read as correct.
+     */
+    private function optionsLookAlike(string $left, string $right): bool
+    {
+        $leftNormalized = AnswerNormalizer::normalize($left);
+        $rightNormalized = AnswerNormalizer::normalize($right);
+
+        if ($leftNormalized === '' || $rightNormalized === '') {
+            return false;
+        }
+
+        if ($leftNormalized === $rightNormalized) {
+            return true;
+        }
+
+        [$shorter, $longer] = mb_strlen($leftNormalized) <= mb_strlen($rightNormalized)
+            ? [$leftNormalized, $rightNormalized]
+            : [$rightNormalized, $leftNormalized];
+
+        if (mb_strlen($shorter) >= 8 && str_starts_with($longer, $shorter)) {
+            return true;
+        }
+
+        $leftWords = $this->optionWordSet($leftNormalized);
+        $rightWords = $this->optionWordSet($rightNormalized);
+
+        if ($leftWords === [] || $rightWords === []) {
+            return false;
+        }
+
+        $shared = count(array_intersect($leftWords, $rightWords));
+        $union = count(array_unique([...$leftWords, ...$rightWords]));
+
+        return $union > 0 && $shared / $union >= 0.6;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function optionWordSet(string $normalized): array
+    {
+        $words = preg_split('/\s+/u', $normalized) ?: [];
+
+        return array_values(array_filter($words, static fn (string $word): bool => mb_strlen($word) > 2));
     }
 
     /**
@@ -774,6 +1087,18 @@ class StudyPracticeService
 
         if ($card->type === StudyCardType::Cloze) {
             return $this->clozeIsCorrect($card, $value);
+        }
+
+        if ($card->type === StudyCardType::MultipleChoice) {
+            $display = $this->displayOptions($item);
+
+            if ($display !== null) {
+                if (! is_int($value) && ! (is_string($value) && ctype_digit($value))) {
+                    return false;
+                }
+
+                return (bool) ($display[(int) $value]['is_correct'] ?? false);
+            }
         }
 
         return $this->isCorrect($card, $value);
@@ -827,12 +1152,14 @@ class StudyPracticeService
     private function displayAnswerItem(StudySessionItem $item, mixed $value): string
     {
         $generated = $this->generatedOptions($item);
+        $display = $this->displayOptions($item);
+        $options = $generated !== null ? $generated : $display;
 
-        if ($generated !== null) {
+        if ($options !== null) {
             $hasIndex = is_int($value) || (is_string($value) && ctype_digit($value));
 
-            if ($hasIndex && isset($generated[(int) $value])) {
-                return (string) ($generated[(int) $value]['text'] ?? '');
+            if ($hasIndex && isset($options[(int) $value])) {
+                return (string) ($options[(int) $value]['text'] ?? '');
             }
 
             return 'No answer';

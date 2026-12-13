@@ -529,7 +529,7 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What is a cloud landing zone?',
                     'correct' => 'A governed foundation of accounts, identity, network, and logging',
-                    'distractors' => ['A single migrated application', 'A pricing discount'],
+                    'distractors' => ['A single migrated application', 'A pricing discount on migrated workloads for one year'],
                     'explanation' => 'A landing zone standardises the environment before workloads are deployed.',
                 ],
             ),
@@ -573,7 +573,7 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What does data residency require?',
                     'correct' => 'Keeping data in approved geographic locations',
-                    'distractors' => ['Encrypting data only', 'Deleting all backups'],
+                    'distractors' => ['Encrypting data only', 'Deleting all backups and encryption keys after use'],
                     'explanation' => 'Residency constrains where data is stored and processed, including replicas and backups.',
                 ],
             ),

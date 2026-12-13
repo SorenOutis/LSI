@@ -265,7 +265,7 @@ class ItSupportCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What does MDM primarily manage?',
                     'correct' => 'Mobile device policy, apps, and corporate data',
-                    'distractors' => ['Physical printer toner', 'Network cabling'],
+                    'distractors' => ['Physical printer toner', 'Network cabling, switches, and office hardware'],
                     'explanation' => 'Mobile device management enrolls devices and enforces configuration and data controls.',
                 ],
             ),
@@ -309,7 +309,7 @@ class ItSupportCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What distinguishes an incident from a service request?',
                     'correct' => 'An incident is an unplanned disruption; a request is a standard ask',
-                    'distractors' => ['An incident always has higher priority', 'A request is always an outage'],
+                    'distractors' => ['An incident always has higher priority', 'A request is always an outage with service impact'],
                     'explanation' => 'Incidents restore service; requests fulfil standard needs.',
                 ],
             ),
@@ -353,7 +353,7 @@ class ItSupportCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What is the difference between response time and resolution time?',
                     'correct' => 'Response is the first meaningful reply; resolution restores service',
-                    'distractors' => ['They are identical', 'Response measures only email delivery'],
+                    'distractors' => ['They are identical in every service report, with no distinction made', 'Response measures only email delivery'],
                     'explanation' => 'An SLA can commit separately to acknowledgement and restoration targets.',
                 ],
             ),
@@ -441,7 +441,7 @@ class ItSupportCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What is the safest first action after a suspected phishing click?',
                     'correct' => 'Report it immediately through the incident process',
-                    'distractors' => ['Delete all email and evidence', 'Disable endpoint protection'],
+                    'distractors' => ['Delete all email and evidence', 'Disable endpoint protection and clear the local evidence'],
                     'explanation' => 'Fast reporting enables containment while evidence is preserved.',
                 ],
             ),
@@ -529,7 +529,7 @@ class ItSupportCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What makes a runbook operationally complete?',
                     'correct' => 'Prerequisites, verification, and rollback alongside the steps',
-                    'distractors' => ['Only a list of commands', 'A screenshot of the author\'s desktop'],
+                    'distractors' => ['Only a list of commands', 'A screenshot of the setup screen with no written verification steps'],
                     'explanation' => 'A safe procedure states what is needed, how success is verified, and how to recover.',
                 ],
             ),

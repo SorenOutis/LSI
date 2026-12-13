@@ -7,11 +7,13 @@ use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\LessonItem;
 use App\Models\StudyCard;
+use App\Models\StudyCardState;
 use App\Models\StudyDeck;
 use App\Models\StudyDeckCategory;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Study\StudyPracticeService;
+use App\Support\AnswerNormalizer;
 use Database\Seeders\CourseCatalogSeeder;
 use Database\Seeders\DatabaseSeeder;
 
@@ -148,5 +150,78 @@ it('seeds all twelve courses through DatabaseSeeder with answerable decks', func
 
     foreach ($decks as $deck) {
         expect($practice->answerableCount($deck))->toBe($deck->cards->count());
+    }
+});
+
+it('updates authored card wording on an existing deck without wiping student progress', function () {
+    $admin = User::factory()->superAdmin()->create(['email' => 'admin@example.com']);
+
+    $this->seed(CourseCatalogSeeder::class);
+
+    // A stale short answer from before the authored lengthening, plus
+    // student progress that points at the same card row.
+    $deck = StudyDeck::withoutGlobalScopes()->where('slug', 'modules-and-packages')->firstOrFail();
+    $stale = StudyCard::query()
+        ->where('study_deck_id', $deck->id)
+        ->where('front', 'Why keep __init__.py small?')
+        ->firstOrFail();
+    $stale->forceFill([
+        'back' => "It avoids heavy import side effects and makes the package's public API explicit.",
+    ])->save();
+
+    $learner = User::factory()->create([
+        'current_workspace_id' => $deck->workspace_id,
+    ]);
+    $state = StudyCardState::factory()->create([
+        'user_id' => $learner->id,
+        'study_card_id' => $stale->id,
+        'repetitions' => 3,
+        'lapses' => 1,
+    ]);
+
+    $this->seed(CourseCatalogSeeder::class);
+
+    $refreshed = StudyCard::query()->findOrFail($stale->id);
+
+    expect($refreshed->back)->toContain('so importing the package stays cheap and predictable')
+        ->and(mb_strlen((string) $refreshed->back))->toBeGreaterThan(100)
+        ->and(StudyCardState::query()->findOrFail($state->id)->study_card_id)->toBe($stale->id)
+        ->and(StudyCardState::query()->findOrFail($state->id)->repetitions)->toBe(3)
+        ->and(StudyCard::query()->where('study_deck_id', $deck->id)->count())->toBe(5);
+});
+
+it('keeps every authored multiple-choice card fair to guess by', function () {
+    $admin = User::factory()->superAdmin()->create(['email' => 'admin@example.com']);
+
+    $this->seed(CourseCatalogSeeder::class);
+
+    $cards = StudyCard::query()->where('type', StudyCardType::MultipleChoice)->get();
+
+    expect($cards)->toHaveCount(144);
+
+    foreach ($cards as $card) {
+        $options = collect($card->options ?? []);
+        $correct = $options->firstWhere('is_correct', true);
+
+        expect($correct)->not->toBeNull()
+            ->and($options->where('is_correct', true)->count())->toBe(1)
+            ->and($options->count())->toBeGreaterThanOrEqual(2);
+
+        $texts = $options->pluck('text')->map(fn ($text): string => (string) $text)->all();
+        $normalized = array_map(static fn (string $text): string => AnswerNormalizer::normalize($text), $texts);
+
+        // No two choices are the same after normalization.
+        expect($normalized)->toHaveCount(count(array_unique($normalized)));
+
+        // The correct choice is not obvious by length alone: it must not
+        // be at least 1.5x the longest wrong choice and 20+ chars longer.
+        $correctLength = mb_strlen((string) $correct['text']);
+        $longestWrong = $options
+            ->reject(fn (array $option): bool => (bool) ($option['is_correct'] ?? false))
+            ->map(fn (array $option): int => mb_strlen((string) ($option['text'] ?? '')))
+            ->max() ?? 0;
+
+        expect($correctLength >= $longestWrong * 1.5 && $correctLength - $longestWrong >= 20)
+            ->toBeFalse("Card {$card->id} ({$card->front}) has an obvious longest correct choice");
     }
 });

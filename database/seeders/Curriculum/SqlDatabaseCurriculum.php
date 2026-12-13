@@ -134,7 +134,7 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'How is a many-to-many relationship implemented in a relational schema?',
                     'correct' => 'A junction table with foreign keys to both entities',
-                    'distractors' => ['A foreign key on either table', 'A comma-separated column'],
+                    'distractors' => ['A foreign key on either table pointing at the other side', 'A comma-separated column'],
                     'explanation' => 'A junction table represents each pairing as a row, preserving referential integrity on both sides.',
                 ],
             ),
@@ -266,7 +266,7 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'You need customers with no orders. Which pattern is safest?',
                     'correct' => 'NOT EXISTS (or LEFT JOIN with a NULL child check)',
-                    'distractors' => ['INNER JOIN orders', 'CROSS JOIN orders'],
+                    'distractors' => ['INNER JOIN orders and return every matching row', 'CROSS JOIN orders'],
                     'explanation' => 'An anti-join returns parent rows that have no matching child rows.',
                 ],
             ),
@@ -530,7 +530,7 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What is the expand–contract pattern?',
                     'correct' => 'Add the new structure, migrate reads/writes, then remove the old structure',
-                    'distractors' => ['Drop the old column before adding the new one', 'Run all schema changes in one large transaction'],
+                    'distractors' => ['Drop the old column before adding the new one in production', 'Run all schema changes in one large transaction'],
                     'explanation' => 'Expanding first keeps old and new application versions working during the rollout.',
                 ],
             ),

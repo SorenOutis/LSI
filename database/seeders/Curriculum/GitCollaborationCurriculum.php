@@ -259,7 +259,7 @@ class GitCollaborationCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'What does git merge --no-ff guarantee?',
                     'correct' => 'A merge commit is created even when fast-forward is possible',
-                    'distractors' => ['The merge is aborted on conflict', 'All branch commits are squashed into one'],
+                    'distractors' => ['The merge is aborted on conflict', 'All branch commits are squashed into one automatically'],
                     'explanation' => 'The flag forces a merge commit to preserve the branch integration point.',
                 ],
             ),
@@ -567,7 +567,7 @@ class GitCollaborationCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'Why are client-side Git hooks insufficient as a team policy?',
                     'correct' => 'They must be installed per clone and can be skipped',
-                    'distractors' => ['They cannot read staged files', 'They only run on the server'],
+                    'distractors' => ['They cannot read staged files', 'They only run on a central server at push time'],
                     'explanation' => 'Local hooks are optional and uninstallable, so CI enforcement is required.',
                 ],
             ),

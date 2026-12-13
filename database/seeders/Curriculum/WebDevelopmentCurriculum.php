@@ -309,7 +309,7 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'Why is event delegation useful?',
                     'correct' => 'One ancestor listener can handle events from many current and future children',
-                    'distractors' => ['It prevents all events from bubbling', 'It replaces server-side validation'],
+                    'distractors' => ['It prevents events from bubbling to ancestor elements', 'It replaces server-side validation'],
                     'explanation' => 'Delegation exploits bubbling and avoids attaching listeners to every child.',
                 ],
             ),

@@ -58,7 +58,19 @@ beforeEach(function (): void {
 /** @return array<int, int> */
 function practiceAnswers(StudySession $session): array
 {
-    return $session->items()->pluck('id')->mapWithKeys(fn (int $id): array => [$id => 0])->all();
+    // Shown correct index now lives on the session item. Tests stay
+    // independent of shuffle order by reading it from display_options.
+    $answers = [];
+
+    foreach ($session->items()->get() as $item) {
+        $display = is_array($item->response) ? ($item->response['display_options'] ?? null) : null;
+        $index = is_array($display)
+            ? collect($display)->search(static fn (array $opt): bool => (bool) ($opt['is_correct'] ?? false))
+            : 0;
+        $answers[$item->id] = $index === false ? 0 : (int) $index;
+    }
+
+    return $answers;
 }
 
 function runPracticeDrill(StudyDeck $deck): void
