@@ -34,7 +34,7 @@ describe('course lesson completion summary', () => {
         expect(lesson).toContain('startActivePractice');
     });
 
-    it('gates the deck answer action behind a card review', () => {
+    it('opens the check without a card review gate', () => {
         expect(lesson).not.toContain('Open deck');
         expect(lesson).not.toContain(':href="activeItem.deck.url"');
         expect(lesson).toContain('startActiveDeck');
@@ -45,16 +45,15 @@ describe('course lesson completion summary', () => {
         expect(lesson).toContain('studyPracticeStart(item.deck.id)');
         expect(lesson).toContain('data-testid="deck-review"');
         expect(lesson).toContain('data-testid="deck-answer"');
-        expect(lesson).toContain('isDeckAnswerLocked');
-        expect(lesson).toMatch(
-            /:disabled="\s*isDeckAnswerLocked\(\s*activeItem,\s*\)/,
-        );
+        expect(lesson).not.toContain('isDeckAnswerLocked');
+        expect(lesson).not.toContain('cards to unlock');
+        expect(lesson).not.toContain(':aria-describedby');
         expect(lesson).toContain('Review cards');
+        const normalized = lesson.replace(/\s+/g, ' ');
+
         expect(lesson).toContain('data-testid="lesson-reading-continuation"');
-        expect(lesson).toContain('>Review</template');
+        expect(normalized).toContain('>Start the check</template');
         expect(lesson).toContain('Take Test');
-        expect(lesson).toContain('Review all');
-        expect(lesson).toContain('cards to unlock');
     });
 
     it('opens on reading and hands off to the next step', () => {
@@ -67,15 +66,15 @@ describe('course lesson completion summary', () => {
         expect(lesson).not.toContain('Continue to the quiz');
     });
 
-    it('celebrates finishing the reading before opening the card step', () => {
+    it('sends the reader straight from the reading to the check', () => {
         const normalized = lesson.replace(/\s+/g, ' ');
 
         expect(normalized).toContain(
-            'if (deck) { pendingDeckStep.value = nextStep; showReadingComplete.value = true; return true; }',
+            'completeReadingStepIfNeeded(() => launchLessonStep(nextStep))',
         );
-        expect(lesson).toContain('<LessonReadingCompleteModal');
-        expect(lesson).toContain(':deck="pendingDeck"');
-        expect(lesson).toContain('@start="startPendingDeck"');
+        expect(lesson).not.toContain('LessonReadingCompleteModal');
+        expect(lesson).not.toContain('pendingDeck');
+        expect(lesson).not.toContain('showReadingComplete');
     });
 
     it('keeps step lessons focused on the active step', () => {

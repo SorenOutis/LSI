@@ -22,7 +22,6 @@ import LessonCourseSidebar from '@/components/lesson/LessonCourseSidebar.vue';
 import LessonIntroModal from '@/components/lesson/LessonIntroModal.vue';
 import LessonOutline from '@/components/lesson/LessonOutline.vue';
 import LessonProse from '@/components/lesson/LessonProse.vue';
-import LessonReadingCompleteModal from '@/components/lesson/LessonReadingCompleteModal.vue';
 import LessonReadingProgress from '@/components/lesson/LessonReadingProgress.vue';
 import PathHero from '@/components/study/PathHero.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -672,29 +671,18 @@ const startActivePractice = (item: LessonItemData): void => {
     router.post(studyPracticeStart(item.deck.id).url);
 };
 
-const isDeckReviewed = (item: LessonItemData): boolean =>
-    Boolean(item.deck?.reviewed);
-
-const isDeckAnswerLocked = (item: LessonItemData): boolean =>
-    Boolean(item.deck?.learnable) && !isDeckReviewed(item);
-
 const openDeckReview = (item: LessonItemData): void => {
     if (!item.deck) return;
 
     router.post(studyLearnStart(item.deck.id, { query: { review: 1 } }).url);
 };
 
-// Deck steps open their session directly: Review cards launches the full
-// flashcard review session (Study/Session), and once reviewed, Start to answer
-// launches the auto-graded Practice drill (Study/Practice).
+// Deck steps open their check directly: Review cards launches the full
+// flashcard review session (Study/Session), and Take Test launches the
+// auto-graded Practice drill (Study/Practice). Reading is never gated behind
+// a card review.
 const startActiveDeck = (item: LessonItemData): void => {
     if (!item.deck) return;
-
-    if (isDeckAnswerLocked(item)) {
-        openDeckReview(item);
-
-        return;
-    }
 
     if ((item.deck.practice_count ?? 0) > 0) {
         router.post(studyPracticeStart(item.deck.id).url);
@@ -1012,17 +1000,6 @@ const scrollToContinuation = (): void => {
         ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
-const pendingDeckStep = ref<LessonStep | null>(null);
-const showReadingComplete = ref(false);
-
-const pendingDeck = computed(() => {
-    const step = pendingDeckStep.value;
-
-    if (!step || step.id < 0) return null;
-
-    return props.items.find((item) => item.id === step.id)?.deck ?? null;
-});
-
 const advanceToStep = (nextStep: LessonStep): void => {
     selectStep(nextStep);
 
@@ -1087,6 +1064,8 @@ const completeReadingStepIfNeeded = (afterComplete?: () => void): void => {
     afterComplete?.();
 };
 
+// Reading goes straight to the next step. A deck step opens its check; there
+// is no reading-complete gate or card review in between.
 const goToNextStep = (): boolean => {
     const currentIndex = displaySteps.value.findIndex(
         (step) => step.id === activeStepId.value,
@@ -1098,26 +1077,9 @@ const goToNextStep = (): boolean => {
 
     if (!nextStep) return false;
 
-    const deck =
-        nextStep.id >= 0
-            ? (props.items.find((item) => item.id === nextStep.id)?.deck ??
-              null)
-            : null;
-
-    if (deck) {
-        pendingDeckStep.value = nextStep;
-        showReadingComplete.value = true;
-        return true;
-    }
-
-    completeReadingStepIfNeeded(() => advanceToStep(nextStep));
+    completeReadingStepIfNeeded(() => launchLessonStep(nextStep));
 
     return true;
-};
-
-const dismissReadingComplete = (): void => {
-    showReadingComplete.value = false;
-    pendingDeckStep.value = null;
 };
 
 const launchLessonStep = (step: LessonStep): void => {
@@ -1133,21 +1095,12 @@ const launchLessonStep = (step: LessonStep): void => {
     }
 
     if (item?.type === 'study_deck' && item.deck) {
-        openDeckReview(item);
+        startActiveDeck(item);
 
         return;
     }
 
     advanceToStep(step);
-};
-
-const startPendingDeck = (): void => {
-    const step = pendingDeckStep.value;
-
-    if (!step) return;
-
-    dismissReadingComplete();
-    completeReadingStepIfNeeded(() => launchLessonStep(step));
 };
 
 /** Practice/test entry point after the full reading scroll. */
@@ -1572,28 +1525,6 @@ watch(showResult, (val) => {
                                                             finish this step.
                                                         </template>
                                                     </p>
-                                                    <p
-                                                        v-if="
-                                                            activeItem.type ===
-                                                                'study_deck' &&
-                                                            isDeckAnswerLocked(
-                                                                activeItem,
-                                                            )
-                                                        "
-                                                        :id="`deck-answer-lock-${activeItem.id}`"
-                                                        class="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground"
-                                                    >
-                                                        <LockKeyhole
-                                                            class="size-3"
-                                                        />
-                                                        Review all
-                                                        {{
-                                                            activeItem.deck
-                                                                .cards.length
-                                                        }}
-                                                        cards to unlock
-                                                        answering.
-                                                    </p>
                                                 </div>
                                                 <div
                                                     class="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row"
@@ -1641,18 +1572,8 @@ watch(showResult, (val) => {
                                                             class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background hover:bg-foreground/90 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
                                                             data-testid="deck-answer"
                                                             :disabled="
-                                                                isDeckAnswerLocked(
-                                                                    activeItem,
-                                                                ) ||
                                                                 completingItemId !==
-                                                                    null
-                                                            "
-                                                            :aria-describedby="
-                                                                isDeckAnswerLocked(
-                                                                    activeItem,
-                                                                )
-                                                                    ? `deck-answer-lock-${activeItem.id}`
-                                                                    : undefined
+                                                                null
                                                             "
                                                             @click="
                                                                 startActiveDeck(
@@ -1759,7 +1680,8 @@ watch(showResult, (val) => {
                                                         v-else-if="
                                                             lessonDeckItem?.deck
                                                         "
-                                                        >Review</template
+                                                        >Start the
+                                                        check</template
                                                     >
                                                     <template v-else-if="quiz"
                                                         >Take the quiz</template
@@ -1808,17 +1730,6 @@ watch(showResult, (val) => {
                                                             Jump straight into
                                                             practice questions.
                                                         </template>
-                                                        <template
-                                                            v-else-if="
-                                                                isDeckAnswerLocked(
-                                                                    lessonDeckItem,
-                                                                )
-                                                            "
-                                                        >
-                                                            Review the cards
-                                                            first to unlock
-                                                            answering.
-                                                        </template>
                                                         <template v-else>
                                                             Review cards again
                                                             or jump straight
@@ -1864,12 +1775,7 @@ watch(showResult, (val) => {
                                                         </button>
                                                         <button
                                                             type="button"
-                                                            class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-sm font-semibold text-background hover:bg-foreground/90 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
-                                                            :disabled="
-                                                                isDeckAnswerLocked(
-                                                                    lessonDeckItem,
-                                                                )
-                                                            "
+                                                            class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-sm font-semibold text-background hover:bg-foreground/90 sm:w-auto"
                                                             @click="
                                                                 startActiveDeck(
                                                                     lessonDeckItem,
@@ -2810,14 +2716,6 @@ watch(showResult, (val) => {
                 :has-deck="Boolean(lessonDeckItem?.deck)"
                 :completed="userProgress.completed"
                 @continue="dismissLessonIntro"
-            />
-
-            <LessonReadingCompleteModal
-                :open="showReadingComplete"
-                :topics="topics.length"
-                :deck="pendingDeck"
-                @close="dismissReadingComplete"
-                @start="startPendingDeck"
             />
         </div>
     </AppLayout>

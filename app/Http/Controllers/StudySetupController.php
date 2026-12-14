@@ -2,38 +2,38 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\StudyDeck;
 use App\Support\StudyPreferences;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * Stores the five answers from the Study setup flow and closes the flow for
- * this account, so it only auto-opens once on any device.
+ * Stores the answers from the Study setup flow and closes the flow for
+ * this account. Subjects are required (when the workspace has any) so the
+ * Study page only shows courses for the subjects the student picked.
  */
 class StudySetupController extends Controller
 {
     public function store(Request $request): RedirectResponse
     {
-        $skipped = $request->boolean('skipped');
+        $user = $request->user();
+
+        $sectionIds = $user->sections()->pluck('sections.id')->all();
+        $hasSubjects = StudyDeck::query()
+            ->published()
+            ->visibleToSections($sectionIds)
+            ->whereNotNull('subject')
+            ->exists();
 
         $validated = $request->validate([
-            'skipped' => ['sometimes', 'boolean'],
-            'goals' => [$skipped ? 'nullable' : 'required', 'array', 'min:1'],
+            'goals' => ['required', 'array', 'min:1'],
             'goals.*' => ['string', Rule::in(StudyPreferences::GOALS)],
-            'subjects' => ['sometimes', 'array', 'max:12'],
+            'subjects' => [$hasSubjects ? 'required' : 'sometimes', 'array', 'min:1', 'max:12'],
             'subjects.*' => ['string', 'max:80'],
             'level' => ['nullable', 'string', Rule::in(StudyPreferences::LEVELS)],
             'daily_minutes' => ['nullable', 'integer', Rule::in(StudyPreferences::DAILY_MINUTES)],
         ]);
-
-        $user = $request->user();
-
-        if ($skipped) {
-            $user->markOnboardingTour('study-setup', 'skipped');
-
-            return back();
-        }
 
         StudyPreferences::save($user, [
             'goals' => $validated['goals'] ?? [],

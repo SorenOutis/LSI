@@ -93,6 +93,24 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                     'distractors' => ['CHECK', 'DEFAULT'],
                     'explanation' => 'A foreign key enforces referential integrity between the child and parent tables.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the rows and keys before you design', '10,000 orders with 5 lines each → 50,000 child rows', 'An index on the foreign key keeps the join cheap'],
+                    steps: [
+                        'List the entities and their business keys.',
+                        'Choose a primary key that never changes.',
+                        'Add a foreign key for every relationship.',
+                        'Test a delete that would orphan a child row.',
+                    ],
+                    pair: [
+                        'avoid' => 'A natural key such as an email address used as the primary key.',
+                        'prefer' => 'A stable surrogate key with the email kept as a unique column.',
+                    ],
+                    tip: 'A foreign key costs one index and prevents most orphan rows.',
+                    glossary: [
+                        'Primary key' => 'The column or columns that identify one row.',
+                        'Foreign key' => 'A column that must match a key in another table.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'entity-relationship-modelling',
@@ -137,6 +155,24 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                     'distractors' => ['A foreign key on either table pointing at the other side', 'A comma-separated column'],
                     'explanation' => 'A junction table represents each pairing as a row, preserving referential integrity on both sides.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Sketch the model before you write SQL', '12 tables with 3 many-to-many links → 3 junction tables', 'Each relationship becomes one line in the diagram'],
+                    steps: [
+                        'Collect the nouns and the verbs from the requirements.',
+                        'Draw the entities and mark each cardinality.',
+                        'Resolve each many-to-many link with a junction table.',
+                        'Read the sketch back to the person who asked.',
+                    ],
+                    pair: [
+                        'avoid' => 'A many-to-many link stored in one text column.',
+                        'prefer' => 'A junction table with one row per pairing.',
+                    ],
+                    tip: 'If a fact depends on two entities at once, it belongs in the table that joins them.',
+                    glossary: [
+                        'Cardinality' => 'How many rows on one side relate to one row on the other.',
+                        'Junction table' => 'A table that stores one row for each many-to-many pairing.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'normalisation-and-schema-design',
@@ -181,6 +217,24 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                     'distractors' => ['First normal form (1NF)', 'Second normal form (2NF)'],
                     'explanation' => 'That is a transitive dependency, which 3NF removes.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Check the keys before you split a table', '1,000 orders with a copied customer city → 1,000 rows to update', 'A normalised schema keeps the city in one row'],
+                    steps: [
+                        'Write every attribute and what it depends on.',
+                        'Remove repeating groups for first normal form.',
+                        'Remove partial keys for second normal form.',
+                        'Remove transitive dependencies for third normal form.',
+                    ],
+                    pair: [
+                        'avoid' => 'A city name stored in the order row as well as the customer row.',
+                        'prefer' => 'A city id stored once and joined when needed.',
+                    ],
+                    tip: 'If you must update the same value in many rows, the schema is too flat.',
+                    glossary: [
+                        'Normalisation' => 'Organising columns so each fact is stored once.',
+                        'Transitive dependency' => 'A non-key column that depends on another non-key column.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'sql-filtering-and-sorting',
@@ -225,6 +279,24 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                     'distractors' => ['email = NULL', 'email &lt;&gt; NULL'],
                     'explanation' => 'IS NULL tests for absence; equality comparisons with NULL evaluate to unknown.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the rows the filter keeps', '1,000,000 orders with 2% from one month → 20,000 rows', 'An index on the date column reads just those rows'],
+                    steps: [
+                        'Write the filter on the column you also index.',
+                        'Check the row count before and after the filter.',
+                        'Sort last, after the filter has cut the rows.',
+                        'Test the query with a NULL value in the column.',
+                    ],
+                    pair: [
+                        'avoid' => 'A comparison with NULL written as = NULL.',
+                        'prefer' => 'IS NULL written for the check you mean.',
+                    ],
+                    tip: 'A filter on a function result usually skips the index on that column.',
+                    glossary: [
+                        'Predicate' => 'The condition that decides which rows a query returns.',
+                        'NULL' => 'A marker for a missing value, not zero and not an empty string.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'sql-joins-in-depth',
@@ -269,6 +341,24 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                     'distractors' => ['INNER JOIN orders and return every matching row', 'CROSS JOIN orders'],
                     'explanation' => 'An anti-join returns parent rows that have no matching child rows.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the output rows before you join', '1,000 orders joined to 50,000 lines → 50,000 rows', 'A missing join condition multiplies the count'],
+                    steps: [
+                        'Name the key that links the two tables.',
+                        'Start with an inner join and check the row count.',
+                        'Use a left join only when unmatched rows must stay.',
+                        'Use an anti-join to find rows with no match.',
+                    ],
+                    pair: [
+                        'avoid' => 'A join with the key condition left out of the ON clause.',
+                        'prefer' => 'A join with the key compared in the ON clause.',
+                    ],
+                    tip: 'If the joined count is larger than both inputs, the key is not unique.',
+                    glossary: [
+                        'Inner join' => 'Only the rows that match in both tables.',
+                        'Anti-join' => 'Rows in one table that have no match in the other.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'sql-aggregation-and-grouping',
@@ -313,6 +403,24 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                     'distractors' => ['WHERE', 'ORDER BY'],
                     'explanation' => 'HAVING receives grouped results, while WHERE runs before grouping.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the group count before you aggregate', '1,000,000 rows grouped by 12 months → 12 output rows', 'Grouped by user instead → up to 1,000,000 rows'],
+                    steps: [
+                        'Choose the grouping column and the measure.',
+                        'Filter rows with WHERE before the grouping.',
+                        'Filter groups with HAVING after the grouping.',
+                        'Name every aggregate output column.',
+                    ],
+                    pair: [
+                        'avoid' => 'A group filter written in the WHERE clause.',
+                        'prefer' => 'The group filter written with HAVING.',
+                    ],
+                    tip: 'COUNT(*) counts rows; COUNT(column) skips NULL values.',
+                    glossary: [
+                        'Aggregate' => 'A value computed from a group of rows, such as a sum.',
+                        'Group' => 'The rows that share the same value in the grouping columns.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'subqueries-and-ctes',
@@ -357,6 +465,24 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                     'distractors' => ['IN', '= (SELECT ...)'],
                     'explanation' => 'EXISTS is a semi-join predicate that returns true when a matching row exists, without comparing NULLs.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the rows each subquery touches', '1,000,000 orders with one subquery per row → 1,000,000 lookups', 'A join or a CTE computes the set once'],
+                    steps: [
+                        'Write the inner query and run it alone.',
+                        'Name each CTE for the set it holds.',
+                        'Prefer EXISTS when only presence matters.',
+                        'Check the plan for a repeated scan.',
+                    ],
+                    pair: [
+                        'avoid' => 'A correlated subquery run once per outer row without need.',
+                        'prefer' => 'A join or a CTE that computes the set once.',
+                    ],
+                    tip: 'A well-named CTE can replace three levels of nested query.',
+                    glossary: [
+                        'CTE' => 'A named query that the main statement can use more than once.',
+                        'Correlated subquery' => 'A subquery that reads a column from the outer query.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'window-functions',
@@ -401,6 +527,24 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                     'distractors' => ['RANK', 'DENSE_RANK'],
                     'explanation' => 'ROW_NUMBER gives every row a distinct position; RANK and DENSE_RANK share positions on ties.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the partitions before you rank', '1,000,000 rows in 12 partitions → about 83,000 rows each', 'A window without PARTITION BY ranks the whole table'],
+                    steps: [
+                        'Choose the partition and the order.',
+                        'Pick ROW_NUMBER, RANK, or DENSE_RANK by the tie rule.',
+                        'Keep the frame explicit for running totals.',
+                        'Filter the window result in an outer query.',
+                    ],
+                    pair: [
+                        'avoid' => 'A window filter placed in the same WHERE clause.',
+                        'prefer' => 'The window filter in an outer query or a CTE.',
+                    ],
+                    tip: 'ROW_NUMBER gives one row per position even when values tie.',
+                    glossary: [
+                        'Window function' => 'A calculation over related rows that keeps each row in place.',
+                        'Frame' => 'The rows a window function reads for the current row.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'transactions-and-isolation',
@@ -445,6 +589,24 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                     'distractors' => ['Dirty read', 'Lost update'],
                     'explanation' => 'A phantom read occurs when new rows appear in a range that was read earlier in the same transaction.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the lock scope before you begin', 'One update of 10,000 rows holds row locks for the whole statement', 'A long transaction blocks writers on those rows'],
+                    steps: [
+                        'Keep each transaction as short as the work allows.',
+                        'Take locks in one order in every code path.',
+                        'Choose the lowest isolation level you can defend.',
+                        'Test a retry on deadlock in the code.',
+                    ],
+                    pair: [
+                        'avoid' => 'A transaction held open while a user thinks.',
+                        'prefer' => 'A transaction that reads, writes, and commits at once.',
+                    ],
+                    tip: 'If two transactions touch the same rows in one order, deadlocks mostly stop.',
+                    glossary: [
+                        'Isolation level' => 'The amount of interference one transaction allows from others.',
+                        'Deadlock' => 'A wait cycle where each transaction blocks the other.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'indexes-and-query-plans',
@@ -489,6 +651,24 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                     'distractors' => ['(created_at, tenant_id)', '(created_at)'],
                     'explanation' => 'Equality on tenant_id first, then the ordered range on created_at, supports both the filter and the sort.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the rows the index must read', '1,000,000 rows with a 3-column index → one lookup per query', 'A full scan reads all 1,000,000 rows'],
+                    steps: [
+                        'Read the plan before you add an index.',
+                        'Put the equality column first in the index.',
+                        'Add the range or sort column after it.',
+                        'Measure the plan again after the change.',
+                    ],
+                    pair: [
+                        'avoid' => 'An index on a column with only two distinct values.',
+                        'prefer' => 'An index on the columns the query filters and sorts by.',
+                    ],
+                    tip: 'An index that starts with the tenant column serves most multi-tenant queries.',
+                    glossary: [
+                        'Composite index' => 'An index that holds more than one column in a fixed order.',
+                        'Query plan' => 'The steps the database says it will take to run a query.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'views-procedures-and-migrations',
@@ -533,6 +713,24 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                     'distractors' => ['Drop the old column before adding the new one in production', 'Run all schema changes in one large transaction'],
                     'explanation' => 'Expanding first keeps old and new application versions working during the rollout.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the objects before you migrate', '1,000,000 rows with a new NOT NULL column → one full rewrite', 'A separate backfill keeps the table online'],
+                    steps: [
+                        'Add the new column as nullable first.',
+                        'Backfill in batches and watch the load.',
+                        'Switch the code to read and write both shapes.',
+                        'Add the constraint after the backfill ends.',
+                    ],
+                    pair: [
+                        'avoid' => 'A column added as NOT NULL with no default in one step.',
+                        'prefer' => 'A nullable column, a backfill, then the constraint.',
+                    ],
+                    tip: 'A migration that can run twice without harm is safe to retry.',
+                    glossary: [
+                        'Migration' => 'A versioned change to the database schema.',
+                        'Backfill' => 'Filling existing rows with the new value after the change.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'backup-recovery-and-injection-defense',
@@ -577,6 +775,24 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                     'distractors' => ['Escaping quotes in application code', 'Hiding database error messages'],
                     'explanation' => 'Bound parameters are sent separately from the SQL text, so input cannot become executable structure.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the restore time before you need it', '100 GB at 100 MB/s → about 17 minutes', 'Point-in-time recovery adds a log replay'],
+                    steps: [
+                        'Take a full backup on a fixed schedule.',
+                        'Test a restore into a separate database.',
+                        'Measure how much data the restore loses.',
+                        'Bind every query parameter instead of joining text.',
+                    ],
+                    pair: [
+                        'avoid' => 'A query built by joining user text into the SQL string.',
+                        'prefer' => 'A prepared statement with bound parameters.',
+                    ],
+                    tip: 'A backup you never restored is only a hope, not a plan.',
+                    glossary: [
+                        'RPO' => 'The most data the business can afford to lose.',
+                        'Parameter binding' => 'Sending values apart from the SQL text so they cannot change it.',
+                    ],
+                ),
             ),
         ];
     }

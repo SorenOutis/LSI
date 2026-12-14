@@ -8,13 +8,15 @@ use App\Models\Lesson;
 use App\Models\LessonUserProgress;
 use App\Models\StudyDeck;
 use App\Models\User;
+use App\Support\StudyPreferences;
 use Illuminate\Support\Collection;
 
 /**
  * Builds the course cards for the learning hub. Extracted from the old
  * courses catalog page when the catalog moved into /study, so the hub shows
  * both directly enrolled courses and courses made visible via section-shared
- * study decks.
+ * study decks. Non-enrolled courses are additionally limited to the subjects
+ * the student picked in Study setup (see filterByPreferredSubjects()).
  */
 class CourseCatalogService
 {
@@ -64,11 +66,70 @@ class CourseCatalogService
                 : null)
             ->filter();
 
-        return $enrolledIds
+        return $this->filterByPreferredSubjects($user, $enrolledIds
             ->merge($sectionCourseIds)
             ->merge($deckCourseIds)
             ->map(fn ($id): int => (int) $id)
             ->unique()
+            ->values());
+    }
+
+    /**
+     * Keep only courses whose source decks match one of the subjects the
+     * student picked in Study setup. Enrolled courses always stay visible:
+     * a teacher-owned enrolment should not disappear because the student's
+     * current subject picks differ. Admins and students without saved
+     * subjects are unfiltered (they get the full catalog).
+     *
+     * A picked subject with no published deck yet must not hide every
+     * visible course: when none of the picked subjects resolve to a course,
+     * the catalog stays unfiltered. The same applies to courses whose decks
+     * carry no subject — with no mapping to match against, a subject pick
+     * cannot hide them, so they stay visible above only when no picks
+     * resolve. Once some picks do resolve, unmapped courses drop out.
+     *
+     * @param  Collection<int, int>  $courseIds
+     * @return Collection<int, int>
+     */
+    private function filterByPreferredSubjects(User $user, Collection $courseIds): Collection
+    {
+        if ($user->is_admin || $courseIds->isEmpty()) {
+            return $courseIds;
+        }
+
+        $subjects = StudyPreferences::for($user)->subjects();
+
+        if ($subjects === []) {
+            return $courseIds;
+        }
+
+        $enrolledIds = $user->courses()->pluck('courses.id')
+            ->map(fn ($id): int => (int) $id);
+
+        $matchingIds = StudyDeck::query()
+            ->published()
+            ->whereIn('subject', $subjects)
+            ->whereNotNull('source_lesson_id')
+            ->whereHas('sourceLesson.module', fn ($query) => $query->whereIn('course_id', $courseIds->all()))
+            ->with('sourceLesson.module:id,course_id')
+            ->get()
+            ->map(fn (StudyDeck $deck): ?int => $deck->sourceLesson?->module?->course_id !== null
+                ? (int) $deck->sourceLesson->module->course_id
+                : null)
+            ->filter()
+            ->unique()
+            ->values();
+
+        // The subject filter only narrows the catalog when at least one
+        // picked subject actually resolves to a course. Otherwise every
+        // course would vanish when the picked subjects have no decks yet,
+        // including unmapped courses that no subject pick can match.
+        if ($matchingIds->isEmpty()) {
+            return $courseIds;
+        }
+
+        return $courseIds
+            ->filter(fn (int $id): bool => $enrolledIds->contains($id) || $matchingIds->contains($id))
             ->values();
     }
 

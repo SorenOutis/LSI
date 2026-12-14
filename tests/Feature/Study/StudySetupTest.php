@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\Course;
+use App\Models\CourseModule;
+use App\Models\Lesson;
 use App\Models\Season;
 use App\Models\Section;
 use App\Models\StudyDeck;
@@ -63,6 +66,7 @@ it('stores the five answers and closes the flow', function () {
 it('refuses unknown answers', function () {
     $this->post(route('study.setup.store'), [
         'goals' => ['nonsense'],
+        'subjects' => ['Biology'],
         'level' => 'expert',
         'daily_minutes' => 45,
     ])->assertSessionHasErrors(['goals.0', 'level', 'daily_minutes']);
@@ -73,7 +77,7 @@ it('refuses unknown answers', function () {
 it('does not reopen once the plan is stored', function () {
     $this->post(route('study.setup.store'), [
         'goals' => ['keep_up'],
-        'subjects' => [],
+        'subjects' => ['Biology'],
         'level' => 'starting',
         'daily_minutes' => 20,
     ]);
@@ -86,17 +90,33 @@ it('does not reopen once the plan is stored', function () {
             ->where('setup.prefs.daily_minutes', 20));
 });
 
-it('closes the flow on skip without storing a plan', function () {
-    $this->post(route('study.setup.store'), ['skipped' => true])->assertRedirect();
+it('refuses to save without subjects when the workspace has any', function () {
+    studySetupDeck(['title' => 'Cell deck', 'subject' => 'Biology']);
+
+    $this->post(route('study.setup.store'), [
+        'goals' => ['keep_up'],
+        'subjects' => [],
+        'level' => 'starting',
+        'daily_minutes' => 20,
+    ])->assertSessionHasErrors(['subjects']);
 
     $this->student->refresh();
 
-    expect($this->student->onboardingTours()['study-setup'] ?? null)->toBe('skipped')
-        ->and($this->student->study_preferences)->toBeNull();
+    expect($this->student->study_preferences)->toBeNull();
 
     $this->get(route('study.index'))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('setup.needed', false));
+        ->assertInertia(fn (Assert $page) => $page->where('setup.needed', true));
+});
+
+it('re-prompts a student who previously skipped setup', function () {
+    $this->student->forceFill([
+        'onboarding_tours' => ['study-setup' => 'skipped'],
+    ])->save();
+
+    $this->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('setup.needed', true));
 });
 
 it('applies the preferred subjects until a filter overrides them', function () {
@@ -121,4 +141,84 @@ it('applies the preferred subjects until a filter overrides them', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->has('decks', 1)
             ->where('decks.0.title', 'Algebra deck'));
+});
+
+it('still sends the daily reminder payload when the student has no section', function () {
+    $this->student->sections()->detach();
+
+    $this->post(route('study.setup.store'), [
+        'goals' => ['pass_exams'],
+        'subjects' => ['Biology'],
+        'level' => 'starting',
+        'daily_minutes' => 10,
+    ]);
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Dashboard')
+            ->where('dailyStudyReminder.needed', true)
+            ->where('dailyStudyReminder.subjects.0', 'Biology')
+            ->where('dailyStudyReminder.daily_minutes', 10));
+});
+
+it('only shows courses for the picked subjects', function () {
+    $makeCourse = function (string $name, string $subject) {
+        $course = Course::factory()->forWorkspace(test()->workspace)->create([
+            'name' => $name,
+            'is_published' => true,
+        ]);
+        $module = CourseModule::factory()->forCourse($course)->create();
+        $lesson = Lesson::factory()->forModule($module)->create(['is_published' => true]);
+
+        StudyDeck::factory()
+            ->published()
+            ->forWorkspace(test()->workspace)
+            ->create(['source_lesson_id' => $lesson->id, 'subject' => $subject]);
+
+        return $course;
+    };
+
+    $makeCourse('Biology Course', 'Biology');
+    $makeCourse('Algebra Course', 'Algebra');
+
+    $this->post(route('study.setup.store'), [
+        'goals' => ['pass_exams'],
+        'subjects' => ['Biology'],
+        'level' => 'starting',
+        'daily_minutes' => 10,
+    ]);
+
+    $this->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('courses', 1)
+            ->where('courses.0.name', 'Biology Course'));
+});
+
+it('keeps a visible course whose decks carry no subject when the picked subjects have no decks yet', function () {
+    $course = Course::factory()->forWorkspace(test()->workspace)->create([
+        'name' => 'Open Course',
+        'is_published' => true,
+    ]);
+    $module = CourseModule::factory()->forCourse($course)->create();
+    $lesson = Lesson::factory()->forModule($module)->create(['is_published' => true]);
+
+    StudyDeck::factory()
+        ->published()
+        ->forWorkspace(test()->workspace)
+        ->create(['source_lesson_id' => $lesson->id, 'subject' => null]);
+
+    $this->post(route('study.setup.store'), [
+        'goals' => ['pass_exams'],
+        'subjects' => ['Biology'],
+        'level' => 'starting',
+        'daily_minutes' => 10,
+    ]);
+
+    $this->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('courses', 1)
+            ->where('courses.0.name', 'Open Course'));
 });

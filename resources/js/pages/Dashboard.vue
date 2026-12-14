@@ -26,6 +26,8 @@ import OnboardingTour from '@/components/OnboardingTour.vue';
 import ResponsiveModal from '@/components/ResponsiveModal.vue';
 import SectionSelectionModal from '@/components/SectionSelectionModal.vue';
 import StreakHeatmap from '@/components/StreakHeatmap.vue';
+import DailyStudyReminderModal from '@/components/study/DailyStudyReminderModal.vue';
+import type { DailyStudyReminder } from '@/components/study/DailyStudyReminderModal.vue';
 import { useDashboardLayoutBreakpoint } from '@/composables/useBreakpoint';
 import { useLoader } from '@/composables/useLoader';
 import { useMobile } from '@/composables/useMobile';
@@ -496,6 +498,7 @@ const props = defineProps<{
         completed_lessons: number;
         total_lessons: number;
     } | null;
+    dailyStudyReminder?: DailyStudyReminder | null;
     userStats: {
         totalXP: number;
         level: number;
@@ -548,6 +551,12 @@ const userStats = computed(() => props.userStats);
 // new users (no section) see the section modal first, then the claim prompt.
 // Declared above claimXpForPrompt so the computed can reference it safely.
 const claimPromptReady = ref(Boolean(props.sectionName));
+
+// The daily study reminder must not wait for the section flow: a student
+// with no section can dismiss the section picker with "Not now", and the
+// reminder has to appear after that, same session. It stays last in the
+// boot chain behind section (while open), welcome, tour, claim and Echo.
+const sectionFlowResolved = ref(Boolean(props.sectionName));
 
 // Whether the onboarding walkthrough still needs to run. Resolved from the
 // account record first (shared as `onboarding.tours`) and localStorage second,
@@ -625,6 +634,7 @@ const exploreStudyFromWelcome = (): void => {
 // waits until the claim flow is fully resolved (dismissed or claimed).
 const isClaimModalOpen = ref(false);
 const claimPromptResolved = ref(false);
+const showSectionModal = ref(false);
 
 const handleClaimPromptOpen = (): void => {
     isClaimModalOpen.value = true;
@@ -666,6 +676,8 @@ const foxWelcomeCanOpen = computed(
         !showSectionModal.value &&
         !isClaimModalOpen.value &&
         !needsClaimFirst.value &&
+        !showDailyReminderModal.value &&
+        !dailyReminderPending.value &&
         !hasSeenFoxWelcome(),
 );
 
@@ -756,8 +768,116 @@ const claimXpForPrompt = computed(() => ({
         !dashboardTourPending.value &&
         !isTourActive.value &&
         !showFoxWelcomeModal.value &&
+        !showDailyReminderModal.value &&
+        !dailyReminderPending.value &&
         Boolean(props.claimXp.showPrompt),
 }));
+
+// ─── Once-a-day study reminder ─────────────────────────────────────────────
+// After section / welcome / tour / claim / Echo all resolve, the first
+// dashboard visit of a calendar day shows the student's daily-plan reminder
+// once. The dismissal is stored per user *and* per date in localStorage, so
+// reloading, logging in again the same day, or polling never re-shows it —
+// but it comes back tomorrow. It is the last overlay in the boot chain.
+const DAILY_REMINDER_PREFIX = 'daily-study-reminder:v1';
+const showDailyReminderModal = ref(false);
+const dailyReminderResolved = ref(false);
+const dailyReminderPending = ref(false);
+let dailyReminderTimer: number | null = null;
+
+const dailyReminderStorageKey = (): string =>
+    `${DAILY_REMINDER_PREFIX}:${page.props.auth.user?.public_id ?? 'user'}`;
+
+const todayKey = (): string => {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
+};
+
+const hasSeenDailyReminderToday = (): boolean => {
+    if (typeof window === 'undefined') return true;
+    try {
+        return (
+            window.localStorage.getItem(dailyReminderStorageKey()) ===
+            todayKey()
+        );
+    } catch {
+        return true;
+    }
+};
+
+const markDailyReminderSeen = (): void => {
+    if (typeof window === 'undefined') return;
+    try {
+        window.localStorage.setItem(dailyReminderStorageKey(), todayKey());
+    } catch {
+        // Ignore storage failures; the modal remains dismissible.
+    }
+};
+
+const dailyReminderShouldShow = computed<boolean>(() => {
+    const reminder = props.dailyStudyReminder;
+    if (!reminder?.needed) return false;
+    if (isBanned.value || !sectionFlowResolved.value) return false;
+    if (showSectionModal.value) return false;
+    if (welcomeV2Pending.value || showWelcomeV2Modal.value) return false;
+    if (dashboardTourPending.value || isTourActive.value) return false;
+    if (isClaimModalOpen.value || needsClaimFirst.value) return false;
+    if (showFoxWelcomeModal.value) return false;
+    if (dailyReminderResolved.value) return false;
+    return true;
+});
+
+const scheduleDailyReminder = (): void => {
+    if (!dailyReminderShouldShow.value || dailyReminderTimer !== null) return;
+    if (dailyReminderPending.value || showDailyReminderModal.value) return;
+    if (hasSeenDailyReminderToday()) {
+        dailyReminderResolved.value = true;
+        return;
+    }
+    dailyReminderPending.value = true;
+    dailyReminderTimer = window.setTimeout(() => {
+        dailyReminderTimer = null;
+        if (dailyReminderShouldShow.value && !hasSeenDailyReminderToday()) {
+            showDailyReminderModal.value = true;
+        } else {
+            dailyReminderPending.value = false;
+        }
+    }, 400);
+};
+
+watch(
+    [
+        isBooted,
+        isBanned,
+        claimPromptReady,
+        sectionFlowResolved,
+        showSectionModal,
+        welcomeV2Pending,
+        showWelcomeV2Modal,
+        dashboardTourPending,
+        isTourActive,
+        isClaimModalOpen,
+        needsClaimFirst,
+        showFoxWelcomeModal,
+        dailyReminderResolved,
+        showDailyReminderModal,
+    ],
+    scheduleDailyReminder,
+    { immediate: true },
+);
+
+const dismissDailyReminder = (): void => {
+    if (dailyReminderTimer !== null) {
+        window.clearTimeout(dailyReminderTimer);
+        dailyReminderTimer = null;
+    }
+    showDailyReminderModal.value = false;
+    dailyReminderPending.value = false;
+    dailyReminderResolved.value = true;
+    markDailyReminderSeen();
+};
 
 // Dismissals persist per user across sessions (localStorage), seeded into a
 // reactive Set so both compositions stay in sync.
@@ -937,7 +1057,6 @@ const scrollToLeaderboard = (): void => {
     });
 };
 
-const showSectionModal = ref(false);
 const isLeaderboardExpanded = ref(false);
 const showStreakCalendar = ref(false);
 
@@ -947,6 +1066,7 @@ watch(
         if (newSection) {
             showSectionModal.value = false;
             claimPromptReady.value = true;
+            sectionFlowResolved.value = true;
         }
     },
     { immediate: true },
@@ -1065,6 +1185,9 @@ onBeforeUnmount(() => {
     pausePolling();
     if (foxWelcomeTimer !== null) {
         window.clearTimeout(foxWelcomeTimer);
+    }
+    if (dailyReminderTimer !== null) {
+        window.clearTimeout(dailyReminderTimer);
     }
 });
 
@@ -1301,6 +1424,7 @@ const handleLogout = () => {
             @close="
                 showSectionModal = false;
                 claimPromptReady = true;
+                sectionFlowResolved = true;
             "
         />
 
@@ -1349,6 +1473,15 @@ const handleLogout = () => {
                 </div>
             </template>
         </ResponsiveModal>
+
+        <!-- Once-a-day study-plan reminder (last in the boot chain) -->
+        <DailyStudyReminderModal
+            :open="showDailyReminderModal"
+            :reminder="props.dailyStudyReminder ?? null"
+            :user-name="userName"
+            @close="dismissDailyReminder"
+            @study="markDailyReminderSeen"
+        />
 
         <!-- Streak calendar (opened from the Activity card) -->
         <StreakCalendarModal

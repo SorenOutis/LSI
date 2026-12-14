@@ -68,6 +68,20 @@ test('converts labeled quotes and ::: fences into callouts', function () {
         ->not->toContain('<blockquote>');
 });
 
+test('maps think and estimate quotes onto the lesson blocks', function () {
+    $html = (new LessonContentFormatter)->fromMarkdown(<<<'MD'
+    > **Think:** Decide first, then pick a model.
+
+    > **Estimate:** 1,000 rows and 12 features.
+    MD);
+
+    expect($html)
+        ->toContain('<aside class="callout callout--think" data-label="Think it through">')
+        ->toContain('Decide first, then pick a model.')
+        ->toContain('<aside class="callout callout--estimate" data-label="Estimate">')
+        ->toContain('1,000 rows and 12 features.');
+});
+
 test('upscales legacy pasted text into structured lesson html', function () {
     $html = (new LessonContentFormatter)->upscale(<<<'TXT'
     Bits and binary place value

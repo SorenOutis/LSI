@@ -71,6 +71,7 @@ abstract class CourseCurriculum
         array $takeaways,
         array $basicPairs,
         array $mcq,
+        string $extraHtml = '',
     ): array {
         return [
             'slug' => $slug,
@@ -90,11 +91,71 @@ abstract class CourseCurriculum
                 $sections,
                 $callout,
                 $takeaways,
+                $extraHtml,
             ),
             'objectives' => $objectives,
             'key_takeaways' => $takeaways,
             'cards' => $this->buildCards($basicPairs, $mcq),
         ];
+    }
+
+    /**
+     * Build the six standard lesson blocks from authored parts.
+     *
+     * @param  array{0: string, 1: string, 2: string}  $estimate  The lead line, then the two sizing lines.
+     * @param  list<string>  $steps  Four ordered actions.
+     * @param  array{avoid: string, prefer: string}  $pair
+     * @param  array<string, string>  $glossary  Two terms mapped to their definitions.
+     */
+    protected function contentBlocks(
+        array $estimate,
+        array $steps,
+        array $pair,
+        string $tip,
+        array $glossary,
+    ): string {
+        $stepItems = implode("\n", array_map(
+            static fn (string $step): string => "    <li>{$step}</li>",
+            $steps,
+        ));
+
+        $glossaryItems = [];
+
+        foreach ($glossary as $term => $definition) {
+            $glossaryItems[] = "    <dt>{$term}</dt>";
+            $glossaryItems[] = "    <dd>{$definition}</dd>";
+        }
+
+        $glossaryHtml = implode("\n", $glossaryItems);
+
+        return <<<HTML
+<aside class="lesson-estimate" data-label="Estimate">
+    <p>{$estimate[0]}</p>
+    <p>{$estimate[1]}<br>
+    {$estimate[2]}</p>
+</aside>
+
+<ol class="lesson-steps">
+{$stepItems}
+</ol>
+
+<div class="lesson-pair">
+    <div class="lesson-avoid">
+        <p>{$pair['avoid']}</p>
+    </div>
+    <div class="lesson-prefer">
+        <p>{$pair['prefer']}</p>
+    </div>
+</div>
+
+<aside class="callout callout--tip" data-label="Tip">
+    <p>{$tip}</p>
+</aside>
+
+<dl class="lesson-glossary">
+{$glossaryHtml}
+</dl>
+HTML;
     }
 
     /**
@@ -112,6 +173,7 @@ abstract class CourseCurriculum
         array $sections,
         string $callout,
         array $takeaways,
+        string $extraHtml = '',
     ): string {
         $parts = [];
         $parts[] = "<h2>{$introHeading}</h2>";
@@ -132,6 +194,10 @@ abstract class CourseCurriculum
         }
 
         $parts[] = "<blockquote>{$callout}</blockquote>";
+
+        if ($extraHtml !== '') {
+            $parts[] = $extraHtml;
+        }
 
         $takeawayItems = array_map(
             static fn (string $point): string => "    <li>{$point}</li>",

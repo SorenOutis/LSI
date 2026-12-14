@@ -105,12 +105,11 @@ describe('Coursera-style Study & Course end-to-end UI interactions', () => {
         const lessonSource = readPage('resources/js/pages/Courses/Lesson.vue');
         const sessionSource = readPage('resources/js/pages/Study/Session.vue');
 
+        const normalizedLessonSource = lessonSource.replace(/\s+/g, ' ');
+
         expect(lessonSource).toContain('completeReadingStepIfNeeded');
-        expect(lessonSource).toContain(
-            'completeReadingStepIfNeeded(() => advanceToStep(nextStep))',
-        );
-        expect(lessonSource).toContain(
-            'completeReadingStepIfNeeded(() => launchLessonStep(step))',
+        expect(normalizedLessonSource).toContain(
+            'completeReadingStepIfNeeded(() => launchLessonStep(nextStep))',
         );
         expect(lessonSource).toContain('hasInlineTakeawaysTopic');
         expect(lessonSource).toContain('v-if="showKeyTakeaways"');

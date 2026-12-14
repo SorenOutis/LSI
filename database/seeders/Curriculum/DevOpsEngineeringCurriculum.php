@@ -92,6 +92,24 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     'distractors' => ['Deployment frequency', 'Lead time for changes'],
                     'explanation' => 'Time to restore captures how quickly service is recovered after a failure.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Measure the flow before you change the culture', 'One change → 3 days of waiting and 2 hours of work', 'The wait is the first thing to measure'],
+                    steps: [
+                        'Map the steps from idea to production.',
+                        'Mark the wait time at each step.',
+                        'Find the slowest wait.',
+                        'Shorten that step first.',
+                    ],
+                    pair: [
+                        'avoid' => 'A team rewarded for the number of deployments.',
+                        'prefer' => 'A team measured by the time to restore service.',
+                    ],
+                    tip: 'A long wait before review is a process problem, not a people problem.',
+                    glossary: [
+                        'Value stream' => 'Every step from a request to a running change.',
+                        'Lead time' => 'The time from a request to the change in production.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'containers-and-docker',
@@ -136,6 +154,24 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     'distractors' => ['Faster network transfer only', 'It removes the need for a registry'],
                     'explanation' => 'Only required artifacts are copied into the final stage, reducing size and attack surface.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the image size before you push', 'A build image with the full toolchain → 1.2 GB', 'A two-stage build → 120 MB'],
+                    steps: [
+                        'Build in one stage and run the result in the next.',
+                        'Pin the base image tag.',
+                        'Run the container as a non-root user.',
+                        'Add a health check the platform can call.',
+                    ],
+                    pair: [
+                        'avoid' => 'A latest tag on the base image in production.',
+                        'prefer' => 'A pinned digest or version tag.',
+                    ],
+                    tip: 'A smaller image pulls faster and has fewer packages to patch.',
+                    glossary: [
+                        'Image' => 'A fixed set of files and settings that starts a container.',
+                        'Layer' => 'One cached step in an image build.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'kubernetes-basics',
@@ -180,6 +216,24 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     'distractors' => ['A ConfigMap', 'A Namespace'],
                     'explanation' => 'Services load balance traffic across matching pod endpoints behind a stable address.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the pods before you size the cluster', '12 pods that need 2 cores each → 24 cores of requests', 'The scheduler places each pod on a node with room'],
+                    steps: [
+                        'Write the requests and limits for each pod.',
+                        'Set a readiness probe and a liveness probe.',
+                        'Expose the pods through one service.',
+                        'Roll out a new image and watch the probes.',
+                    ],
+                    pair: [
+                        'avoid' => 'A liveness probe that restarts a pod that is only slow.',
+                        'prefer' => 'A readiness probe for traffic and a liveness probe for deadlocks.',
+                    ],
+                    tip: 'A pod without a readiness probe gets traffic before it is ready.',
+                    glossary: [
+                        'Pod' => 'The smallest unit a cluster schedules, with one or more containers.',
+                        'Probe' => 'A check the cluster runs to learn whether a pod is ready or alive.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'infrastructure-as-code',
@@ -224,6 +278,24 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     'distractors' => ['Storing application logs in Git', 'A manual deployment checklist'],
                     'explanation' => 'An agent continuously reconciles the environment to the state declared in Git.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the resources before you apply', '50 resources tracked by hand → 50 chances to drift', 'A Git commit → one reviewed plan'],
+                    steps: [
+                        'Describe the target state in code.',
+                        'Keep the state in a locked backend.',
+                        'Apply through a pipeline, not a laptop.',
+                        'Reconcile drift on a fixed schedule.',
+                    ],
+                    pair: [
+                        'avoid' => 'A console change made after the code was applied.',
+                        'prefer' => 'Every change declared in code and applied by the pipeline.',
+                    ],
+                    tip: 'A Git diff is the review; a plan is the proof.',
+                    glossary: [
+                        'GitOps' => 'Using Git as the single source of the deployed state.',
+                        'Drift' => 'A live resource that no longer matches the code.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'ci-pipelines',
@@ -268,6 +340,24 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     'distractors' => ['Deploy every commit to production without staging or approval gates', 'Replace all testing with monitoring'],
                     'explanation' => 'CI integrates and validates frequently, providing fast feedback.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the pipeline time before you add steps', '10 minutes of waiting per push → 50 minutes a day for a team of 5', 'Parallel jobs cut the longest stage'],
+                    steps: [
+                        'Run the fastest checks first.',
+                        'Cache the dependencies between runs.',
+                        'Fail on the first broken stage.',
+                        'Keep the whole pipeline under ten minutes.',
+                    ],
+                    pair: [
+                        'avoid' => 'A pipeline that runs the full suite on every push with no cache.',
+                        'prefer' => 'A fast check first and the full suite after it.',
+                    ],
+                    tip: 'A pipeline that takes longer than a coffee break gets bypassed.',
+                    glossary: [
+                        'CI' => 'Building and checking each change soon after it is pushed.',
+                        'Cache' => 'Work reused from an earlier run.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'testing-and-quality-gates',
@@ -312,6 +402,24 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     'distractors' => ['Unit tests of internal helpers', 'Manual exploratory testing only'],
                     'explanation' => 'Contract tests verify that consumer expectations still match the provider\'s responses.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the gates before you trust a merge', '3 required checks → 3 ways to block a bad change', '1 warning that nobody reads → no protection'],
+                    steps: [
+                        'Require the tests that catch real regressions.',
+                        'Keep each gate fast and repeatable.',
+                        'Make a failing gate block the merge.',
+                        'Review the gate list each quarter.',
+                    ],
+                    pair: [
+                        'avoid' => 'A flaky test marked as allowed to fail.',
+                        'prefer' => 'A failing test that blocks the merge until it is fixed.',
+                    ],
+                    tip: 'A gate that can be bypassed without a record is not a gate.',
+                    glossary: [
+                        'Quality gate' => 'A check that must pass before a change continues.',
+                        'Flaky test' => 'A test that passes and fails without a code change.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'artifact-management',
@@ -356,6 +464,24 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     'distractors' => ['To avoid using a repository', 'To make each environment rebuild from source'],
                     'explanation' => 'Promotion preserves identity and traceability across environments.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the artifacts before you promote', '1 image built once and promoted → 1 thing to trace', 'A rebuild per environment → 3 different builds'],
+                    steps: [
+                        'Build once and give the artifact a unique version.',
+                        'Store it in one registry with access control.',
+                        'Promote the same artifact to each environment.',
+                        'Record the digest that reached production.',
+                    ],
+                    pair: [
+                        'avoid' => 'A rebuild of the same commit for each environment.',
+                        'prefer' => 'One artifact promoted through every environment.',
+                    ],
+                    tip: 'An artifact you cannot trace to a commit is a risk in every audit.',
+                    glossary: [
+                        'Artifact' => 'The built file or image that a deployment runs.',
+                        'Registry' => 'The store that holds versioned artifacts.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'deployment-strategies',
@@ -400,6 +526,24 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     'distractors' => ['Blue-green', 'Recreate'],
                     'explanation' => 'Canary gradually expands traffic only when the new version stays healthy.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the exposure before you release', '1% of traffic to a canary → 1% of users see a fault', 'A full rollout sends it to everyone at once'],
+                    steps: [
+                        'Ship to a small share of traffic first.',
+                        'Watch the error rate and the latency.',
+                        'Increase the share in clear steps.',
+                        'Keep a one-step rollback ready.',
+                    ],
+                    pair: [
+                        'avoid' => 'A full rollout with no measured check.',
+                        'prefer' => 'A canary that grows only while it stays healthy.',
+                    ],
+                    tip: 'A blue-green switch is fast to reverse only if both versions still run.',
+                    glossary: [
+                        'Canary' => 'A release shown to a small share of traffic first.',
+                        'Rollback' => 'Returning to the previous working version.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'environments-and-configuration',
@@ -444,6 +588,24 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     'distractors' => ['In the Git repository', 'Baked into the container image'],
                     'explanation' => 'Secret managers scope access, support rotation, and keep secrets out of source and images.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the differences between environments', '3 environments with 20 settings each → 60 places to drift', 'One declared source → 20 settings in one place'],
+                    steps: [
+                        'List every setting each environment needs.',
+                        'Keep the defaults in code and the rest as config.',
+                        'Store secrets in a secret manager.',
+                        'Compare the deployed settings across environments.',
+                    ],
+                    pair: [
+                        'avoid' => 'A secret pasted into a container environment file in Git.',
+                        'prefer' => 'A secret read at runtime from a secret manager.',
+                    ],
+                    tip: 'An environment that differs in one setting can fail in a way staging never shows.',
+                    glossary: [
+                        'Parity' => 'Keeping environments close enough that a test result transfers.',
+                        'Secret manager' => 'A service that stores and restricts access to secrets.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'observability-and-slo',
@@ -488,6 +650,24 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     'distractors' => ['A deployment strategy', 'A type of secret stored in the configuration vault'],
                     'explanation' => 'SLIs are measurements; SLOs are targets applied to those measurements.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the error budget before you ship fast', '99.9% availability → about 43 minutes of downtime a month', '99.99% → about 4 minutes'],
+                    steps: [
+                        'Pick one service level for each user journey.',
+                        'Measure it from real requests.',
+                        'Alert when the budget burns too fast.',
+                        'Pause releases when the budget is gone.',
+                    ],
+                    pair: [
+                        'avoid' => 'A target written down with no measurement behind it.',
+                        'prefer' => 'A target measured from real request data.',
+                    ],
+                    tip: 'An SLO is a target; an SLI is the number you measure against it.',
+                    glossary: [
+                        'SLO' => 'The target level of service for one measured signal.',
+                        'Error budget' => 'The amount of failure the target allows.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'devsecops-and-supply-chain',
@@ -532,6 +712,24 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     'distractors' => ['Static analysis of first-party code only', 'Infrastructure drift detection'],
                     'explanation' => 'SCA inspects dependency versions against vulnerability databases.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the dependencies before you scan', '1 service with 200 dependencies → 200 versions to check', 'A scan on every build finds new issues early'],
+                    steps: [
+                        'Scan the code, the dependencies, and the image.',
+                        'Fail the build on a critical finding.',
+                        'Sign the artifact and verify it at deploy.',
+                        'Keep the scanner data current.',
+                    ],
+                    pair: [
+                        'avoid' => 'A scan that runs monthly on the production image only.',
+                        'prefer' => 'A scan on every build that blocks a critical finding.',
+                    ],
+                    tip: 'A scanner with a stale database reports old news.',
+                    glossary: [
+                        'SCA' => 'A scan that checks dependency versions for known flaws.',
+                        'Provenance' => 'The record of what built an artifact and from which source.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'platform-engineering-and-incidents',
@@ -576,6 +774,24 @@ class DevOpsEngineeringCurriculum extends CourseCurriculum
                     'distractors' => ['A mandatory process with no exceptions', 'A production database backup'],
                     'explanation' => 'Golden paths make the right thing easy while allowing documented deviation.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the repeated tasks before you automate', 'A 20-minute task twice a day → 3.3 hours a week', 'One golden path → minutes per task'],
+                    steps: [
+                        'List the tasks people repeat every week.',
+                        'Automate the most frequent one first.',
+                        'Offer it as a self-service path.',
+                        'Measure the time it gives back.',
+                    ],
+                    pair: [
+                        'avoid' => 'A platform built before anyone asked for it.',
+                        'prefer' => 'A golden path built from the most repeated request.',
+                    ],
+                    tip: 'Toil grows quietly; measure it before it fills the week.',
+                    glossary: [
+                        'Toil' => 'Manual, repeated work that adds no lasting value.',
+                        'Golden path' => 'A supported default way to build and ship a service.',
+                    ],
+                ),
             ),
         ];
     }

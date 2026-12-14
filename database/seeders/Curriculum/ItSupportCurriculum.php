@@ -92,6 +92,24 @@ class ItSupportCurriculum extends CourseCurriculum
                     'distractors' => ['To finish faster by skipping tests', 'To avoid documenting the fix'],
                     'explanation' => 'Isolating variables preserves evidence and makes cause and effect clear.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the variables before you change anything', '5 changes at once → 5 suspects if it breaks', '1 change at a time → 1 suspect'],
+                    steps: [
+                        'Write down what the user sees and hears.',
+                        'Ask what changed most recently.',
+                        'Reproduce the fault with one condition at a time.',
+                        'Test the fix with the user present.',
+                    ],
+                    pair: [
+                        'avoid' => 'A reboot as the first step of every ticket.',
+                        'prefer' => 'One tested change at a time with a note.',
+                    ],
+                    tip: 'If the fault vanishes in the office, the environment is a variable too.',
+                    glossary: [
+                        'Isolate the variable' => 'Change one thing and observe each result.',
+                        'Reproduce' => 'Making the fault happen again on purpose.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'hardware-and-peripherals',
@@ -136,6 +154,24 @@ class ItSupportCurriculum extends CourseCurriculum
                     'distractors' => ['User passwords', 'Application updates'],
                     'explanation' => 'The power-on self-test checks core hardware before the OS loads.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the swaps before you replace parts', '1 beep code → check the manual for that code', '3 random parts swapped → 3 unknowns left'],
+                    steps: [
+                        'Run the power-on self-test first.',
+                        'Swap one part against a known-good one.',
+                        'Track each part you swap in the ticket.',
+                        'Retest the fault before you return the machine.',
+                    ],
+                    pair: [
+                        'avoid' => 'A new motherboard ordered on a guess.',
+                        'prefer' => 'A known-good part swapped in to prove the fault.',
+                    ],
+                    tip: 'A beep code or a diagnostic LED often names the failed part.',
+                    glossary: [
+                        'POST' => 'The power-on self-test a machine runs before the OS loads.',
+                        'Known-good' => 'A part or cable proven to work elsewhere.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'operating-systems-and-users',
@@ -180,6 +216,24 @@ class ItSupportCurriculum extends CourseCurriculum
                     'distractors' => ['Give every user administrator rights', 'Share one support account'],
                     'explanation' => 'Least privilege limits both accidental damage and the impact of compromise.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the accounts before you grant admin', '50 users with local admin → 50 ways to damage the machine', '2 IT accounts → 2'],
+                    steps: [
+                        'Work as a standard user by default.',
+                        'Keep admin accounts separate from daily accounts.',
+                        'Approve the one install, then drop back.',
+                        'Review who holds admin every quarter.',
+                    ],
+                    pair: [
+                        'avoid' => 'A shared admin password on a classroom door list.',
+                        'prefer' => 'Named admin accounts with reviewed installs.',
+                    ],
+                    tip: 'Malware runs with the rights of the account that starts it.',
+                    glossary: [
+                        'Least privilege' => 'The smallest access that lets a person do the job.',
+                        'Permissions' => 'The rights an account holds inside the system.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'networking-support',
@@ -224,6 +278,24 @@ class ItSupportCurriculum extends CourseCurriculum
                     'distractors' => ['DNS is working', 'The VPN is connected'],
                     'explanation' => 'The host self-assigns a link-local address when DHCP fails.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the lease count before you blame the cable', '250 devices on one lease pool → 250 leases to hand out', 'An 8-day pool can empty in hours'],
+                    steps: [
+                        'Check the cable and the link light first.',
+                        'Run ipconfig and read the address held.',
+                        'Test the gateway with a ping.',
+                        'Test DNS with a known name.',
+                    ],
+                    pair: [
+                        'avoid' => 'A static IP typed onto two machines.',
+                        'prefer' => 'A reserved address in the DHCP pool per machine.',
+                    ],
+                    tip: 'An address in 169.254.0.0/16 means DHCP never answered.',
+                    glossary: [
+                        'DHCP' => 'The service that hands a machine an address.',
+                        'Gateway' => 'The router a machine uses to leave its own network.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'endpoints-and-mobile',
@@ -268,6 +340,24 @@ class ItSupportCurriculum extends CourseCurriculum
                     'distractors' => ['Physical printer toner', 'Network cabling, switches, and office hardware'],
                     'explanation' => 'Mobile device management enrolls devices and enforces configuration and data controls.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the devices before you set a policy', '500 phones with no encryption → 500 policy gaps', '1 enrolment profile → the same settings on all 500'],
+                    steps: [
+                        'Enrol the device in management.',
+                        'Push the required settings profile.',
+                        'Confirm the profile applied on the device.',
+                        'Test the wipe or lock path before you need it.',
+                    ],
+                    pair: [
+                        'avoid' => 'A lost phone with customer mail and no remote wipe.',
+                        'prefer' => 'An enrolled device that can be locked and wiped at once.',
+                    ],
+                    tip: 'A policy nobody can prove applied is only a hope.',
+                    glossary: [
+                        'MDM' => 'Management that enrols devices and pushes settings.',
+                        'Enrolment' => 'Registering a device so it accepts those settings.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'service-desk-and-ticketing',
@@ -312,6 +402,24 @@ class ItSupportCurriculum extends CourseCurriculum
                     'distractors' => ['An incident always has higher priority', 'A request is always an outage with service impact'],
                     'explanation' => 'Incidents restore service; requests fulfil standard needs.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the ticket volume before you triage', '200 tickets a day with 3 people → about 67 each', 'A good first note cuts the replies needed'],
+                    steps: [
+                        'Say what the user needs in one clear sentence.',
+                        'Mark the record as an incident or a request.',
+                        'Set the priority from impact and urgency.',
+                        'Write the resolution before you close it.',
+                    ],
+                    pair: [
+                        'avoid' => 'A ticket closed with no note of the fix.',
+                        'prefer' => 'A ticket that names the cause and the check used.',
+                    ],
+                    tip: 'The next agent reads your note at 2 a.m.; write for them.',
+                    glossary: [
+                        'Incident' => 'A failure that interrupts service for a user.',
+                        'Request' => 'A standard need, such as a new account or laptop.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'slas-and-incident-priority',
@@ -356,6 +464,24 @@ class ItSupportCurriculum extends CourseCurriculum
                     'distractors' => ['They are identical in every service report, with no distinction made', 'Response measures only email delivery'],
                     'explanation' => 'An SLA can commit separately to acknowledgement and restoration targets.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the minutes in the target before you promise', 'A 4-hour response → 240 minutes to answer', 'Acknowledged at 10 minutes → 230 to spare'],
+                    steps: [
+                        'Read impact and urgency from the ticket.',
+                        'Set the priority from the agreed matrix.',
+                        'Acknowledge within the response target.',
+                        'Escalate before the restoration clock runs out.',
+                    ],
+                    pair: [
+                        'avoid' => 'Every ticket at the highest priority.',
+                        'prefer' => 'A priority matrix the whole team uses.',
+                    ],
+                    tip: 'When everything is critical, nothing is — and the queue sorts itself badly.',
+                    glossary: [
+                        'SLA' => 'A service target promised to the customer.',
+                        'Escalation' => 'Raising a ticket to a senior owner before the deadline.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'itil-and-service-management',
@@ -400,6 +526,24 @@ class ItSupportCurriculum extends CourseCurriculum
                     'distractors' => ['Restore service as quickly as possible', 'Approve every change'],
                     'explanation' => 'Problem management investigates causes; incident management restores service.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the repeats before you open a problem', '5 similar incidents in a month → 1 recurring cause', '1 review a week → the causes can be named'],
+                    steps: [
+                        'Restore service with the incident process first.',
+                        'Group incidents that share a cause.',
+                        'Open a problem record for the cause.',
+                        'Raise the change that removes the cause.',
+                    ],
+                    pair: [
+                        'avoid' => 'A permanent workaround with no problem record.',
+                        'prefer' => 'A problem record that ends in a change.',
+                    ],
+                    tip: 'Three repeats is a pattern asking to be investigated.',
+                    glossary: [
+                        'Problem management' => 'Finding and removing the cause behind incidents.',
+                        'Change control' => 'The review that approves a change before it runs.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'security-and-data-protection',
@@ -444,6 +588,24 @@ class ItSupportCurriculum extends CourseCurriculum
                     'distractors' => ['Delete all email and evidence', 'Disable endpoint protection and clear the local evidence'],
                     'explanation' => 'Fast reporting enables containment while evidence is preserved.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the spread before you contain', '1 infected host per hour → 8 by the end of a shift', 'Contained in 10 minutes → 1'],
+                    steps: [
+                        'Tell the security team at once.',
+                        'Disconnect the device from the network.',
+                        'Leave the evidence where it is.',
+                        'Note the time and the symptoms.',
+                    ],
+                    pair: [
+                        'avoid' => 'A full format before anyone looks at the device.',
+                        'prefer' => 'Isolation first, evidence kept for review.',
+                    ],
+                    tip: 'A user who reports fast loses nothing; delay costs everyone.',
+                    glossary: [
+                        'Containment' => 'Stopping the spread while evidence is kept.',
+                        'Phishing' => 'A message that tricks a person into handing over access.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'backup-and-recovery',
@@ -488,6 +650,24 @@ class ItSupportCurriculum extends CourseCurriculum
                     'distractors' => ['Acceptable downtime', 'Backup compression ratio'],
                     'explanation' => 'Recovery point objective defines how much recent data the business can afford to lose.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the loss before you choose a backup', 'A 24-hour RPO → up to one day of work lost', 'A 15-minute RPO → 15 minutes'],
+                    steps: [
+                        'Ask how much recent data can be lost.',
+                        'Write the recovery point and recovery time targets.',
+                        'Test a restore on a schedule.',
+                        'Keep one copy offline.',
+                    ],
+                    pair: [
+                        'avoid' => 'Backups that live beside the live data.',
+                        'prefer' => 'Backups with one offline copy and a tested restore.',
+                    ],
+                    tip: 'An untested backup is only a hope.',
+                    glossary: [
+                        'RPO' => 'The most data a business can afford to lose.',
+                        'RTO' => 'The longest time a service may stay down.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'documentation-and-knowledge',
@@ -532,6 +712,24 @@ class ItSupportCurriculum extends CourseCurriculum
                     'distractors' => ['Only a list of commands', 'A screenshot of the setup screen with no written verification steps'],
                     'explanation' => 'A safe procedure states what is needed, how success is verified, and how to recover.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the steps a new agent would guess', '6 steps with 2 guessed → 2 wrong turns', '0 guessed → the procedure works at night'],
+                    steps: [
+                        'Name the trigger for the procedure.',
+                        'List the checks in the order to run them.',
+                        'State how success is verified.',
+                        'Say how to undo the steps if needed.',
+                    ],
+                    pair: [
+                        'avoid' => 'A runbook that says just fix it.',
+                        'prefer' => 'A runbook a new agent can run alone.',
+                    ],
+                    tip: 'Untested knowledge is a rumour, however correct it sounds.',
+                    glossary: [
+                        'Runbook' => 'A written procedure for a repeated task.',
+                        'Knowledge article' => 'A short, searchable answer to a repeat question.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'automation-and-continuous-improvement',
@@ -576,6 +774,24 @@ class ItSupportCurriculum extends CourseCurriculum
                     'distractors' => ['It makes tickets shorter', 'It removes the need for testing'],
                     'explanation' => 'Idempotent operations produce the same state when repeated.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the hours automation returns each month', 'A 10-minute task run 40 times → 6.7 hours logged', 'Automated once → minutes for the same 40 runs'],
+                    steps: [
+                        'Pick the most repeated manual task.',
+                        'Write it as a script that can run twice.',
+                        'Test it on one device first.',
+                        'Log each run and review the failures.',
+                    ],
+                    pair: [
+                        'avoid' => 'A script that can only be run once safely.',
+                        'prefer' => 'A script that gives the same state on a second run.',
+                    ],
+                    tip: 'If running it twice breaks things, it is not automation yet.',
+                    glossary: [
+                        'Idempotent' => 'Safe to run again with the same result.',
+                        'Automation' => 'A script that does a repeated task without a person.',
+                    ],
+                ),
             ),
         ];
     }

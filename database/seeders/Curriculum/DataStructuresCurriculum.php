@@ -92,6 +92,24 @@ class DataStructuresCurriculum extends CourseCurriculum
                     'distractors' => ['Exact runtime in milliseconds', 'Lines of code'],
                     'explanation' => 'Big-O classifies growth as input size increases, ignoring constants.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Size the input before you optimize', '10,000 items with a nested loop → 100,000,000 steps', 'One pass over the same input → 10,000 steps'],
+                    steps: [
+                        'Name the input size and the case you care about.',
+                        'Count how often the dominant operation runs.',
+                        'Drop constants and lower-order terms.',
+                        'Write the growth class next to the function.',
+                    ],
+                    pair: [
+                        'avoid' => 'Two algorithms compared by one stopwatch run on a small list.',
+                        'prefer' => 'Two algorithms compared by growth class on the largest realistic input.',
+                    ],
+                    tip: 'When two loops run over the same input, suspect quadratic time first.',
+                    glossary: [
+                        'Big-O' => 'The growth class of an algorithm as the input size increases.',
+                        'Amortized cost' => 'The cost per operation averaged over a long sequence.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'arrays-and-strings',
@@ -136,6 +154,24 @@ class DataStructuresCurriculum extends CourseCurriculum
                     'distractors' => ['O(log n)', 'O(n)'],
                     'explanation' => 'The address is computed directly from the base and offset.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the work before you slice', '100,000 items with a front insert → 100,000 shifts', 'One index read stays constant whatever the length'],
+                    steps: [
+                        'Check whether the data is sorted or contiguous.',
+                        'Try a two-pointer scan from both ends.',
+                        'Keep one window condition true while the edges move.',
+                        'Measure on the largest input you expect.',
+                    ],
+                    pair: [
+                        'avoid' => 'Building a string with += inside a loop.',
+                        'prefer' => 'Collecting the parts in a list and joining them once.',
+                    ],
+                    tip: 'Prefix sums turn repeated range questions into one subtraction.',
+                    glossary: [
+                        'Sliding window' => 'A contiguous range that grows and shrinks while one condition stays true.',
+                        'Prefix sum' => 'A running total array that answers range sums in constant time.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'linked-lists',
@@ -180,6 +216,24 @@ class DataStructuresCurriculum extends CourseCurriculum
                     'distractors' => ['It sorts the list first', 'It stores every node in an array'],
                     'explanation' => 'The fast pointer gains on the slow pointer until they meet if a cycle exists.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the nodes you must walk', '10,000 nodes searched by value → up to 10,000 steps', 'A full reversal still visits every node once'],
+                    steps: [
+                        'Draw the list and its pointers before you code.',
+                        'Add a dummy head to remove the front edge case.',
+                        'Save the next node before you redirect a link.',
+                        'Test the empty, one-node, and two-node lists.',
+                    ],
+                    pair: [
+                        'avoid' => 'A pointer update that drops the rest of the list.',
+                        'prefer' => 'Saving the next node before you redirect the link.',
+                    ],
+                    tip: 'Fast and slow pointers find the middle and a cycle in one pass.',
+                    glossary: [
+                        'Dummy head' => 'A sentinel node in front of the list that removes edge cases.',
+                        'Cycle' => 'A node that is reached again by following next pointers.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'stacks-and-queues',
@@ -224,6 +278,24 @@ class DataStructuresCurriculum extends CourseCurriculum
                     'distractors' => ['A stack', 'A binary heap'],
                     'explanation' => 'BFS processes nodes in discovery order, so it uses FIFO.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Pick the end you need before you code', '1,000,000 pushes and pops → linear total time', 'Removing the front of a list shifts every item'],
+                    steps: [
+                        'Decide which end you add to and which you remove from.',
+                        'Use a list for a stack and a deque for a queue.',
+                        'Track the queue size to separate breadth-first levels.',
+                        'Test the empty structure before the full one.',
+                    ],
+                    pair: [
+                        'avoid' => 'A list with pop(0) used as a queue.',
+                        'prefer' => 'A deque with popleft used as a queue.',
+                    ],
+                    tip: 'If the next item to process is the newest, use a stack.',
+                    glossary: [
+                        'LIFO' => 'Last in, first out: the newest item leaves first.',
+                        'FIFO' => 'First in, first out: the oldest item leaves first.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'hash-tables',
@@ -268,6 +340,24 @@ class DataStructuresCurriculum extends CourseCurriculum
                     'distractors' => ['O(log n)', 'O(n)'],
                     'explanation' => 'Uniform hashing and bounded load factor keep expected probe or chain length constant.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Bound the load factor before you insert', '1,000,000 keys at load 0.75 → about 1,300,000 buckets', 'Lookup stays constant until long chains appear'],
+                    steps: [
+                        'List the exact keys you must look up.',
+                        'Choose a capacity that keeps the load factor low.',
+                        'Resize before the chains grow long.',
+                        'Measure the longest chain, not only the average.',
+                    ],
+                    pair: [
+                        'avoid' => 'Iteration order used as the output order.',
+                        'prefer' => 'An explicit sort when the key order matters.',
+                    ],
+                    tip: 'When lookups slow down, check the load factor before the hash function.',
+                    glossary: [
+                        'Load factor' => 'Stored entries divided by available buckets.',
+                        'Collision' => 'Two different keys that map to the same bucket.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'recursion-and-backtracking',
@@ -312,6 +402,24 @@ class DataStructuresCurriculum extends CourseCurriculum
                     'distractors' => ['To increase recursion depth', 'To cache results'],
                     'explanation' => 'The base case stops calls and returns a direct answer.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Check the depth before you recurse', '10,000 call frames → close to the default stack limit', 'A 2^n search tree needs pruning to finish'],
+                    steps: [
+                        'Write the base case first.',
+                        'Make every call move closer to the base case.',
+                        'Undo each choice before you try the next one.',
+                        'Draw the recursion tree to find repeated states.',
+                    ],
+                    pair: [
+                        'avoid' => 'Recursion on an input that can reach 100,000 frames.',
+                        'prefer' => 'An explicit stack when the depth is unbounded.',
+                    ],
+                    tip: 'When the same state appears twice in the tree, cache it.',
+                    glossary: [
+                        'Base case' => 'The input where the function returns without another call.',
+                        'Pruning' => 'Skipping a branch that cannot produce a valid answer.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'trees-and-traversals',
@@ -356,6 +464,24 @@ class DataStructuresCurriculum extends CourseCurriculum
                     'distractors' => ['Preorder', 'Postorder'],
                     'explanation' => 'Inorder visits the left subtree, node, then right subtree in ascending key order.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the nodes before you traverse', '1,000,000 nodes visited once → linear time', 'A skewed tree of the same size needs a deeper stack'],
+                    steps: [
+                        'Draw the tree with its root, leaves, and height.',
+                        'Pick the visit order from the question asked.',
+                        'Use a queue for level order and a stack for depth.',
+                        'Test the empty tree and the single node.',
+                    ],
+                    pair: [
+                        'avoid' => 'A traversal that assumes a balanced tree.',
+                        'prefer' => 'A traversal that also works on a skewed tree.',
+                    ],
+                    tip: 'Inorder on a search tree gives sorted keys for free.',
+                    glossary: [
+                        'Inorder' => 'Visiting the left subtree, the node, then the right subtree.',
+                        'Level order' => 'Visiting nodes one depth at a time with a queue.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'binary-search-trees-and-heaps',
@@ -400,6 +526,24 @@ class DataStructuresCurriculum extends CourseCurriculum
                     'distractors' => ['All elements are sorted', 'Every leaf is smaller than its parent'],
                     'explanation' => 'The heap property only orders each parent relative to its children.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the depth before you search', '1,000,000 sorted keys inserted in order → 1,000,000 deep', 'The same keys balanced → about 20 levels'],
+                    steps: [
+                        'Check the ordering invariant after each insert.',
+                        'Compare the height with the logarithm of the node count.',
+                        'Use a heap when you only need the smallest or largest item.',
+                        'Test deletion with zero, one, and two children.',
+                    ],
+                    pair: [
+                        'avoid' => 'Sorted input inserted into a plain search tree.',
+                        'prefer' => 'A balanced tree or a shuffled insert order.',
+                    ],
+                    tip: 'A heap keeps the top item ready; it does not keep the list sorted.',
+                    glossary: [
+                        'Heap property' => 'Each parent is smaller, or larger, than its children.',
+                        'Balanced tree' => 'A tree whose height stays logarithmic after updates.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'graphs-and-traversals',
@@ -444,6 +588,24 @@ class DataStructuresCurriculum extends CourseCurriculum
                     'distractors' => ['Depth-first search', 'Binary search'],
                     'explanation' => 'BFS explores vertices in increasing distance from the source.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the edge count before you store the graph', '1,000,000 vertices with 3 edges each → 3,000,000 list entries', 'The same graph as a matrix → 1,000,000,000,000 cells'],
+                    steps: [
+                        'Decide whether the graph is directed and weighted.',
+                        'Choose a list for sparse graphs and a matrix for dense ones.',
+                        'Mark each vertex when you first see it.',
+                        'Run a topological sort only on a directed acyclic graph.',
+                    ],
+                    pair: [
+                        'avoid' => 'A traversal with no visited set on a cyclic graph.',
+                        'prefer' => 'A visited set updated when a vertex is discovered.',
+                    ],
+                    tip: 'If a topological sort leaves vertices unplaced, the graph has a cycle.',
+                    glossary: [
+                        'Adjacency list' => 'Neighbours stored per vertex, using space in proportion to edges.',
+                        'Topological order' => 'An order where every edge points forward.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'sorting-algorithms',
@@ -488,6 +650,24 @@ class DataStructuresCurriculum extends CourseCurriculum
                     'distractors' => ['Quicksort', 'Heapsort'],
                     'explanation' => 'Merge sort guarantees O(n log n) and preserves equal-key order.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Match the sort to the data before you sort', '1,000,000 random items → about 20,000,000 comparisons', 'Nearly sorted input with insertion sort → close to linear'],
+                    steps: [
+                        'Ask whether the output must keep equal keys in order.',
+                        'Check the worst case that the data can produce.',
+                        'Prefer the standard library sort with a clear comparator.',
+                        'Measure before you write your own sort.',
+                    ],
+                    pair: [
+                        'avoid' => 'A hand-written quicksort with the first item as pivot.',
+                        'prefer' => 'The library sort, which already handles bad input.',
+                    ],
+                    tip: 'A stable sort keeps the earlier key order when two keys are equal.',
+                    glossary: [
+                        'Stable sort' => 'A sort that keeps equal items in their original order.',
+                        'In place' => 'A sort that needs only a constant amount of extra memory.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'searching-two-pointers',
@@ -532,6 +712,24 @@ class DataStructuresCurriculum extends CourseCurriculum
                     'distractors' => ['All values must be unique', 'The array must be unsorted and scanned from both ends'],
                     'explanation' => 'Monotonicity guarantees that once the predicate changes, it stays changed.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Sort first only when the order pays back', '1,000,000 items sorted → about 20,000,000 comparisons', 'Each binary search after that → about 20 probes'],
+                    steps: [
+                        'Confirm that the search space is sorted or monotonic.',
+                        'Keep the answer inside a range you shrink each step.',
+                        'Move one pointer per comparison in a two-pointer scan.',
+                        'Check the bounds on an empty and a one-item input.',
+                    ],
+                    pair: [
+                        'avoid' => 'A loop that narrows the range by one item each pass.',
+                        'prefer' => 'A range that halves on every pass.',
+                    ],
+                    tip: 'Binary search works on any monotonic yes-or-no question, not only arrays.',
+                    glossary: [
+                        'Invariant' => 'A statement that stays true before and after each step.',
+                        'Monotonic' => 'Changing in one direction only, never back.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'dynamic-programming',
@@ -576,6 +774,24 @@ class DataStructuresCurriculum extends CourseCurriculum
                     'distractors' => ['It always has a greedy solution', 'Its input is sorted'],
                     'explanation' => 'DP reuses solutions to repeated subproblems and builds optimal solutions from them.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the states before you fill a table', 'A 1,000 by 1,000 table → 1,000,000 states', 'Memoized recursion visits each state once'],
+                    steps: [
+                        'Define the state in one sentence.',
+                        'Write the base case for the smallest state.',
+                        'Write the transition from smaller states.',
+                        'Fill or cache in an order that has each dependency ready.',
+                    ],
+                    pair: [
+                        'avoid' => 'A cache key that leaves out part of the state.',
+                        'prefer' => 'A cache key that holds every value the answer depends on.',
+                    ],
+                    tip: 'If the recursion tree repeats a state, add a cache before you change the algorithm.',
+                    glossary: [
+                        'State' => 'The set of values that fully describes one subproblem.',
+                        'Tabulation' => 'Filling a table from the smallest state upward.',
+                    ],
+                ),
             ),
         ];
     }
