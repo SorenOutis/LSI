@@ -171,6 +171,24 @@ it('passes the summary to the dashboard page', function () {
             ->where('studyToday.decks.0.title', 'Cell Biology'));
 });
 
+it('keeps a picked-subject course whose decks have no subject set', function () {
+    [$unmapped] = overviewCourseDeck($this->student, 'Unmapped Course');
+    $mapped = overviewCourseDeck($this->student, 'Mapped Course');
+    $mapped[2]->update(['subject' => 'Algebra']);
+
+    $this->student->forceFill(['study_preferences' => [
+        'goals' => ['pass_exams'],
+        'subjects' => ['Biology'],
+        'level' => 'starting',
+        'daily_minutes' => 10,
+        'completed_at' => now()->toIso8601String(),
+    ]])->save();
+
+    $summary = app(StudyOverviewService::class)->forUser($this->student, CarbonImmutable::now());
+
+    expect(collect($summary['courses'])->pluck('id')->all())->toBe([$unmapped->id]);
+});
+
 it('does not pass a study summary to the activity hub', function () {
     overviewCourseDeck($this->student);
 

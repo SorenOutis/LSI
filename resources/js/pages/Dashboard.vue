@@ -552,6 +552,12 @@ const userStats = computed(() => props.userStats);
 // Declared above claimXpForPrompt so the computed can reference it safely.
 const claimPromptReady = ref(Boolean(props.sectionName));
 
+// The daily study reminder must not wait for the section flow: a student
+// with no section can dismiss the section picker with "Not now", and the
+// reminder has to appear after that, same session. It stays last in the
+// boot chain behind section (while open), welcome, tour, claim and Echo.
+const sectionFlowResolved = ref(Boolean(props.sectionName));
+
 // Whether the onboarding walkthrough still needs to run. Resolved from the
 // account record first (shared as `onboarding.tours`) and localStorage second,
 // so the claim prompt isn't blocked forever for users who already finished or
@@ -813,7 +819,7 @@ const markDailyReminderSeen = (): void => {
 const dailyReminderShouldShow = computed<boolean>(() => {
     const reminder = props.dailyStudyReminder;
     if (!reminder?.needed) return false;
-    if (isBanned.value || !claimPromptReady.value) return false;
+    if (isBanned.value || !sectionFlowResolved.value) return false;
     if (showSectionModal.value) return false;
     if (welcomeV2Pending.value || showWelcomeV2Modal.value) return false;
     if (dashboardTourPending.value || isTourActive.value) return false;
@@ -846,6 +852,7 @@ watch(
         isBooted,
         isBanned,
         claimPromptReady,
+        sectionFlowResolved,
         showSectionModal,
         welcomeV2Pending,
         showWelcomeV2Modal,
@@ -1059,6 +1066,7 @@ watch(
         if (newSection) {
             showSectionModal.value = false;
             claimPromptReady.value = true;
+            sectionFlowResolved.value = true;
         }
     },
     { immediate: true },
@@ -1416,6 +1424,7 @@ const handleLogout = () => {
             @close="
                 showSectionModal = false;
                 claimPromptReady = true;
+                sectionFlowResolved = true;
             "
         />
 

@@ -143,6 +143,25 @@ it('applies the preferred subjects until a filter overrides them', function () {
             ->where('decks.0.title', 'Algebra deck'));
 });
 
+it('still sends the daily reminder payload when the student has no section', function () {
+    $this->student->sections()->detach();
+
+    $this->post(route('study.setup.store'), [
+        'goals' => ['pass_exams'],
+        'subjects' => ['Biology'],
+        'level' => 'starting',
+        'daily_minutes' => 10,
+    ]);
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Dashboard')
+            ->where('dailyStudyReminder.needed', true)
+            ->where('dailyStudyReminder.subjects.0', 'Biology')
+            ->where('dailyStudyReminder.daily_minutes', 10));
+});
+
 it('only shows courses for the picked subjects', function () {
     $makeCourse = function (string $name, string $subject) {
         $course = Course::factory()->forWorkspace(test()->workspace)->create([
@@ -175,4 +194,31 @@ it('only shows courses for the picked subjects', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->has('courses', 1)
             ->where('courses.0.name', 'Biology Course'));
+});
+
+it('keeps a visible course whose decks carry no subject when the picked subjects have no decks yet', function () {
+    $course = Course::factory()->forWorkspace(test()->workspace)->create([
+        'name' => 'Open Course',
+        'is_published' => true,
+    ]);
+    $module = CourseModule::factory()->forCourse($course)->create();
+    $lesson = Lesson::factory()->forModule($module)->create(['is_published' => true]);
+
+    StudyDeck::factory()
+        ->published()
+        ->forWorkspace(test()->workspace)
+        ->create(['source_lesson_id' => $lesson->id, 'subject' => null]);
+
+    $this->post(route('study.setup.store'), [
+        'goals' => ['pass_exams'],
+        'subjects' => ['Biology'],
+        'level' => 'starting',
+        'daily_minutes' => 10,
+    ]);
+
+    $this->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('courses', 1)
+            ->where('courses.0.name', 'Open Course'));
 });

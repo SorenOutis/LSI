@@ -96,6 +96,40 @@ final class StudyOverviewService
 
             $rows = $rows->filter(fn (array $deck): bool => $deck['course_id'] !== null
                 && ($enrolledCourseIds->contains($deck['course_id']) || in_array($deck['subject'] ?? null, $preferredSubjects, true)))->values();
+
+            // A picked subject with no mapped deck must not empty the
+            // overview: courses whose decks carry no subject stay visible
+            // when none of the picked subjects resolve to any course.
+            if ($rows->isEmpty()) {
+                $unfilteredRows = $decks->map(function (StudyDeck $deck) use ($remaining): array {
+                    $deckRemaining = $remaining[$deck->id] ?? ['new' => 0, 'reviews' => 0];
+                    $totalDue = (int) $deck->due_cards_count;
+                    $totalNew = (int) $deck->new_cards_count;
+
+                    return [
+                        'id' => $deck->id,
+                        'title' => $deck->title,
+                        'slug' => $deck->slug,
+                        'due' => min($totalDue, $deckRemaining['reviews']),
+                        'new' => min($totalNew, $deckRemaining['new']),
+                        'total_due' => $totalDue,
+                        'total_new' => $totalNew,
+                        'subject' => $deck->subject,
+                        'lesson_title' => $deck->sourceLesson?->title,
+                        'course_id' => $deck->sourceLesson?->module?->course_id !== null
+                            ? (int) $deck->sourceLesson->module->course_id
+                            : null,
+                        'course_title' => $deck->sourceLesson?->module?->course?->name,
+                    ];
+                })->values();
+
+                $unmappedRows = $unfilteredRows->filter(fn (array $deck): bool => $deck['course_id'] !== null
+                    && ($deck['subject'] ?? null) === null)->values();
+
+                if ($unmappedRows->isNotEmpty()) {
+                    $rows = $unmappedRows;
+                }
+            }
         }
 
         // Only keep decks from courses this student can actually open.

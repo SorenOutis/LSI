@@ -81,6 +81,13 @@ class CourseCatalogService
      * current subject picks differ. Admins and students without saved
      * subjects are unfiltered (they get the full catalog).
      *
+     * A picked subject with no published deck yet must not hide every
+     * visible course: when none of the picked subjects resolve to a course,
+     * the catalog stays unfiltered. The same applies to courses whose decks
+     * carry no subject — with no mapping to match against, a subject pick
+     * cannot hide them, so they stay visible above only when no picks
+     * resolve. Once some picks do resolve, unmapped courses drop out.
+     *
      * @param  Collection<int, int>  $courseIds
      * @return Collection<int, int>
      */
@@ -112,6 +119,14 @@ class CourseCatalogService
             ->filter()
             ->unique()
             ->values();
+
+        // The subject filter only narrows the catalog when at least one
+        // picked subject actually resolves to a course. Otherwise every
+        // course would vanish when the picked subjects have no decks yet,
+        // including unmapped courses that no subject pick can match.
+        if ($matchingIds->isEmpty()) {
+            return $courseIds;
+        }
 
         return $courseIds
             ->filter(fn (int $id): bool => $enrolledIds->contains($id) || $matchingIds->contains($id))
