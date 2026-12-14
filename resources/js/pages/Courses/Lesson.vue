@@ -1680,7 +1680,8 @@ watch(showResult, (val) => {
                                                         v-else-if="
                                                             lessonDeckItem?.deck
                                                         "
-                                                        >Start the check</template
+                                                        >Start the
+                                                        check</template
                                                     >
                                                     <template v-else-if="quiz"
                                                         >Take the quiz</template

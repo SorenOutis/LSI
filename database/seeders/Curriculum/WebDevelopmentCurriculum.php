@@ -92,6 +92,24 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                     'distractors' => ['A URL to a status code', 'A certificate to a private key'],
                     'explanation' => 'DNS translates human-readable names into routable addresses.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the steps in one page load', '1 request → DNS, TCP, TLS, then the response', 'A cached DNS answer saves the first step'],
+                    steps: [
+                        'Resolve the name before you open a socket.',
+                        'Check the HTTP status before the body.',
+                        'Read the cache headers on repeat loads.',
+                        'Follow one request in the network panel.',
+                    ],
+                    pair: [
+                        'avoid' => 'A blank page debugged from the body styles.',
+                        'prefer' => 'The status code and the failing layer checked first.',
+                    ],
+                    tip: 'A 304 response means the cache served the file without downloading it.',
+                    glossary: [
+                        'DNS' => 'The service that maps a name to an address.',
+                        'TLS' => 'The layer that encrypts the connection after TCP.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'semantic-html-and-structure',
@@ -136,6 +154,24 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                     'distractors' => ['Placeholder text only', 'A nearby heading'],
                     'explanation' => 'Labels remain visible and are programmatically associated with the control.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the tabs before you submit', '12 fields with no label → 12 guesses for screen readers', '1 label per field → 0'],
+                    steps: [
+                        'Use one heading level order that matches the outline.',
+                        'Give every control a visible label.',
+                        'Check contrast before you check beauty.',
+                        'Tab through the page with the keyboard only.',
+                    ],
+                    pair: [
+                        'avoid' => 'A placeholder used as the only label.',
+                        'prefer' => 'A label element tied to the control with for.',
+                    ],
+                    tip: 'If the Tab key cannot reach it, a keyboard user cannot use it.',
+                    glossary: [
+                        'Landmark' => 'A region such as nav or main that a reader can jump to.',
+                        'Focus order' => 'The sequence Tab moves through the controls.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'css-cascade-and-layout',
@@ -180,6 +216,24 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                     'distractors' => ['Content only', 'Content and margin'],
                     'explanation' => 'Border-box sizing makes the declared width include padding and border.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the columns before you float anything', '12 columns at 8.33% each → a full row', 'A card 20% wider than planned breaks the row'],
+                    steps: [
+                        'Set border-box globally before you size.',
+                        'Lay out with flex or grid, not floats.',
+                        'Give the flex container a gap, not margins.',
+                        'Test at the smallest width you support.',
+                    ],
+                    pair: [
+                        'avoid' => 'A width of 100% plus padding in content-box.',
+                        'prefer' => 'Border-box so the width includes padding and border.',
+                    ],
+                    tip: 'Most layout surprises trace back to the box sizing value.',
+                    glossary: [
+                        'Cascade' => 'The rules that decide which style wins.',
+                        'Border-box' => 'Sizing where width includes padding and border.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'responsive-and-accessible-design',
@@ -224,6 +278,24 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                     'distractors' => ['The device has no GPU', 'The browser blocks all CSS'],
                     'explanation' => 'It is a user preference that designs should honour for animation and transitions.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the break points before you design', '3 widths: 375 px, 768 px, 1,440 px → 3 layouts to test', '1 fixed desktop layout → broken on phones'],
+                    steps: [
+                        'Design mobile first at 360 px wide.',
+                        'Add a break point when content needs room.',
+                        'Respect the reduced-motion setting.',
+                        'Test touch targets at 44 px or larger.',
+                    ],
+                    pair: [
+                        'avoid' => 'A hover-only menu with no keyboard path.',
+                        'prefer' => 'A menu that works with touch, mouse, and keyboard.',
+                    ],
+                    tip: 'A design that only works at one width works at none for long.',
+                    glossary: [
+                        'Break point' => 'A width where the layout changes on purpose.',
+                        'Reduced motion' => 'A setting that cuts animation for the user.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'javascript-fundamentals',
@@ -268,6 +340,24 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                     'distractors' => ['The timer queue', 'The rendering queue'],
                     'explanation' => 'Promise callbacks are microtasks and run before the next macrotask such as a timer.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the scopes before you share', '5 nested functions → 5 scopes to reason about', '2 modules → 2 clear boundaries'],
+                    steps: [
+                        'Declare with let or const, never a bare name.',
+                        'Split code into one module per concern.',
+                        'Export the function, not the whole file.',
+                        'Import only what the module needs.',
+                    ],
+                    pair: [
+                        'avoid' => 'A var declared inside a block and read outside it.',
+                        'prefer' => 'A let declared where it is used.',
+                    ],
+                    tip: 'A module that must be edited to add one feature is doing three jobs.',
+                    glossary: [
+                        'Scope' => 'The part of the code where a name is visible.',
+                        'Closure' => 'A function that keeps a name from where it was defined.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'dom-events-and-forms',
@@ -312,6 +402,24 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                     'distractors' => ['It prevents events from bubbling to ancestor elements', 'It replaces server-side validation'],
                     'explanation' => 'Delegation exploits bubbling and avoids attaching listeners to every child.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the listeners before you delegate', '1,000 rows with a listener each → 1,000 listeners', '1 listener on the parent → 1'],
+                    steps: [
+                        'Find the shared parent for repeated items.',
+                        'Attach one listener to that parent.',
+                        'Check the event target inside the handler.',
+                        'Validate the form before you submit it.',
+                    ],
+                    pair: [
+                        'avoid' => 'A new listener added on every render.',
+                        'prefer' => 'One delegated listener that survives re-renders.',
+                    ],
+                    tip: 'If the list changes, a delegated listener still works.',
+                    glossary: [
+                        'Delegation' => 'One parent listener handling events from its children.',
+                        'Bubbling' => 'An event moving from the target up its parents.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'async-javascript-and-apis',
@@ -356,6 +464,24 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                     'distractors' => ['The promise always rejects', 'The browser retries automatically'],
                     'explanation' => 'HTTP error statuses are still responses; network failures cause rejection.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the wait before you fetch twice', '1 slow API → a spinner on every page using it', '1 cache → the second page loads at once'],
+                    steps: [
+                        'Check response.ok before you parse the body.',
+                        'Give every request a user-visible state.',
+                        'Abort the request when the component unmounts.',
+                        'Retry only on network failure or 5xx.',
+                    ],
+                    pair: [
+                        'avoid' => 'A .json() call on an error page treated as data.',
+                        'prefer' => 'A status check that rejects before parsing.',
+                    ],
+                    tip: 'Fetch rejects on network failure, not on a 404 status.',
+                    glossary: [
+                        'Promise' => 'An object that will hold a result or an error.',
+                        'Microtask' => 'A queued job that runs before the next timer.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'components-and-state',
@@ -400,6 +526,24 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                     'distractors' => ['They improve CSS specificity', 'They encrypt list data'],
                     'explanation' => 'Keys let the renderer match items correctly when lists change.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the screens before you share state', '1 counter owned by 5 components → 5 copies to keep in sync', '1 store at the top → 1 source of truth'],
+                    steps: [
+                        'Keep state where the fewest components need it.',
+                        'Pass data down and events up.',
+                        'Give list items a stable key.',
+                        'Derive a value instead of storing a copy.',
+                    ],
+                    pair: [
+                        'avoid' => 'A list keyed by its changing index.',
+                        'prefer' => 'A list keyed by a stable id.',
+                    ],
+                    tip: 'If two components show the same number, they should read one store.',
+                    glossary: [
+                        'State' => 'The data a component renders from.',
+                        'Key' => 'A stable identity that lets a renderer match list items.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'web-security',
@@ -444,6 +588,24 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                     'distractors' => ['CORS headers', 'Longer session timeouts'],
                     'explanation' => 'Encoding prevents untrusted data from being interpreted as executable markup.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the inputs before you render', '10 fields rendered raw → 10 chances for script injection', '1 encoder for all output → 0'],
+                    steps: [
+                        'Encode every value for the context it lands in.',
+                        'Bind query parameters instead of joining text.',
+                        'Add a CSP header that limits script sources.',
+                        'Use a token on every state-changing form.',
+                    ],
+                    pair: [
+                        'avoid' => 'User text inserted with innerHTML.',
+                        'prefer' => 'User text set as text content.',
+                    ],
+                    tip: 'Escaping at output covers every context; filtering input alone does not.',
+                    glossary: [
+                        'XSS' => 'Script from untrusted input that runs in a user browser.',
+                        'CSP' => 'A header that restricts where scripts may load from.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'performance-and-core-web-vitals',
@@ -488,6 +650,24 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                     'distractors' => ['Largest Contentful Paint', 'Interaction to Next Paint'],
                     'explanation' => 'CLS quantifies unexpected movement of visible content.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the shift before you ship', '1 late image with no size → the page jumps once', 'Reserved sizes → no jump at all'],
+                    steps: [
+                        'Set width and height on every image.',
+                        'Reserve space for ads and embeds.',
+                        'Load fonts with a fallback that matches.',
+                        'Measure LCP, INP, and CLS on a real device.',
+                    ],
+                    pair: [
+                        'avoid' => 'A hero image sized only by CSS after load.',
+                        'prefer' => 'Width and height attributes that reserve the space.',
+                    ],
+                    tip: 'CLS punishes content that moves after the user starts reading.',
+                    glossary: [
+                        'LCP' => 'The time the largest visible content finishes loading.',
+                        'CLS' => 'A score for unexpected movement of visible content.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'testing-and-debugging',
@@ -532,6 +712,24 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                     'distractors' => ['Pass, proving the code is stable', 'Skip automatically'],
                     'explanation' => 'A regression test must demonstrate the bug before it verifies the fix.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the manual checks before you automate', '20 checks by hand per release → 20 chances to skip one', '20 automated tests → the suite never forgets'],
+                    steps: [
+                        'Write the failing test against the bug first.',
+                        'Fix until the test passes.',
+                        'Run the full suite before you merge.',
+                        'Name the test after the behaviour it proves.',
+                    ],
+                    pair: [
+                        'avoid' => 'A fix verified only by clicking through once.',
+                        'prefer' => 'A regression test that fails without the fix.',
+                    ],
+                    tip: 'A test that passes on the old code proves nothing.',
+                    glossary: [
+                        'Regression test' => 'A test that proves an old bug stays fixed.',
+                        'Coverage' => 'The share of code a test suite runs.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'deployment-and-observability',
@@ -576,6 +774,24 @@ class WebDevelopmentCurriculum extends CourseCurriculum
                     'distractors' => ['To hide the file type', 'To reduce server CPU only'],
                     'explanation' => 'A changed hash produces a new URL, so caches never serve stale content.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the cache size before you fingerprint', '1 MB of assets cached forever → fast repeat loads', '1 stale file → a bug that no reload fixes'],
+                    steps: [
+                        'Fingerprint built files with a content hash.',
+                        'Serve the entry page with no cache.',
+                        'Serve fingerprinted files with a long cache.',
+                        'Log the client errors a release raises.',
+                    ],
+                    pair: [
+                        'avoid' => 'One long cache on the entry page.',
+                        'prefer' => 'No cache on the page, long cache on hashed files.',
+                    ],
+                    tip: 'A changed hash gives a new URL, so the cache never serves stale assets.',
+                    glossary: [
+                        'Fingerprint' => 'A hash in a file name that changes with its content.',
+                        'Cache header' => 'An instruction telling browsers how long to keep a file.',
+                    ],
+                ),
             ),
         ];
     }

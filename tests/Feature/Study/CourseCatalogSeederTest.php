@@ -16,6 +16,17 @@ use App\Study\StudyPracticeService;
 use App\Support\AnswerNormalizer;
 use Database\Seeders\CourseCatalogSeeder;
 use Database\Seeders\Curriculum\AiMachineLearningCurriculum;
+use Database\Seeders\Curriculum\CloudFoundationsCurriculum;
+use Database\Seeders\Curriculum\CybersecurityCurriculum;
+use Database\Seeders\Curriculum\DataStructuresCurriculum;
+use Database\Seeders\Curriculum\DevOpsEngineeringCurriculum;
+use Database\Seeders\Curriculum\GitCollaborationCurriculum;
+use Database\Seeders\Curriculum\ItSupportCurriculum;
+use Database\Seeders\Curriculum\LinuxAdministrationCurriculum;
+use Database\Seeders\Curriculum\NetworkingCurriculum;
+use Database\Seeders\Curriculum\PythonAutomationCurriculum;
+use Database\Seeders\Curriculum\SqlDatabaseCurriculum;
+use Database\Seeders\Curriculum\WebDevelopmentCurriculum;
 use Database\Seeders\DatabaseSeeder;
 
 it('seeds the full catalog with decks, cards, and lesson diagrams and is safe to run twice', function () {
@@ -49,16 +60,31 @@ it('seeds the full catalog with decks, cards, and lesson diagrams and is safe to
         expect($course->total_lessons)->toBe(12);
     }
 
-    foreach ((new AiMachineLearningCurriculum)->topics() as $topic) {
-        expect($topic['content'])
-            ->toContain('<blockquote>')
-            ->toContain('class="lesson-estimate"')
-            ->toContain('class="lesson-steps"')
-            ->toContain('class="lesson-pair"')
-            ->toContain('class="lesson-avoid"')
-            ->toContain('class="lesson-prefer"')
-            ->toContain('callout callout--tip')
-            ->toContain('class="lesson-glossary"');
+    foreach ([
+        AiMachineLearningCurriculum::class,
+        SqlDatabaseCurriculum::class,
+        GitCollaborationCurriculum::class,
+        NetworkingCurriculum::class,
+        CybersecurityCurriculum::class,
+        PythonAutomationCurriculum::class,
+        LinuxAdministrationCurriculum::class,
+        CloudFoundationsCurriculum::class,
+        DevOpsEngineeringCurriculum::class,
+        WebDevelopmentCurriculum::class,
+        DataStructuresCurriculum::class,
+        ItSupportCurriculum::class,
+    ] as $curriculumClass) {
+        foreach ((new $curriculumClass)->topics() as $topic) {
+            expect($topic['content'])
+                ->toContain('<blockquote>')
+                ->toContain('class="lesson-estimate"')
+                ->toContain('class="lesson-steps"')
+                ->toContain('class="lesson-pair"')
+                ->toContain('class="lesson-avoid"')
+                ->toContain('class="lesson-prefer"')
+                ->toContain('callout callout--tip')
+                ->toContain('class="lesson-glossary"');
+        }
     }
 
     $this->actingAs($admin);

@@ -92,6 +92,24 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     'distractors' => ['The operating system kernel', 'Network traffic'],
                     'explanation' => 'Virtual environments give each project its own package set and interpreter path.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the interpreters before you install a package', '3 projects with one global install → 3 conflicting versions', '1 virtual environment per project → 0 conflicts'],
+                    steps: [
+                        'Check the interpreter version the project needs.',
+                        'Create a virtual environment for the project.',
+                        'Pin the packages the code imports.',
+                        'Run the script inside that environment.',
+                    ],
+                    pair: [
+                        'avoid' => 'A package installed into the system interpreter for one script.',
+                        'prefer' => 'A project virtual environment with pinned packages.',
+                    ],
+                    tip: 'If two projects need different versions of one package, you need two environments.',
+                    glossary: [
+                        'Virtual environment' => 'A private folder of packages for one project.',
+                        'Interpreter' => 'The program that reads and runs Python code.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'types-and-variables',
@@ -136,6 +154,24 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     'distractors' => ['The list is copied automatically', 'Python raises an error on mutation and requires an explicit copy first'],
                     'explanation' => 'Assignment binds a reference; it does not copy the list.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the copies before you assign', 'One list assigned to a second name → 1 list, 2 names', 'A shallow copy of 1,000,000 items → 1 new outer list'],
+                    steps: [
+                        'Check the type before you compare or add.',
+                        'Use == for equal values and is for the same object.',
+                        'Copy a list before you change a shared one.',
+                        'Print the type when a value behaves strangely.',
+                    ],
+                    pair: [
+                        'avoid' => 'A list copied with = and then changed.',
+                        'prefer' => 'A list copied with list() or a slice.',
+                    ],
+                    tip: 'A tuple cannot change, which is why it can be a dictionary key.',
+                    glossary: [
+                        'Immutable' => 'A value that cannot change after it is created.',
+                        'Reference' => 'A name that points at one object in memory.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'control-flow-and-iteration',
@@ -180,6 +216,24 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     'distractors' => ['Every time the loop ends', 'Only when the loop is empty'],
                     'explanation' => 'The else clause is skipped when break exits the loop.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the passes over the data before you loop', '1,000,000 items with 3 loops → 3,000,000 passes', 'One loop that does all three jobs → 1,000,000 passes'],
+                    steps: [
+                        'Name the condition that ends the loop.',
+                        'Prefer a for loop when you only need the items.',
+                        'Use enumerate when you also need the position.',
+                        'Check the break path and the loop else path.',
+                    ],
+                    pair: [
+                        'avoid' => 'A while loop with an index that never advances.',
+                        'prefer' => 'A for loop over the items themselves.',
+                    ],
+                    tip: 'A loop else clause runs only when the loop ends without break.',
+                    glossary: [
+                        'Iterable' => 'An object a loop can step through, such as a list.',
+                        'Generator' => 'A function that yields values one at a time.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'functions-and-scope',
@@ -224,6 +278,24 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     'distractors' => ['Global, local, built-in, enclosing', 'Built-in, global, local, enclosing'],
                     'explanation' => 'Python searches local, then enclosing, then global, then built-in scopes.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the call depth before you nest', '1,000 recursive calls → close to the default limit', '100,000 calls → raise the limit or use a loop'],
+                    steps: [
+                        'Give each parameter a clear name and type.',
+                        'Use a default only for a value that never changes per call.',
+                        'Return early instead of nesting conditions.',
+                        'Keep the function at one job.',
+                    ],
+                    pair: [
+                        'avoid' => 'A mutable default argument such as an empty list.',
+                        'prefer' => 'A default of None and a new list inside the function.',
+                    ],
+                    tip: 'A mutable default is created once and shared by every call.',
+                    glossary: [
+                        'Scope' => 'The part of the code where a name can be read.',
+                        'Closure' => 'A function that keeps a name from where it was defined.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'collections-and-comprehensions',
@@ -268,6 +340,24 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     'distractors' => ['A list', 'A tuple'],
                     'explanation' => 'Sets provide average constant-time membership checks and enforce uniqueness.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the items before you build a list', '1,000,000 items in a list → about 8 MB of pointers', 'A generator holds one item at a time'],
+                    steps: [
+                        'Choose the collection from the lookup you need.',
+                        'Use a set for membership and uniqueness.',
+                        'Use a dict for a key to value map.',
+                        'Keep a comprehension to one readable line.',
+                    ],
+                    pair: [
+                        'avoid' => 'A list scanned to remove duplicates in a loop.',
+                        'prefer' => 'A set, then a list only when the order matters.',
+                    ],
+                    tip: 'Membership in a list is a scan; membership in a set is close to constant.',
+                    glossary: [
+                        'Comprehension' => 'A short expression that builds a collection in one line.',
+                        'Dictionary' => 'A mapping from keys to values with fast lookup.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'errors-files-and-context',
@@ -312,6 +402,24 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     'distractors' => ['Always, before finally', 'Only when an exception is caught'],
                     'explanation' => 'The else clause executes only when the try block succeeds.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the file size before you read it whole', 'A 5 GB log read at once → 5 GB in memory', 'Reading line by line → one line at a time'],
+                    steps: [
+                        'Open the file with a with statement.',
+                        'Choose text or binary mode on purpose.',
+                        'Read large files line by line.',
+                        'Catch the error you can handle, not every error.',
+                    ],
+                    pair: [
+                        'avoid' => 'A bare except that hides every failure.',
+                        'prefer' => 'An except clause for the error you plan to handle.',
+                    ],
+                    tip: 'A with statement closes the file even when the code raises.',
+                    glossary: [
+                        'Context manager' => 'An object that sets up and cleans up around a with block.',
+                        'JSON' => 'A text format for nested keys, lists, and values.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'modules-and-packages',
@@ -356,6 +464,24 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     'distractors' => ['Modules from being cached', 'Circular imports entirely'],
                     'explanation' => 'The guard ensures code runs only when the file is executed as a script.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the imports before you package', '50 modules in one folder → a flat layout that is hard to trace', 'One package per feature → clear ownership'],
+                    steps: [
+                        'Put related modules in one package.',
+                        'Import the module, not everything inside it.',
+                        'Pin versions in a lock file.',
+                        'Check for unused dependencies before release.',
+                    ],
+                    pair: [
+                        'avoid' => 'A wildcard import that hides where a name came from.',
+                        'prefer' => 'A named import that shows the source module.',
+                    ],
+                    tip: 'The __main__ guard keeps a module safe to import from a test.',
+                    glossary: [
+                        'Package' => 'A folder of modules that Python can import.',
+                        'Lock file' => 'A record of the exact installed versions.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'objects-dataclasses-and-protocols',
@@ -400,6 +526,24 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     'distractors' => ['Compatibility based only on inheritance', 'A way to compile Python to machine code'],
                     'explanation' => 'Protocols let callers depend on behaviour rather than a specific base class.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the fields before you write a class', 'One record with 12 fields and no defaults → 12 arguments per call', 'Dataclasses generate the setup for you'],
+                    steps: [
+                        'Write a dataclass for data that only holds values.',
+                        'Use a Protocol when callers only need behaviour.',
+                        'Keep state private unless a caller needs it.',
+                        'Rely on the dataclass repr so logs read well.',
+                    ],
+                    pair: [
+                        'avoid' => 'A base class used only to share one helper method.',
+                        'prefer' => 'A Protocol or a plain function for shared behaviour.',
+                    ],
+                    tip: 'A dataclass gives equality and a readable repr with no extra code.',
+                    glossary: [
+                        'Dataclass' => 'A class that generates common methods from its fields.',
+                        'Protocol' => 'A named set of methods a type must provide.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'http-apis-and-json',
@@ -444,6 +588,24 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     'distractors' => ['400 Bad Request', '401 Unauthorized'],
                     'explanation' => '503 is transient; 400 and 401 indicate caller or credential problems that retries will not fix.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the request cost before you retry', '1,000 requests with no timeout → 1,000 waits', 'A 10-second timeout caps each wait'],
+                    steps: [
+                        'Set a timeout on every request.',
+                        'Retry only on transient status codes.',
+                        'Read the status code before the JSON body.',
+                        'Log the URL and the status for each failure.',
+                    ],
+                    pair: [
+                        'avoid' => 'A retry loop that repeats a 401 error.',
+                        'prefer' => 'Retries only on 429 and 5xx responses.',
+                    ],
+                    tip: 'A 5xx may succeed on retry; a 400 or 401 will not.',
+                    glossary: [
+                        'Timeout' => 'The limit on how long a request may wait.',
+                        'Backoff' => 'Waiting longer between each repeated attempt.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'testing-and-quality',
@@ -488,6 +650,24 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     'distractors' => ['For every internal function', 'To replace assertions'],
                     'explanation' => 'Mocks isolate nondeterministic or slow dependencies without coupling tests to internal structure.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the suite time before you add mocks', '100 tests at 50 ms → 5 seconds', '100 tests that call the network → minutes and flaky'],
+                    steps: [
+                        'Test the behaviour, not the private calls.',
+                        'Use a fixture for shared setup.',
+                        'Mock the slow or random dependency.',
+                        'Run the suite on every change.',
+                    ],
+                    pair: [
+                        'avoid' => 'A test that asserts the order of internal calls.',
+                        'prefer' => 'A test that asserts the returned result.',
+                    ],
+                    tip: 'A mock that mirrors the real response keeps the test honest.',
+                    glossary: [
+                        'Fixture' => 'Setup data or objects that a test uses.',
+                        'Mock' => 'A stand-in for a dependency the test does not need.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'automating-files-and-os',
@@ -532,6 +712,24 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     'distractors' => ['It disables exit codes', 'It runs a shell command string without a timeout or argument escaping'],
                     'explanation' => 'Passing an argument list avoids shell interpretation of untrusted values.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the files before you loop', '10,000 files renamed one by one → 10,000 operations', 'A dry run shows every change before it happens'],
+                    steps: [
+                        'List the files and the exact change.',
+                        'Run the script on a copy first.',
+                        'Pass arguments as a list, not a shell string.',
+                        'Schedule the job with a lock against overlap.',
+                    ],
+                    pair: [
+                        'avoid' => 'A shell command built from a user-supplied file name.',
+                        'prefer' => 'A subprocess call with an argument list.',
+                    ],
+                    tip: 'A dry run that prints the plan costs one minute and saves the folder.',
+                    glossary: [
+                        'Dry run' => 'A run that reports what would change without changing it.',
+                        'Idempotent' => 'A job that gives the same result when run twice.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'packaging-cli-and-observability',
@@ -576,6 +774,24 @@ class PythonAutomationCurriculum extends CourseCurriculum
                     'distractors' => ['To improve runtime speed', 'To generate type hints for the packaged modules'],
                     'explanation' => 'A clean install verifies the package is self-contained and correctly declared.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the install size before you publish', 'One package with 20 dependencies → 20 installs for every user', 'A clean install in a fresh environment shows the truth'],
+                    steps: [
+                        'Give the package a name that matches its import.',
+                        'Write a console entry point for the main command.',
+                        'Install it in a clean environment before release.',
+                        'Log one line per run with the outcome.',
+                    ],
+                    pair: [
+                        'avoid' => 'A package that only works on the author machine.',
+                        'prefer' => 'A package installed from scratch in a clean environment.',
+                    ],
+                    tip: 'If the command cannot explain a failure in one line, the log is too quiet.',
+                    glossary: [
+                        'Entry point' => 'The command a package registers when it is installed.',
+                        'Clean install' => 'An install into an empty environment.',
+                    ],
+                ),
             ),
         ];
     }

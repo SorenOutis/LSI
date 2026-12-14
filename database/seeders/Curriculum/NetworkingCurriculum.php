@@ -92,6 +92,24 @@ class NetworkingCurriculum extends CourseCurriculum
                     'distractors' => ['Switch', 'Hub'],
                     'explanation' => 'Routers make forwarding decisions based on IP networks and routing tables.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the links before you draw the topology', '50 devices in a star → 50 links and 1 switch', 'The same 50 devices in a full mesh → 1,225 links'],
+                    steps: [
+                        'List the devices and where they sit.',
+                        'Choose a topology from the failure cost.',
+                        'Pick the medium for the distance and speed.',
+                        'Find the single point of failure in the design.',
+                    ],
+                    pair: [
+                        'avoid' => 'One uplink shared by every device on a floor.',
+                        'prefer' => 'Two uplinks from the access switch to the core.',
+                    ],
+                    tip: 'A star topology fails one device at a time; a ring fault can split the network.',
+                    glossary: [
+                        'Topology' => 'The shape of the links between network devices.',
+                        'Uplink' => 'The link that connects a smaller network to a larger one.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'osi-model-and-tcp-ip-suite',
@@ -136,6 +154,24 @@ class NetworkingCurriculum extends CourseCurriculum
                     'distractors' => ['Data link layer (Layer 2)', 'Transport layer (Layer 4)'],
                     'explanation' => 'Routers forward packets based on IP network information at Layer 3.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the headers on one packet', 'One request → 5 headers, about 60 bytes before the data', 'Each layer adds its own header'],
+                    steps: [
+                        'Name the layer that owns the problem.',
+                        'Follow one packet down the stack and back.',
+                        'Match each device to the layer it works at.',
+                        'Use the layer names in every ticket.',
+                    ],
+                    pair: [
+                        'avoid' => 'A router described as a Layer 2 device.',
+                        'prefer' => 'A router named as a Layer 3 device.',
+                    ],
+                    tip: 'If a ping works and a browser fails, the problem is above Layer 3.',
+                    glossary: [
+                        'Encapsulation' => 'One layer wrapping the data of the layer above it.',
+                        'Layer 3' => 'The network layer, where IP addresses are used.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'ethernet-switching-and-arp',
@@ -180,6 +216,24 @@ class NetworkingCurriculum extends CourseCurriculum
                     'distractors' => ['Drops it immediately', 'Sends it to the default gateway'],
                     'explanation' => 'The switch floods unknown destinations to find the host, then learns its location.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the broadcast domain before you grow it', '1 switch with 48 ports → 48 hosts in one domain', '4 switches trunked → the same domain unless you add VLANs'],
+                    steps: [
+                        'Read the MAC table before you capture traffic.',
+                        'Check the ARP cache for the target address.',
+                        'Watch the first frame flood, then the learned path.',
+                        'Confirm the VLAN on both ends of the trunk.',
+                    ],
+                    pair: [
+                        'avoid' => 'A static ARP entry added to hide a problem.',
+                        'prefer' => 'A check of the MAC table and the ARP cache first.',
+                    ],
+                    tip: 'An unknown destination floods once; a wrong ARP entry keeps sending to the wrong port.',
+                    glossary: [
+                        'ARP' => 'The protocol that maps an IP address to a MAC address.',
+                        'Broadcast domain' => 'The set of devices that receive a broadcast frame.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'ipv4-addressing-and-subnetting',
@@ -224,6 +278,24 @@ class NetworkingCurriculum extends CourseCurriculum
                     'distractors' => ['32', '14'],
                     'explanation' => 'A /27 has 32 addresses; subtract the network and broadcast addresses to get 30 usable hosts.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the addresses before you subnet', 'A /24 → 256 addresses and 254 usable hosts', 'A /27 → 32 addresses and 30 usable hosts'],
+                    steps: [
+                        'Write the address and the prefix in binary.',
+                        'Find the network and broadcast addresses.',
+                        'Count the usable hosts between them.',
+                        'Check the gateway sits inside the same subnet.',
+                    ],
+                    pair: [
+                        'avoid' => 'A host address reused by two devices on one subnet.',
+                        'prefer' => 'One documented range per subnet with a fixed gateway.',
+                    ],
+                    tip: 'The network and broadcast addresses are never host addresses.',
+                    glossary: [
+                        'CIDR' => 'An address plus a prefix length, such as 10.0.0.0/24.',
+                        'Subnet mask' => 'The bits that separate the network part from the host part.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'ipv6-and-dual-stack',
@@ -268,6 +340,24 @@ class NetworkingCurriculum extends CourseCurriculum
                     'distractors' => ['2001:db8::1', '::1'],
                     'explanation' => 'Link-local IPv6 addresses live in fe80::/10 and are not routed off the local link.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the addresses in one /64', 'One /64 → 18,446,744,073,709,551,616 addresses', 'A /48 site can hold 65,536 such subnets'],
+                    steps: [
+                        'Check whether the host has a link-local address.',
+                        'Read the prefix the router advertises.',
+                        'Keep both stacks while you migrate.',
+                        'Choose DHCPv6 or SLAAC by policy, not by accident.',
+                    ],
+                    pair: [
+                        'avoid' => 'IPv6 addresses written from memory without a test.',
+                        'prefer' => 'An address checked with a ping6 or a socket tool.',
+                    ],
+                    tip: 'A link-local address in fe80::/10 never leaves its own link.',
+                    glossary: [
+                        'SLAAC' => 'A host building its own address from a router advertisement.',
+                        'Dual stack' => 'Running IPv4 and IPv6 on the same interface.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'routing-fundamentals',
@@ -312,6 +402,24 @@ class NetworkingCurriculum extends CourseCurriculum
                     'distractors' => ['10.0.0.0/16', 'The route with the higher metric'],
                     'explanation' => 'Longest-prefix match is evaluated before metric or administrative distance.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the routes before you add one', '10,000 routes in a table → the longest prefix wins', 'One default route covers the rest'],
+                    steps: [
+                        'Read the routing table before you change it.',
+                        'Compare the prefix length, then the metric.',
+                        'Add a static route only for a fixed destination.',
+                        'Check the return path on both ends.',
+                    ],
+                    pair: [
+                        'avoid' => 'A route added on one side only.',
+                        'prefer' => 'A route pair checked in both directions.',
+                    ],
+                    tip: 'A packet can leave and never return; always check the reverse path.',
+                    glossary: [
+                        'Longest-prefix match' => 'The route with the most specific network wins.',
+                        'Default route' => 'The route used when no other route matches.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'vlans-and-inter-vlan-routing',
@@ -356,6 +464,24 @@ class NetworkingCurriculum extends CourseCurriculum
                     'distractors' => ['A MAC address rewrite', 'An IP address'],
                     'explanation' => 'The tag identifies which VLAN the frame belongs to on a trunk.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the broadcast domains before you tag', '48 ports split into 4 VLANs → 4 broadcast domains', 'One trunk carries all 4 tags on one link'],
+                    steps: [
+                        'List the VLANs and their subnets.',
+                        'Configure each access port with one VLAN.',
+                        'Allow only the needed VLANs on the trunk.',
+                        'Route between VLANs at one controlled point.',
+                    ],
+                    pair: [
+                        'avoid' => 'Every VLAN allowed on every trunk by default.',
+                        'prefer' => 'Only the VLANs that must cross the trunk allowed.',
+                    ],
+                    tip: 'If a host cannot reach its gateway, check the access VLAN before anything else.',
+                    glossary: [
+                        'Trunk' => 'A link that carries frames for more than one VLAN.',
+                        'Access port' => 'A switch port that carries one VLAN to one device.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'tcp-udp-and-ports',
@@ -400,6 +526,24 @@ class NetworkingCurriculum extends CourseCurriculum
                     'distractors' => ['UDP', 'ICMP'],
                     'explanation' => 'TCP uses sequence numbers, acknowledgements, and retransmission to provide a reliable ordered stream.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the handshake cost before you tune', 'One TCP connection → 3 packets before the first byte', 'A reused connection saves those 3 packets each time'],
+                    steps: [
+                        'Name the ports and the direction of the flow.',
+                        'Check whether the protocol promises delivery.',
+                        'Read the socket state before you restart a service.',
+                        'Test with a tool that shows the handshake.',
+                    ],
+                    pair: [
+                        'avoid' => 'A file transfer over UDP without its own checks.',
+                        'prefer' => 'TCP for data that must arrive whole and in order.',
+                    ],
+                    tip: 'A connection refused means the host answered; a timeout means it did not.',
+                    glossary: [
+                        'Socket' => 'An address and port pair that identifies one connection end.',
+                        'Handshake' => 'The exchange that opens a TCP connection.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'dns-dhcp-nat-and-http',
@@ -444,6 +588,24 @@ class NetworkingCurriculum extends CourseCurriculum
                     'distractors' => ['A', 'CNAME'],
                     'explanation' => 'A records map to IPv4; AAAA records map to IPv6.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the lookups before you blame the network', 'One page load → 1 DNS lookup, often more for subdomains', 'A cached answer saves the round trip'],
+                    steps: [
+                        'Resolve the name with dig before the browser.',
+                        'Check the lease the client holds from DHCP.',
+                        'Confirm the NAT rule and the return traffic.',
+                        'Read the status code before the body.',
+                    ],
+                    pair: [
+                        'avoid' => 'A DNS change reasoned about without a TTL check.',
+                        'prefer' => 'A reduced TTL planned before the change.',
+                    ],
+                    tip: 'If dig answers and the browser does not, look at the client cache first.',
+                    glossary: [
+                        'TTL' => 'The time a DNS answer may be cached.',
+                        'NAT' => 'Rewriting addresses so private hosts can reach the internet.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'wireless-networking',
@@ -488,6 +650,24 @@ class NetworkingCurriculum extends CourseCurriculum
                     'distractors' => ['WEP', 'WPA2-Enterprise'],
                     'explanation' => 'WPA3-Personal uses SAE, which resists offline dictionary attacks on the handshake.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the channel use before you add an access point', 'One 80 MHz channel in 5 GHz → most of the band in one cell', '20 MHz channels → more cells, less overlap'],
+                    steps: [
+                        'Survey the channels already in use.',
+                        'Set the channel width from the client density.',
+                        'Use WPA3 or WPA2-Enterprise where you can.',
+                        'Place the access point where the signal must reach.',
+                    ],
+                    pair: [
+                        'avoid' => 'Every access point on the same channel at full power.',
+                        'prefer' => 'Non-overlapping channels with power set to the cell size.',
+                    ],
+                    tip: 'A weak signal is often a channel plan problem, not a radio fault.',
+                    glossary: [
+                        'SSID' => 'The name a wireless client sees and joins.',
+                        'Roaming' => 'A client moving between access points without losing the session.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'firewalls-vpns-and-zero-trust',
@@ -532,6 +712,24 @@ class NetworkingCurriculum extends CourseCurriculum
                     'distractors' => ['Trust everything inside the corporate firewall', 'Replace all firewalls with VPNs'],
                     'explanation' => 'Zero trust removes implicit trust based on network location and verifies each request.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the rules before you open a port', '500 rules checked per packet → the first match wins', 'One any-any rule at the top hides all the rest'],
+                    steps: [
+                        'Write the flow you need in one direction.',
+                        'Add the narrowest rule that allows it.',
+                        'Log the rule and review its hits.',
+                        'Remove the rule when the need ends.',
+                    ],
+                    pair: [
+                        'avoid' => 'A rule that opens a whole subnet to the internet.',
+                        'prefer' => 'A rule that opens one host and one port.',
+                    ],
+                    tip: 'A new rule at the bottom of a long list can sit behind a deny for years.',
+                    glossary: [
+                        'Least privilege' => 'Granting only the access the task needs.',
+                        'Segmentation' => 'Splitting a network so one breach cannot reach every host.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'network-troubleshooting-tools',
@@ -576,6 +774,24 @@ class NetworkingCurriculum extends CourseCurriculum
                     'distractors' => ['ping', 'nslookup'],
                     'explanation' => 'Traceroute increments TTL to reveal each forwarding hop.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the layer before you open a tool', 'One ping round trip → milliseconds on a LAN', 'A traceroute shows each hop on the path'],
+                    steps: [
+                        'Write the symptom and what changed last.',
+                        'Test the nearest layer first.',
+                        'Compare a working host with the failing one.',
+                        'Record the finding in the ticket.',
+                    ],
+                    pair: [
+                        'avoid' => 'Several settings changed at once to fix one fault.',
+                        'prefer' => 'One change at a time, checked against the symptom.',
+                    ],
+                    tip: 'Start at the host and move outward; each step should remove one idea.',
+                    glossary: [
+                        'Round-trip time' => 'The time a packet needs to reach a host and return.',
+                        'Hop' => 'One router on the path between two hosts.',
+                    ],
+                ),
             ),
         ];
     }

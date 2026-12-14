@@ -49,8 +49,10 @@ describe('course lesson completion summary', () => {
         expect(lesson).not.toContain('cards to unlock');
         expect(lesson).not.toContain(':aria-describedby');
         expect(lesson).toContain('Review cards');
+        const normalized = lesson.replace(/\s+/g, ' ');
+
         expect(lesson).toContain('data-testid="lesson-reading-continuation"');
-        expect(lesson).toContain('>Start the check</template');
+        expect(normalized).toContain('>Start the check</template');
         expect(lesson).toContain('Take Test');
     });
 

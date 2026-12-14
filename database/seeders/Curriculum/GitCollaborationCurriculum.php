@@ -86,6 +86,24 @@ class GitCollaborationCurriculum extends CourseCurriculum
                     'distractors' => ['A diff against the previous commit', 'A copy of the working directory'],
                     'explanation' => 'Commits reference a complete tree snapshot; diffs are calculated when needed.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the objects before you commit', 'A 1 MB file changed 100 times → 100 snapshots in history', 'Only the changed content is stored again'],
+                    steps: [
+                        'Look at the commit graph before you act.',
+                        'Read a commit as a full snapshot of the tree.',
+                        'Remember that branches are labels on commits.',
+                        'Check where HEAD points before you move it.',
+                    ],
+                    pair: [
+                        'avoid' => 'A branch treated as a folder of files.',
+                        'prefer' => 'A branch read as a movable label on one commit.',
+                    ],
+                    tip: 'git log --graph shows the shape of history faster than any explanation.',
+                    glossary: [
+                        'Commit' => 'A saved snapshot plus its parents and message.',
+                        'HEAD' => 'The pointer to the commit you are working on.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'staging-and-atomic-commits',
@@ -130,6 +148,24 @@ class GitCollaborationCurriculum extends CourseCurriculum
                     'distractors' => ['git add .', 'git commit -a'],
                     'explanation' => 'The patch mode lets you choose hunks one at a time.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Split the work before you stage', '12 changed files in one commit → one review that hides intent', '3 focused commits → 3 clear reviews'],
+                    steps: [
+                        'Read the diff before you stage anything.',
+                        'Stage whole files or single hunks with --patch.',
+                        'Write the message for the why, not the what.',
+                        'Commit one logical change at a time.',
+                    ],
+                    pair: [
+                        'avoid' => 'One commit that mixes a rename, a fix, and a feature.',
+                        'prefer' => 'One commit per logical change with its own message.',
+                    ],
+                    tip: 'If you cannot name the commit in one sentence, split it.',
+                    glossary: [
+                        'Index' => 'The staged snapshot that the next commit will record.',
+                        'Hunk' => 'One block of changed lines inside a diff.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'history-inspection-and-recovery',
@@ -174,6 +210,24 @@ class GitCollaborationCurriculum extends CourseCurriculum
                     'distractors' => ['git status', 'git stash list'],
                     'explanation' => 'The reflog records where branches and HEAD have pointed locally.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate what you can recover', 'One reflog entry per HEAD move, kept 90 days by default', 'A lost commit stays reachable until the reflog expires'],
+                    steps: [
+                        'Read git log --oneline --graph first.',
+                        'Search the reflog for the commit hash.',
+                        'Show the lost commit before you restore it.',
+                        'Create a branch at the commit to keep it.',
+                    ],
+                    pair: [
+                        'avoid' => 'A reset to an old commit with no branch on the work.',
+                        'prefer' => 'A branch created at the commit you want to keep.',
+                    ],
+                    tip: 'The reflog is local; a fresh clone has its own short history of moves.',
+                    glossary: [
+                        'Reflog' => 'A local log of where HEAD and branches have pointed.',
+                        'Detached HEAD' => 'A state where HEAD points at a commit, not a branch.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'branching-fundamentals',
@@ -218,6 +272,24 @@ class GitCollaborationCurriculum extends CourseCurriculum
                     'distractors' => ['Git refuses the commit', 'The commit is automatically merged into main'],
                     'explanation' => 'HEAD points directly at a commit, so a new branch or tag is needed to preserve easy access.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the branches you must keep', '20 open branches reviewed each week → 20 risk points', 'A branch merged in a day avoids most conflicts'],
+                    steps: [
+                        'Branch from the commit you will merge into.',
+                        'Give the branch a name that states the change.',
+                        'Track the upstream branch when you push.',
+                        'Delete the branch after the merge.',
+                    ],
+                    pair: [
+                        'avoid' => 'Work done directly on main with no branch.',
+                        'prefer' => 'A short-lived branch merged back the same day.',
+                    ],
+                    tip: 'A branch name that reads like a sentence saves the reviewer time.',
+                    glossary: [
+                        'Tracking branch' => 'A local branch linked to one branch on a remote.',
+                        'Fast-forward' => 'A merge that only moves the branch label forward.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'merging-strategies',
@@ -262,6 +334,24 @@ class GitCollaborationCurriculum extends CourseCurriculum
                     'distractors' => ['The merge is aborted on conflict', 'All branch commits are squashed into one automatically'],
                     'explanation' => 'The flag forces a merge commit to preserve the branch integration point.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the commits before you merge', '40 commits on a branch → one merge commit or a linear replay', 'A three-way merge needs the common ancestor'],
+                    steps: [
+                        'Fetch and read the target branch first.',
+                        'Choose fast-forward, merge commit, or squash by policy.',
+                        'Resolve conflicts in the merge commit, never by force.',
+                        'Run the tests on the merged result.',
+                    ],
+                    pair: [
+                        'avoid' => 'A squash that loses the reason for each commit.',
+                        'prefer' => 'A merge commit that keeps the branch history readable.',
+                    ],
+                    tip: 'Squash a noisy branch; keep the merge commit when the steps matter.',
+                    glossary: [
+                        'Merge commit' => 'A commit with two parents that joins two histories.',
+                        'Squash' => 'Combining a branch into one commit before merging.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'resolving-merge-conflicts',
@@ -306,6 +396,24 @@ class GitCollaborationCurriculum extends CourseCurriculum
                     'distractors' => ['Deletes the source branch', 'Commits the conflict markers'],
                     'explanation' => 'It stops the merge and tries to return the working tree to its prior state.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the conflict hunks before you start', 'One conflict per overlapping change → often fewer than 5', 'A full branch replay can conflict many times'],
+                    steps: [
+                        'Read both sides of each conflict hunk.',
+                        'Keep the intended behaviour, not one side by habit.',
+                        'Remove every conflict marker before you continue.',
+                        'Run the tests after the merge ends.',
+                    ],
+                    pair: [
+                        'avoid' => 'Both sides pasted together until the file compiles.',
+                        'prefer' => 'One clear result that keeps the behaviour both sides wanted.',
+                    ],
+                    tip: 'When in doubt, open the version from each branch side by side.',
+                    glossary: [
+                        'Conflict' => 'Two changes to the same lines that Git cannot combine.',
+                        'Marker' => 'The <<<<<<<, =======, and >>>>>>> lines left in the file.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'rebasing-and-cherry-picking',
@@ -350,6 +458,24 @@ class GitCollaborationCurriculum extends CourseCurriculum
                     'distractors' => ['It deletes the remote branch', 'It squashes every commit automatically'],
                     'explanation' => 'Rebasing replaces commits with new hashes, creating divergent history for collaborators.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the commits to replay', '30 commits replayed onto main → 30 new hashes', 'Each replay can conflict on its own'],
+                    steps: [
+                        'Rebase only a branch nobody else has pulled.',
+                        'Fetch the base branch before you start.',
+                        'Fix each conflict as the replay stops.',
+                        'Run the tests after the replay ends.',
+                    ],
+                    pair: [
+                        'avoid' => 'A rebase of a branch that other people already pull.',
+                        'prefer' => 'A rebase of your local branch before you push it.',
+                    ],
+                    tip: 'Cherry-pick copies one commit; rebase replays a whole range.',
+                    glossary: [
+                        'Rebase' => 'Replaying commits onto a new base commit.',
+                        'Cherry-pick' => 'Copying one commit onto the current branch.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'undoing-changes-safely',
@@ -394,6 +520,24 @@ class GitCollaborationCurriculum extends CourseCurriculum
                     'distractors' => ['git reset --hard', 'git commit --amend'],
                     'explanation' => 'Revert creates a new commit that reverses the change, preserving shared history.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Choose the tool by whether the commit is shared', 'A pushed commit reverted → one new commit', 'A local commit reset → the reflog keeps the old one'],
+                    steps: [
+                        'Decide whether the commit reached other people.',
+                        'Use restore for a file in the working tree.',
+                        'Use revert for a commit that is already shared.',
+                        'Use reset only on local work you can afford to drop.',
+                    ],
+                    pair: [
+                        'avoid' => 'A hard reset on a branch other people use.',
+                        'prefer' => 'A revert commit that keeps the shared history.',
+                    ],
+                    tip: 'Stash is for a quick pause, not for keeping work for a week.',
+                    glossary: [
+                        'Revert' => 'A new commit that reverses an earlier change.',
+                        'Stash' => 'Saved changes set aside from the working tree.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'remotes-forks-and-upstreams',
@@ -438,6 +582,24 @@ class GitCollaborationCurriculum extends CourseCurriculum
                     'distractors' => ['git pull', 'git merge'],
                     'explanation' => 'Fetch downloads objects and updates remote-tracking branches but does not integrate them.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the remotes before you push', '1 fork plus 1 upstream → 2 remotes to keep straight', 'Each fetch updates remote-tracking branches only'],
+                    steps: [
+                        'List the remotes and their URLs first.',
+                        'Fetch before you compare local and remote.',
+                        'Push to the remote that owns the branch.',
+                        'Set the upstream once and reuse it.',
+                    ],
+                    pair: [
+                        'avoid' => 'A force push to a shared branch.',
+                        'prefer' => 'A force-with-lease push on your own branch.',
+                    ],
+                    tip: 'Fetch shows you what changed without touching your work.',
+                    glossary: [
+                        'Remote-tracking branch' => 'A local copy of where a remote branch was last seen.',
+                        'Upstream' => 'The remote branch your local branch pushes to and pulls from.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'pull-requests-and-code-review',
@@ -482,6 +644,24 @@ class GitCollaborationCurriculum extends CourseCurriculum
                     'distractors' => ['Large pull requests with many unrelated changes', 'Approving without reading to keep velocity'],
                     'explanation' => 'Focused diffs and clear intent let reviewers reason carefully and give useful feedback.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Size the change before you open it', '400 changed lines → a review that gets careful reading', '1,200 changed lines → comments on style, not design'],
+                    steps: [
+                        'Keep the pull request under about 400 lines.',
+                        'Write what changed and why in the description.',
+                        'Ask for the review you need, not for approval.',
+                        'Answer each comment or mark it resolved.',
+                    ],
+                    pair: [
+                        'avoid' => 'A pull request that mixes a refactor and a fix.',
+                        'prefer' => 'A small pull request with one purpose.',
+                    ],
+                    tip: 'A protected branch that requires one review stops most accidental merges.',
+                    glossary: [
+                        'Protected branch' => 'A branch whose rules block direct pushes and force pushes.',
+                        'Review' => 'A read of a proposed change before it merges.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'branching-models-and-releases',
@@ -526,6 +706,24 @@ class GitCollaborationCurriculum extends CourseCurriculum
                     'distractors' => ['A new backward-compatible feature', 'A bug fix with no API change'],
                     'explanation' => 'MAJOR signals that consumers must adapt to a breaking change.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the changes since the last tag', '12 commits with 1 breaking change → major version', 'Only fixes since the tag → patch version'],
+                    steps: [
+                        'Group the changes since the last release.',
+                        'Decide major, minor, or patch from the changes.',
+                        'Tag the release commit with the version.',
+                        'Write the notes for the people who upgrade.',
+                    ],
+                    pair: [
+                        'avoid' => 'A version number raised without a changelog.',
+                        'prefer' => 'A tag, notes, and a version that match the changes.',
+                    ],
+                    tip: 'A breaking change always raises the major number, even if the code is small.',
+                    glossary: [
+                        'Semantic versioning' => 'A major.minor.patch version where each part has a fixed meaning.',
+                        'Tag' => 'A fixed label on one commit, often a release.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'repository-hygiene-and-git-hooks',
@@ -570,6 +768,24 @@ class GitCollaborationCurriculum extends CourseCurriculum
                     'distractors' => ['They cannot read staged files', 'They only run on a central server at push time'],
                     'explanation' => 'Local hooks are optional and uninstallable, so CI enforcement is required.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count what must never reach the remote', 'One committed secret → one credential to rotate', 'One 200 MB file → permanent repository weight'],
+                    steps: [
+                        'List the files that must stay out of Git.',
+                        'Add ignore rules before the first commit.',
+                        'Scan the staged diff for secrets.',
+                        'Move large files to storage, not history.',
+                    ],
+                    pair: [
+                        'avoid' => 'A local hook as the only check against secrets.',
+                        'prefer' => 'A local hook plus a CI check that blocks the merge.',
+                    ],
+                    tip: 'A secret pushed once counts as leaked, even if you delete it next commit.',
+                    glossary: [
+                        'Ignore rule' => 'A pattern that tells Git not to track a path.',
+                        'Hook' => 'A script Git runs at a fixed point, such as before a commit.',
+                    ],
+                ),
             ),
         ];
     }

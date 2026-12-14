@@ -197,13 +197,11 @@ const enhanceContentBlocks = (): void => {
             }
         });
 
-        pair.querySelectorAll<HTMLElement>('.lesson-prefer').forEach(
-            (cell) => {
-                if (!cell.hasAttribute('data-label')) {
-                    cell.setAttribute('data-label', 'Prefer');
-                }
-            },
-        );
+        pair.querySelectorAll<HTMLElement>('.lesson-prefer').forEach((cell) => {
+            if (!cell.hasAttribute('data-label')) {
+                cell.setAttribute('data-label', 'Prefer');
+            }
+        });
     });
 };
 

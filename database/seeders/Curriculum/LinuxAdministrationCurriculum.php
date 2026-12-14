@@ -92,6 +92,24 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                     'distractors' => ['GRUB', 'The kernel'],
                     'explanation' => 'systemd is the init system that starts and supervises services after the kernel hands off.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the layers before you debug', 'One failing service → kernel, init, and app to check', 'One reboot restarts all three together'],
+                    steps: [
+                        'Name the layer where the fault appears.',
+                        'Check the kernel log with dmesg first.',
+                        'Check the init system for the unit state.',
+                        'Check the application log last.',
+                    ],
+                    pair: [
+                        'avoid' => 'A distribution chosen by desktop look alone.',
+                        'prefer' => 'A distribution with the support and update model the team can run.',
+                    ],
+                    tip: 'A distribution is the kernel, the package manager, and the defaults together.',
+                    glossary: [
+                        'Kernel' => 'The core that talks to hardware and schedules processes.',
+                        'Distribution' => 'A kernel plus the packages and defaults around it.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'shell-and-command-line',
@@ -136,6 +154,24 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                     'distractors' => ['Redirects stdout to a file', 'Duplicates a file descriptor to the terminal only'],
                     'explanation' => 'The sequence sends stderr to the current stdout destination.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the pipes before you parse', '1,000,000 lines through 4 commands → 4 processes', 'One awk pass → 1 process'],
+                    steps: [
+                        'Read the manual page before the flags.',
+                        'Quote every path that contains a space.',
+                        'Chain small commands with a pipe.',
+                        'Test the command on one file first.',
+                    ],
+                    pair: [
+                        'avoid' => 'A destructive command pasted without reading it.',
+                        'prefer' => 'A dry run with ls or echo before the real command.',
+                    ],
+                    tip: 'A pipe sends standard output; 2>&1 sends the errors into it too.',
+                    glossary: [
+                        'Pipe' => 'The link that sends one command output into the next.',
+                        'Standard error' => 'The separate stream for error messages.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'filesystem-and-permissions',
@@ -180,6 +216,24 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                     'distractors' => ['Owner read/write, group read/write, others read', 'Everyone read and write'],
                     'explanation' => '6 is read/write, 4 is read, and 0 is no access.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the modes before you chmod', '755 → owner writes, everyone reads and enters', '777 → everyone writes; avoid'],
+                    steps: [
+                        'Read the path and the owner before you change them.',
+                        'Set the mode from who needs what.',
+                        'Prefer a group over world permissions.',
+                        'Check a link target before you delete it.',
+                    ],
+                    pair: [
+                        'avoid' => 'A recursive chmod 777 to fix one file.',
+                        'prefer' => 'The narrowest mode that lets the service read its files.',
+                    ],
+                    tip: 'The sticky bit on /tmp stops users deleting each other files.',
+                    glossary: [
+                        'Mode' => 'The read, write, and execute bits for owner, group, and others.',
+                        'Hard link' => 'A second name for the same file content.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'processes-and-jobs',
@@ -224,6 +278,24 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                     'distractors' => ['SIGTERM', 'SIGHUP'],
                     'explanation' => 'SIGKILL is enforced by the kernel and cannot be handled by the process.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the processes before you kill', 'One service with 20 workers → 20 processes to stop', 'SIGTERM lets each one finish'],
+                    steps: [
+                        'Find the process id and its parent.',
+                        'Send SIGTERM before SIGKILL.',
+                        'Check the exit status after the wait.',
+                        'Keep the job in the foreground while you test.',
+                    ],
+                    pair: [
+                        'avoid' => 'A kill -9 as the first response to a stuck process.',
+                        'prefer' => 'SIGTERM, a short wait, then SIGKILL.',
+                    ],
+                    tip: 'SIGKILL cannot be caught, so the process cannot clean up.',
+                    glossary: [
+                        'Signal' => 'A short message the kernel sends to a process.',
+                        'Zombie' => 'A finished process whose parent has not read its status.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'users-groups-and-sudo',
@@ -268,6 +340,24 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                     'distractors' => ['/etc/passwd', '/etc/group'],
                     'explanation' => 'Shadow restricts password hashes to root, unlike world-readable passwd.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the sudo rules before you grant', '50 users with full sudo → 50 ways to become root', '5 named commands → a much smaller surface'],
+                    steps: [
+                        'Create a named account for each person.',
+                        'Grant the smallest sudo command set.',
+                        'Use a group for shared access.',
+                        'Remove the account the day the person leaves.',
+                    ],
+                    pair: [
+                        'avoid' => 'A shared root login for a team.',
+                        'prefer' => 'Named accounts with sudo rules per role.',
+                    ],
+                    tip: 'A sudo rule that names the command also names the arguments it allows.',
+                    glossary: [
+                        'sudo' => 'A command that runs one action with another user rights.',
+                        'PAM' => 'The framework that checks how a user may log in.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'packages-and-updates',
@@ -312,6 +402,24 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                     'distractors' => ['apt upgrade', 'apt install'],
                     'explanation' => 'apt update refreshes metadata; apt upgrade installs available updates.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the pending updates before you patch', '200 packages with 12 security fixes → 12 to apply now', 'A kernel update may need a restart'],
+                    steps: [
+                        'Refresh the package index first.',
+                        'Read the security list before the full upgrade.',
+                        'Apply the security updates first.',
+                        'Restart the services that use the updated libraries.',
+                    ],
+                    pair: [
+                        'avoid' => 'A full upgrade on a production host at peak load.',
+                        'prefer' => 'Security updates in a change window with a rollback plan.',
+                    ],
+                    tip: 'A library update needs a service restart before the fix is live.',
+                    glossary: [
+                        'Repository' => 'A source of packages the system can install from.',
+                        'Dependency' => 'A package another package needs to run.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'systemd-and-services',
@@ -356,6 +464,24 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                     'distractors' => ['Starts the unit immediately', 'Reloads the unit file only, with no restart'],
                     'explanation' => 'Enablement configures boot-time activation; start activates the unit now.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the units before you enable', 'One service with 3 timers → 4 units to check', 'A failed unit → one line in journalctl'],
+                    steps: [
+                        'Read the unit status and the last log lines.',
+                        'Enable the unit for boot and start it now.',
+                        'Check the timer schedule before you rely on it.',
+                        'Read the journal for the same time window.',
+                    ],
+                    pair: [
+                        'avoid' => 'A service started by hand and never enabled.',
+                        'prefer' => 'A unit enabled at boot with a restart policy.',
+                    ],
+                    tip: 'Enable changes boot; start changes the current state.',
+                    glossary: [
+                        'Unit' => 'A file that describes one service, timer, or mount.',
+                        'Journal' => 'The systemd log of services and kernel messages.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'networking-and-ssh',
@@ -400,6 +526,24 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                     'distractors' => ['ip addr', 'dig'],
                     'explanation' => 'ss lists sockets; -l shows listeners, -n numeric ports, -t TCP, and -p processes.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the listeners before you debug', 'One host with 15 open ports → 15 ways in', 'An allow list of 2 ports → 2'],
+                    steps: [
+                        'List the listening sockets with ss.',
+                        'Check the DNS answer before the connection.',
+                        'Read the SSH authentication log.',
+                        'Keep keys per person and disable password login.',
+                    ],
+                    pair: [
+                        'avoid' => 'Password login open to the internet on port 22.',
+                        'prefer' => 'Key-only login from named addresses.',
+                    ],
+                    tip: 'ss -tlnp shows the port, the listener, and the process in one line.',
+                    glossary: [
+                        'Listening socket' => 'A port a program waits on for connections.',
+                        'Public key' => 'The key half that proves a client without sending a secret.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'storage-and-filesystems',
@@ -444,6 +588,24 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                     'distractors' => ['Replace DNS resolution', 'Compress network traffic between data centres'],
                     'explanation' => 'LVM abstracts physical storage into volume groups and resizable logical volumes.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the free space before you grow a volume', '100 GB used of 120 GB → 20 GB free', 'LVM adds space without a remount'],
+                    steps: [
+                        'Read the current space with df and du.',
+                        'Find what is using the space first.',
+                        'Extend the logical volume, then the filesystem.',
+                        'Mount the result and check the fstab entry.',
+                    ],
+                    pair: [
+                        'avoid' => 'A volume grown but the filesystem left small.',
+                        'prefer' => 'Volume and filesystem grown together.',
+                    ],
+                    tip: 'A full disk can stop a service before the app reports any error.',
+                    glossary: [
+                        'LVM' => 'A layer that pools disks into resizable volumes.',
+                        'Mount' => 'Attaching a filesystem to a folder path.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'scripting-and-cron',
@@ -488,6 +650,24 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                     'distractors' => ['Enable debugging output', 'Ignore all errors'],
                     'explanation' => 'set -e stops execution on an unhandled non-zero command status.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the run time before you schedule', 'A 70-minute job on a 60-minute timer → overlap', 'A lock file stops the second run'],
+                    steps: [
+                        'Write the script with set -e and quoted variables.',
+                        'Test it by hand as the same user with the same path.',
+                        'Add a lock against overlapping runs.',
+                        'Send the output to a log file.',
+                    ],
+                    pair: [
+                        'avoid' => 'A cron job with a relative path that works only by hand.',
+                        'prefer' => 'A cron job with absolute paths and a log file.',
+                    ],
+                    tip: 'A cron job runs with a small environment; set the PATH yourself.',
+                    glossary: [
+                        'Cron' => 'The scheduler that runs a command on a fixed time pattern.',
+                        'Exit status' => 'The number a command returns to show success or failure.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'performance-and-troubleshooting',
@@ -532,6 +712,24 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                     'distractors' => ['df', 'dig'],
                     'explanation' => 'strace attaches to a process and reports system calls and signals.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Measure before you change anything', 'One slow request → CPU, memory, disk, and network to check', 'One top snapshot shows which one'],
+                    steps: [
+                        'Reproduce the slow case first.',
+                        'Measure CPU, memory, disk, and network.',
+                        'Find the heaviest process and its system calls.',
+                        'Change one setting and measure again.',
+                    ],
+                    pair: [
+                        'avoid' => 'A performance fix chosen from a hunch.',
+                        'prefer' => 'A fix chosen from a measurement you can repeat.',
+                    ],
+                    tip: 'A load average near the CPU count means the run queue is full.',
+                    glossary: [
+                        'Load average' => 'The average number of runnable and waiting processes.',
+                        'strace' => 'A tool that shows the system calls one process makes.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'hardening-and-backups',
@@ -576,6 +774,24 @@ class LinuxAdministrationCurriculum extends CourseCurriculum
                     'distractors' => ['Password complexity only', 'Network address translation'],
                     'explanation' => 'SELinux confines processes according to policy beyond traditional Unix permissions.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the exposed services before you harden', '1 host with 20 open ports → 20 surfaces to review', '5 required ports → 5 to defend'],
+                    steps: [
+                        'Remove the services you do not need.',
+                        'Restrict the ones that must stay.',
+                        'Turn on the audit and keep the log off the host.',
+                        'Restore a backup into a test host.',
+                    ],
+                    pair: [
+                        'avoid' => 'A hardening checklist applied with no test.',
+                        'prefer' => 'One change per service, tested and logged.',
+                    ],
+                    tip: 'A backup that has never been restored is not yet a backup.',
+                    glossary: [
+                        'Hardening' => 'Removing or restricting what an attacker can use.',
+                        'SELinux' => 'A policy layer that limits what a process may touch.',
+                    ],
+                ),
             ),
         ];
     }

@@ -92,6 +92,24 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                     'distractors' => ['The cloud provider alone', 'Neither party'],
                     'explanation' => 'Providers secure infrastructure; customers remain accountable for their data and access choices.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the layers before you pick a model', 'One virtual machine → you patch the OS and the app', 'One managed service → the provider patches the OS'],
+                    steps: [
+                        'List the services you need and who runs each.',
+                        'Choose IaaS, PaaS, or SaaS per workload.',
+                        'Write who patches, secures, and backs up each layer.',
+                        'Check the contract for the parts you keep.',
+                    ],
+                    pair: [
+                        'avoid' => 'A shared responsibility list kept only in a slide.',
+                        'prefer' => 'A written responsibility table per service.',
+                    ],
+                    tip: 'The provider secures the cloud; you still secure what you put in it.',
+                    glossary: [
+                        'Shared responsibility' => 'The split of security duties between provider and customer.',
+                        'IaaS' => 'Raw compute, storage, and network that you manage.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'compute-and-containers',
@@ -136,6 +154,24 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                     'distractors' => ['Dedicated virtual machines', 'Bare-metal servers'],
                     'explanation' => 'Functions are event-driven and consume resources only while executing.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the idle cost before you choose', 'One always-on server → 730 billed hours a month', 'One serverless function → billed per request and run time'],
+                    steps: [
+                        'Describe the traffic shape of the workload.',
+                        'Choose a server, a container, or a function.',
+                        'Set the scaling limits before you deploy.',
+                        'Measure the idle time in the first week.',
+                    ],
+                    pair: [
+                        'avoid' => 'A server sized for the yearly peak and idle all year.',
+                        'prefer' => 'A small baseline that scales with the load.',
+                    ],
+                    tip: 'A serverless function that runs all day costs more than a small server.',
+                    glossary: [
+                        'Serverless' => 'Running code on demand without managing a server.',
+                        'Autoscaling' => 'Adding or removing capacity as the load changes.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'storage-and-databases',
@@ -180,6 +216,24 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                     'distractors' => ['Block storage', 'A local instance disk'],
                     'explanation' => 'Object storage is durable, HTTP-accessible, and scales without attaching disks.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the stored volume before you choose', '1 TB in object storage → cheap per GB and durable', '1 TB on a block disk → attached to one host'],
+                    steps: [
+                        'Classify the data as files, disks, or rows.',
+                        'Choose object, block, or a managed database.',
+                        'Set the backup and retention policy.',
+                        'Check the access pattern against the price.',
+                    ],
+                    pair: [
+                        'avoid' => 'A database on one unmanaged disk with no backup.',
+                        'prefer' => 'A managed database with automated backups.',
+                    ],
+                    tip: 'Object storage is for files, not for a live database file.',
+                    glossary: [
+                        'Object storage' => 'Files stored by key over HTTP, without a mounted disk.',
+                        'Block storage' => 'A disk attached to one host and formatted with a filesystem.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'virtual-networking',
@@ -224,6 +278,24 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                     'distractors' => ['An internet gateway attached directly', 'A security group'],
                     'explanation' => 'A NAT gateway allows outbound access while preventing inbound connections.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the subnets before you design', '1 network with 3 subnets → public, private app, private data', 'Each subnet needs its own range and route table'],
+                    steps: [
+                        'Write the address range for the whole network.',
+                        'Split the range into public and private subnets.',
+                        'Route outbound traffic through one gateway.',
+                        'Open only the ports each tier needs.',
+                    ],
+                    pair: [
+                        'avoid' => 'A database subnet with a route to the internet.',
+                        'prefer' => 'A private subnet with no inbound route.',
+                    ],
+                    tip: 'A route table decides reachability; a security group decides the port.',
+                    glossary: [
+                        'VPC' => 'A private network range that you define in the cloud.',
+                        'NAT gateway' => 'A service that lets private hosts reach out with no inbound access.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'identity-and-access',
@@ -268,6 +340,24 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                     'distractors' => ['Store a permanent access key in the image', 'Use the root account'],
                     'explanation' => 'Roles provide temporary, scoped credentials without embedding secrets.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the roles before you grant', '200 users with admin roles → 200 ways to change everything', '3 reviewed roles → 3 clear boundaries'],
+                    steps: [
+                        'Start each role with no permissions.',
+                        'Add only what the job needs.',
+                        'Use temporary credentials, not stored keys.',
+                        'Review the role assignment each quarter.',
+                    ],
+                    pair: [
+                        'avoid' => 'A long-lived access key stored in a config file.',
+                        'prefer' => 'A role that issues temporary credentials.',
+                    ],
+                    tip: 'A role that assumes another role can be traced; a shared key cannot.',
+                    glossary: [
+                        'Role' => 'A set of permissions that a trusted identity can assume.',
+                        'Federation' => 'Trusting another identity provider to sign users in.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'elasticity-and-load-balancing',
@@ -312,6 +402,24 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                     'distractors' => ['A layer 4 network load balancer', 'A NAT gateway'],
                     'explanation' => 'Layer 7 inspects HTTP and can route by host, path, or header.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the peak before you set a limit', '10x the daily load for 30 minutes → plan for that minute', 'A slow scale-out adds minutes to the recovery'],
+                    steps: [
+                        'Measure the daily and peak request rate.',
+                        'Set the minimum and maximum instance count.',
+                        'Add a load balancer health check.',
+                        'Test one instance failure under load.',
+                    ],
+                    pair: [
+                        'avoid' => 'A maximum instance count with no budget alert.',
+                        'prefer' => 'A tested scaling limit with a cost alert.',
+                    ],
+                    tip: 'Scaling out helps only if the app keeps no session on one instance.',
+                    glossary: [
+                        'Load balancer' => 'A service that spreads requests across instances.',
+                        'Health check' => 'A repeated test that removes an unhealthy instance.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'cloud-infrastructure-as-code',
@@ -356,6 +464,24 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                     'distractors' => ['Applies changes immediately', 'Deletes all managed resources'],
                     'explanation' => 'Plan computes a diff for review; apply executes it.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the resources before you import', '50 resources in one state file → 50 items per change', 'Smaller stacks → a smaller blast radius'],
+                    steps: [
+                        'Write the plan in code, not in the console.',
+                        'Review the plan before every apply.',
+                        'Keep the state in a locked remote backend.',
+                        'Test the change in a non-production account.',
+                    ],
+                    pair: [
+                        'avoid' => 'Resources changed by hand after the code was applied.',
+                        'prefer' => 'Every change made through code and reviewed as a plan.',
+                    ],
+                    tip: 'A plan that shows no change is the best evidence the code is true.',
+                    glossary: [
+                        'State' => 'The record of what the code has already created.',
+                        'Plan' => 'A preview of the changes before they are applied.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'monitoring-and-observability',
@@ -400,6 +526,24 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                     'distractors' => ['A single metric', 'A static dashboard'],
                     'explanation' => 'Traces stitch spans from different services into one request timeline.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the log volume before you collect everything', '1,000 requests a second → millions of log lines a day', 'A 10% sample keeps the trend and cuts the cost'],
+                    steps: [
+                        'List the signals that answer a real question.',
+                        'Collect metrics first, then logs and traces.',
+                        'Alert on the symptom the user feels.',
+                        'Give every alert an owner and a runbook.',
+                    ],
+                    pair: [
+                        'avoid' => 'An alert on every error line in the log.',
+                        'prefer' => 'An alert on the error rate that breaks the service level.',
+                    ],
+                    tip: 'A trace shows where one request spent its time; a metric shows how often.',
+                    glossary: [
+                        'SLI' => 'A measured value, such as the share of successful requests.',
+                        'Trace' => 'The recorded path of one request across services.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'resilience-and-disaster-recovery',
@@ -444,6 +588,24 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                     'distractors' => ['The maximum acceptable downtime', 'The number of availability zones'],
                     'explanation' => 'Recovery point objective defines how much data loss is tolerable.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the recovery time before you promise it', 'A 4-hour restore target → tested restores on a schedule', 'A cross-region copy adds cost and cuts the loss'],
+                    steps: [
+                        'Write the recovery time and recovery point targets.',
+                        'Copy the data to a second region.',
+                        'Test a restore, not only a backup.',
+                        'Record how long the test really took.',
+                    ],
+                    pair: [
+                        'avoid' => 'A backup in one region with no restore test.',
+                        'prefer' => 'A cross-region copy with a timed restore test.',
+                    ],
+                    tip: 'A recovery target is a promise; only a restore test proves it.',
+                    glossary: [
+                        'RTO' => 'The longest time a service may stay down.',
+                        'RPO' => 'The most data the business can afford to lose.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'cost-management',
@@ -488,6 +650,24 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                     'distractors' => ['Reserved instances for steady databases', 'On-demand dedicated hosts'],
                     'explanation' => 'Spot is discounted but can be reclaimed, so it fits fault-tolerant, checkpointed jobs.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the idle resources before you optimize', 'One unused instance → 730 billed hours a month', 'A reserved plan on steady load → a large discount'],
+                    steps: [
+                        'Tag every resource with an owner and a purpose.',
+                        'Find idle and oversized resources.',
+                        'Commit only the steady baseline.',
+                        'Alert on a budget that is nearly spent.',
+                    ],
+                    pair: [
+                        'avoid' => 'A commitment bought before the usage pattern is known.',
+                        'prefer' => 'A commitment on the load that never drops.',
+                    ],
+                    tip: 'A resource with no owner tag is usually the one that costs the most.',
+                    glossary: [
+                        'Tag' => 'A key and value attached to a resource for tracking.',
+                        'Commitment' => 'A promise to use a service for a period in exchange for a lower price.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'migration-and-well-architected',
@@ -532,6 +712,24 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                     'distractors' => ['A single migrated application', 'A pricing discount on migrated workloads for one year'],
                     'explanation' => 'A landing zone standardises the environment before workloads are deployed.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the move before you start', '500 servers to migrate → one plan per wave', 'One wave at a time limits the risk'],
+                    steps: [
+                        'Inventory the workloads and their dependencies.',
+                        'Group them into small migration waves.',
+                        'Move one wave and check it for a week.',
+                        'Keep a rollback path for every wave.',
+                    ],
+                    pair: [
+                        'avoid' => 'A one-weekend migration of every workload.',
+                        'prefer' => 'Small waves with a tested rollback.',
+                    ],
+                    tip: 'Dependencies you did not list are the usual cause of a failed wave.',
+                    glossary: [
+                        'Landing zone' => 'A prepared account and network that new workloads can use.',
+                        'Wave' => 'A group of workloads moved together.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'governance-and-compliance',
@@ -576,6 +774,24 @@ class CloudFoundationsCurriculum extends CourseCurriculum
                     'distractors' => ['Encrypting data only', 'Deleting all backups and encryption keys after use'],
                     'explanation' => 'Residency constrains where data is stored and processed, including replicas and backups.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the rules that apply before you build', '1 workload under 4 rule sets → 4 sets of evidence', 'Policy as code checks all 4 on every change'],
+                    steps: [
+                        'List the data classes and the rules for each.',
+                        'Write the rules as policy in code.',
+                        'Check every deployment against the policy.',
+                        'Keep the evidence where an auditor can read it.',
+                    ],
+                    pair: [
+                        'avoid' => 'A spreadsheet as the only record of compliance.',
+                        'prefer' => 'Policy checks that block a non-compliant change.',
+                    ],
+                    tip: 'A policy check that runs before deployment costs less than a finding after it.',
+                    glossary: [
+                        'Residency' => 'The rule that data must stay in a named country or region.',
+                        'Policy as code' => 'Rules written and tested like software.',
+                    ],
+                ),
             ),
         ];
     }

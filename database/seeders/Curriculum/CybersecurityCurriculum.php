@@ -92,6 +92,24 @@ class CybersecurityCurriculum extends CourseCurriculum
                     'distractors' => ['Confidentiality', 'Availability'],
                     'explanation' => 'Integrity protects data from unauthorized modification.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the assets before you pick a control', '1,000 accounts with 40 admins → 40 paths to full access', 'Least privilege shrinks both numbers'],
+                    steps: [
+                        'List the assets and their value.',
+                        'Name the threat each control stops.',
+                        'Give each account the least access it needs.',
+                        'Verify every request instead of trusting the network.',
+                    ],
+                    pair: [
+                        'avoid' => 'A flat network where every host trusts every other.',
+                        'prefer' => 'A policy that checks each request against identity.',
+                    ],
+                    tip: 'Integrity is the principle most often forgotten when a backup is untested.',
+                    glossary: [
+                        'CIA triad' => 'Confidentiality, integrity, and availability.',
+                        'Zero trust' => 'A model that checks each request and grants no trust from location.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'threat-actors-and-malware',
@@ -136,6 +154,24 @@ class CybersecurityCurriculum extends CourseCurriculum
                     'distractors' => ['Trojan', 'Rootkit'],
                     'explanation' => 'Worms spread automatically by exploiting network-reachable services.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the reach of one compromised account', 'One leaked user credential → the access of that account', 'One leaked admin credential → the whole environment'],
+                    steps: [
+                        'Name the actor and what they want.',
+                        'Map the path from the entry point to the asset.',
+                        'Check which control breaks each step.',
+                        'Record the detection you would expect to fire.',
+                    ],
+                    pair: [
+                        'avoid' => 'A threat model that stops at the perimeter.',
+                        'prefer' => 'A model that follows data and identity across every layer.',
+                    ],
+                    tip: 'A worm spreads without a user; a trojan needs someone to run it.',
+                    glossary: [
+                        'Attack vector' => 'The path an attacker uses to reach a target.',
+                        'Worm' => 'Malware that spreads by itself across reachable services.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'social-engineering-defense',
@@ -180,6 +216,24 @@ class CybersecurityCurriculum extends CourseCurriculum
                     'distractors' => ['Longer password complexity rules', 'Annual awareness slides'],
                     'explanation' => 'Phishing-resistant factors cannot be relayed by a fake login page to complete authentication.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the people who can approve a payment', '50 staff in one mail domain → 50 targets for one campaign', 'Two approvals per payment → two people to trick'],
+                    steps: [
+                        'Train people to check the sender address.',
+                        'Require a second channel for money or secrets.',
+                        'Report every suspicious message, even when unsure.',
+                        'Test with a harmless campaign and review the clicks.',
+                    ],
+                    pair: [
+                        'avoid' => 'A payment approved from one email reply.',
+                        'prefer' => 'A payment approved by a second channel and a named person.',
+                    ],
+                    tip: 'Urgency is the main tool of a phishing message; slow the request down.',
+                    glossary: [
+                        'Phishing' => 'A message that pretends to be trusted to steal access or data.',
+                        'MFA' => 'A second factor that a stolen password cannot replace.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'applied-cryptography-and-pki',
@@ -224,6 +278,24 @@ class CybersecurityCurriculum extends CourseCurriculum
                     'distractors' => ['AES-256', 'SHA-256'],
                     'explanation' => 'Password storage requires a slow, salted password-hashing function such as Argon2id or bcrypt.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the keys before you design', 'One key per service → 1 key to rotate, not 1 shared key', 'A 90-day schedule → 4 rotations a year'],
+                    steps: [
+                        'Choose symmetric or asymmetric by the use.',
+                        'Store keys outside the code and the image.',
+                        'Rotate on a fixed schedule and after a leak.',
+                        'Check the certificate chain and its expiry.',
+                    ],
+                    pair: [
+                        'avoid' => 'A password hashed with a fast general-purpose hash.',
+                        'prefer' => 'A slow, salted password hash such as Argon2id or bcrypt.',
+                    ],
+                    tip: 'Encryption hides data; a hash only proves it has not changed.',
+                    glossary: [
+                        'Asymmetric key' => 'A key pair where one key encrypts and the other decrypts.',
+                        'PKI' => 'The certificates and authorities that bind a key to an identity.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'identity-and-access-management',
@@ -268,6 +340,24 @@ class CybersecurityCurriculum extends CourseCurriculum
                     'distractors' => ['Database encryption', 'Network segmentation'],
                     'explanation' => 'OpenID Connect standardises authentication on top of OAuth2 authorization.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the accounts before you review', '1,000 accounts with 60 dormant → 60 unused ways in', 'One shared admin account → no attribution'],
+                    steps: [
+                        'Give each person a named account.',
+                        'Grant roles, not individual permissions.',
+                        'Review access on a fixed cycle.',
+                        'Remove access the same day a person leaves.',
+                    ],
+                    pair: [
+                        'avoid' => 'One shared admin login used by the whole team.',
+                        'prefer' => 'A named admin account per person with a reviewed role.',
+                    ],
+                    tip: 'The joiner, mover, and leaver steps fail most often at the leaver.',
+                    glossary: [
+                        'Least privilege' => 'Granting only the access the task needs.',
+                        'SSO' => 'One login that grants access to many applications.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'network-security-and-segmentation',
@@ -312,6 +402,24 @@ class CybersecurityCurriculum extends CourseCurriculum
                     'distractors' => ['Increasing internet bandwidth', 'Replacing authentication'],
                     'explanation' => 'Segmentation constrains which systems can talk to each other, reducing blast radius.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the reachable hosts before you segment', 'One subnet with 500 hosts → 500 reachable from one breach', '5 segments → one fifth of that reach'],
+                    steps: [
+                        'Draw the flows each system needs.',
+                        'Deny by default and allow each flow.',
+                        'Log the traffic at the segment edge.',
+                        'Test from one segment to another.',
+                    ],
+                    pair: [
+                        'avoid' => 'A rule that trusts every host inside the network.',
+                        'prefer' => 'A rule that allows one host and one port.',
+                    ],
+                    tip: 'Segmentation limits the blast radius; it does not stop the first breach.',
+                    glossary: [
+                        'IDS' => 'A system that watches traffic and reports suspicious patterns.',
+                        'Blast radius' => 'Everything an attacker can reach after one compromise.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'owasp-top-ten-web-security',
@@ -356,6 +464,24 @@ class CybersecurityCurriculum extends CourseCurriculum
                     'distractors' => ['Cross-site scripting (XSS)', 'SQL injection'],
                     'explanation' => 'SSRF abuses server-side requests to reach internal services the attacker cannot access directly.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the inputs before you test', '10 public forms → at least 10 injection points', 'One unfiltered input can reach the database'],
+                    steps: [
+                        'List every input the application accepts.',
+                        'Encode output for the context that renders it.',
+                        'Bind query parameters instead of joining text.',
+                        'Test each input with a harmless payload.',
+                    ],
+                    pair: [
+                        'avoid' => 'Input filtered by a blocklist of known bad strings.',
+                        'prefer' => 'Output encoded and queries parameterised.',
+                    ],
+                    tip: 'Encode on output; filtering input alone misses many attack forms.',
+                    glossary: [
+                        'XSS' => 'Script from untrusted input that runs in another user browser.',
+                        'CSRF' => 'A request a browser sends with the user existing session.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'vulnerability-management',
@@ -400,6 +526,24 @@ class CybersecurityCurriculum extends CourseCurriculum
                     'distractors' => ['CVSS base score', 'CVE ID'],
                     'explanation' => 'EPSS predicts exploitation probability; CVSS describes severity.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the findings before you patch', '10,000 hosts with 500 findings → 500 fixes to triage', 'A CVSS 9 finding on an internal host may wait'],
+                    steps: [
+                        'Scan on a fixed schedule and after every release.',
+                        'Rank findings by severity and exposure.',
+                        'Patch the exposed and critical items first.',
+                        'Confirm the fix with a rescan.',
+                    ],
+                    pair: [
+                        'avoid' => 'A patch plan sorted by CVSS score alone.',
+                        'prefer' => 'A plan sorted by reachability and business impact.',
+                    ],
+                    tip: 'A severity score says how bad a flaw is, not how likely someone will use it.',
+                    glossary: [
+                        'CVSS' => 'A score for the severity of a vulnerability.',
+                        'Exposure' => 'How easily an attacker can reach the affected system.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'security-operations-and-siem',
@@ -444,6 +588,24 @@ class CybersecurityCurriculum extends CourseCurriculum
                     'distractors' => ['A patch management database', 'A firewall rule set for perimeter filtering'],
                     'explanation' => 'ATT&CK maps adversary behaviour and is used to assess detection coverage.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the log volume before you collect', '1,000 hosts at 500 MB a day → 500 GB a day', 'A 30-day retention → 15 TB to store'],
+                    steps: [
+                        'List the events that must be detected.',
+                        'Collect logs from every layer into one place.',
+                        'Write one rule per behaviour and test it.',
+                        'Review the alerts every week for noise.',
+                    ],
+                    pair: [
+                        'avoid' => 'A SIEM filled with every log and no tuned rule.',
+                        'prefer' => 'A small set of tested detections with known owners.',
+                    ],
+                    tip: 'An alert nobody actions is noise; give every rule an owner.',
+                    glossary: [
+                        'SIEM' => 'A system that collects logs and matches them to rules.',
+                        'Detection rule' => 'A condition that raises an alert when a pattern appears.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'incident-response-lifecycle',
@@ -488,6 +650,24 @@ class CybersecurityCurriculum extends CourseCurriculum
                     'distractors' => ['Rebuild every server immediately', 'Delete encrypted files to stop the spread'],
                     'explanation' => 'Containment limits damage while preserving the evidence needed to understand scope and recover safely.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Estimate the containment time before an incident', '1 hour to contain → a small blast radius', '1 day to contain → a much larger one'],
+                    steps: [
+                        'Write the plan and the call tree before you need them.',
+                        'Contain first and preserve the evidence.',
+                        'Remove the cause and rebuild from a known state.',
+                        'Write the review while the facts are fresh.',
+                    ],
+                    pair: [
+                        'avoid' => 'Erasing the machine before the evidence is copied.',
+                        'prefer' => 'Evidence copied, then the host rebuilt.',
+                    ],
+                    tip: 'Containment without evidence makes the review a guess.',
+                    glossary: [
+                        'Containment' => 'Stopping the spread while keeping the system for review.',
+                        'Playbook' => 'A written set of steps for one incident type.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'governance-risk-and-privacy',
@@ -532,6 +712,24 @@ class CybersecurityCurriculum extends CourseCurriculum
                     'distractors' => ['Encrypting all data with one shared key', 'Deleting all logs after 24 hours regardless of audit needs'],
                     'explanation' => 'Data minimisation limits collection and retention to what the purpose requires.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the records before you store them', '1,000,000 customer records → 1,000,000 reasons to protect them', 'A 30-day retention cuts the stored set'],
+                    steps: [
+                        'Name the purpose for each field you collect.',
+                        'Keep the data only as long as the purpose needs.',
+                        'Record who approves each access.',
+                        'Map each control to the rule it satisfies.',
+                    ],
+                    pair: [
+                        'avoid' => 'A full customer export kept for convenience.',
+                        'prefer' => 'The smallest data set that serves the purpose.',
+                    ],
+                    tip: 'Data you never collected cannot leak.',
+                    glossary: [
+                        'Data minimisation' => 'Collecting and keeping only what the purpose needs.',
+                        'Retention' => 'How long a record is kept before it is deleted.',
+                    ],
+                ),
             ),
             $this->topic(
                 slug: 'business-continuity-and-ethics',
@@ -576,6 +774,24 @@ class CybersecurityCurriculum extends CourseCurriculum
                     'distractors' => ['Three servers, two clouds, one password', 'Three daily backups kept for two weeks'],
                     'explanation' => 'The rule reduces the chance that one failure or attack destroys every copy.',
                 ],
+                extraHtml: $this->contentBlocks(
+                    estimate: ['Count the copies before you trust a backup', '3 copies on 2 media with 1 off site → the 3-2-1 rule', '1 copy → 1 failure away from data loss'],
+                    steps: [
+                        'Take backups on a fixed schedule.',
+                        'Keep one copy off site and one offline.',
+                        'Restore a sample on a fixed cycle.',
+                        'Test the plan with the people who run it.',
+                    ],
+                    pair: [
+                        'avoid' => 'Backups kept on the same disk as the live data.',
+                        'prefer' => 'One offline copy that ransomware cannot encrypt.',
+                    ],
+                    tip: 'An untested restore is a plan, not a control.',
+                    glossary: [
+                        'Business continuity' => 'Keeping the critical service running during a disruption.',
+                        '3-2-1 rule' => 'Three copies, two media types, one off site.',
+                    ],
+                ),
             ),
         ];
     }
