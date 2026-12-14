@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { Check, Clock, GraduationCap, Target } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
+import { Check, Clock, GraduationCap, Target, X } from 'lucide-vue-next';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import HoldToConfirmButton from '@/components/study/HoldToConfirmButton.vue';
 import { store as studySetupStore } from '@/routes/study/setup';
 
@@ -29,15 +29,18 @@ const props = withDefaults(
         open: boolean;
         subjects?: string[];
         prefs?: SetupPrefs | null;
+        cancelable?: boolean;
     }>(),
     {
         subjects: () => [],
         prefs: null,
+        cancelable: false,
     },
 );
 
 const emit = defineEmits<{
-    finish: [];
+    finish: [payload: { dailyMinutes: number }];
+    close: [];
 }>();
 
 const GOAL_OPTIONS = [
@@ -202,7 +205,7 @@ const finish = (): void => {
         preserveScroll: true,
         onSuccess: () => {
             submitting.value = false;
-            emit('finish');
+            emit('finish', { dailyMinutes: dailyMinutes.value });
         },
         onError: () => {
             submitting.value = false;
@@ -210,12 +213,40 @@ const finish = (): void => {
         },
     });
 };
+
+const close = (): void => {
+    if (!props.cancelable || submitting.value) {
+        return;
+    }
+
+    emit('close');
+};
+
+const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape' && props.open && props.cancelable) {
+        event.preventDefault();
+        close();
+    }
+};
+
+onMounted(() => {
+    window.addEventListener('keydown', onKeyDown);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', onKeyDown);
+});
 </script>
 
 <template>
     <div
         v-if="open"
-        class="fixed inset-0 z-[140] flex items-center justify-center bg-background/95 p-3 backdrop-blur-sm sm:p-6"
+        class="fixed inset-0 z-[140] flex items-center justify-center p-3 sm:p-6"
+        :class="
+            cancelable
+                ? 'bg-background/95 backdrop-blur-sm'
+                : 'bg-[#F7F6F3] dark:bg-zinc-950'
+        "
         role="dialog"
         aria-modal="true"
         aria-labelledby="study-setup-title"
@@ -235,6 +266,17 @@ const finish = (): void => {
                 >
                     Step {{ stepIndex + 1 }} of {{ total }}
                 </p>
+                <button
+                    v-if="cancelable"
+                    type="button"
+                    aria-label="Close study setup"
+                    data-testid="study-setup-close"
+                    class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                    :disabled="submitting"
+                    @click="close"
+                >
+                    <X class="h-4 w-4" />
+                </button>
             </div>
 
             <!-- Progress -->

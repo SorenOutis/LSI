@@ -17,6 +17,7 @@ class OnboardingController extends Controller
 {
     /** Tour ids the client is allowed to record, keeping junk out of the column. */
     private const ALLOWED_TOURS = [
+        'creator-welcome',
         'welcome-v2',
         'study-welcome',
         'study-setup',

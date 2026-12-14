@@ -1,6 +1,12 @@
 <script setup lang="ts">
-import { Download, ExternalLink, Printer, ShieldCheck } from 'lucide-vue-next';
-import { ref } from 'vue';
+import {
+    Download,
+    ExternalLink,
+    Loader2,
+    Printer,
+    ShieldCheck,
+} from 'lucide-vue-next';
+import { ref, watch } from 'vue';
 
 export interface CertificateConfig {
     name_x: number;
@@ -59,6 +65,14 @@ const props = defineProps<{
 const imageLoaded = ref(false);
 const imageError = ref(false);
 
+watch(
+    () => props.certificate.render_url,
+    () => {
+        imageLoaded.value = false;
+        imageError.value = false;
+    },
+);
+
 const printCertificate = (): void => {
     if (typeof window !== 'undefined') {
         window.print();
@@ -76,12 +90,32 @@ const printCertificate = (): void => {
                 @contextmenu.prevent
                 @dragstart.prevent
             >
+                <div
+                    v-if="!imageLoaded && !imageError"
+                    data-testid="certificate-preview-loading"
+                    class="flex aspect-[1600/1130] w-[min(100%,46rem)] flex-col items-center justify-center gap-3 p-8 text-center text-zinc-300"
+                    role="status"
+                    aria-live="polite"
+                >
+                    <Loader2 class="h-7 w-7 animate-spin text-zinc-400" />
+                    <p class="text-sm font-medium text-zinc-200">
+                        Rendering your certificate…
+                    </p>
+                    <p class="text-xs text-zinc-400">
+                        This only takes a moment.
+                    </p>
+                </div>
                 <img
                     v-if="!imageError"
                     :src="props.certificate.render_url"
                     :alt="`${props.certificate.course_name} certificate for ${props.certificate.student_name}`"
                     draggable="false"
-                    class="pointer-events-none block max-h-[calc(92dvh-12.5rem)] w-auto max-w-full object-contain select-none"
+                    class="pointer-events-none block max-h-[calc(92dvh-12.5rem)] w-auto max-w-full object-contain transition-opacity duration-200 select-none"
+                    :class="
+                        imageLoaded
+                            ? 'opacity-100'
+                            : 'pointer-events-none absolute inset-0 opacity-0'
+                    "
                     @load="imageLoaded = true"
                     @error="imageError = true"
                 />

@@ -1018,7 +1018,9 @@ const courseInitials = (name: string): string =>
             :open="setupOpen"
             :subjects="props.subjects"
             :prefs="props.setup?.prefs ?? null"
+            :cancelable="!props.setup?.needed"
             @finish="onSetupFinished"
+            @close="setupOpen = false"
         />
     </AppLayout>
 </template>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Announcement;
 use App\Models\Assignment;
 use App\Models\Season;
+use App\Models\StudyDeck;
 use App\Services\BadgeAwardService;
 use App\Services\BonusXpService;
 use App\Services\ClaimXpService;
@@ -331,6 +332,7 @@ class DashboardController extends Controller
                 'resetsAt' => now()->addMonthNoOverflow()->startOfMonth()->format('M j'),
             ],
             'studyToday' => $this->studyOverview->forUser($user, CarbonImmutable::now()),
+            'studySetup' => $this->studySetupPayload($user, $allSectionIds->all()),
             'resumeLearning' => app(CourseResumeService::class)->forUser($user),
             'dailyStudyReminder' => $this->dailyStudyReminder($user),
             'announcements' => $announcements,
@@ -397,6 +399,37 @@ class DashboardController extends Controller
             'due' => (int) ($overview['due'] ?? 0),
             'new' => (int) ($overview['new'] ?? 0),
             'deck' => $deck,
+        ];
+    }
+
+    /**
+     * Payload for the Study setup onboarding questions shown on the dashboard
+     * right after a new student joins their class section.
+     *
+     * @param  array<int, int>  $sectionIds
+     * @return array{needed: bool, subjects: array<int, string>, prefs: array{goals: array<int, string>, subjects: array<int, string>, level: string|null, daily_minutes: int|null, completed_at: string|null}}
+     */
+    private function studySetupPayload($user, array $sectionIds): array
+    {
+        $preferences = StudyPreferences::for($user);
+
+        $subjects = StudyDeck::query()
+            ->published()
+            ->visibleToSections($sectionIds)
+            ->whereNotNull('subject')
+            ->distinct()
+            ->orderBy('subject')
+            ->pluck('subject')
+            ->values()
+            ->all();
+
+        $needed = ! $preferences->isComplete()
+            || ($subjects !== [] && $preferences->subjects() === []);
+
+        return [
+            'needed' => $needed,
+            'subjects' => $subjects,
+            'prefs' => $preferences->toArray(),
         ];
     }
 }

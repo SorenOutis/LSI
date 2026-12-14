@@ -112,13 +112,14 @@ it('ignores malformed stored values', function () {
 });
 
 it('records and resets LSI v2 welcome-v2, study-welcome, study, and study-deck tours', function () {
-    foreach (['welcome-v2', 'study-welcome', 'study', 'study-deck'] as $tour) {
+    foreach (['creator-welcome', 'welcome-v2', 'study-welcome', 'study', 'study-deck'] as $tour) {
         $this->actingAs($this->student)
             ->post("/onboarding/{$tour}", ['status' => 'done'])
             ->assertRedirect();
     }
 
     expect($this->student->fresh()->onboardingTours())->toBe([
+        'creator-welcome' => 'done',
         'welcome-v2' => 'done',
         'study-welcome' => 'done',
         'study' => 'done',
@@ -130,8 +131,20 @@ it('records and resets LSI v2 welcome-v2, study-welcome, study, and study-deck t
         ->assertRedirect();
 
     expect($this->student->fresh()->onboardingTours())->toBe([
+        'creator-welcome' => 'done',
         'study-welcome' => 'done',
         'study' => 'done',
         'study-deck' => 'done',
     ]);
+});
+
+it('shares studySetup payload on dashboard for new student onboarding', function () {
+    $this->actingAs($this->student)
+        ->get('/dashboard')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('studySetup.needed', true)
+            ->has('studySetup.subjects')
+            ->has('studySetup.prefs')
+        );
 });

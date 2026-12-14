@@ -34,8 +34,8 @@ class StudyPracticeController extends Controller
         $now = CarbonImmutable::now();
 
         if ($this->isCourseTest($deck)) {
-            if (($completed = $this->practice->completedAttempt($deck, $user)) !== null) {
-                return redirect()->route('study.practice.show', $completed);
+            if (($passed = $this->practice->passedAttempt($deck, $user)) !== null) {
+                return redirect()->route('study.practice.show', $passed);
             }
 
             if (($active = $this->practice->activeAttempt($deck, $user, $now)) !== null) {
@@ -80,16 +80,24 @@ class StudyPracticeController extends Controller
                 ->find($session->study_deck_id);
 
             if ($deck !== null) {
-                $results['next_step'] = $this->path->nextStep($deck, $request->user(), 'practice');
-                $results['retake_locked'] = $this->isCourseTest($deck);
+                $isTest = $this->isCourseTest($deck);
+                $passed = ! $isTest || $this->practice->passedCourseTest($session);
 
-                // Backfill course credit for attempts graded before tests became
-                // the lesson's terminal assessment. The writer is idempotent.
-                $this->progress->completePracticeItem(
-                    $request->user(),
-                    $deck,
-                    CarbonImmutable::now(),
-                );
+                $results['passed'] = $passed;
+                $results['passing_score'] = StudyPracticeService::COURSE_TEST_PASS_PERCENT;
+                $results['retake_locked'] = $isTest && $passed;
+                $results['next_step'] = $passed
+                    ? $this->path->nextStep($deck, $request->user(), 'practice')
+                    : null;
+
+                // Backfill course credit only for passed attempts. The writer is idempotent.
+                if ($passed) {
+                    $this->progress->completePracticeItem(
+                        $request->user(),
+                        $deck,
+                        CarbonImmutable::now(),
+                    );
+                }
             }
         }
 
@@ -180,10 +188,10 @@ class StudyPracticeController extends Controller
         }
 
         if ($session->deck !== null && $this->isCourseTest($session->deck)) {
-            $completed = $this->practice->completedAttempt($session->deck, $request->user());
+            $passed = $this->practice->passedAttempt($session->deck, $request->user());
 
-            if ($completed !== null && ! $completed->is($session)) {
-                return redirect()->route('study.practice.show', $completed);
+            if ($passed !== null && ! $passed->is($session)) {
+                return redirect()->route('study.practice.show', $passed);
             }
         }
 
@@ -195,16 +203,20 @@ class StudyPracticeController extends Controller
         $now = CarbonImmutable::now();
 
         if ($this->practice->grade($session, $validated['answers'], $now)) {
-            $this->xp->awardPracticeCompletion($request->user(), $now, $session);
+            $session->refresh();
+
+            $deck = $session->study_deck_id !== null
+                ? StudyDeck::query()->find($session->study_deck_id)
+                : null;
+            $isTest = $deck !== null && $this->isCourseTest($deck);
+            $passed = ! $isTest || $this->practice->passedCourseTest($session);
 
             app(StreakService::class)->touch($request->user());
 
-            // A graded drill is the practice item's completion signal, the
-            // same way a passed quiz completes the quiz item. Without this,
-            // "practice" was just a checkbox a student could skip.
-            if ($session->study_deck_id !== null) {
-                $deck = StudyDeck::query()->find($session->study_deck_id);
+            if ($passed) {
+                $this->xp->awardPracticeCompletion($request->user(), $now, $session);
 
+                // A passed graded check is the practice item's completion signal.
                 if ($deck !== null) {
                     $this->progress->completePracticeItem($request->user(), $deck, $now);
                     $this->progress->completeReviewedDeckItem($request->user(), $deck, $now);

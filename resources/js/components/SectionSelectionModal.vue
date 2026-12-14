@@ -7,9 +7,17 @@ import InputError from '@/components/InputError.vue';
 import ResponsiveModal from '@/components/ResponsiveModal.vue';
 import { Input } from '@/components/ui/input';
 
-const props = defineProps<{
-    show: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        show: boolean;
+        stayOnPage?: boolean;
+        continueLabel?: string;
+    }>(),
+    {
+        stayOnPage: false,
+        continueLabel: 'Enter Dashboard',
+    },
+);
 
 const page = usePage();
 const branding = computed(
@@ -23,6 +31,10 @@ const branding = computed(
 const enterDashboard = () => {
     if (isEnteringDashboard.value) return;
     isEnteringDashboard.value = true;
+    if (props.stayOnPage && joinedSection.value) {
+        emit('joined', joinedSection.value);
+        return;
+    }
     window.location.href = '/dashboard';
 };
 
@@ -94,14 +106,19 @@ const submitCode = async () => {
         joinedSection.value = data.section;
         showSuccess.value = true;
 
-        // Auto-redirect after celebration (shorter for already-joined users)
+        // Auto-advance after celebration (shorter for already-joined users)
         setTimeout(
             () => {
                 if (!isEnteringDashboard.value) {
-                    window.location.href = '/dashboard';
+                    if (props.stayOnPage && joinedSection.value) {
+                        isEnteringDashboard.value = true;
+                        emit('joined', joinedSection.value);
+                    } else {
+                        window.location.href = '/dashboard';
+                    }
                 }
             },
-            data.section.already_joined ? 1200 : 2000,
+            data.section.already_joined ? 1000 : 1400,
         );
     } catch (err: unknown) {
         if (axios.isAxiosError(err) && err.response?.data?.message) {
@@ -117,6 +134,7 @@ const submitCode = async () => {
 // ── Emits ───────────────────────────────────────────────────────────
 const emit = defineEmits<{
     close: [];
+    joined: [section: { id: number; name: string; already_joined: boolean }];
 }>();
 
 const close = () => emit('close');
@@ -130,6 +148,7 @@ watch(
             codeError.value = '';
             joinedSection.value = null;
             showSuccess.value = false;
+            isEnteringDashboard.value = false;
         }
     },
 );
@@ -290,8 +309,12 @@ watch(
                         You&apos;re already a member of this class.
                     </template>
                     <template v-else>
-                        You&apos;ve joined your class. Taking you to your
-                        dashboard…
+                        You&apos;ve joined your class.
+                        {{
+                            stayOnPage
+                                ? 'Setting up your study plan…'
+                                : 'Taking you to your dashboard…'
+                        }}
                     </template>
                 </p>
 
@@ -317,9 +340,7 @@ watch(
                         />
                         <Check v-else class="h-5 w-5" />
                         {{
-                            isEnteringDashboard
-                                ? 'Entering…'
-                                : 'Enter Dashboard'
+                            isEnteringDashboard ? 'Continuing…' : continueLabel
                         }}
                     </button>
                 </div>
