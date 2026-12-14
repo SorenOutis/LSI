@@ -5,25 +5,16 @@ import {
     Award,
     CheckCircle2,
     Clock,
-    Compass,
     Flame,
     GraduationCap,
-    Info,
     Play,
     Sparkles,
 } from 'lucide-vue-next';
 import { computed, onMounted, ref } from 'vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
-import StudentV2WelcomeModal from '@/components/onboarding/StudentV2WelcomeModal.vue';
-import OnboardingTour from '@/components/OnboardingTour.vue';
 import StudySetupFlow from '@/components/study/StudySetupFlow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import {
-    getTourStatus,
-    resetTourStatus,
-    setTourStatus,
-} from '@/lib/onboarding';
-import type { TourStep } from '@/lib/onboarding';
+import { setTourStatus } from '@/lib/onboarding';
 import { dashboard } from '@/routes';
 import { show as courseShow } from '@/routes/courses';
 import {
@@ -139,104 +130,9 @@ const props = withDefaults(
 );
 
 const page = usePage();
-const showWelcomeShowcase = ref(false);
-const studyTourRef = ref<InstanceType<typeof OnboardingTour> | null>(null);
-
-const studyTourSteps: TourStep[] = [
-    {
-        id: 'study-welcome',
-        title: '1. Start in Study Hub',
-        body: 'Follow structured courses and review flashcards a few minutes a day so knowledge sticks before exams.',
-        visual: {
-            kind: 'study-hub',
-            image: '/images/onboarding/study-hub.png',
-        },
-    },
-    {
-        id: 'study-today',
-        target: 'study-today',
-        title: "2. Start with what's due",
-        body: 'Your reviews come first. Once they are clear, learn a few new cards while they are fresh.',
-        visual: {
-            kind: 'study-hub',
-            image: '/images/onboarding/study-hub.png',
-        },
-    },
-    {
-        id: 'study-courses',
-        target: 'study-courses',
-        title: '3. Follow your courses',
-        body: 'Open any course to read lessons, review flashcards, and practice what you learned.',
-        visual: {
-            kind: 'practice-drill',
-            image: '/images/onboarding/study-practice.png',
-        },
-    },
-    {
-        id: 'study-certificates',
-        target: 'study-certificates',
-        title: '4. Earn your certificate',
-        body: 'Finish every lesson in a course to earn a certificate with your name, QR code, and verify ID. Open it here anytime.',
-        visual: {
-            kind: 'study-hub',
-            image: '/images/onboarding/study-hub.png',
-            badge: 'Certificate',
-        },
-    },
-];
-
-const tourReplayInit =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('tour') === 'replay';
-const studyWelcomeReplayInit =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('welcome') === 'replay';
 
 const setupNeededInit = props.setup?.needed ?? false;
 const setupOpen = ref(false);
-
-const studyWelcomePending = ref(
-    typeof window !== 'undefined' &&
-        !tourReplayInit &&
-        !setupNeededInit &&
-        (studyWelcomeReplayInit ||
-            getTourStatus(
-                'study-welcome',
-                page.props.auth.user?.public_id ?? '',
-                page.props.onboarding,
-            ) === null),
-);
-
-const resolveStudyWelcome = (status: 'done' | 'skipped'): void => {
-    showWelcomeShowcase.value = false;
-    studyWelcomePending.value = false;
-    setTourStatus(
-        'study-welcome',
-        status,
-        page.props.auth.user?.public_id ?? '',
-    );
-};
-
-const replayStudyTour = (): void => {
-    resetTourStatus('study', page.props.auth.user?.public_id ?? '');
-    studyTourRef.value?.begin();
-};
-
-const planSummary = computed((): string => {
-    const prefs = props.setup?.prefs;
-
-    if (!prefs) {
-        return '';
-    }
-
-    const subjects =
-        prefs.subjects.length > 0 ? prefs.subjects.join(', ') : 'All subjects';
-    const minutes = prefs.daily_minutes
-        ? `${prefs.daily_minutes} min a day`
-        : '';
-
-    return [subjects, minutes].filter(Boolean).join(' \u00b7 ');
-});
 
 const openSetup = (): void => {
     setupOpen.value = true;
@@ -253,46 +149,24 @@ const onSetupFinished = (): void => {
 };
 
 onMounted(() => {
-    if (typeof window === 'undefined') return;
-
     if (setupNeededInit) {
         setupOpen.value = true;
+    }
+});
 
-        return;
+const planSummary = computed((): string => {
+    const prefs = props.setup?.prefs;
+
+    if (!prefs) {
+        return '';
     }
 
-    if (tourReplayInit) {
-        const params = new URLSearchParams(window.location.search);
-        params.delete('tour');
-        const query = params.toString();
-        window.history.replaceState(
-            null,
-            '',
-            window.location.pathname +
-                (query ? '?' + query : '') +
-                window.location.hash,
-        );
-        replayStudyTour();
-        return;
-    }
+    const subjects = prefs.subjects.join(', ');
+    const minutes = prefs.daily_minutes
+        ? `${prefs.daily_minutes} min a day`
+        : '';
 
-    if (studyWelcomeReplayInit) {
-        const params = new URLSearchParams(window.location.search);
-        params.delete('welcome');
-        const query = params.toString();
-        window.history.replaceState(
-            null,
-            '',
-            window.location.pathname +
-                (query ? '?' + query : '') +
-                window.location.hash,
-        );
-        resetTourStatus('study-welcome', page.props.auth.user?.public_id ?? '');
-    }
-
-    if (studyWelcomePending.value) {
-        showWelcomeShowcase.value = true;
-    }
+    return [subjects, minutes].filter(Boolean).join(' \u00b7 ');
 });
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -516,34 +390,6 @@ const courseInitials = (name: string): string =>
                                         {{ props.certificates_count }}
                                     </span>
                                 </Link>
-                                <button
-                                    type="button"
-                                    data-testid="study-open-whats-new"
-                                    class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:text-xs"
-                                    @click="showWelcomeShowcase = true"
-                                >
-                                    <Info class="h-3.5 w-3.5" />
-                                    How it works
-                                </button>
-                                <button
-                                    type="button"
-                                    data-testid="study-plan-setup"
-                                    class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:text-xs"
-                                    @click="openSetup"
-                                >
-                                    <Sparkles class="h-3.5 w-3.5" />
-                                    Plan
-                                </button>
-                                <button
-                                    v-if="hasDecks || props.courses.length > 0"
-                                    type="button"
-                                    data-testid="study-replay-tour"
-                                    class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:text-xs"
-                                    @click="replayStudyTour"
-                                >
-                                    <Compass class="h-3.5 w-3.5" />
-                                    Tour
-                                </button>
                             </div>
                         </div>
                     </div>
@@ -1173,22 +1019,6 @@ const courseInitials = (name: string): string =>
             :subjects="props.subjects"
             :prefs="props.setup?.prefs ?? null"
             @finish="onSetupFinished"
-            @skip="onSetupFinished"
-        />
-
-        <StudentV2WelcomeModal
-            mode="study"
-            :open="showWelcomeShowcase"
-            :user-name="page.props.auth.user?.name"
-            @finish="resolveStudyWelcome('done')"
-            @skip="resolveStudyWelcome('skipped')"
-        />
-
-        <OnboardingTour
-            ref="studyTourRef"
-            tour-id="study"
-            :steps="studyTourSteps"
-            :can-start="!showWelcomeShowcase && !studyWelcomePending"
         />
     </AppLayout>
 </template>

@@ -6,6 +6,7 @@ use App\Models\Course;
 use App\Models\StudyDailyAward;
 use App\Models\StudyDeck;
 use App\Models\User;
+use App\Support\StudyPreferences;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -15,9 +16,10 @@ use Illuminate\Support\Collection;
  * both surfaces always agree on what is due today.
  *
  * Today's review only counts decks that belong to a course the student can
- * open. Standalone decks (no course lesson) and decks from courses that are
- * not available to the student are left out entirely, so the dashboard shows
- * a short course list instead of every lesson deck.
+ * open, and (for non-enrolled courses) to a subject the student picked in
+ * Study setup. Standalone decks (no course lesson) and decks from courses
+ * that are not available to the student are left out entirely, so the
+ * dashboard shows a short course list instead of every lesson deck.
  */
 final class StudyOverviewService
 {
@@ -32,7 +34,7 @@ final class StudyOverviewService
      *     xp_today: int,
      *     practice_today: int,
      *     courses: array<int, array{id: int, title: string, due: int, new: int, total_due: int, total_new: int, decks: array<int, array{id: int, title: string, slug: string, due: int, new: int, total_due: int, total_new: int, lesson_title: string|null}>}>,
-     *     decks: array<int, array{id: int, title: string, slug: string, due: int, new: int, total_due: int, total_new: int, lesson_title: string|null, course_id: int|null, course_title: string|null}>
+     *     decks: array<int, array{id: int, title: string, slug: string, due: int, new: int, total_due: int, total_new: int, subject: string|null, lesson_title: string|null, course_id: int|null, course_title: string|null}>
      * }
      */
     public function forUser(User $user, CarbonImmutable $now): array
@@ -74,6 +76,7 @@ final class StudyOverviewService
                 'new' => min($totalNew, $deckRemaining['new']),
                 'total_due' => $totalDue,
                 'total_new' => $totalNew,
+                'subject' => $deck->subject,
                 'lesson_title' => $deck->sourceLesson?->title,
                 'course_id' => $deck->sourceLesson?->module?->course_id !== null
                     ? (int) $deck->sourceLesson->module->course_id
@@ -81,6 +84,19 @@ final class StudyOverviewService
                 'course_title' => $deck->sourceLesson?->module?->course?->name,
             ];
         })->values();
+
+        // Only keep decks from subjects the student picked in Study setup.
+        // Enrolled courses are exempt — a teacher enrolment stays visible.
+        // Admins and students without saved subjects are unfiltered.
+        $preferredSubjects = $user->is_admin ? [] : StudyPreferences::for($user)->subjects();
+
+        if ($preferredSubjects !== []) {
+            $enrolledCourseIds = $user->courses()->pluck('courses.id')
+                ->map(fn ($id): int => (int) $id);
+
+            $rows = $rows->filter(fn (array $deck): bool => $deck['course_id'] !== null
+                && ($enrolledCourseIds->contains($deck['course_id']) || in_array($deck['subject'] ?? null, $preferredSubjects, true)))->values();
+        }
 
         // Only keep decks from courses this student can actually open.
         // Course::isVisibleTo() also covers direct enrollment, section

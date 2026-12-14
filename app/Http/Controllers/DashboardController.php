@@ -15,6 +15,7 @@ use App\Services\StreakService;
 use App\Services\UpcomingExamsService;
 use App\Study\StudyOverviewService;
 use App\Support\PublicFileUrl;
+use App\Support\StudyPreferences;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
@@ -331,6 +332,7 @@ class DashboardController extends Controller
             ],
             'studyToday' => $this->studyOverview->forUser($user, CarbonImmutable::now()),
             'resumeLearning' => app(CourseResumeService::class)->forUser($user),
+            'dailyStudyReminder' => $this->dailyStudyReminder($user),
             'announcements' => $announcements,
             'courses' => $courses,
             'assignments' => $assignments,
@@ -345,5 +347,56 @@ class DashboardController extends Controller
             'sectionName' => $user->sections->pluck('name')->join(', '),
             'availableSeasons' => $availableSeasons,
         ]);
+    }
+
+    /**
+     * Once-a-day reminder payload for the dashboard. `needed` is true only
+     * when the student has finished Study setup *with subjects* — before
+     * that, the setup flow itself owns the page and no reminder may stack
+     * on top of it. The frontend shows it once per calendar day.
+     *
+     * @return array{needed: bool, daily_minutes: int, subjects: array<int, string>, resume: array{course: array{id: int, name: string}, lesson: array{id: int, title: string, url: string}}|null, due: int, new: int, deck: array{id: int, title: string, slug: string, url: string}|null}
+     */
+    private function dailyStudyReminder($user): array
+    {
+        $prefs = StudyPreferences::for($user);
+        $needed = $prefs->isComplete() && $prefs->subjects() !== [];
+
+        $resume = app(CourseResumeService::class)->forUser($user);
+
+        $overview = $this->studyOverview->forUser($user, CarbonImmutable::now());
+
+        $deck = null;
+
+        foreach ($overview['courses'] ?? [] as $courseGroup) {
+            if ((int) ($courseGroup['due'] ?? 0) + (int) ($courseGroup['new'] ?? 0) === 0) {
+                continue;
+            }
+
+            foreach ($courseGroup['decks'] ?? [] as $deckRow) {
+                if ((int) ($deckRow['due'] ?? 0) + (int) ($deckRow['new'] ?? 0) > 0) {
+                    $deck = [
+                        'id' => (int) $deckRow['id'],
+                        'title' => (string) ($deckRow['title'] ?? ''),
+                        'slug' => (string) ($deckRow['slug'] ?? ''),
+                        'url' => route('study.show', ['deck' => (int) $deckRow['id']]),
+                    ];
+                    break 2;
+                }
+            }
+        }
+
+        return [
+            'needed' => $needed,
+            'daily_minutes' => $prefs->dailyMinutes() ?? 10,
+            'subjects' => $prefs->subjects(),
+            'resume' => $resume !== null ? [
+                'course' => $resume['course'],
+                'lesson' => $resume['lesson'],
+            ] : null,
+            'due' => (int) ($overview['due'] ?? 0),
+            'new' => (int) ($overview['new'] ?? 0),
+            'deck' => $deck,
+        ];
     }
 }

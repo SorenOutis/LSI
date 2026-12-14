@@ -6,8 +6,10 @@ import HoldToConfirmButton from '@/components/study/HoldToConfirmButton.vue';
 import { store as studySetupStore } from '@/routes/study/setup';
 
 /**
- * The five-question Study setup, shown once per account (gate: the
- * `study-setup` onboarding tour) and replayable from "How it works".
+ * The five-question Study setup. Required once per account (gate: the
+ * `study-setup` onboarding tour, or an incomplete saved plan) — there is
+ * no skip: the student must pick at least one subject, and Study only
+ * shows courses for the subjects picked.
  *
  * One question per screen, a segmented progress bar, Back and Continue.
  * No name is asked — the account already has one.
@@ -36,7 +38,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
     finish: [];
-    skip: [];
 }>();
 
 const GOAL_OPTIONS = [
@@ -107,6 +108,10 @@ const isLastStep = computed(() => stepIndex.value === steps.value.length - 1);
 const canContinue = computed(() => {
     if (currentStep.value === 'goals') {
         return goals.value.length > 0;
+    }
+
+    if (currentStep.value === 'subjects') {
+        return selectedSubjects.value.length > 0;
     }
 
     return true;
@@ -184,6 +189,12 @@ const finish = (): void => {
         return;
     }
 
+    if (props.subjects.length > 0 && selectedSubjects.value.length === 0) {
+        error.value = 'Pick at least one subject first.';
+        stepIndex.value = Math.max(0, steps.value.indexOf('subjects'));
+        return;
+    }
+
     submitting.value = true;
     error.value = null;
 
@@ -198,31 +209,6 @@ const finish = (): void => {
             error.value = 'Could not save your plan. Please try again.';
         },
     });
-};
-
-const skip = (): void => {
-    if (submitting.value) {
-        return;
-    }
-
-    submitting.value = true;
-    error.value = null;
-
-    router.post(
-        studySetupStore.url(),
-        { skipped: true },
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                submitting.value = false;
-                emit('skip');
-            },
-            onError: () => {
-                submitting.value = false;
-                error.value = 'Could not skip right now. Please try again.';
-            },
-        },
-    );
 };
 </script>
 
@@ -249,14 +235,6 @@ const skip = (): void => {
                 >
                     Step {{ stepIndex + 1 }} of {{ total }}
                 </p>
-                <button
-                    type="button"
-                    class="inline-flex min-h-9 cursor-pointer items-center rounded-full px-2.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    :disabled="submitting"
-                    @click="skip"
-                >
-                    Skip
-                </button>
             </div>
 
             <!-- Progress -->
@@ -328,7 +306,8 @@ const skip = (): void => {
                             Which subjects matter most?
                         </h2>
                         <p class="mt-1.5 text-sm text-muted-foreground">
-                            Leave all off to see every subject in Study.
+                            Pick at least one subject. Study will only show
+                            courses for the subjects you pick.
                         </p>
 
                         <div class="mt-5 flex flex-wrap gap-2">
@@ -354,7 +333,20 @@ const skip = (): void => {
                             v-if="selectedSubjects.length === 0"
                             class="mt-4 text-xs font-medium text-muted-foreground"
                         >
-                            All subjects selected.
+                            Pick at least one subject to continue.
+                        </p>
+                        <p
+                            v-else
+                            class="mt-4 text-xs font-medium text-muted-foreground"
+                        >
+                            {{ selectedSubjects.length }}
+                            {{
+                                selectedSubjects.length === 1
+                                    ? 'subject'
+                                    : 'subjects'
+                            }}
+                            selected — only courses for these subjects will show
+                            in Study.
                         </p>
                     </div>
 
@@ -484,7 +476,7 @@ const skip = (): void => {
                                         {{
                                             selectedSubjects.length > 0
                                                 ? selectedSubjects.join(', ')
-                                                : 'All subjects'
+                                                : 'None picked yet'
                                         }}
                                     </dd>
                                 </div>

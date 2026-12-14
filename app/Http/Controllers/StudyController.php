@@ -63,7 +63,8 @@ class StudyController extends Controller
 
         $preferences = StudyPreferences::for($user);
         $preferredSubjects = $preferences->subjects();
-        $setupNeeded = ! isset($user->onboardingTours()['study-setup']);
+        $setupNeeded = ! $preferences->isComplete()
+            || $preferredSubjects === [];
 
         $base = StudyDeck::query()
             ->published()

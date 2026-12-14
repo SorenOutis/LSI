@@ -8,13 +8,15 @@ use App\Models\Lesson;
 use App\Models\LessonUserProgress;
 use App\Models\StudyDeck;
 use App\Models\User;
+use App\Support\StudyPreferences;
 use Illuminate\Support\Collection;
 
 /**
  * Builds the course cards for the learning hub. Extracted from the old
  * courses catalog page when the catalog moved into /study, so the hub shows
  * both directly enrolled courses and courses made visible via section-shared
- * study decks.
+ * study decks. Non-enrolled courses are additionally limited to the subjects
+ * the student picked in Study setup (see filterByPreferredSubjects()).
  */
 class CourseCatalogService
 {
@@ -64,11 +66,55 @@ class CourseCatalogService
                 : null)
             ->filter();
 
-        return $enrolledIds
+        return $this->filterByPreferredSubjects($user, $enrolledIds
             ->merge($sectionCourseIds)
             ->merge($deckCourseIds)
             ->map(fn ($id): int => (int) $id)
             ->unique()
+            ->values());
+    }
+
+    /**
+     * Keep only courses whose source decks match one of the subjects the
+     * student picked in Study setup. Enrolled courses always stay visible:
+     * a teacher-owned enrolment should not disappear because the student's
+     * current subject picks differ. Admins and students without saved
+     * subjects are unfiltered (they get the full catalog).
+     *
+     * @param  Collection<int, int>  $courseIds
+     * @return Collection<int, int>
+     */
+    private function filterByPreferredSubjects(User $user, Collection $courseIds): Collection
+    {
+        if ($user->is_admin || $courseIds->isEmpty()) {
+            return $courseIds;
+        }
+
+        $subjects = StudyPreferences::for($user)->subjects();
+
+        if ($subjects === []) {
+            return $courseIds;
+        }
+
+        $enrolledIds = $user->courses()->pluck('courses.id')
+            ->map(fn ($id): int => (int) $id);
+
+        $matchingIds = StudyDeck::query()
+            ->published()
+            ->whereIn('subject', $subjects)
+            ->whereNotNull('source_lesson_id')
+            ->whereHas('sourceLesson.module', fn ($query) => $query->whereIn('course_id', $courseIds->all()))
+            ->with('sourceLesson.module:id,course_id')
+            ->get()
+            ->map(fn (StudyDeck $deck): ?int => $deck->sourceLesson?->module?->course_id !== null
+                ? (int) $deck->sourceLesson->module->course_id
+                : null)
+            ->filter()
+            ->unique()
+            ->values();
+
+        return $courseIds
+            ->filter(fn (int $id): bool => $enrolledIds->contains($id) || $matchingIds->contains($id))
             ->values();
     }
 
