@@ -8,13 +8,33 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
+import { toUrl } from '@/lib/utils';
 import type { NavItem } from '@/types';
 
 defineProps<{
     items: NavItem[];
 }>();
 
-const { isCurrentUrl } = useCurrentUrl();
+const { currentUrl, isCurrentUrl } = useCurrentUrl();
+
+const isNavItemActive = (item: NavItem): boolean => {
+    if (isCurrentUrl(item.href)) {
+        return true;
+    }
+
+    const href = toUrl(item.href);
+    const path = currentUrl.value;
+
+    if (href === '/activities') {
+        return (
+            path === '/exams' ||
+            path.startsWith('/exams/') ||
+            path.startsWith('/activities/')
+        );
+    }
+
+    return false;
+};
 </script>
 
 <template>
@@ -24,7 +44,7 @@ const { isCurrentUrl } = useCurrentUrl();
             <SidebarMenuItem v-for="item in items" :key="item.title">
                 <SidebarMenuButton
                     as-child
-                    :is-active="isCurrentUrl(item.href)"
+                    :is-active="isNavItemActive(item)"
                     :tooltip="item.title"
                 >
                     <!--

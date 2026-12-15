@@ -1029,7 +1029,7 @@ const exportExcel = () => {
                                 v-model="selectedSection"
                                 data-test="activity-record-section-filter"
                                 aria-label="Filter by section"
-                                class="h-9 w-full cursor-pointer appearance-none rounded-lg border border-border/60 bg-background/80 px-3 pr-8 text-xs font-medium text-foreground transition-colors hover:border-border focus-visible:outline-2 focus-visible:outline-ring"
+                                class="h-10 w-full cursor-pointer appearance-none rounded-lg border border-border/60 bg-background/80 bg-none py-2 pr-8 pl-3 text-xs leading-5 font-medium text-foreground transition-colors hover:border-border focus-visible:outline-2 focus-visible:outline-ring"
                             >
                                 <option value="all">
                                     All Sections ({{
@@ -1055,7 +1055,7 @@ const exportExcel = () => {
                                 v-model="selectedType"
                                 data-test="activity-record-type-filter"
                                 aria-label="Filter by activity type"
-                                class="h-9 w-full cursor-pointer appearance-none rounded-lg border border-border/60 bg-background/80 px-3 pr-8 text-xs font-medium text-foreground transition-colors hover:border-border focus-visible:outline-2 focus-visible:outline-ring"
+                                class="h-10 w-full cursor-pointer appearance-none rounded-lg border border-border/60 bg-background/80 bg-none py-2 pr-8 pl-3 text-xs leading-5 font-medium text-foreground transition-colors hover:border-border focus-visible:outline-2 focus-visible:outline-ring"
                             >
                                 <option
                                     v-for="t in availableTypes"
@@ -1870,6 +1870,15 @@ const exportExcel = () => {
                                         </tfoot>
                                     </table>
                                 </div>
+                                <p
+                                    v-if="
+                                        component.subtotalMax === 0 &&
+                                        component.activities.length > 0
+                                    "
+                                    class="mt-1.5 text-[11px] text-muted-foreground"
+                                >
+                                    Only scored activities count toward totals.
+                                </p>
                             </div>
                         </section>
                     </section>

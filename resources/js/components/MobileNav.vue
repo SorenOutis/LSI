@@ -150,6 +150,15 @@ const isActive = (href: string): boolean => {
         );
     }
 
+    if (href === '/activities') {
+        return (
+            currentPath === '/activities' ||
+            currentPath.startsWith('/activities/') ||
+            currentPath === '/exams' ||
+            currentPath.startsWith('/exams/')
+        );
+    }
+
     return currentPath === href || currentPath.startsWith(`${href}/`);
 };
 

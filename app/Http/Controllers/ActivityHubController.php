@@ -954,7 +954,28 @@ class ActivityHubController extends Controller
             ->groupBy(fn ($exam) => $exam['season_name'] ?? 'Other')
             ->map(fn ($group, $seasonName) => [
                 'seasonName' => $seasonName,
-                'exams' => $group->values()->all(),
+                'exams' => $group
+                    ->sortBy(function (array $exam): array {
+                        $total = (int) ($exam['total_parts'] ?? 0);
+                        $submitted = (int) ($exam['submitted_parts_count'] ?? 0);
+                        $completed = $total > 0 && $submitted >= $total;
+                        $closed = ($exam['status'] ?? null) === 'closed' || (bool) ($exam['has_ended'] ?? false);
+
+                        $priority = match (true) {
+                            $completed => 3,
+                            $closed => 4,
+                            (bool) ($exam['is_upcoming'] ?? false) => 2,
+                            $submitted > 0 => 0,
+                            default => 1,
+                        };
+
+                        $deadline = $exam['ends_at_iso'] ?? $exam['exam_date_iso'] ?? null;
+                        $deadlineTs = is_string($deadline) ? (strtotime($deadline) ?: PHP_INT_MAX) : PHP_INT_MAX;
+
+                        return [$priority, $deadlineTs];
+                    })
+                    ->values()
+                    ->all(),
             ])
             ->sortByDesc(fn ($group) => $seasonStarts[$group['seasonName']] ?? PHP_INT_MIN)
             ->values()

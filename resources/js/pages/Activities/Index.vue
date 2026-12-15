@@ -256,18 +256,83 @@ const loadMoreExams = async () => {
 };
 
 // ─── Filters ────────────────────────────────────────────────────────────────
+type ExamStatusFilter = 'all' | 'open' | 'completed' | 'closed';
+
 const activeSection = ref('all');
+const activeStatus = ref<ExamStatusFilter>('all');
 const searchQuery = ref('');
+
+const isExamCompleted = (e: Exam): boolean => {
+    const total = e.total_parts ?? e.parts?.length ?? 0;
+    const submitted = e.submitted_parts_count ?? e.submissions?.length ?? 0;
+
+    return total > 0 && submitted >= total;
+};
+
+const examStatusBucket = (e: Exam): 'open' | 'completed' | 'closed' => {
+    if (isExamCompleted(e)) return 'completed';
+    if (e.status === 'closed' || e.has_ended) return 'closed';
+
+    return 'open';
+};
+
+const statusFilterCounts = computed(() => {
+    const section = activeSection.value;
+    const counts = { all: 0, open: 0, completed: 0, closed: 0 };
+
+    for (const sg of examGroups.value) {
+        for (const e of sg.exams) {
+            if (section !== 'all' && (e.section_name ?? '') !== section) {
+                continue;
+            }
+            counts.all++;
+            counts[examStatusBucket(e)]++;
+        }
+    }
+
+    return counts;
+});
+
+const statusFilterOptions = computed<
+    Array<{ key: ExamStatusFilter; label: string; count: number }>
+>(() => [
+    { key: 'all', label: 'All', count: statusFilterCounts.value.all },
+    { key: 'open', label: 'Open', count: statusFilterCounts.value.open },
+    {
+        key: 'completed',
+        label: 'Completed',
+        count: statusFilterCounts.value.completed,
+    },
+    { key: 'closed', label: 'Closed', count: statusFilterCounts.value.closed },
+]);
+
+const hasActiveExamFilters = computed(
+    () =>
+        searchQuery.value.trim() !== '' ||
+        activeSection.value !== 'all' ||
+        activeStatus.value !== 'all',
+);
+
+const clearExamFilters = () => {
+    searchQuery.value = '';
+    activeSection.value = 'all';
+    activeStatus.value = 'all';
+};
 
 const filteredExamsBySeason = computed(() => {
     const q = searchQuery.value.trim().toLowerCase();
     const section = activeSection.value;
+    const status = activeStatus.value;
     return examGroups.value
         .map((sg) => ({
             seasonName: sg.seasonName,
             exams: sg.exams.filter((e) => {
-                if (section !== 'all' && (e.section_name ?? '') !== section)
+                if (section !== 'all' && (e.section_name ?? '') !== section) {
                     return false;
+                }
+                if (status !== 'all' && examStatusBucket(e) !== status) {
+                    return false;
+                }
                 if (!q) return true;
                 return (
                     e.title.toLowerCase().includes(q) ||
@@ -521,16 +586,41 @@ const getStatusBadgeInfo = (exam: Exam) => {
     const submitted =
         exam.submitted_parts_count ?? exam.submissions?.length ?? 0;
     const allDone = total > 0 && submitted >= total;
-    if (allDone) return { label: 'Completed', color: 'bg-[#4D9375]' };
+    if (allDone)
+        return {
+            label: 'Completed',
+            color: 'bg-emerald-600 text-white',
+            dot: 'bg-white/90',
+        };
     if (exam.status === 'closed' || exam.has_ended)
-        return { label: 'Closed', color: 'bg-[#CB7676]' };
-    if (exam.is_upcoming) return { label: 'Upcoming', color: 'bg-[#E0AF68]' };
-    if (exam.is_locked) return { label: 'In progress', color: 'bg-[#E0AF68]' };
+        return {
+            label: 'Closed',
+            color: 'bg-muted text-muted-foreground ring-1 ring-border/70',
+            dot: 'bg-muted-foreground/60',
+        };
+    if (exam.is_upcoming)
+        return {
+            label: 'Upcoming',
+            color: 'bg-sky-500/15 text-sky-700 ring-1 ring-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
+            dot: 'bg-sky-500',
+        };
+    if (exam.is_locked)
+        return {
+            label: 'In progress',
+            color: 'bg-amber-500/15 text-amber-700 ring-1 ring-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+            dot: 'bg-amber-500',
+        };
     if (exam.status === 'published')
-        return { label: 'Open', color: 'bg-brand' };
-    if (exam.status === 'closed')
-        return { label: 'Closed', color: 'bg-[#CB7676]' };
-    return { label: 'Draft', color: 'bg-muted text-muted-foreground' };
+        return {
+            label: 'Open',
+            color: 'bg-emerald-500/15 text-emerald-700 ring-1 ring-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+            dot: 'bg-emerald-500',
+        };
+    return {
+        label: 'Draft',
+        color: 'bg-muted text-muted-foreground',
+        dot: 'bg-muted-foreground/60',
+    };
 };
 const getCardStatusClass = (exam: Exam) => {
     const total = exam.total_parts ?? exam.parts?.length ?? 0;
@@ -1137,7 +1227,7 @@ const activitiesTourSteps: TourStep[] = [
     <AppLayout :breadcrumbs="breadcrumbs">
         <div
             ref="hubRoot"
-            class="student-ui activities-ui-page mobile-ui-page exam-theme-page relative flex flex-col gap-3 overflow-x-hidden bg-background p-3 perspective-[1000px] sm:gap-5 sm:p-6 md:p-8"
+            class="student-ui activities-ui-page mobile-ui-page exam-theme-page relative flex flex-col gap-3 overflow-x-hidden bg-background p-3 pb-24 perspective-[1000px] sm:gap-5 sm:p-6 sm:pb-12 md:p-8"
         >
             <!-- Mobile Header -->
             <section
@@ -1305,63 +1395,63 @@ const activitiesTourSteps: TourStep[] = [
                     class="grid grid-cols-3 gap-2 sm:gap-3"
                 >
                     <div
-                        class="surface-card flex min-w-0 items-center gap-2.5 px-3 py-3 sm:px-4"
+                        class="surface-card flex min-w-0 items-center gap-1.5 px-2.5 py-2.5 sm:gap-2.5 sm:px-4 sm:py-3"
                     >
                         <span
-                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand sm:h-9 sm:w-9"
+                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand sm:h-9 sm:w-9 sm:rounded-xl"
                         >
-                            <GraduationCap class="h-4 w-4" />
+                            <GraduationCap class="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                         </span>
                         <div class="min-w-0">
                             <p
-                                class="text-lg leading-none font-black sm:text-xl"
+                                class="text-base leading-none font-black tabular-nums sm:text-xl"
                             >
                                 {{ props.hubStats.exams.total }}
                             </p>
                             <p
-                                class="truncate text-[10px] font-semibold text-muted-foreground sm:text-[11px]"
+                                class="mt-0.5 text-[10px] leading-tight font-semibold text-muted-foreground sm:text-[11px]"
                             >
                                 Exams
                             </p>
                         </div>
                     </div>
                     <div
-                        class="surface-card flex min-w-0 items-center gap-2.5 px-3 py-3 sm:px-4"
+                        class="surface-card flex min-w-0 items-center gap-1.5 px-2.5 py-2.5 sm:gap-2.5 sm:px-4 sm:py-3"
                     >
                         <span
-                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500 sm:h-9 sm:w-9"
+                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-500 sm:h-9 sm:w-9 sm:rounded-xl"
                         >
-                            <ListChecks class="h-4 w-4" />
+                            <ListChecks class="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                         </span>
                         <div class="min-w-0">
                             <p
-                                class="text-lg leading-none font-black sm:text-xl"
+                                class="text-base leading-none font-black tabular-nums sm:text-xl"
                             >
                                 {{ props.hubStats.exams.pending }}
                             </p>
                             <p
-                                class="truncate text-[10px] font-semibold text-muted-foreground sm:text-[11px]"
+                                class="mt-0.5 text-[10px] leading-tight font-semibold text-muted-foreground sm:text-[11px]"
                             >
                                 To do
                             </p>
                         </div>
                     </div>
                     <div
-                        class="surface-card flex min-w-0 items-center gap-2.5 px-3 py-3 sm:px-4"
+                        class="surface-card flex min-w-0 items-center gap-1.5 px-2.5 py-2.5 sm:gap-2.5 sm:px-4 sm:py-3"
                     >
                         <span
-                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 sm:h-9 sm:w-9"
+                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 sm:h-9 sm:w-9 sm:rounded-xl"
                         >
-                            <Trophy class="h-4 w-4" />
+                            <Trophy class="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                         </span>
                         <div class="min-w-0">
                             <p
-                                class="text-lg leading-none font-black sm:text-xl"
+                                class="text-base leading-none font-black tabular-nums sm:text-xl"
                             >
                                 {{ props.hubStats.exams.completed }}
                             </p>
                             <p
-                                class="truncate text-[10px] font-semibold text-muted-foreground sm:text-[11px]"
+                                class="mt-0.5 text-[10px] leading-tight font-semibold text-muted-foreground sm:text-[11px]"
                             >
                                 Completed
                             </p>
@@ -1432,9 +1522,16 @@ const activitiesTourSteps: TourStep[] = [
                             {{ getExamActionLabel(nextExam) }}
                             <ArrowRight class="h-3.5 w-3.5" />
                         </span>
-                        <ArrowRight
-                            class="h-4 w-4 shrink-0 self-center text-brand sm:hidden"
-                        />
+                        <span
+                            class="inline-flex shrink-0 items-center gap-1 self-center rounded-xl bg-brand px-3 py-1.5 text-xs font-bold text-white sm:hidden"
+                        >
+                            {{
+                                (nextExam.submitted_parts_count ?? 0) > 0
+                                    ? 'Continue'
+                                    : 'Start'
+                            }}
+                            <ArrowRight class="h-3.5 w-3.5" />
+                        </span>
                     </div>
                 </button>
 
@@ -1458,6 +1555,40 @@ const activitiesTourSteps: TourStep[] = [
                         class="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-muted-foreground/60 hover:bg-muted hover:text-foreground sm:right-4"
                     >
                         <X class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <!-- Status Filter Pills -->
+                <div
+                    v-if="statusFilterCounts.all > 0"
+                    class="grid grid-cols-2 gap-1.5 sm:inline-flex sm:flex-wrap sm:items-center sm:gap-2"
+                    role="group"
+                    aria-label="Filter exams by status"
+                >
+                    <button
+                        v-for="opt in statusFilterOptions"
+                        :key="opt.key"
+                        type="button"
+                        :aria-pressed="activeStatus === opt.key"
+                        @click="activeStatus = opt.key"
+                        class="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors sm:justify-start"
+                        :class="
+                            activeStatus === opt.key
+                                ? 'border-foreground bg-foreground text-background'
+                                : 'border-border/60 bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+                        "
+                    >
+                        <span>{{ opt.label }}</span>
+                        <span
+                            class="rounded-full px-1.5 py-0.5 text-[11px] tabular-nums"
+                            :class="
+                                activeStatus === opt.key
+                                    ? 'bg-background/20 text-background'
+                                    : 'bg-muted text-muted-foreground'
+                            "
+                        >
+                            {{ opt.count }}
+                        </span>
                     </button>
                 </div>
 
@@ -1563,10 +1694,7 @@ const activitiesTourSteps: TourStep[] = [
                                         : '',
                                 ]"
                                 :data-accent="getCardAccent(exam)"
-                                role="button"
-                                tabindex="0"
                                 @click="openExam(exam)"
-                                @keydown.enter.prevent="openExam(exam)"
                             >
                                 <div
                                     class="flex items-start justify-between gap-3"
@@ -1579,14 +1707,19 @@ const activitiesTourSteps: TourStep[] = [
                                                 class="flex min-w-0 items-center gap-1.5"
                                             >
                                                 <span
-                                                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold text-white"
+                                                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold"
                                                     :class="
                                                         getStatusBadgeInfo(exam)
                                                             .color
                                                     "
                                                 >
                                                     <span
-                                                        class="h-1.5 w-1.5 rounded-full bg-white/80"
+                                                        class="h-1.5 w-1.5 rounded-full"
+                                                        :class="
+                                                            getStatusBadgeInfo(
+                                                                exam,
+                                                            ).dot
+                                                        "
                                                     ></span>
                                                     {{
                                                         getStatusBadgeInfo(exam)
@@ -1864,12 +1997,25 @@ const activitiesTourSteps: TourStep[] = [
                         >
                     </div>
                 </template>
-                <div v-else class="surface-card border-dashed">
+                <div v-else class="surface-card border-dashed pb-6">
                     <MascotEmptyState
                         mascot="activities"
                         title="No activities here yet"
-                        description="There’s nothing to show for this search or section right now. Try a different filter — new exams and games will pop up here when they go live."
+                        description="There’s nothing to show for this search or filter right now. Try a different filter — new exams and games will pop up here when they go live."
                     />
+                    <div
+                        v-if="hasActiveExamFilters"
+                        class="-mt-2 flex justify-center"
+                    >
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="min-h-10 rounded-full px-4 text-xs font-semibold"
+                            @click="clearExamFilters"
+                        >
+                            Clear filters
+                        </Button>
+                    </div>
                 </div>
             </div>
 
