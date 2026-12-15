@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
+    Award,
     BookOpen,
     Calendar,
-    Camera,
     Check,
+    CheckCircle2,
     Copy,
     Disc3,
     Download,
@@ -19,6 +20,7 @@ import {
     Pencil,
     Share2,
     Shield,
+    ShieldCheck,
     Sparkle,
     Sparkles,
     Trophy,
@@ -42,11 +44,26 @@ import { edit as editProfile } from '@/routes/profile';
 
 interface Course {
     id: number;
+    uuid?: string | null;
     name: string;
     progress: number;
     completedLessons: number;
     totalLessons: number;
     xpEarned: number;
+    certificateId?: number | null;
+}
+
+interface ProfileCertificate {
+    id: number;
+    uuid: string;
+    courseName: string;
+    courseUuid: string | null;
+    certificateCode: string;
+    verificationCode: string;
+    verifyUrl: string;
+    issuedAt: string;
+    learnerBadgeName: string | null;
+    learnerBadgeImageUrl: string | null;
 }
 
 interface Badge {
@@ -129,6 +146,7 @@ const props = defineProps<{
         followingCount: number;
     };
     badges: Badge[];
+    certificates?: ProfileCertificate[];
     currentBadge?: Badge | null;
     sectionRanks?: SectionRank[];
     courses: Course[];
@@ -272,16 +290,101 @@ const ringStyle = computed(() => ({
 }));
 
 const earnedBadgesCount = computed(
-    () => props.badges.filter((b) => b.earned).length,
+    () =>
+        props.badges.filter((b) => b.earned).length +
+        (props.certificates?.length ?? 0),
 );
 
-// Top 3 featured earned badges for the trophy showcase on the hero card
-const topEarnedBadges = computed(() => {
-    const earned = props.badges.filter((b) => b.earned);
-    return [...earned]
+interface FeaturedTrophy {
+    key: string;
+    name: string;
+    description: string;
+    image: string | null;
+    pill: string | null;
+    isCertificate: boolean;
+}
+
+// Top 3 featured trophies (earned course certificates first, then highest level badges)
+const topEarnedBadges = computed<FeaturedTrophy[]>(() => {
+    const certTrophies: FeaturedTrophy[] = (props.certificates ?? []).map(
+        (cert) => ({
+            key: `cert-${cert.id}`,
+            name: cert.learnerBadgeName || cert.courseName,
+            description: `Verified Certificate · ${cert.courseName}`,
+            image: cert.learnerBadgeImageUrl,
+            pill: 'Certified',
+            isCertificate: true,
+        }),
+    );
+
+    const levelTrophies: FeaturedTrophy[] = [...props.badges]
+        .filter((b) => b.earned)
         .sort((a, b) => (b.requiredLevel ?? -1) - (a.requiredLevel ?? -1))
-        .slice(0, 3);
+        .map((badge) => ({
+            key: `badge-${badge.id}`,
+            name: badge.name,
+            description: badge.description,
+            image: badge.image ?? null,
+            pill: badge.requiredLevel ? `Lvl ${badge.requiredLevel}` : null,
+            isCertificate: false,
+        }));
+
+    return [...certTrophies, ...levelTrophies].slice(0, 3);
 });
+
+const showAllBadges = ref(false);
+
+const displayedBadges = computed(() => {
+    if (showAllBadges.value) {
+        return props.badges;
+    }
+
+    const earned = props.badges.filter((b) => b.earned);
+    const locked = props.badges.filter((b) => !b.earned).slice(0, 6);
+
+    return [...earned, ...locked];
+});
+
+const hiddenBadgesCount = computed(() =>
+    Math.max(0, props.badges.length - displayedBadges.value.length),
+);
+
+// ── Activity feed pagination ────────────────────────────────────────
+const ACTIVITY_PAGE_SIZE = 6;
+const activityPage = ref(1);
+
+const totalActivityPages = computed(() =>
+    Math.max(1, Math.ceil(props.history.length / ACTIVITY_PAGE_SIZE)),
+);
+
+const paginatedHistory = computed(() => {
+    const start = (activityPage.value - 1) * ACTIVITY_PAGE_SIZE;
+
+    return props.history.slice(start, start + ACTIVITY_PAGE_SIZE);
+});
+
+const activityRangeLabel = computed(() => {
+    if (props.history.length === 0) {
+        return '';
+    }
+
+    const start = (activityPage.value - 1) * ACTIVITY_PAGE_SIZE + 1;
+    const end = Math.min(
+        activityPage.value * ACTIVITY_PAGE_SIZE,
+        props.history.length,
+    );
+
+    return `Showing ${start}–${end} of ${props.history.length}`;
+});
+
+watch(
+    () => props.history.length,
+    () => {
+        if (activityPage.value > totalActivityPages.value) {
+            activityPage.value = 1;
+        }
+    },
+);
 
 // Current (highest) badge, visible to every visitor with achievement access.
 // Falls back to the highest earned badge from `badges` for cached responses
@@ -1289,116 +1392,387 @@ onBeforeUnmount(() => {
     <Head :title="`${profileUser.name} - Profile`" />
 
     <AppLayout :breadcrumbs="breadcrumbItems">
-        <div class="profile-ui min-h-full bg-background pb-16">
-            <!-- ════════════ Cover ════════════ -->
-            <div class="relative">
-                <div
-                    class="relative w-full overflow-hidden bg-gradient-to-br from-muted via-muted/60 to-background sm:rounded-b-[2rem]"
-                    style="aspect-ratio: 3"
-                >
-                    <!-- Decorative banner: alt="" so screen readers skip it. -->
-                    <img
-                        v-if="profileUser.cover_photo"
-                        :src="profileUser.cover_photo"
-                        alt=""
-                        class="absolute inset-0 h-full w-full object-cover"
-                    />
-
+        <div class="profile-ui min-h-full bg-background pb-24 sm:pb-12">
+            <div class="mx-auto w-full max-w-5xl">
+                <!-- ════════════ Cover ════════════ -->
+                <div class="relative">
                     <div
-                        v-else
-                        class="absolute inset-0 flex items-center justify-center text-muted-foreground/50"
+                        class="relative max-h-36 min-h-32 w-full overflow-hidden bg-gradient-to-br from-muted via-muted/60 to-background sm:max-h-44 sm:rounded-b-[1.75rem] lg:max-h-52"
+                        style="aspect-ratio: 3"
                     >
-                        <Camera class="h-8 w-8" />
+                        <!-- Decorative banner: alt="" so screen readers skip it. -->
+                        <img
+                            v-if="profileUser.cover_photo"
+                            :src="profileUser.cover_photo"
+                            alt=""
+                            class="absolute inset-0 h-full w-full object-cover"
+                        />
+
+                        <div
+                            v-else
+                            class="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,color-mix(in_srgb,var(--brand)_22%,transparent),transparent_58%),radial-gradient(ellipse_at_bottom_left,rgba(16,185,129,0.12),transparent_55%)]"
+                        >
+                            <div
+                                class="absolute inset-0 bg-[linear-gradient(to_right,rgba(128,128,128,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(128,128,128,0.06)_1px,transparent_1px)] bg-[size:28px_28px]"
+                            />
+                        </div>
+
+                        <!-- Legibility scrim -->
+                        <div
+                            class="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/25 to-transparent"
+                            aria-hidden="true"
+                        ></div>
+
+                        <!-- Live Audio Radio Spectrum Canvas (stays in background behind avatar) -->
+                        <canvas
+                            v-show="isPlaying"
+                            ref="visualizerCanvas"
+                            class="pointer-events-none absolute inset-0 z-0 h-full w-full opacity-80 transition-opacity duration-700"
+                        ></canvas>
                     </div>
 
-                    <!-- Legibility scrim -->
-                    <div
-                        class="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/25 to-transparent"
-                        aria-hidden="true"
-                    ></div>
-
-                    <!-- Live Audio Radio Spectrum Canvas (stays in background behind avatar) -->
-                    <canvas
-                        v-show="isPlaying"
-                        ref="visualizerCanvas"
-                        class="pointer-events-none absolute inset-0 z-0 h-full w-full opacity-80 transition-opacity duration-700"
-                    ></canvas>
-                </div>
-
-                <!-- ════════════ Identity row (elevated in front of cover and spectrum) ════════════ -->
-                <div
-                    class="relative z-10 w-full px-4 sm:px-6 lg:px-8 2xl:px-12"
-                >
-                    <div
-                        class="-mt-12 flex flex-col gap-4 sm:-mt-16 sm:flex-row sm:items-end sm:justify-between"
-                    >
-                        <div class="flex items-end gap-4">
-                            <!-- XP progress ring around the (larger) avatar (highest z-index to stay strictly in front) -->
-                            <div
-                                class="relative z-20 shrink-0 rounded-full p-[5px] sm:p-[6px]"
-                                :style="[ringStyle, avatarPulseStyle]"
-                                :title="`${Math.round(levelProgress)}% to the next level`"
-                            >
-                                <div class="rounded-full bg-background p-[3px]">
-                                    <Avatar
-                                        class="size-28 shrink-0 bg-muted shadow-lg sm:size-36"
+                    <!-- ════════════ Identity row (elevated in front of cover and spectrum) ════════════ -->
+                    <div class="relative z-10 w-full px-4 sm:px-6 lg:px-8">
+                        <div
+                            class="-mt-12 flex flex-col gap-4 sm:-mt-16 sm:flex-row sm:items-end sm:justify-between"
+                        >
+                            <div class="flex items-end gap-4">
+                                <!-- XP progress ring around the (larger) avatar (highest z-index to stay strictly in front) -->
+                                <div
+                                    class="relative z-20 shrink-0 rounded-full p-[5px] sm:p-[6px]"
+                                    :style="[ringStyle, avatarPulseStyle]"
+                                    :title="`${Math.round(levelProgress)}% to the next level`"
+                                >
+                                    <div
+                                        class="rounded-full bg-background p-[3px]"
                                     >
-                                        <AvatarImage
-                                            v-if="profileUser.avatar"
-                                            :src="profileUser.avatar"
-                                            :alt="profileUser.name"
-                                            class="object-cover"
-                                        />
-                                        <AvatarFallback
-                                            class="bg-muted text-3xl font-semibold text-foreground sm:text-4xl"
+                                        <Avatar
+                                            class="size-28 shrink-0 bg-muted shadow-lg sm:size-36"
                                         >
-                                            {{ getInitials(profileUser.name) }}
-                                        </AvatarFallback>
-                                    </Avatar>
-                                </div>
-                                <!-- Current badge medallion, visible to every visitor -->
-                                <div
-                                    v-if="showAchievements && currentBadge"
-                                    class="absolute -right-1 -bottom-1 flex size-10 items-center justify-center overflow-hidden rounded-full border-2 border-background bg-card shadow-md sm:size-12"
-                                    :title="`Current badge: ${currentBadge.name}`"
-                                >
-                                    <img
-                                        v-if="currentBadge.image"
-                                        :src="currentBadge.image"
-                                        :alt="currentBadge.name"
-                                        class="h-full w-full object-cover"
-                                    />
-                                    <Medal v-else class="size-5 text-brand" />
-                                </div>
-                            </div>
-
-                            <div class="min-w-0 pb-1">
-                                <div
-                                    class="hidden items-center gap-2 sm:flex sm:pb-1"
-                                >
-                                    <span
-                                        class="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                                            <AvatarImage
+                                                v-if="profileUser.avatar"
+                                                :src="profileUser.avatar"
+                                                :alt="profileUser.name"
+                                                class="object-cover"
+                                            />
+                                            <AvatarFallback
+                                                class="bg-muted text-3xl font-semibold text-foreground sm:text-4xl"
+                                            >
+                                                {{
+                                                    getInitials(
+                                                        profileUser.name,
+                                                    )
+                                                }}
+                                            </AvatarFallback>
+                                        </Avatar>
+                                    </div>
+                                    <!-- Current badge medallion, visible to every visitor -->
+                                    <div
+                                        v-if="showAchievements && currentBadge"
+                                        class="absolute -right-1 -bottom-1 flex size-10 items-center justify-center overflow-hidden rounded-full border-2 border-background bg-card shadow-md sm:size-12"
+                                        :title="`Current badge: ${currentBadge.name}`"
                                     >
-                                        Rank #{{ stats.rank }} of
-                                        {{ stats.totalPlayers }}
-                                    </span>
+                                        <img
+                                            v-if="currentBadge.image"
+                                            :src="currentBadge.image"
+                                            :alt="currentBadge.name"
+                                            class="h-full w-full object-cover"
+                                        />
+                                        <Medal
+                                            v-else
+                                            class="size-5 text-brand"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div class="min-w-0 pb-1">
+                                    <div
+                                        class="hidden items-center gap-2 sm:flex sm:pb-1"
+                                    >
+                                        <span
+                                            class="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                                        >
+                                            Rank #{{ stats.rank }} of
+                                            {{ stats.totalPlayers }}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <!-- Mobile Music Widget (compact glassmorphism pill with spinning vinyl disc) -->
+                                <div
+                                    v-if="profileMusic"
+                                    class="z-10 flex min-w-0 flex-1 flex-col justify-end gap-1.5 rounded-2xl border border-border/70 bg-card/85 p-2 pb-1.5 shadow-xs backdrop-blur-md sm:hidden"
+                                >
+                                    <!-- Top row: Spinning vinyl disc + track title + info button -->
+                                    <div
+                                        class="flex min-w-0 items-center gap-1.5"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="flex min-w-0 items-center gap-1.5 text-left text-xs font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none"
+                                            :title="`${profileMusic.title} by ${profileMusic.artist} (Click to toggle playback)`"
+                                            @click="toggleAudio"
+                                        >
+                                            <!-- Mini vinyl disc -->
+                                            <div
+                                                class="relative flex size-5 shrink-0 items-center justify-center rounded-full bg-neutral-900 shadow-xs ring-1 ring-border/50 transition-transform"
+                                                :class="
+                                                    isPlaying && !isMuted
+                                                        ? 'animate-spin [animation-duration:4s]'
+                                                        : ''
+                                                "
+                                            >
+                                                <img
+                                                    v-if="
+                                                        profileMusic.coverImageUrl
+                                                    "
+                                                    :src="
+                                                        profileMusic.coverImageUrl
+                                                    "
+                                                    alt=""
+                                                    class="size-3 rounded-full object-cover"
+                                                />
+                                                <Disc3
+                                                    v-else
+                                                    class="size-3 text-brand"
+                                                />
+                                                <span
+                                                    class="absolute size-1 rounded-full bg-background"
+                                                ></span>
+                                            </div>
+
+                                            <span
+                                                class="max-w-[110px] truncate text-xs leading-tight font-bold"
+                                            >
+                                                {{ profileMusic.title }}
+                                            </span>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            aria-label="Track details and credits"
+                                            title="Track license and attribution info"
+                                            class="flex size-4.5 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:text-foreground"
+                                            @click="showCreditsModal = true"
+                                        >
+                                            <Info class="size-3" />
+                                        </button>
+                                    </div>
+
+                                    <!-- Bottom row: Volume speaker button + volume slider -->
+                                    <div class="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            :aria-label="
+                                                isPlaying && !isMuted
+                                                    ? 'Mute'
+                                                    : 'Unmute / Play'
+                                            "
+                                            class="flex size-6 shrink-0 items-center justify-center rounded-full transition-all focus-visible:outline-none"
+                                            :class="
+                                                isPlaying && !isMuted
+                                                    ? 'bg-primary text-primary-foreground shadow-xs'
+                                                    : 'bg-muted text-muted-foreground hover:text-foreground'
+                                            "
+                                            @click="toggleMute"
+                                        >
+                                            <component
+                                                :is="volumeIcon"
+                                                class="size-3"
+                                            />
+                                        </button>
+
+                                        <div
+                                            class="flex max-w-[115px] flex-1 items-center gap-1.5"
+                                        >
+                                            <input
+                                                type="range"
+                                                min="0"
+                                                max="1"
+                                                step="0.01"
+                                                :value="isMuted ? 0 : volume"
+                                                class="h-1.5 w-full cursor-pointer rounded-full bg-muted accent-primary"
+                                                @input="
+                                                    updateVolume(
+                                                        Number(
+                                                            (
+                                                                $event.target as HTMLInputElement
+                                                            ).value,
+                                                        ),
+                                                    )
+                                                "
+                                            />
+                                            <span
+                                                class="min-w-[25px] font-mono text-[10px] text-muted-foreground"
+                                            >
+                                                {{
+                                                    Math.round(
+                                                        (isMuted ? 0 : volume) *
+                                                            100,
+                                                    )
+                                                }}%
+                                            </span>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
 
-                            <!-- Mobile Music Widget (compact glassmorphism pill with spinning vinyl disc) -->
-                            <div
-                                v-if="profileMusic"
-                                class="z-10 flex min-w-0 flex-1 flex-col justify-end gap-1.5 rounded-2xl border border-border/70 bg-card/85 p-2 pb-1.5 shadow-xs backdrop-blur-md sm:hidden"
-                            >
-                                <!-- Top row: Spinning vinyl disc + track title + info button -->
-                                <div class="flex min-w-0 items-center gap-1.5">
+                            <!-- Actions -->
+                            <div class="flex flex-wrap items-center gap-2 pb-1">
+                                <Link
+                                    v-if="profileUser.isCurrentUser"
+                                    :href="editProfile()"
+                                    class="profile-btn inline-flex items-center gap-1.5 border border-border/60 bg-card px-4 text-[14px] text-foreground transition-colors hover:bg-muted"
+                                >
+                                    <Pencil class="h-3.5 w-3.5" />
+                                    Edit profile
+                                </Link>
+                                <button
+                                    v-if="
+                                        !profileUser.isCurrentUser &&
+                                        (canInteract || isFollowing)
+                                    "
+                                    type="button"
+                                    class="profile-btn inline-flex items-center gap-1.5 px-4 text-[14px] transition-colors"
+                                    :class="
+                                        isFollowing
+                                            ? 'border border-border/60 bg-card text-foreground hover:bg-muted'
+                                            : 'bg-foreground text-background hover:bg-foreground/90'
+                                    "
+                                    :disabled="followPending"
+                                    @click="toggleFollow"
+                                >
+                                    <UserCheck
+                                        v-if="isFollowing"
+                                        class="h-3.5 w-3.5"
+                                    />
+                                    <UserPlus v-else class="h-3.5 w-3.5" />
+                                    {{
+                                        followPending
+                                            ? 'Saving...'
+                                            : isFollowing
+                                              ? 'Following'
+                                              : 'Follow'
+                                    }}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="profile-btn inline-flex items-center gap-1.5 border border-border/60 bg-card px-3 text-[14px] text-foreground transition-colors hover:bg-muted"
+                                    title="Generate Shareable Profile Card"
+                                    @click="showShareCardModal = true"
+                                >
+                                    <Sparkles class="h-3.5 w-3.5 text-brand" />
+                                    Card
+                                </button>
+                                <button
+                                    type="button"
+                                    class="profile-btn inline-flex items-center gap-1.5 border border-border/60 bg-card px-4 text-[14px] text-foreground transition-colors hover:bg-muted"
+                                    @click="shareProfile"
+                                >
+                                    <Share2 class="h-3.5 w-3.5" />
+                                    {{ shareLabel }}
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Audio element stub satisfying component fixtures without initiating secondary playback -->
+                        <audio
+                            v-if="profileMusic"
+                            class="hidden"
+                            aria-hidden="true"
+                            :src="profileMusic.audioUrl"
+                        ></audio>
+
+                        <!-- Name block -->
+                        <div class="mt-3 space-y-2">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h1
+                                    class="profile-title text-[26px] leading-tight text-foreground sm:text-[34px]"
+                                >
+                                    {{ profileUser.name }}
+                                </h1>
+                                <span
+                                    v-if="profileUser.isCurrentUser"
+                                    class="rounded-full bg-foreground px-2.5 py-0.5 text-[11px] font-medium text-background"
+                                >
+                                    You
+                                </span>
+
+                                <!-- Desktop Profile Music Player Pill (hidden on mobile, shown beside name on sm and up) -->
+                                <div
+                                    v-if="profileMusic"
+                                    class="group/music relative hidden items-center gap-1.5 rounded-full border border-border/80 bg-card/90 py-1 pr-2.5 pl-1.5 shadow-xs backdrop-blur-md transition-all hover:border-primary/50 sm:inline-flex"
+                                >
+                                    <div
+                                        class="group/vol relative flex items-center"
+                                    >
+                                        <button
+                                            type="button"
+                                            :aria-label="
+                                                isPlaying && !isMuted
+                                                    ? 'Mute profile music'
+                                                    : 'Unmute profile music'
+                                            "
+                                            :title="
+                                                isPlaying && !isMuted
+                                                    ? `Mute (${Math.round(volume * 100)}% volume)`
+                                                    : 'Unmute (100% volume)'
+                                            "
+                                            class="flex size-7 shrink-0 items-center justify-center rounded-full transition-all focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                            :class="
+                                                isPlaying && !isMuted
+                                                    ? 'bg-primary text-primary-foreground shadow-xs'
+                                                    : 'bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground'
+                                            "
+                                            @click="toggleMute"
+                                        >
+                                            <component
+                                                :is="volumeIcon"
+                                                class="size-3.5"
+                                            />
+                                        </button>
+
+                                        <div
+                                            class="flex max-w-0 items-center overflow-hidden transition-all duration-200 group-hover/vol:max-w-[110px] group-hover/vol:pl-2 focus-within:max-w-[110px] focus-within:pl-2"
+                                        >
+                                            <input
+                                                type="range"
+                                                min="0"
+                                                max="1"
+                                                step="0.01"
+                                                :value="isMuted ? 0 : volume"
+                                                :title="`Volume: ${Math.round((isMuted ? 0 : volume) * 100)}%`"
+                                                class="h-1.5 w-16 cursor-pointer appearance-none rounded-full bg-muted accent-primary focus:outline-none [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-muted [&::-webkit-slider-thumb]:-mt-[3px] [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:shadow-xs"
+                                                @input="
+                                                    updateVolume(
+                                                        Number(
+                                                            (
+                                                                $event.target as HTMLInputElement
+                                                            ).value,
+                                                        ),
+                                                    )
+                                                "
+                                            />
+                                            <span
+                                                class="min-w-[28px] pl-1 font-mono text-[10px] text-muted-foreground"
+                                            >
+                                                {{
+                                                    Math.round(
+                                                        (isMuted ? 0 : volume) *
+                                                            100,
+                                                    )
+                                                }}%
+                                            </span>
+                                        </div>
+                                    </div>
+
                                     <button
                                         type="button"
-                                        class="flex min-w-0 items-center gap-1.5 text-left text-xs font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none"
+                                        class="flex items-center gap-1.5 text-left text-xs transition-colors hover:text-primary focus-visible:outline-none"
                                         :title="`${profileMusic.title} by ${profileMusic.artist} (Click to toggle playback)`"
                                         @click="toggleAudio"
                                     >
-                                        <!-- Mini vinyl disc -->
+                                        <!-- Mini spinning vinyl disc -->
                                         <div
                                             class="relative flex size-5 shrink-0 items-center justify-center rounded-full bg-neutral-900 shadow-xs ring-1 ring-border/50 transition-transform"
                                             :class="
@@ -1426,10 +1800,46 @@ onBeforeUnmount(() => {
                                             ></span>
                                         </div>
 
+                                        <div
+                                            v-if="isPlaying && !isMuted"
+                                            class="flex h-3 items-end gap-0.5 px-0.5"
+                                            aria-hidden="true"
+                                        >
+                                            <span
+                                                class="w-0.5 rounded-full bg-primary transition-[height] duration-75"
+                                                :style="{
+                                                    height: `${eqBars[0]}px`,
+                                                }"
+                                            ></span>
+                                            <span
+                                                class="w-0.5 rounded-full bg-primary transition-[height] duration-75"
+                                                :style="{
+                                                    height: `${eqBars[1]}px`,
+                                                }"
+                                            ></span>
+                                            <span
+                                                class="w-0.5 rounded-full bg-primary transition-[height] duration-75"
+                                                :style="{
+                                                    height: `${eqBars[2]}px`,
+                                                }"
+                                            ></span>
+                                            <span
+                                                class="w-0.5 rounded-full bg-primary transition-[height] duration-75"
+                                                :style="{
+                                                    height: `${eqBars[3]}px`,
+                                                }"
+                                            ></span>
+                                        </div>
+
                                         <span
-                                            class="max-w-[110px] truncate text-xs leading-tight font-bold"
+                                            class="max-w-[130px] truncate font-medium text-foreground sm:max-w-[200px]"
                                         >
                                             {{ profileMusic.title }}
+                                        </span>
+                                        <span
+                                            class="hidden max-w-[120px] truncate text-[11px] text-muted-foreground sm:inline"
+                                        >
+                                            • {{ profileMusic.artist }}
                                         </span>
                                     </button>
 
@@ -1437,1072 +1847,1119 @@ onBeforeUnmount(() => {
                                         type="button"
                                         aria-label="Track details and credits"
                                         title="Track license and attribution info"
-                                        class="flex size-4.5 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:text-foreground"
+                                        class="flex size-5 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground"
                                         @click="showCreditsModal = true"
                                     >
                                         <Info class="size-3" />
                                     </button>
                                 </div>
-
-                                <!-- Bottom row: Volume speaker button + volume slider -->
-                                <div class="flex items-center gap-1.5">
-                                    <button
-                                        type="button"
-                                        :aria-label="
-                                            isPlaying && !isMuted
-                                                ? 'Mute'
-                                                : 'Unmute / Play'
-                                        "
-                                        class="flex size-6 shrink-0 items-center justify-center rounded-full transition-all focus-visible:outline-none"
-                                        :class="
-                                            isPlaying && !isMuted
-                                                ? 'bg-primary text-primary-foreground shadow-xs'
-                                                : 'bg-muted text-muted-foreground hover:text-foreground'
-                                        "
-                                        @click="toggleMute"
-                                    >
-                                        <component
-                                            :is="volumeIcon"
-                                            class="size-3"
-                                        />
-                                    </button>
-
-                                    <div
-                                        class="flex max-w-[115px] flex-1 items-center gap-1.5"
-                                    >
-                                        <input
-                                            type="range"
-                                            min="0"
-                                            max="1"
-                                            step="0.01"
-                                            :value="isMuted ? 0 : volume"
-                                            class="h-1.5 w-full cursor-pointer rounded-full bg-muted accent-primary"
-                                            @input="
-                                                updateVolume(
-                                                    Number(
-                                                        (
-                                                            $event.target as HTMLInputElement
-                                                        ).value,
-                                                    ),
-                                                )
-                                            "
-                                        />
-                                        <span
-                                            class="min-w-[25px] font-mono text-[10px] text-muted-foreground"
-                                        >
-                                            {{
-                                                Math.round(
-                                                    (isMuted ? 0 : volume) *
-                                                        100,
-                                                )
-                                            }}%
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Actions -->
-                        <div class="flex flex-wrap items-center gap-2 pb-1">
-                            <Link
-                                v-if="profileUser.isCurrentUser"
-                                :href="editProfile()"
-                                class="profile-btn inline-flex items-center gap-1.5 border border-border/60 bg-card px-4 text-[14px] text-foreground transition-colors hover:bg-muted"
-                            >
-                                <Pencil class="h-3.5 w-3.5" />
-                                Edit profile
-                            </Link>
-                            <button
-                                v-if="
-                                    !profileUser.isCurrentUser &&
-                                    (canInteract || isFollowing)
-                                "
-                                type="button"
-                                class="profile-btn inline-flex items-center gap-1.5 px-4 text-[14px] transition-colors"
-                                :class="
-                                    isFollowing
-                                        ? 'border border-border/60 bg-card text-foreground hover:bg-muted'
-                                        : 'bg-foreground text-background hover:bg-foreground/90'
-                                "
-                                :disabled="followPending"
-                                @click="toggleFollow"
-                            >
-                                <UserCheck
-                                    v-if="isFollowing"
-                                    class="h-3.5 w-3.5"
-                                />
-                                <UserPlus v-else class="h-3.5 w-3.5" />
-                                {{
-                                    followPending
-                                        ? 'Saving...'
-                                        : isFollowing
-                                          ? 'Following'
-                                          : 'Follow'
-                                }}
-                            </button>
-                            <button
-                                type="button"
-                                class="profile-btn inline-flex items-center gap-1.5 border border-border/60 bg-card px-3 text-[14px] text-foreground transition-colors hover:bg-muted"
-                                title="Generate Shareable Profile Card"
-                                @click="showShareCardModal = true"
-                            >
-                                <Sparkles class="h-3.5 w-3.5 text-brand" />
-                                Card
-                            </button>
-                            <button
-                                type="button"
-                                class="profile-btn inline-flex items-center gap-1.5 border border-border/60 bg-card px-4 text-[14px] text-foreground transition-colors hover:bg-muted"
-                                @click="shareProfile"
-                            >
-                                <Share2 class="h-3.5 w-3.5" />
-                                {{ shareLabel }}
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Audio element stub satisfying component fixtures without initiating secondary playback -->
-                    <audio
-                        v-if="profileMusic"
-                        class="hidden"
-                        aria-hidden="true"
-                        :src="profileMusic.audioUrl"
-                    ></audio>
-
-                    <!-- Name block -->
-                    <div class="mt-3 space-y-2">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <h1
-                                class="profile-title text-[26px] leading-tight text-foreground sm:text-[34px]"
-                            >
-                                {{ profileUser.name }}
-                            </h1>
-                            <span
-                                v-if="profileUser.isCurrentUser"
-                                class="rounded-full bg-foreground px-2.5 py-0.5 text-[11px] font-medium text-background"
-                            >
-                                You
-                            </span>
-
-                            <!-- Desktop Profile Music Player Pill (hidden on mobile, shown beside name on sm and up) -->
-                            <div
-                                v-if="profileMusic"
-                                class="group/music relative hidden items-center gap-1.5 rounded-full border border-border/80 bg-card/90 py-1 pr-2.5 pl-1.5 shadow-xs backdrop-blur-md transition-all hover:border-primary/50 sm:inline-flex"
-                            >
-                                <div
-                                    class="group/vol relative flex items-center"
-                                >
-                                    <button
-                                        type="button"
-                                        :aria-label="
-                                            isPlaying && !isMuted
-                                                ? 'Mute profile music'
-                                                : 'Unmute profile music'
-                                        "
-                                        :title="
-                                            isPlaying && !isMuted
-                                                ? `Mute (${Math.round(volume * 100)}% volume)`
-                                                : 'Unmute (100% volume)'
-                                        "
-                                        class="flex size-7 shrink-0 items-center justify-center rounded-full transition-all focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                        :class="
-                                            isPlaying && !isMuted
-                                                ? 'bg-primary text-primary-foreground shadow-xs'
-                                                : 'bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground'
-                                        "
-                                        @click="toggleMute"
-                                    >
-                                        <component
-                                            :is="volumeIcon"
-                                            class="size-3.5"
-                                        />
-                                    </button>
-
-                                    <div
-                                        class="flex max-w-0 items-center overflow-hidden transition-all duration-200 group-hover/vol:max-w-[110px] group-hover/vol:pl-2 focus-within:max-w-[110px] focus-within:pl-2"
-                                    >
-                                        <input
-                                            type="range"
-                                            min="0"
-                                            max="1"
-                                            step="0.01"
-                                            :value="isMuted ? 0 : volume"
-                                            :title="`Volume: ${Math.round((isMuted ? 0 : volume) * 100)}%`"
-                                            class="h-1.5 w-16 cursor-pointer appearance-none rounded-full bg-muted accent-primary focus:outline-none [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-muted [&::-webkit-slider-thumb]:-mt-[3px] [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:shadow-xs"
-                                            @input="
-                                                updateVolume(
-                                                    Number(
-                                                        (
-                                                            $event.target as HTMLInputElement
-                                                        ).value,
-                                                    ),
-                                                )
-                                            "
-                                        />
-                                        <span
-                                            class="min-w-[28px] pl-1 font-mono text-[10px] text-muted-foreground"
-                                        >
-                                            {{
-                                                Math.round(
-                                                    (isMuted ? 0 : volume) *
-                                                        100,
-                                                )
-                                            }}%
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    class="flex items-center gap-1.5 text-left text-xs transition-colors hover:text-primary focus-visible:outline-none"
-                                    :title="`${profileMusic.title} by ${profileMusic.artist} (Click to toggle playback)`"
-                                    @click="toggleAudio"
-                                >
-                                    <!-- Mini spinning vinyl disc -->
-                                    <div
-                                        class="relative flex size-5 shrink-0 items-center justify-center rounded-full bg-neutral-900 shadow-xs ring-1 ring-border/50 transition-transform"
-                                        :class="
-                                            isPlaying && !isMuted
-                                                ? 'animate-spin [animation-duration:4s]'
-                                                : ''
-                                        "
-                                    >
-                                        <img
-                                            v-if="profileMusic.coverImageUrl"
-                                            :src="profileMusic.coverImageUrl"
-                                            alt=""
-                                            class="size-3 rounded-full object-cover"
-                                        />
-                                        <Disc3
-                                            v-else
-                                            class="size-3 text-brand"
-                                        />
-                                        <span
-                                            class="absolute size-1 rounded-full bg-background"
-                                        ></span>
-                                    </div>
-
-                                    <div
-                                        v-if="isPlaying && !isMuted"
-                                        class="flex h-3 items-end gap-0.5 px-0.5"
-                                        aria-hidden="true"
-                                    >
-                                        <span
-                                            class="w-0.5 rounded-full bg-primary transition-[height] duration-75"
-                                            :style="{
-                                                height: `${eqBars[0]}px`,
-                                            }"
-                                        ></span>
-                                        <span
-                                            class="w-0.5 rounded-full bg-primary transition-[height] duration-75"
-                                            :style="{
-                                                height: `${eqBars[1]}px`,
-                                            }"
-                                        ></span>
-                                        <span
-                                            class="w-0.5 rounded-full bg-primary transition-[height] duration-75"
-                                            :style="{
-                                                height: `${eqBars[2]}px`,
-                                            }"
-                                        ></span>
-                                        <span
-                                            class="w-0.5 rounded-full bg-primary transition-[height] duration-75"
-                                            :style="{
-                                                height: `${eqBars[3]}px`,
-                                            }"
-                                        ></span>
-                                    </div>
-
-                                    <span
-                                        class="max-w-[130px] truncate font-medium text-foreground sm:max-w-[200px]"
-                                    >
-                                        {{ profileMusic.title }}
-                                    </span>
-                                    <span
-                                        class="hidden max-w-[120px] truncate text-[11px] text-muted-foreground sm:inline"
-                                    >
-                                        • {{ profileMusic.artist }}
-                                    </span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    aria-label="Track details and credits"
-                                    title="Track license and attribution info"
-                                    class="flex size-5 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground"
-                                    @click="showCreditsModal = true"
-                                >
-                                    <Info class="size-3" />
-                                </button>
-                            </div>
-                        </div>
-
-                        <p class="text-[15px] text-muted-foreground">
-                            {{ handle }}
-                        </p>
-
-                        <p
-                            v-if="profileUser.bio"
-                            class="max-w-3xl text-[15px] leading-relaxed text-foreground/85"
-                        >
-                            {{ profileUser.bio }}
-                        </p>
-
-                        <!-- Section chips -->
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span
-                                v-for="section in profileUser.sections"
-                                :key="section"
-                                class="rounded-full bg-muted px-3 py-1 text-[13px] font-medium text-foreground"
-                            >
-                                {{ section }}
-                            </span>
-                            <span
-                                v-if="profileUser.sections.length === 0"
-                                class="rounded-full bg-muted px-3 py-1 text-[13px] font-medium text-muted-foreground"
-                            >
-                                {{
-                                    profileUser.sectionsHidden
-                                        ? 'Sections hidden'
-                                        : 'No section'
-                                }}
-                            </span>
-                        </div>
-
-                        <!-- Meta line -->
-                        <div
-                            class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-muted-foreground"
-                        >
-                            <span class="inline-flex items-center gap-1.5">
-                                <Calendar class="h-3.5 w-3.5" />
-                                Joined {{ profileUser.joinedAt }}
-                            </span>
-                            <span class="inline-flex items-center gap-1.5">
-                                <Flame class="h-3.5 w-3.5" />
-                                {{ profileUser.streak }}-day streak
-                            </span>
-                            <span
-                                class="inline-flex items-center gap-1.5 sm:hidden"
-                            >
-                                <Trophy class="h-3.5 w-3.5" />
-                                Rank #{{ stats.rank }}
-                            </span>
-                        </div>
-
-                        <!-- ════════════ Level & Milestone Progress Bar ════════════ -->
-                        <div class="profile-card mt-3 max-w-xl bg-card p-3.5">
-                            <div
-                                class="flex items-center justify-between gap-2"
-                            >
-                                <div class="flex items-center gap-2">
-                                    <span
-                                        class="inline-flex items-center gap-1 text-[13px] font-bold text-foreground"
-                                    >
-                                        <Zap class="size-4 text-brand" />
-                                        Level {{ stats.level }}
-                                    </span>
-                                    <span
-                                        class="text-[12px] text-muted-foreground"
-                                    >
-                                        • {{ stats.xp }} Total XP
-                                    </span>
-                                </div>
-                                <span
-                                    class="font-mono text-[12px] font-semibold text-muted-foreground"
-                                >
-                                    {{ currentLevelXp }} / 100 XP
-                                </span>
                             </div>
 
-                            <div
-                                class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-muted"
-                            >
-                                <div
-                                    class="h-full rounded-full bg-gradient-to-r from-brand to-amber-500 transition-all duration-500"
-                                    :style="{ width: `${levelProgress}%` }"
-                                ></div>
-                            </div>
-
-                            <div
-                                class="mt-2 flex items-center justify-between text-[11px] text-muted-foreground"
-                            >
-                                <span
-                                    class="inline-flex items-center gap-1 font-medium"
-                                >
-                                    <Sparkle class="size-3 text-amber-500" />
-                                    {{ xpRemaining }} XP to Level
-                                    {{ nextLevel }}
-                                </span>
-                                <span class="font-medium text-foreground/80">
-                                    Rank #{{ stats.rank }} of
-                                    {{ stats.totalPlayers }}
-                                </span>
-                            </div>
-                        </div>
-
-                        <!-- ════════════ Featured Badges Showcase (Top 3) ════════════ -->
-                        <div
-                            v-if="
-                                showAchievements && topEarnedBadges.length > 0
-                            "
-                            class="profile-card mt-3 max-w-xl bg-card p-3.5"
-                        >
-                            <div
-                                class="mb-2.5 flex items-center justify-between"
-                            >
-                                <span
-                                    class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
-                                >
-                                    Featured Badges (Trophy Case)
-                                </span>
-                                <button
-                                    type="button"
-                                    class="text-[11px] font-medium text-primary hover:underline"
-                                    @click="activeTab = 'achievements'"
-                                >
-                                    View all {{ earnedBadgesCount }}
-                                </button>
-                            </div>
-                            <div class="grid grid-cols-3 gap-2.5">
-                                <div
-                                    v-for="badge in topEarnedBadges"
-                                    :key="badge.id"
-                                    class="group flex flex-col items-center gap-1.5 rounded-xl border border-border/40 bg-muted/20 p-2.5 text-center transition-all hover:border-brand/40 hover:bg-muted/40"
-                                    :title="`${badge.name}: ${badge.description}`"
-                                >
-                                    <div
-                                        class="relative flex size-10 items-center justify-center overflow-hidden rounded-full bg-muted shadow-xs transition-transform group-hover:scale-105"
-                                    >
-                                        <img
-                                            v-if="badge.image"
-                                            :src="badge.image"
-                                            :alt="badge.name"
-                                            class="h-full w-full object-cover"
-                                        />
-                                        <Medal
-                                            v-else
-                                            class="size-5 text-brand"
-                                        />
-                                    </div>
-                                    <p
-                                        class="max-w-full truncate text-[12px] font-semibold text-foreground"
-                                    >
-                                        {{ badge.name }}
-                                    </p>
-                                    <span
-                                        v-if="badge.requiredLevel"
-                                        class="rounded-full bg-background px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground"
-                                    >
-                                        Lvl {{ badge.requiredLevel }}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- ════════════ Current badge (visible to every visitor) ════════════ -->
-                        <div
-                            v-if="
-                                showAchievements &&
-                                currentBadge &&
-                                topEarnedBadges.length === 0
-                            "
-                            class="profile-card mt-3 flex max-w-xl items-center gap-3 bg-card px-4 py-3"
-                        >
-                            <div
-                                class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted"
-                            >
-                                <img
-                                    v-if="currentBadge.image"
-                                    :src="currentBadge.image"
-                                    :alt="currentBadge.name"
-                                    class="h-full w-full object-cover"
-                                />
-                                <Medal
-                                    v-else
-                                    class="h-5 w-5 text-muted-foreground"
-                                />
-                            </div>
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
-                                >
-                                    Current Badge
-                                </p>
-                                <p
-                                    class="truncate text-[15px] font-semibold text-foreground"
-                                >
-                                    {{ currentBadge.name }}
-                                </p>
-                                <p
-                                    v-if="
-                                        currentBadge.earnedAt ||
-                                        currentBadge.earnedSeason
-                                    "
-                                    class="truncate text-[12px] text-muted-foreground"
-                                >
-                                    <span v-if="currentBadge.earnedAt"
-                                        >Unlocked
-                                        {{ currentBadge.earnedAt }}</span
-                                    >
-                                    <span
-                                        v-if="
-                                            currentBadge.earnedAt &&
-                                            currentBadge.earnedSeason
-                                        "
-                                    >
-                                        ·
-                                    </span>
-                                    <span v-if="currentBadge.earnedSeason">{{
-                                        currentBadge.earnedSeason
-                                    }}</span>
-                                </p>
-                            </div>
-                            <span
-                                v-if="currentBadge.requiredLevel"
-                                class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-medium text-muted-foreground"
-                            >
-                                Level {{ currentBadge.requiredLevel }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <!-- ════════════ Follower-style counts ════════════ -->
-                    <div
-                        class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-y border-border/50 py-3.5 sm:gap-9"
-                    >
-                        <button
-                            v-for="stat in countStats"
-                            :key="stat.key"
-                            type="button"
-                            :disabled="
-                                (stat.key === 'followers' ||
-                                    stat.key === 'following') &&
-                                stat.value === 0
-                            "
-                            class="flex items-baseline gap-1.5 disabled:cursor-default"
-                            :class="
-                                stat.key === 'followers' ||
-                                stat.key === 'following'
-                                    ? 'cursor-pointer hover:opacity-80'
-                                    : 'cursor-default'
-                            "
-                            :title="
-                                stat.key === 'followers'
-                                    ? 'See followers'
-                                    : stat.key === 'following'
-                                      ? 'See following'
-                                      : undefined
-                            "
-                            @click="
-                                stat.key === 'followers'
-                                    ? openSocialList('followers')
-                                    : stat.key === 'following'
-                                      ? openSocialList('following')
-                                      : undefined
-                            "
-                        >
-                            <span
-                                class="profile-metric text-[17px] text-foreground sm:text-[19px]"
-                            >
-                                {{ formatCount(stat.value) }}
-                            </span>
-                            <span
-                                class="text-[13px] text-muted-foreground sm:text-[14px]"
-                            >
-                                {{ stat.label }}
-                            </span>
-                        </button>
-                    </div>
-
-                    <!-- ════════════ Section ranking cards ════════════ -->
-                    <div
-                        v-if="sectionRanks && sectionRanks.length > 0"
-                        class="mt-4 grid gap-2 sm:grid-cols-2"
-                    >
-                        <Link
-                            v-for="section in sectionRanks"
-                            :key="section.id"
-                            href="/leaderboard"
-                            class="profile-card flex items-center gap-3 bg-card px-4 py-3 transition-colors hover:bg-muted/40"
-                        >
-                            <div
-                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand"
-                            >
-                                <Trophy class="h-4 w-4" />
-                            </div>
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    class="truncate text-[13px] font-semibold text-foreground"
-                                >
-                                    Rank #{{ section.rank }} of
-                                    {{ section.total }}
-                                </p>
-                                <p
-                                    class="truncate text-[12px] text-muted-foreground"
-                                >
-                                    {{ section.name }}
-                                </p>
-                            </div>
-                        </Link>
-                    </div>
-
-                    <!-- ════════════ Positive kudos ════════════ -->
-                    <div
-                        v-if="!profileUser.isCurrentUser && canInteract"
-                        class="relative mt-4 flex flex-col gap-3 overflow-hidden rounded-2xl border border-border/60 bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                        <!-- Kudo celebration burst overlay -->
-                        <div
-                            v-if="showKudoBurst"
-                            class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/50 backdrop-blur-xs transition-opacity"
-                        >
-                            <span class="animate-bounce text-3xl sm:text-4xl">
-                                {{ kudoCelebrationEmoji }}
-                            </span>
-                        </div>
-
-                        <div>
-                            <p class="text-sm font-semibold">Send a kudo</p>
-                            <p class="text-xs text-muted-foreground">
-                                A small, positive note for a classmate.
+                            <p class="text-[15px] text-muted-foreground">
+                                {{ handle }}
                             </p>
-                        </div>
-                        <div class="flex flex-wrap gap-2">
-                            <button
-                                v-for="kudo in kudoOptions"
-                                :key="kudo.key"
-                                type="button"
-                                :disabled="
-                                    kudoPending || viewerKudo === kudo.key
-                                "
-                                class="rounded-full border px-3 py-1.5 text-xs font-medium transition-all hover:scale-105 active:scale-95 disabled:cursor-default"
-                                :class="
-                                    viewerKudo === kudo.key
-                                        ? 'border-foreground bg-foreground text-background'
-                                        : 'border-border bg-background text-foreground hover:bg-muted'
-                                "
-                                @click="sendKudo(kudo.key)"
-                            >
-                                {{ kudo.label }}
-                                <span
-                                    v-if="kudos[kudo.key]"
-                                    class="ml-1 opacity-70"
-                                >
-                                    {{ kudos[kudo.key] }}
-                                </span>
-                            </button>
-                        </div>
-                    </div>
 
-                    <!-- ════════════ Recent kudos feed ════════════ -->
-                    <div
-                        v-if="recentKudos && recentKudos.length > 0"
-                        class="mt-4 rounded-2xl border border-border/60 bg-card px-4 py-3"
-                    >
-                        <p class="text-sm font-semibold">Cheered on by</p>
-                        <div
-                            class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2"
-                        >
-                            <div
-                                v-for="kudo in recentKudos"
-                                :key="kudo.id"
-                                class="flex items-center gap-2"
+                            <p
+                                v-if="profileUser.bio"
+                                class="max-w-3xl text-[15px] leading-relaxed text-foreground/85"
                             >
-                                <Avatar class="size-7 rounded-full bg-muted">
-                                    <AvatarImage
-                                        v-if="kudo.avatar"
-                                        :src="kudo.avatar"
-                                        :alt="kudo.name"
-                                        class="object-cover"
-                                    />
-                                    <AvatarFallback
-                                        class="bg-muted text-[10px] font-semibold text-foreground"
-                                    >
-                                        {{ getInitials(kudo.name) }}
-                                    </AvatarFallback>
-                                </Avatar>
-                                <span class="text-[13px] text-foreground">
-                                    {{ kudo.name }}
+                                {{ profileUser.bio }}
+                            </p>
+
+                            <!-- Section chips -->
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span
+                                    v-for="section in profileUser.sections"
+                                    :key="section"
+                                    class="rounded-full bg-muted px-3 py-1 text-[13px] font-medium text-foreground"
+                                >
+                                    {{ section }}
                                 </span>
                                 <span
-                                    class="text-[11px] text-muted-foreground"
-                                    :title="kudo.date ?? undefined"
+                                    v-if="profileUser.sections.length === 0"
+                                    class="rounded-full bg-muted px-3 py-1 text-[13px] font-medium text-muted-foreground"
                                 >
-                                    {{ kudoLabel[kudo.type] }}
+                                    {{
+                                        profileUser.sectionsHidden
+                                            ? 'Sections hidden'
+                                            : 'No section'
+                                    }}
                                 </span>
                             </div>
-                        </div>
-                    </div>
 
-                    <!-- ════════════ Segmented tabs ════════════ -->
-                    <div
-                        v-if="tabs.length > 0"
-                        class="mt-5 inline-flex w-full gap-1 rounded-full bg-muted p-1 sm:w-auto"
-                        role="tablist"
-                    >
-                        <button
-                            v-for="tab in tabs"
-                            :key="tab.key"
-                            type="button"
-                            role="tab"
-                            :aria-selected="activeTab === tab.key"
-                            class="profile-segment flex-1 px-4 text-[14px] whitespace-nowrap transition-all sm:flex-none"
-                            :class="
-                                activeTab === tab.key
-                                    ? 'bg-background text-foreground shadow-sm'
-                                    : 'text-muted-foreground hover:text-foreground'
-                            "
-                            @click="activeTab = tab.key"
-                        >
-                            {{ tab.label }}
-                            <span class="ml-1 tabular-nums opacity-60">
-                                {{ tab.count }}
-                            </span>
-                        </button>
-                    </div>
+                            <!-- Meta line -->
+                            <div
+                                class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-muted-foreground"
+                            >
+                                <span class="inline-flex items-center gap-1.5">
+                                    <Calendar class="h-3.5 w-3.5" />
+                                    Joined {{ profileUser.joinedAt }}
+                                </span>
+                                <span class="inline-flex items-center gap-1.5">
+                                    <Flame class="h-3.5 w-3.5" />
+                                    {{ profileUser.streak }}-day streak
+                                </span>
+                                <span
+                                    class="inline-flex items-center gap-1.5 sm:hidden"
+                                >
+                                    <Trophy class="h-3.5 w-3.5" />
+                                    Rank #{{ stats.rank }}
+                                </span>
+                            </div>
 
-                    <!-- ════════════ Tab panels ════════════ -->
-                    <div v-if="tabs.length > 0" class="mt-5">
-                        <!-- ── Activity feed ── -->
-                        <div
-                            v-show="activeTab === 'activity'"
-                            class="space-y-3"
-                            role="tabpanel"
-                        >
-                            <!-- 28-Day Study Rhythm Heatmap Card -->
-                            <div class="profile-card bg-card p-4">
+                            <!-- ════════════ Level & Milestone Progress Bar ════════════ -->
+                            <div class="profile-card mt-3 bg-card p-3.5">
                                 <div
-                                    class="flex flex-wrap items-center justify-between gap-2"
+                                    class="flex items-center justify-between gap-2"
                                 >
                                     <div class="flex items-center gap-2">
-                                        <Calendar class="size-4 text-brand" />
                                         <span
-                                            class="text-[13px] font-semibold text-foreground"
+                                            class="inline-flex items-center gap-1 text-[13px] font-bold text-foreground"
                                         >
-                                            Study Rhythm & Activity (Last 4
-                                            Weeks)
+                                            <Zap class="size-4 text-brand" />
+                                            Level {{ stats.level }}
+                                        </span>
+                                        <span
+                                            class="text-[12px] text-muted-foreground"
+                                        >
+                                            • {{ stats.xp }} Total XP
                                         </span>
                                     </div>
                                     <span
-                                        class="text-[12px] font-medium text-muted-foreground"
+                                        class="font-mono text-[12px] font-semibold text-muted-foreground"
                                     >
-                                        {{ activeDaysCount }} of 28 active days
+                                        {{ currentLevelXp }} / 100 XP
                                     </span>
                                 </div>
 
                                 <div
-                                    class="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2"
+                                    class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-muted"
                                 >
                                     <div
-                                        v-for="day in activityHeatmap"
-                                        :key="day.dateKey"
-                                        class="group relative flex aspect-square flex-col items-center justify-center rounded-lg border border-border/40 transition-transform hover:scale-110"
-                                        :class="
-                                            day.level === 3
-                                                ? 'border-brand bg-brand text-white shadow-xs'
-                                                : day.level === 2
-                                                  ? 'border-brand/60 bg-brand/50 text-foreground'
-                                                  : day.level === 1
-                                                    ? 'border-brand/30 bg-brand/20 text-foreground'
-                                                    : 'border-border/30 bg-muted/30 text-muted-foreground/40'
-                                        "
-                                        :title="`${day.dayLabel}: ${day.count} activities, ${day.xp} XP`"
-                                    >
-                                        <span
-                                            class="font-mono text-[10px] leading-none font-medium"
-                                        >
-                                            {{ day.dayLabel.split(' ')[1] }}
-                                        </span>
-                                    </div>
+                                        class="h-full rounded-full bg-gradient-to-r from-brand to-amber-500 transition-all duration-500"
+                                        :style="{ width: `${levelProgress}%` }"
+                                    ></div>
                                 </div>
 
                                 <div
-                                    class="mt-3 flex items-center justify-between text-[11px] text-muted-foreground"
+                                    class="mt-2 flex items-center justify-between text-[11px] text-muted-foreground"
                                 >
-                                    <span>28 days ago</span>
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="text-[10px]">Less</span>
-                                        <span
-                                            class="size-2.5 rounded-sm border border-border/30 bg-muted/40"
-                                        ></span>
-                                        <span
-                                            class="size-2.5 rounded-sm border border-brand/30 bg-brand/25"
-                                        ></span>
-                                        <span
-                                            class="size-2.5 rounded-sm border border-brand/60 bg-brand/55"
-                                        ></span>
-                                        <span
-                                            class="size-2.5 rounded-sm border border-brand bg-brand"
-                                        ></span>
-                                        <span class="text-[10px]">More</span>
-                                    </div>
-                                    <span>Today</span>
-                                </div>
-                            </div>
-
-                            <template v-if="history.length > 0">
-                                <article
-                                    v-for="item in history"
-                                    :key="item.id"
-                                    class="profile-card flex gap-3 bg-card p-4 transition-colors hover:bg-muted/40"
-                                >
-                                    <div
-                                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground"
+                                    <span
+                                        class="inline-flex items-center gap-1 font-medium"
                                     >
-                                        <component
-                                            :is="iconForReason(item.reason)"
-                                            class="h-[18px] w-[18px]"
+                                        <Sparkle
+                                            class="size-3 text-amber-500"
                                         />
-                                    </div>
-
-                                    <div class="min-w-0 flex-1">
-                                        <div
-                                            class="flex flex-wrap items-center gap-x-2 gap-y-0.5"
-                                        >
-                                            <span
-                                                class="text-[15px] font-semibold text-foreground"
-                                            >
-                                                {{ item.reason }}
-                                            </span>
-                                            <span
-                                                class="text-[13px] text-muted-foreground"
-                                                :title="item.full_date"
-                                            >
-                                                · {{ item.date }}
-                                            </span>
-                                        </div>
-
-                                        <p
-                                            class="mt-0.5 text-[15px] leading-snug text-foreground/90"
-                                        >
-                                            {{ item.description }}
-                                        </p>
-
-                                        <div
-                                            class="mt-2 flex flex-wrap items-center gap-2"
-                                        >
-                                            <span
-                                                v-if="item.amount_xp !== 0"
-                                                class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold tabular-nums"
-                                                :class="
-                                                    item.amount_xp < 0
-                                                        ? 'bg-[#CB7676]/12 text-[#B65252]'
-                                                        : 'bg-[#4D9375]/12 text-[#3F7B60]'
-                                                "
-                                            >
-                                                <Zap class="h-3 w-3" />
-                                                {{
-                                                    formatDelta(item.amount_xp)
-                                                }}
-                                                XP
-                                            </span>
-                                            <span
-                                                v-if="item.amount_points !== 0"
-                                                class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold tabular-nums"
-                                                :class="
-                                                    item.amount_points < 0
-                                                        ? 'bg-[#CB7676]/12 text-[#B65252]'
-                                                        : 'bg-[#E0AF68]/15 text-[#9A7430]'
-                                                "
-                                            >
-                                                <Trophy class="h-3 w-3" />
-                                                {{
-                                                    formatDelta(
-                                                        item.amount_points,
-                                                    )
-                                                }}
-                                            </span>
-                                            <span
-                                                v-if="item.section"
-                                                class="rounded-full bg-muted px-2.5 py-1 text-[12px] font-medium text-muted-foreground"
-                                            >
-                                                {{ item.section }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </article>
-                            </template>
-
-                            <div
-                                v-else
-                                class="profile-card flex flex-col items-center gap-2 bg-card px-6 py-14 text-center"
-                            >
-                                <Sparkles
-                                    class="h-6 w-6 text-muted-foreground/60"
-                                />
-                                <p class="text-[15px] font-medium">
-                                    No activity yet
-                                </p>
-                                <p class="text-[14px] text-muted-foreground">
-                                    Earned XP and milestones will show up here.
-                                </p>
+                                        {{ xpRemaining }} XP to Level
+                                        {{ nextLevel }}
+                                    </span>
+                                    <span
+                                        class="font-medium text-foreground/80"
+                                    >
+                                        Rank #{{ stats.rank }} of
+                                        {{ stats.totalPlayers }}
+                                    </span>
+                                </div>
                             </div>
-                        </div>
 
-                        <!-- ── Achievements ── -->
-                        <div
-                            v-show="activeTab === 'achievements'"
-                            role="tabpanel"
-                        >
+                            <!-- ════════════ Featured Badges Showcase (Top 3) ════════════ -->
                             <div
-                                v-if="badges.length > 0"
-                                class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
+                                v-if="
+                                    showAchievements &&
+                                    topEarnedBadges.length > 0
+                                "
+                                data-testid="profile-trophy-case"
+                                class="profile-card mt-3 bg-card p-3.5"
                             >
                                 <div
-                                    v-for="badge in badges"
-                                    :key="badge.id"
-                                    class="profile-card flex flex-col items-center gap-2.5 bg-card p-5 text-center transition-transform duration-200 hover:-translate-y-0.5"
-                                    :class="!badge.earned && 'opacity-60'"
-                                    :title="
-                                        badge.earned
-                                            ? 'Unlocked'
-                                            : badge.requiredLevel
-                                              ? `Reach Level ${badge.requiredLevel} to unlock`
-                                              : 'Locked'
+                                    class="mb-2.5 flex items-center justify-between"
+                                >
+                                    <span
+                                        class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+                                    >
+                                        Featured Badges (Trophy Case)
+                                    </span>
+                                    <button
+                                        type="button"
+                                        class="inline-flex min-h-9 cursor-pointer items-center px-1 text-[11px] font-medium text-primary hover:underline"
+                                        @click="activeTab = 'achievements'"
+                                    >
+                                        View all {{ earnedBadgesCount }}
+                                    </button>
+                                </div>
+                                <div
+                                    class="grid gap-2.5"
+                                    :class="
+                                        topEarnedBadges.length <= 1
+                                            ? 'grid-cols-1'
+                                            : topEarnedBadges.length === 2
+                                              ? 'grid-cols-2'
+                                              : 'grid-cols-2 sm:grid-cols-3'
                                     "
                                 >
                                     <div
-                                        class="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-muted"
+                                        v-for="(badge, idx) in topEarnedBadges"
+                                        :key="badge.key"
+                                        class="group flex flex-col items-center gap-1.5 rounded-xl border border-border/40 bg-muted/20 p-2.5 text-center transition-all hover:border-brand/40 hover:bg-muted/40"
+                                        :class="
+                                            topEarnedBadges.length === 3 &&
+                                            idx === 0
+                                                ? 'col-span-2 sm:col-span-1'
+                                                : ''
+                                        "
+                                        :title="`${badge.name}: ${badge.description}`"
                                     >
-                                        <img
-                                            v-if="badge.image"
-                                            :src="badge.image"
-                                            :alt="badge.name"
-                                            class="h-full w-full object-cover"
-                                        />
-                                        <Shield
-                                            v-else
-                                            class="h-6 w-6 text-muted-foreground"
-                                        />
-                                        <!-- Lock badge on locked achievements -->
                                         <div
-                                            v-if="!badge.earned"
-                                            class="absolute inset-0 flex items-center justify-center rounded-full bg-background/60"
+                                            class="relative flex size-10 items-center justify-center overflow-hidden rounded-full shadow-xs transition-transform group-hover:scale-105"
+                                            :class="
+                                                badge.isCertificate
+                                                    ? 'bg-emerald-500/12 ring-1 ring-emerald-500/25'
+                                                    : 'bg-muted'
+                                            "
                                         >
-                                            <Lock
-                                                class="h-4 w-4 text-muted-foreground"
+                                            <img
+                                                v-if="badge.image"
+                                                :src="badge.image"
+                                                :alt="badge.name"
+                                                class="h-full w-full object-cover"
+                                            />
+                                            <Award
+                                                v-else-if="badge.isCertificate"
+                                                class="size-5 text-emerald-600 dark:text-emerald-400"
+                                            />
+                                            <Medal
+                                                v-else
+                                                class="size-5 text-brand"
                                             />
                                         </div>
-                                    </div>
-
-                                    <div class="space-y-0.5">
                                         <p
-                                            class="text-[14px] leading-tight font-semibold"
+                                            class="max-w-full truncate text-[12px] font-semibold text-foreground"
                                         >
                                             {{ badge.name }}
                                         </p>
-                                        <p
-                                            v-if="
-                                                badge.earned && badge.earnedAt
+                                        <span
+                                            v-if="badge.pill"
+                                            class="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                                            :class="
+                                                badge.isCertificate
+                                                    ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                                                    : 'bg-background text-muted-foreground'
                                             "
-                                            class="text-[12px] font-medium text-[#4D9375]"
                                         >
-                                            Unlocked
-                                            {{ badge.earnedAt }}
-                                        </p>
-                                        <p
-                                            v-else-if="
-                                                badge.earned &&
-                                                badge.earnedSeason
-                                            "
-                                            class="text-[12px] text-muted-foreground"
-                                        >
-                                            {{ badge.earnedSeason }}
-                                        </p>
-                                        <p
-                                            v-else-if="badge.requiredLevel"
-                                            class="text-[12px] text-muted-foreground"
-                                        >
-                                            Level {{ badge.requiredLevel }}
-                                        </p>
+                                            {{ badge.pill }}
+                                        </span>
                                     </div>
                                 </div>
                             </div>
 
+                            <!-- ════════════ Current badge (visible to every visitor) ════════════ -->
                             <div
-                                v-else
-                                class="profile-card flex flex-col items-center gap-2 bg-card px-6 py-14 text-center"
+                                v-if="
+                                    showAchievements &&
+                                    currentBadge &&
+                                    topEarnedBadges.length === 0
+                                "
+                                class="profile-card mt-3 flex max-w-xl items-center gap-3 bg-card px-4 py-3"
                             >
-                                <Medal
-                                    class="h-6 w-6 text-muted-foreground/60"
-                                />
-                                <p class="text-[15px] font-medium">
-                                    No badges yet
-                                </p>
-                                <p class="text-[14px] text-muted-foreground">
-                                    {{ profileUser.name }} hasn&apos;t unlocked
-                                    any achievements.
-                                </p>
+                                <div
+                                    class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted"
+                                >
+                                    <img
+                                        v-if="currentBadge.image"
+                                        :src="currentBadge.image"
+                                        :alt="currentBadge.name"
+                                        class="h-full w-full object-cover"
+                                    />
+                                    <Medal
+                                        v-else
+                                        class="h-5 w-5 text-muted-foreground"
+                                    />
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <p
+                                        class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+                                    >
+                                        Current Badge
+                                    </p>
+                                    <p
+                                        class="truncate text-[15px] font-semibold text-foreground"
+                                    >
+                                        {{ currentBadge.name }}
+                                    </p>
+                                    <p
+                                        v-if="
+                                            currentBadge.earnedAt ||
+                                            currentBadge.earnedSeason
+                                        "
+                                        class="truncate text-[12px] text-muted-foreground"
+                                    >
+                                        <span v-if="currentBadge.earnedAt"
+                                            >Unlocked
+                                            {{ currentBadge.earnedAt }}</span
+                                        >
+                                        <span
+                                            v-if="
+                                                currentBadge.earnedAt &&
+                                                currentBadge.earnedSeason
+                                            "
+                                        >
+                                            ·
+                                        </span>
+                                        <span
+                                            v-if="currentBadge.earnedSeason"
+                                            >{{
+                                                currentBadge.earnedSeason
+                                            }}</span
+                                        >
+                                    </p>
+                                </div>
+                                <span
+                                    v-if="currentBadge.requiredLevel"
+                                    class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-medium text-muted-foreground"
+                                >
+                                    Level {{ currentBadge.requiredLevel }}
+                                </span>
                             </div>
                         </div>
 
-                        <!-- ── Courses ── -->
+                        <!-- ════════════ Follower-style counts ════════════ -->
                         <div
-                            v-show="activeTab === 'courses'"
-                            role="tabpanel"
-                            class="space-y-3"
+                            class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-y border-border/50 py-3.5 sm:gap-9"
                         >
-                            <p class="text-[13px] text-muted-foreground">
-                                Visible to you as the student or authorized
-                                staff.
-                            </p>
-
-                            <template v-if="courses.length > 0">
-                                <div
-                                    v-for="course in courses"
-                                    :key="course.id"
-                                    class="profile-card bg-card p-4"
+                            <button
+                                v-for="stat in countStats"
+                                :key="stat.key"
+                                type="button"
+                                :disabled="
+                                    (stat.key === 'followers' ||
+                                        stat.key === 'following') &&
+                                    stat.value === 0
+                                "
+                                class="flex items-baseline gap-1.5 disabled:cursor-default"
+                                :class="
+                                    stat.key === 'followers' ||
+                                    stat.key === 'following'
+                                        ? 'cursor-pointer hover:opacity-80'
+                                        : 'cursor-default'
+                                "
+                                :title="
+                                    stat.key === 'followers'
+                                        ? 'See followers'
+                                        : stat.key === 'following'
+                                          ? 'See following'
+                                          : undefined
+                                "
+                                @click="
+                                    stat.key === 'followers'
+                                        ? openSocialList('followers')
+                                        : stat.key === 'following'
+                                          ? openSocialList('following')
+                                          : undefined
+                                "
+                            >
+                                <span
+                                    class="profile-metric text-[17px] text-foreground sm:text-[19px]"
                                 >
-                                    <div
-                                        class="flex items-center justify-between gap-3"
+                                    {{ formatCount(stat.value) }}
+                                </span>
+                                <span
+                                    class="text-[13px] text-muted-foreground sm:text-[14px]"
+                                >
+                                    {{ stat.label }}
+                                </span>
+                            </button>
+                        </div>
+
+                        <!-- ════════════ Section ranking cards ════════════ -->
+                        <div
+                            v-if="sectionRanks && sectionRanks.length > 0"
+                            class="mt-4 grid gap-2"
+                            :class="
+                                sectionRanks.length > 1 ? 'sm:grid-cols-2' : ''
+                            "
+                        >
+                            <Link
+                                v-for="section in sectionRanks"
+                                :key="section.id"
+                                href="/leaderboard"
+                                class="profile-card flex items-center gap-3 bg-card px-4 py-3 transition-colors hover:bg-muted/40"
+                            >
+                                <div
+                                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand"
+                                >
+                                    <Trophy class="h-4 w-4" />
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <p
+                                        class="truncate text-[13px] font-semibold text-foreground"
                                     >
-                                        <div class="min-w-0">
-                                            <p
-                                                class="truncate text-[15px] font-semibold"
+                                        Rank #{{ section.rank }} of
+                                        {{ section.total }}
+                                    </p>
+                                    <p
+                                        class="truncate text-[12px] text-muted-foreground"
+                                    >
+                                        {{ section.name }}
+                                    </p>
+                                </div>
+                            </Link>
+                        </div>
+
+                        <!-- ════════════ Positive kudos ════════════ -->
+                        <div
+                            v-if="!profileUser.isCurrentUser && canInteract"
+                            class="relative mt-4 flex flex-col gap-3 overflow-hidden rounded-2xl border border-border/60 bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                            <!-- Kudo celebration burst overlay -->
+                            <div
+                                v-if="showKudoBurst"
+                                class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/50 backdrop-blur-xs transition-opacity"
+                            >
+                                <span
+                                    class="animate-bounce text-3xl sm:text-4xl"
+                                >
+                                    {{ kudoCelebrationEmoji }}
+                                </span>
+                            </div>
+
+                            <div>
+                                <p class="text-sm font-semibold">Send a kudo</p>
+                                <p class="text-xs text-muted-foreground">
+                                    A small, positive note for a classmate.
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button
+                                    v-for="kudo in kudoOptions"
+                                    :key="kudo.key"
+                                    type="button"
+                                    :disabled="
+                                        kudoPending || viewerKudo === kudo.key
+                                    "
+                                    class="rounded-full border px-3 py-1.5 text-xs font-medium transition-all hover:scale-105 active:scale-95 disabled:cursor-default"
+                                    :class="
+                                        viewerKudo === kudo.key
+                                            ? 'border-foreground bg-foreground text-background'
+                                            : 'border-border bg-background text-foreground hover:bg-muted'
+                                    "
+                                    @click="sendKudo(kudo.key)"
+                                >
+                                    {{ kudo.label }}
+                                    <span
+                                        v-if="kudos[kudo.key]"
+                                        class="ml-1 opacity-70"
+                                    >
+                                        {{ kudos[kudo.key] }}
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- ════════════ Recent kudos feed ════════════ -->
+                        <div
+                            v-if="recentKudos && recentKudos.length > 0"
+                            class="mt-4 rounded-2xl border border-border/60 bg-card px-4 py-3"
+                        >
+                            <p class="text-sm font-semibold">Cheered on by</p>
+                            <div
+                                class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2"
+                            >
+                                <div
+                                    v-for="kudo in recentKudos"
+                                    :key="kudo.id"
+                                    class="flex items-center gap-2"
+                                >
+                                    <Avatar
+                                        class="size-7 rounded-full bg-muted"
+                                    >
+                                        <AvatarImage
+                                            v-if="kudo.avatar"
+                                            :src="kudo.avatar"
+                                            :alt="kudo.name"
+                                            class="object-cover"
+                                        />
+                                        <AvatarFallback
+                                            class="bg-muted text-[10px] font-semibold text-foreground"
+                                        >
+                                            {{ getInitials(kudo.name) }}
+                                        </AvatarFallback>
+                                    </Avatar>
+                                    <span class="text-[13px] text-foreground">
+                                        {{ kudo.name }}
+                                    </span>
+                                    <span
+                                        class="text-[11px] text-muted-foreground"
+                                        :title="kudo.date ?? undefined"
+                                    >
+                                        {{ kudoLabel[kudo.type] }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- ════════════ Segmented tabs ════════════ -->
+                        <div
+                            v-if="tabs.length > 0"
+                            class="mt-5 inline-flex w-full gap-1 rounded-full bg-muted p-1 sm:w-auto"
+                            role="tablist"
+                        >
+                            <button
+                                v-for="tab in tabs"
+                                :key="tab.key"
+                                type="button"
+                                role="tab"
+                                :aria-selected="activeTab === tab.key"
+                                class="profile-segment flex-1 px-4 text-[14px] whitespace-nowrap transition-all sm:flex-none"
+                                :class="
+                                    activeTab === tab.key
+                                        ? 'bg-background text-foreground shadow-sm'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                "
+                                @click="activeTab = tab.key"
+                            >
+                                {{ tab.label }}
+                                <span class="ml-1 tabular-nums opacity-60">
+                                    {{ tab.count }}
+                                </span>
+                            </button>
+                        </div>
+
+                        <!-- ════════════ Tab panels ════════════ -->
+                        <div v-if="tabs.length > 0" class="mt-5">
+                            <!-- ── Activity feed ── -->
+                            <div
+                                v-show="activeTab === 'activity'"
+                                class="space-y-3"
+                                role="tabpanel"
+                            >
+                                <!-- 28-Day Study Rhythm Heatmap Card -->
+                                <div class="profile-card bg-card p-4">
+                                    <div
+                                        class="flex flex-wrap items-center justify-between gap-2"
+                                    >
+                                        <div class="flex items-center gap-2">
+                                            <Calendar
+                                                class="size-4 text-brand"
+                                            />
+                                            <span
+                                                class="text-[13px] font-semibold text-foreground"
                                             >
-                                                {{ course.name }}
-                                            </p>
-                                            <p
-                                                class="mt-0.5 text-[13px] text-muted-foreground"
-                                            >
-                                                {{ course.completedLessons }} of
-                                                {{ course.totalLessons }}
-                                                lessons ·
-                                                {{ course.xpEarned }} XP
-                                            </p>
+                                                Study Rhythm & Activity (Last 4
+                                                Weeks)
+                                            </span>
                                         </div>
                                         <span
-                                            class="profile-metric shrink-0 text-[17px]"
+                                            class="text-[12px] font-medium text-muted-foreground"
                                         >
-                                            {{ course.progress }}%
+                                            {{ activeDaysCount }} of 28 active
+                                            days
                                         </span>
                                     </div>
 
                                     <div
-                                        class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                                        class="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2"
                                     >
                                         <div
-                                            class="h-full rounded-full bg-foreground transition-all duration-500"
-                                            :style="{
-                                                width: `${course.progress}%`,
-                                            }"
-                                        ></div>
+                                            v-for="day in activityHeatmap"
+                                            :key="day.dateKey"
+                                            class="group relative flex h-9 flex-col items-center justify-center rounded-lg border border-border/40 transition-transform hover:scale-105 sm:h-10"
+                                            :class="
+                                                day.level === 3
+                                                    ? 'border-brand bg-brand text-white shadow-xs'
+                                                    : day.level === 2
+                                                      ? 'border-brand/60 bg-brand/50 text-foreground'
+                                                      : day.level === 1
+                                                        ? 'border-brand/30 bg-brand/20 text-foreground'
+                                                        : 'border-border/30 bg-muted/30 text-muted-foreground/40'
+                                            "
+                                            :title="`${day.dayLabel}: ${day.count} activities, ${day.xp} XP`"
+                                        >
+                                            <span
+                                                class="font-mono text-[10px] leading-none font-medium"
+                                            >
+                                                {{ day.dayLabel.split(' ')[1] }}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        class="mt-3 flex items-center justify-between text-[11px] text-muted-foreground"
+                                    >
+                                        <span>28 days ago</span>
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="text-[10px]"
+                                                >Less</span
+                                            >
+                                            <span
+                                                class="size-2.5 rounded-sm border border-border/30 bg-muted/40"
+                                            ></span>
+                                            <span
+                                                class="size-2.5 rounded-sm border border-brand/30 bg-brand/25"
+                                            ></span>
+                                            <span
+                                                class="size-2.5 rounded-sm border border-brand/60 bg-brand/55"
+                                            ></span>
+                                            <span
+                                                class="size-2.5 rounded-sm border border-brand bg-brand"
+                                            ></span>
+                                            <span class="text-[10px]"
+                                                >More</span
+                                            >
+                                        </div>
+                                        <span>Today</span>
                                     </div>
                                 </div>
-                            </template>
 
+                                <template v-if="history.length > 0">
+                                    <article
+                                        v-for="item in paginatedHistory"
+                                        :key="item.id"
+                                        class="profile-card flex gap-3 bg-card p-4 transition-colors hover:bg-muted/40"
+                                    >
+                                        <div
+                                            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground"
+                                        >
+                                            <component
+                                                :is="iconForReason(item.reason)"
+                                                class="h-[18px] w-[18px]"
+                                            />
+                                        </div>
+
+                                        <div class="min-w-0 flex-1">
+                                            <div
+                                                class="flex flex-wrap items-center gap-x-2 gap-y-0.5"
+                                            >
+                                                <span
+                                                    class="text-[15px] font-semibold text-foreground"
+                                                >
+                                                    {{ item.reason }}
+                                                </span>
+                                                <span
+                                                    class="text-[13px] text-muted-foreground"
+                                                    :title="item.full_date"
+                                                >
+                                                    · {{ item.date }}
+                                                </span>
+                                            </div>
+
+                                            <p
+                                                class="mt-0.5 text-[15px] leading-snug text-foreground/90"
+                                            >
+                                                {{ item.description }}
+                                            </p>
+
+                                            <div
+                                                class="mt-2 flex flex-wrap items-center gap-2"
+                                            >
+                                                <span
+                                                    v-if="item.amount_xp !== 0"
+                                                    class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold tabular-nums"
+                                                    :class="
+                                                        item.amount_xp < 0
+                                                            ? 'bg-[#CB7676]/12 text-[#B65252]'
+                                                            : 'bg-[#4D9375]/12 text-[#3F7B60]'
+                                                    "
+                                                >
+                                                    <Zap class="h-3 w-3" />
+                                                    {{
+                                                        formatDelta(
+                                                            item.amount_xp,
+                                                        )
+                                                    }}
+                                                    XP
+                                                </span>
+                                                <span
+                                                    v-if="
+                                                        item.amount_points !== 0
+                                                    "
+                                                    class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold tabular-nums"
+                                                    :class="
+                                                        item.amount_points < 0
+                                                            ? 'bg-[#CB7676]/12 text-[#B65252]'
+                                                            : 'bg-[#E0AF68]/15 text-[#9A7430]'
+                                                    "
+                                                >
+                                                    <Trophy class="h-3 w-3" />
+                                                    {{
+                                                        formatDelta(
+                                                            item.amount_points,
+                                                        )
+                                                    }}
+                                                </span>
+                                                <span
+                                                    v-if="item.section"
+                                                    class="rounded-full bg-muted px-2.5 py-1 text-[12px] font-medium text-muted-foreground"
+                                                >
+                                                    {{ item.section }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </article>
+
+                                    <!-- Activity pagination controls -->
+                                    <div
+                                        v-if="totalActivityPages > 1"
+                                        data-testid="activity-pagination"
+                                        class="flex flex-wrap items-center justify-between gap-3 pt-2"
+                                    >
+                                        <span
+                                            class="text-xs font-medium text-muted-foreground tabular-nums"
+                                        >
+                                            {{ activityRangeLabel }}
+                                        </span>
+                                        <div class="flex items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                :disabled="activityPage <= 1"
+                                                class="inline-flex min-h-10 cursor-pointer items-center rounded-full border border-border/70 bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                                                @click="activityPage -= 1"
+                                            >
+                                                Previous
+                                            </button>
+                                            <span
+                                                class="px-2 text-xs font-semibold text-muted-foreground tabular-nums"
+                                            >
+                                                {{ activityPage }} /
+                                                {{ totalActivityPages }}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                :disabled="
+                                                    activityPage >=
+                                                    totalActivityPages
+                                                "
+                                                class="inline-flex min-h-10 cursor-pointer items-center rounded-full border border-border/70 bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                                                @click="activityPage += 1"
+                                            >
+                                                Next
+                                            </button>
+                                        </div>
+                                    </div>
+                                </template>
+
+                                <div
+                                    v-else
+                                    class="profile-card flex flex-col items-center gap-2 bg-card px-6 py-14 text-center"
+                                >
+                                    <Sparkles
+                                        class="h-6 w-6 text-muted-foreground/60"
+                                    />
+                                    <p class="text-[15px] font-medium">
+                                        No activity yet
+                                    </p>
+                                    <p
+                                        class="text-[14px] text-muted-foreground"
+                                    >
+                                        Earned XP and milestones will show up
+                                        here.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- ── Achievements & Verified Credentials ── -->
                             <div
-                                v-else
-                                class="profile-card flex flex-col items-center gap-2 bg-card px-6 py-14 text-center"
+                                v-show="activeTab === 'achievements'"
+                                role="tabpanel"
+                                class="space-y-5"
                             >
-                                <LayoutGrid
-                                    class="h-6 w-6 text-muted-foreground/60"
-                                />
-                                <p class="text-[15px] font-medium">
-                                    No active courses
+                                <!-- Verified Course Certificates Showcase -->
+                                <div
+                                    v-if="(certificates?.length ?? 0) > 0"
+                                    data-testid="profile-certificates"
+                                    class="space-y-3"
+                                >
+                                    <div
+                                        class="flex items-center justify-between"
+                                    >
+                                        <div class="flex items-center gap-2">
+                                            <Award
+                                                class="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                                            />
+                                            <h3
+                                                class="text-[14px] font-semibold tracking-tight text-foreground"
+                                            >
+                                                Verified Certificates
+                                            </h3>
+                                            <span
+                                                class="rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 tabular-nums dark:text-emerald-300"
+                                            >
+                                                {{ certificates?.length }}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        class="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                                    >
+                                        <article
+                                            v-for="cert in certificates"
+                                            :key="cert.id"
+                                            class="profile-card group relative flex flex-col justify-between gap-3 overflow-hidden bg-card p-4 transition-[border-color,transform,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-0.5 hover:border-emerald-500/35 hover:shadow-md"
+                                        >
+                                            <div class="flex items-start gap-3">
+                                                <div
+                                                    class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-emerald-500/25 bg-emerald-500/10"
+                                                >
+                                                    <img
+                                                        v-if="
+                                                            cert.learnerBadgeImageUrl
+                                                        "
+                                                        :src="
+                                                            cert.learnerBadgeImageUrl
+                                                        "
+                                                        :alt="
+                                                            cert.learnerBadgeName ||
+                                                            cert.courseName
+                                                        "
+                                                        class="h-full w-full object-contain p-1.5"
+                                                    />
+                                                    <Award
+                                                        v-else
+                                                        class="h-6 w-6 text-emerald-600 dark:text-emerald-400"
+                                                    />
+                                                </div>
+                                                <div class="min-w-0 flex-1">
+                                                    <div
+                                                        class="flex items-center gap-1.5"
+                                                    >
+                                                        <span
+                                                            class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
+                                                        >
+                                                            <ShieldCheck
+                                                                class="h-3 w-3"
+                                                            />
+                                                            Certified
+                                                        </span>
+                                                        <span
+                                                            v-if="cert.issuedAt"
+                                                            class="text-[11px] text-muted-foreground"
+                                                        >
+                                                            {{ cert.issuedAt }}
+                                                        </span>
+                                                    </div>
+                                                    <p
+                                                        class="mt-1 truncate text-[15px] font-semibold text-foreground"
+                                                    >
+                                                        {{ cert.courseName }}
+                                                    </p>
+                                                    <p
+                                                        v-if="
+                                                            cert.learnerBadgeName
+                                                        "
+                                                        class="truncate text-[12px] text-muted-foreground"
+                                                    >
+                                                        {{
+                                                            cert.learnerBadgeName
+                                                        }}
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <div
+                                                class="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3"
+                                            >
+                                                <span
+                                                    class="rounded-md bg-muted/70 px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
+                                                >
+                                                    {{ cert.certificateCode }}
+                                                </span>
+                                                <a
+                                                    :href="cert.verifyUrl"
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    class="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/10 dark:text-emerald-300"
+                                                >
+                                                    Verify
+                                                    <ExternalLink
+                                                        class="h-3 w-3"
+                                                    />
+                                                </a>
+                                            </div>
+                                        </article>
+                                    </div>
+                                </div>
+
+                                <div v-if="badges.length > 0" class="space-y-3">
+                                    <div
+                                        class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
+                                    >
+                                        <div
+                                            v-for="badge in displayedBadges"
+                                            :key="badge.id"
+                                            class="profile-card flex flex-col items-center gap-2.5 bg-card p-5 text-center transition-transform duration-200 hover:-translate-y-0.5"
+                                            :class="
+                                                !badge.earned && 'opacity-60'
+                                            "
+                                            :title="
+                                                badge.earned
+                                                    ? 'Unlocked'
+                                                    : badge.requiredLevel
+                                                      ? `Reach Level ${badge.requiredLevel} to unlock`
+                                                      : 'Locked'
+                                            "
+                                        >
+                                            <div
+                                                class="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-muted"
+                                            >
+                                                <img
+                                                    v-if="badge.image"
+                                                    :src="badge.image"
+                                                    :alt="badge.name"
+                                                    class="h-full w-full object-cover"
+                                                />
+                                                <Shield
+                                                    v-else
+                                                    class="h-6 w-6 text-muted-foreground"
+                                                />
+                                                <!-- Lock badge on locked achievements -->
+                                                <div
+                                                    v-if="!badge.earned"
+                                                    class="absolute inset-0 flex items-center justify-center rounded-full bg-background/60"
+                                                >
+                                                    <Lock
+                                                        class="h-4 w-4 text-muted-foreground"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div class="space-y-0.5">
+                                                <p
+                                                    class="text-[14px] leading-tight font-semibold"
+                                                >
+                                                    {{ badge.name }}
+                                                </p>
+                                                <p
+                                                    v-if="
+                                                        badge.earned &&
+                                                        badge.earnedAt
+                                                    "
+                                                    class="text-[12px] font-medium text-[#4D9375]"
+                                                >
+                                                    Unlocked
+                                                    {{ badge.earnedAt }}
+                                                </p>
+                                                <p
+                                                    v-else-if="
+                                                        badge.earned &&
+                                                        badge.earnedSeason
+                                                    "
+                                                    class="text-[12px] text-muted-foreground"
+                                                >
+                                                    {{ badge.earnedSeason }}
+                                                </p>
+                                                <p
+                                                    v-else-if="
+                                                        badge.requiredLevel
+                                                    "
+                                                    class="text-[12px] text-muted-foreground"
+                                                >
+                                                    Level
+                                                    {{ badge.requiredLevel }}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        v-if="
+                                            hiddenBadgesCount > 0 ||
+                                            showAllBadges
+                                        "
+                                        class="flex justify-center pt-1"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="inline-flex min-h-10 cursor-pointer items-center rounded-full border border-border/70 bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+                                            @click="
+                                                showAllBadges = !showAllBadges
+                                            "
+                                        >
+                                            {{
+                                                showAllBadges
+                                                    ? 'Show fewer badges'
+                                                    : `Show all ${badges.length} badges (+${hiddenBadgesCount} more)`
+                                            }}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div
+                                    v-else
+                                    class="profile-card flex flex-col items-center gap-2 bg-card px-6 py-14 text-center"
+                                >
+                                    <Medal
+                                        class="h-6 w-6 text-muted-foreground/60"
+                                    />
+                                    <p class="text-[15px] font-medium">
+                                        No badges yet
+                                    </p>
+                                    <p
+                                        class="text-[14px] text-muted-foreground"
+                                    >
+                                        {{ profileUser.name }} hasn&apos;t
+                                        unlocked any achievements.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- ── Courses ── -->
+                            <div
+                                v-show="activeTab === 'courses'"
+                                role="tabpanel"
+                                class="space-y-3"
+                            >
+                                <p class="text-[13px] text-muted-foreground">
+                                    Visible to you as the student or authorized
+                                    staff.
                                 </p>
-                                <p class="text-[14px] text-muted-foreground">
-                                    Nothing enrolled for the current season.
-                                </p>
+
+                                <template v-if="courses.length > 0">
+                                    <div
+                                        v-for="course in courses"
+                                        :key="course.id"
+                                        class="profile-card group bg-card p-4 transition-[border-color,transform,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-sm"
+                                    >
+                                        <div
+                                            class="flex items-start justify-between gap-3"
+                                        >
+                                            <div
+                                                class="flex min-w-0 items-center gap-3"
+                                            >
+                                                <span
+                                                    class="flex h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/50 px-2 text-xs font-bold tracking-tight text-foreground"
+                                                >
+                                                    {{
+                                                        course.name
+                                                            .split(/\s+/)
+                                                            .filter((w) =>
+                                                                /^[A-Za-z0-9]/.test(
+                                                                    w,
+                                                                ),
+                                                            )
+                                                            .map((w) => w[0])
+                                                            .join('')
+                                                            .slice(0, 3)
+                                                            .toUpperCase()
+                                                    }}
+                                                </span>
+                                                <div class="min-w-0">
+                                                    <div
+                                                        class="flex flex-wrap items-center gap-2"
+                                                    >
+                                                        <Link
+                                                            v-if="course.uuid"
+                                                            :href="`/courses/${course.uuid}`"
+                                                            class="truncate text-[15px] font-semibold text-foreground transition-colors group-hover:text-brand"
+                                                        >
+                                                            {{ course.name }}
+                                                        </Link>
+                                                        <p
+                                                            v-else
+                                                            class="truncate text-[15px] font-semibold"
+                                                        >
+                                                            {{ course.name }}
+                                                        </p>
+                                                        <span
+                                                            v-if="
+                                                                course.progress >=
+                                                                100
+                                                            "
+                                                            class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
+                                                        >
+                                                            <CheckCircle2
+                                                                class="h-3 w-3"
+                                                            />
+                                                            Completed
+                                                        </span>
+                                                    </div>
+                                                    <p
+                                                        class="mt-0.5 text-[13px] text-muted-foreground tabular-nums"
+                                                    >
+                                                        {{
+                                                            course.completedLessons
+                                                        }}
+                                                        of
+                                                        {{
+                                                            course.totalLessons
+                                                        }}
+                                                        lessons
+                                                        <template
+                                                            v-if="
+                                                                course.xpEarned >
+                                                                0
+                                                            "
+                                                        >
+                                                            ·
+                                                            {{
+                                                                course.xpEarned
+                                                            }}
+                                                            XP
+                                                        </template>
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <span
+                                                class="profile-metric shrink-0 text-[17px] tabular-nums"
+                                                :class="
+                                                    course.progress >= 100
+                                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                                        : ''
+                                                "
+                                            >
+                                                {{ course.progress }}%
+                                            </span>
+                                        </div>
+
+                                        <div
+                                            class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                                        >
+                                            <div
+                                                class="h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                                                :class="
+                                                    course.progress >= 100
+                                                        ? 'bg-emerald-500'
+                                                        : 'bg-brand'
+                                                "
+                                                :style="{
+                                                    width: `${course.progress}%`,
+                                                }"
+                                            ></div>
+                                        </div>
+
+                                        <div
+                                            v-if="
+                                                course.progress >= 100 &&
+                                                course.certificateId
+                                            "
+                                            class="mt-3 flex justify-end"
+                                        >
+                                            <Link
+                                                :href="`/study/certificates?preview=${course.certificateId}`"
+                                                class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/10 dark:text-emerald-300"
+                                            >
+                                                <Award class="h-3.5 w-3.5" />
+                                                View certificate
+                                            </Link>
+                                        </div>
+                                    </div>
+                                </template>
+
+                                <div
+                                    v-else
+                                    class="profile-card flex flex-col items-center gap-2 bg-card px-6 py-14 text-center"
+                                >
+                                    <LayoutGrid
+                                        class="h-6 w-6 text-muted-foreground/60"
+                                    />
+                                    <p class="text-[15px] font-medium">
+                                        No active courses
+                                    </p>
+                                    <p
+                                        class="text-[14px] text-muted-foreground"
+                                    >
+                                        Nothing enrolled for the current season.
+                                    </p>
+                                </div>
                             </div>
                         </div>
                     </div>
