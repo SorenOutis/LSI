@@ -1397,7 +1397,8 @@ onBeforeUnmount(() => {
                 <!-- ════════════ Cover ════════════ -->
                 <div class="relative">
                     <div
-                        class="relative h-36 w-full overflow-hidden bg-gradient-to-br from-muted via-muted/60 to-background sm:h-44 sm:rounded-b-[1.75rem] lg:h-52"
+                        class="relative max-h-36 min-h-32 w-full overflow-hidden bg-gradient-to-br from-muted via-muted/60 to-background sm:max-h-44 sm:rounded-b-[1.75rem] lg:max-h-52"
+                        style="aspect-ratio: 3"
                     >
                         <!-- Decorative banner: alt="" so screen readers skip it. -->
                         <img
