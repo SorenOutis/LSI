@@ -138,7 +138,7 @@ const quickAction = computed(() => {
                     type="button"
                     role="tab"
                     :aria-selected="activePane === pane.key"
-                    class="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-[13px] font-semibold transition-colors"
+                    class="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors"
                     :class="
                         activePane === pane.key
                             ? 'bg-brand text-white'

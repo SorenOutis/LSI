@@ -1361,7 +1361,7 @@ const handleLogout = () => {
                  animations; the boot skeleton covers the loading state. -->
             <div
                 v-if="isMdUp && isBooted"
-                class="dashboard-desktop-composition flex w-full min-w-0 flex-col gap-3 sm:gap-4"
+                class="dashboard-desktop-composition flex w-full min-w-0 flex-col gap-3 pb-20 sm:gap-4"
             >
                 <!-- Command bar: greeting, level chip, announcements, claim, refresh -->
                 <CommandBar

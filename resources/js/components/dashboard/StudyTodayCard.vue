@@ -77,7 +77,7 @@ const dismissed = ref(false);
                 <span>{{ study.reviews_today }} reviewed today</span>
                 <span
                     v-if="study.xp_today > 0"
-                    class="inline-flex items-center gap-1 rounded-full bg-brand/[0.07] px-2 py-0.5 font-semibold text-brand"
+                    class="inline-flex items-center gap-1 font-semibold text-brand tabular-nums"
                 >
                     <Sparkles class="h-3 w-3" />
                     +{{ study.xp_today }} XP

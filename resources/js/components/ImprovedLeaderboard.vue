@@ -705,7 +705,7 @@ const changeSeason = async (seasonId: number) => {
                     }}</span>
                     <span
                         v-if="sectionName"
-                        class="lb-band-section font-normal text-muted-foreground"
+                        class="lb-band-section ml-1.5 font-normal text-muted-foreground"
                         >· {{ sectionName }}</span
                     >
                 </p>
@@ -951,12 +951,18 @@ const changeSeason = async (seasonId: number) => {
                 </div>
                 <div class="flex items-center gap-2 sm:flex-col sm:items-end">
                     <span
-                        class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-medium"
-                        :class="trendOf(currentUser).chip"
+                        class="inline-flex items-center gap-1 text-[13px] font-medium"
+                        :class="
+                            trendOf(currentUser).label === 'Up'
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : trendOf(currentUser).label === 'Down'
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-muted-foreground'
+                        "
                     >
                         <component
                             :is="trendOf(currentUser).icon"
-                            class="h-3 w-3"
+                            class="h-3.5 w-3.5"
                         />
                         {{ trendOf(currentUser).label }}
                     </span>
