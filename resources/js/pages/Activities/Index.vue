@@ -589,37 +589,37 @@ const getStatusBadgeInfo = (exam: Exam) => {
     if (allDone)
         return {
             label: 'Completed',
-            color: 'bg-emerald-600 text-white',
-            dot: 'bg-white/90',
+            color: 'text-emerald-700 dark:text-emerald-400',
+            dot: 'bg-emerald-500',
         };
     if (exam.status === 'closed' || exam.has_ended)
         return {
             label: 'Closed',
-            color: 'bg-muted text-muted-foreground ring-1 ring-border/70',
-            dot: 'bg-muted-foreground/60',
+            color: 'text-muted-foreground',
+            dot: 'bg-muted-foreground/50',
         };
     if (exam.is_upcoming)
         return {
             label: 'Upcoming',
-            color: 'bg-sky-500/15 text-sky-700 ring-1 ring-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
+            color: 'text-sky-700 dark:text-sky-400',
             dot: 'bg-sky-500',
         };
     if (exam.is_locked)
         return {
             label: 'In progress',
-            color: 'bg-amber-500/15 text-amber-700 ring-1 ring-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+            color: 'text-amber-700 dark:text-amber-400',
             dot: 'bg-amber-500',
         };
     if (exam.status === 'published')
         return {
             label: 'Open',
-            color: 'bg-emerald-500/15 text-emerald-700 ring-1 ring-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+            color: 'text-emerald-700 dark:text-emerald-400',
             dot: 'bg-emerald-500',
         };
     return {
         label: 'Draft',
-        color: 'bg-muted text-muted-foreground',
-        dot: 'bg-muted-foreground/60',
+        color: 'text-muted-foreground',
+        dot: 'bg-muted-foreground/50',
     };
 };
 const getCardStatusClass = (exam: Exam) => {
@@ -1704,10 +1704,10 @@ const activitiesTourSteps: TourStep[] = [
                                             class="mb-2 flex items-center justify-between gap-2"
                                         >
                                             <div
-                                                class="flex min-w-0 items-center gap-1.5"
+                                                class="flex min-w-0 items-center gap-2 text-xs"
                                             >
                                                 <span
-                                                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold"
+                                                    class="inline-flex shrink-0 items-center gap-1.5 font-semibold"
                                                     :class="
                                                         getStatusBadgeInfo(exam)
                                                             .color
@@ -1728,7 +1728,13 @@ const activitiesTourSteps: TourStep[] = [
                                                 </span>
                                                 <span
                                                     v-if="exam.section_name"
-                                                    class="truncate text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                                                    aria-hidden="true"
+                                                    class="text-muted-foreground/40"
+                                                    >·</span
+                                                >
+                                                <span
+                                                    v-if="exam.section_name"
+                                                    class="truncate text-[11px] font-medium text-muted-foreground"
                                                 >
                                                     {{ exam.section_name }}
                                                 </span>
@@ -1755,9 +1761,11 @@ const activitiesTourSteps: TourStep[] = [
                                                 class="flex items-center gap-1.5"
                                             >
                                                 <span
-                                                    class="inline-flex items-center gap-1 rounded-full border border-brand/25 bg-brand/10 px-2 py-0.5 text-[12px] font-semibold text-brand"
+                                                    class="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground"
                                                 >
-                                                    <Layers class="h-3 w-3" />
+                                                    <Layers
+                                                        class="h-3 w-3 text-muted-foreground/70"
+                                                    />
                                                     {{ exam.set.title }}
                                                 </span>
                                             </div>
