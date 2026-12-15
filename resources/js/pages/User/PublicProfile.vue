@@ -290,16 +290,96 @@ const ringStyle = computed(() => ({
 }));
 
 const earnedBadgesCount = computed(
-    () => props.badges.filter((b) => b.earned).length,
+    () =>
+        props.badges.filter((b) => b.earned).length +
+        (props.certificates?.length ?? 0),
 );
 
-// Top 3 featured earned badges for the trophy showcase on the hero card
-const topEarnedBadges = computed(() => {
-    const earned = props.badges.filter((b) => b.earned);
-    return [...earned]
+interface FeaturedTrophy {
+    key: string;
+    name: string;
+    description: string;
+    image: string | null;
+    pill: string | null;
+    isCertificate: boolean;
+}
+
+// Top 3 featured trophies (earned course certificates first, then highest level badges)
+const topEarnedBadges = computed<FeaturedTrophy[]>(() => {
+    const certTrophies: FeaturedTrophy[] = (props.certificates ?? []).map(
+        (cert) => ({
+            key: `cert-${cert.id}`,
+            name: cert.learnerBadgeName || cert.courseName,
+            description: `Verified Certificate · ${cert.courseName}`,
+            image: cert.learnerBadgeImageUrl,
+            pill: 'Certified',
+            isCertificate: true,
+        }),
+    );
+
+    const levelTrophies: FeaturedTrophy[] = [...props.badges]
+        .filter((b) => b.earned)
         .sort((a, b) => (b.requiredLevel ?? -1) - (a.requiredLevel ?? -1))
-        .slice(0, 3);
+        .map((badge) => ({
+            key: `badge-${badge.id}`,
+            name: badge.name,
+            description: badge.description,
+            image: badge.image ?? null,
+            pill: badge.requiredLevel ? `Lvl ${badge.requiredLevel}` : null,
+            isCertificate: false,
+        }));
+
+    return [...certTrophies, ...levelTrophies].slice(0, 3);
 });
+
+const trophyGridClass = computed(() => {
+    if (topEarnedBadges.value.length <= 1) {
+        return 'grid-cols-1';
+    }
+
+    if (topEarnedBadges.value.length === 2) {
+        return 'grid-cols-2';
+    }
+
+    return 'grid-cols-2 sm:grid-cols-3';
+});
+
+// ── Activity feed pagination ────────────────────────────────────────
+const ACTIVITY_PAGE_SIZE = 6;
+const activityPage = ref(1);
+
+const totalActivityPages = computed(() =>
+    Math.max(1, Math.ceil(props.history.length / ACTIVITY_PAGE_SIZE)),
+);
+
+const paginatedHistory = computed(() => {
+    const start = (activityPage.value - 1) * ACTIVITY_PAGE_SIZE;
+
+    return props.history.slice(start, start + ACTIVITY_PAGE_SIZE);
+});
+
+const activityRangeLabel = computed(() => {
+    if (props.history.length === 0) {
+        return '';
+    }
+
+    const start = (activityPage.value - 1) * ACTIVITY_PAGE_SIZE + 1;
+    const end = Math.min(
+        activityPage.value * ACTIVITY_PAGE_SIZE,
+        props.history.length,
+    );
+
+    return `Showing ${start}–${end} of ${props.history.length}`;
+});
+
+watch(
+    () => props.history.length,
+    () => {
+        if (activityPage.value > totalActivityPages.value) {
+            activityPage.value = 1;
+        }
+    },
+);
 
 // Current (highest) badge, visible to every visitor with achievement access.
 // Falls back to the highest earned badge from `badges` for cached responses
@@ -1822,9 +1902,7 @@ onBeforeUnmount(() => {
                             </div>
 
                             <!-- ════════════ Level & Milestone Progress Bar ════════════ -->
-                            <div
-                                class="profile-card mt-3 max-w-xl bg-card p-3.5"
-                            >
+                            <div class="profile-card mt-3 bg-card p-3.5">
                                 <div
                                     class="flex items-center justify-between gap-2"
                                 >
@@ -1884,7 +1962,8 @@ onBeforeUnmount(() => {
                                     showAchievements &&
                                     topEarnedBadges.length > 0
                                 "
-                                class="profile-card mt-3 max-w-xl bg-card p-3.5"
+                                data-testid="profile-trophy-case"
+                                class="profile-card mt-3 bg-card p-3.5"
                             >
                                 <div
                                     class="mb-2.5 flex items-center justify-between"
@@ -1896,27 +1975,39 @@ onBeforeUnmount(() => {
                                     </span>
                                     <button
                                         type="button"
-                                        class="text-[11px] font-medium text-primary hover:underline"
+                                        class="cursor-pointer text-[11px] font-medium text-primary hover:underline"
                                         @click="activeTab = 'achievements'"
                                     >
                                         View all {{ earnedBadgesCount }}
                                     </button>
                                 </div>
-                                <div class="grid grid-cols-3 gap-2.5">
+                                <div
+                                    class="grid gap-2.5"
+                                    :class="trophyGridClass"
+                                >
                                     <div
                                         v-for="badge in topEarnedBadges"
-                                        :key="badge.id"
+                                        :key="badge.key"
                                         class="group flex flex-col items-center gap-1.5 rounded-xl border border-border/40 bg-muted/20 p-2.5 text-center transition-all hover:border-brand/40 hover:bg-muted/40"
                                         :title="`${badge.name}: ${badge.description}`"
                                     >
                                         <div
-                                            class="relative flex size-10 items-center justify-center overflow-hidden rounded-full bg-muted shadow-xs transition-transform group-hover:scale-105"
+                                            class="relative flex size-10 items-center justify-center overflow-hidden rounded-full shadow-xs transition-transform group-hover:scale-105"
+                                            :class="
+                                                badge.isCertificate
+                                                    ? 'bg-emerald-500/12 ring-1 ring-emerald-500/25'
+                                                    : 'bg-muted'
+                                            "
                                         >
                                             <img
                                                 v-if="badge.image"
                                                 :src="badge.image"
                                                 :alt="badge.name"
                                                 class="h-full w-full object-cover"
+                                            />
+                                            <Award
+                                                v-else-if="badge.isCertificate"
+                                                class="size-5 text-emerald-600 dark:text-emerald-400"
                                             />
                                             <Medal
                                                 v-else
@@ -1929,10 +2020,15 @@ onBeforeUnmount(() => {
                                             {{ badge.name }}
                                         </p>
                                         <span
-                                            v-if="badge.requiredLevel"
-                                            class="rounded-full bg-background px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground"
+                                            v-if="badge.pill"
+                                            class="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                                            :class="
+                                                badge.isCertificate
+                                                    ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                                                    : 'bg-background text-muted-foreground'
+                                            "
                                         >
-                                            Lvl {{ badge.requiredLevel }}
+                                            {{ badge.pill }}
                                         </span>
                                     </div>
                                 </div>
@@ -2248,7 +2344,7 @@ onBeforeUnmount(() => {
                                         <div
                                             v-for="day in activityHeatmap"
                                             :key="day.dateKey"
-                                            class="group relative flex aspect-square flex-col items-center justify-center rounded-lg border border-border/40 transition-transform hover:scale-110"
+                                            class="group relative flex h-9 flex-col items-center justify-center rounded-lg border border-border/40 transition-transform hover:scale-105 sm:h-10"
                                             :class="
                                                 day.level === 3
                                                     ? 'border-brand bg-brand text-white shadow-xs'
@@ -2298,7 +2394,7 @@ onBeforeUnmount(() => {
 
                                 <template v-if="history.length > 0">
                                     <article
-                                        v-for="item in history"
+                                        v-for="item in paginatedHistory"
                                         :key="item.id"
                                         class="profile-card flex gap-3 bg-card p-4 transition-colors hover:bg-muted/40"
                                     >
@@ -2381,6 +2477,46 @@ onBeforeUnmount(() => {
                                             </div>
                                         </div>
                                     </article>
+
+                                    <!-- Activity pagination controls -->
+                                    <div
+                                        v-if="totalActivityPages > 1"
+                                        data-testid="activity-pagination"
+                                        class="flex flex-wrap items-center justify-between gap-3 pt-2"
+                                    >
+                                        <span
+                                            class="text-xs font-medium text-muted-foreground tabular-nums"
+                                        >
+                                            {{ activityRangeLabel }}
+                                        </span>
+                                        <div class="flex items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                :disabled="activityPage <= 1"
+                                                class="inline-flex min-h-9 cursor-pointer items-center rounded-full border border-border/70 bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                                                @click="activityPage -= 1"
+                                            >
+                                                Previous
+                                            </button>
+                                            <span
+                                                class="px-2 text-xs font-semibold text-muted-foreground tabular-nums"
+                                            >
+                                                {{ activityPage }} /
+                                                {{ totalActivityPages }}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                :disabled="
+                                                    activityPage >=
+                                                    totalActivityPages
+                                                "
+                                                class="inline-flex min-h-9 cursor-pointer items-center rounded-full border border-border/70 bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                                                @click="activityPage += 1"
+                                            >
+                                                Next
+                                            </button>
+                                        </div>
+                                    </div>
                                 </template>
 
                                 <div
