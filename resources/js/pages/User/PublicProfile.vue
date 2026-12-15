@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
+    Award,
     BookOpen,
     Calendar,
-    Camera,
     Check,
+    CheckCircle2,
     Copy,
     Disc3,
     Download,
@@ -19,6 +20,7 @@ import {
     Pencil,
     Share2,
     Shield,
+    ShieldCheck,
     Sparkle,
     Sparkles,
     Trophy,
@@ -42,11 +44,26 @@ import { edit as editProfile } from '@/routes/profile';
 
 interface Course {
     id: number;
+    uuid?: string | null;
     name: string;
     progress: number;
     completedLessons: number;
     totalLessons: number;
     xpEarned: number;
+    certificateId?: number | null;
+}
+
+interface ProfileCertificate {
+    id: number;
+    uuid: string;
+    courseName: string;
+    courseUuid: string | null;
+    certificateCode: string;
+    verificationCode: string;
+    verifyUrl: string;
+    issuedAt: string;
+    learnerBadgeName: string | null;
+    learnerBadgeImageUrl: string | null;
 }
 
 interface Badge {
@@ -129,6 +146,7 @@ const props = defineProps<{
         followingCount: number;
     };
     badges: Badge[];
+    certificates?: ProfileCertificate[];
     currentBadge?: Badge | null;
     sectionRanks?: SectionRank[];
     courses: Course[];
@@ -1306,9 +1324,11 @@ onBeforeUnmount(() => {
 
                     <div
                         v-else
-                        class="absolute inset-0 flex items-center justify-center text-muted-foreground/50"
+                        class="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,color-mix(in_srgb,var(--brand)_22%,transparent),transparent_58%),radial-gradient(ellipse_at_bottom_left,rgba(16,185,129,0.12),transparent_55%)]"
                     >
-                        <Camera class="h-8 w-8" />
+                        <div
+                            class="absolute inset-0 bg-[linear-gradient(to_right,rgba(128,128,128,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(128,128,128,0.06)_1px,transparent_1px)] bg-[size:28px_28px]"
+                        />
                     </div>
 
                     <!-- Legibility scrim -->
@@ -2338,11 +2358,121 @@ onBeforeUnmount(() => {
                             </div>
                         </div>
 
-                        <!-- ── Achievements ── -->
+                        <!-- ── Achievements & Verified Credentials ── -->
                         <div
                             v-show="activeTab === 'achievements'"
                             role="tabpanel"
+                            class="space-y-5"
                         >
+                            <!-- Verified Course Certificates Showcase -->
+                            <div
+                                v-if="(certificates?.length ?? 0) > 0"
+                                data-testid="profile-certificates"
+                                class="space-y-3"
+                            >
+                                <div class="flex items-center justify-between">
+                                    <div class="flex items-center gap-2">
+                                        <Award
+                                            class="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                                        />
+                                        <h3
+                                            class="text-[14px] font-semibold tracking-tight text-foreground"
+                                        >
+                                            Verified Certificates
+                                        </h3>
+                                        <span
+                                            class="rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 tabular-nums dark:text-emerald-300"
+                                        >
+                                            {{ certificates?.length }}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div
+                                    class="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                                >
+                                    <article
+                                        v-for="cert in certificates"
+                                        :key="cert.id"
+                                        class="profile-card group relative flex flex-col justify-between gap-3 overflow-hidden bg-card p-4 transition-[border-color,transform,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-0.5 hover:border-emerald-500/35 hover:shadow-md"
+                                    >
+                                        <div class="flex items-start gap-3">
+                                            <div
+                                                class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-emerald-500/25 bg-emerald-500/10"
+                                            >
+                                                <img
+                                                    v-if="
+                                                        cert.learnerBadgeImageUrl
+                                                    "
+                                                    :src="
+                                                        cert.learnerBadgeImageUrl
+                                                    "
+                                                    :alt="
+                                                        cert.learnerBadgeName ||
+                                                        cert.courseName
+                                                    "
+                                                    class="h-full w-full object-contain p-1.5"
+                                                />
+                                                <Award
+                                                    v-else
+                                                    class="h-6 w-6 text-emerald-600 dark:text-emerald-400"
+                                                />
+                                            </div>
+                                            <div class="min-w-0 flex-1">
+                                                <div
+                                                    class="flex items-center gap-1.5"
+                                                >
+                                                    <span
+                                                        class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
+                                                    >
+                                                        <ShieldCheck
+                                                            class="h-3 w-3"
+                                                        />
+                                                        Certified
+                                                    </span>
+                                                    <span
+                                                        v-if="cert.issuedAt"
+                                                        class="text-[11px] text-muted-foreground"
+                                                    >
+                                                        {{ cert.issuedAt }}
+                                                    </span>
+                                                </div>
+                                                <p
+                                                    class="mt-1 truncate text-[15px] font-semibold text-foreground"
+                                                >
+                                                    {{ cert.courseName }}
+                                                </p>
+                                                <p
+                                                    v-if="cert.learnerBadgeName"
+                                                    class="truncate text-[12px] text-muted-foreground"
+                                                >
+                                                    {{ cert.learnerBadgeName }}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div
+                                            class="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3"
+                                        >
+                                            <span
+                                                class="rounded-md bg-muted/70 px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
+                                            >
+                                                {{ cert.certificateCode }}
+                                            </span>
+                                            <a
+                                                :href="cert.verifyUrl"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 transition-opacity hover:opacity-75 dark:text-emerald-300"
+                                            >
+                                                Verify
+                                                <ExternalLink class="h-3 w-3" />
+                                            </a>
+                                        </div>
+                                    </article>
+                                </div>
+                            </div>
+
                             <div
                                 v-if="badges.length > 0"
                                 class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
@@ -2450,28 +2580,88 @@ onBeforeUnmount(() => {
                                 <div
                                     v-for="course in courses"
                                     :key="course.id"
-                                    class="profile-card bg-card p-4"
+                                    class="profile-card group bg-card p-4 transition-[border-color,transform,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-sm"
                                 >
                                     <div
-                                        class="flex items-center justify-between gap-3"
+                                        class="flex items-start justify-between gap-3"
                                     >
-                                        <div class="min-w-0">
-                                            <p
-                                                class="truncate text-[15px] font-semibold"
+                                        <div
+                                            class="flex min-w-0 items-center gap-3"
+                                        >
+                                            <span
+                                                class="flex h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/50 px-2 text-xs font-bold tracking-tight text-foreground"
                                             >
-                                                {{ course.name }}
-                                            </p>
-                                            <p
-                                                class="mt-0.5 text-[13px] text-muted-foreground"
-                                            >
-                                                {{ course.completedLessons }} of
-                                                {{ course.totalLessons }}
-                                                lessons ·
-                                                {{ course.xpEarned }} XP
-                                            </p>
+                                                {{
+                                                    course.name
+                                                        .split(/\s+/)
+                                                        .filter((w) =>
+                                                            /^[A-Za-z0-9]/.test(
+                                                                w,
+                                                            ),
+                                                        )
+                                                        .map((w) => w[0])
+                                                        .join('')
+                                                        .slice(0, 3)
+                                                        .toUpperCase()
+                                                }}
+                                            </span>
+                                            <div class="min-w-0">
+                                                <div
+                                                    class="flex flex-wrap items-center gap-2"
+                                                >
+                                                    <Link
+                                                        v-if="course.uuid"
+                                                        :href="`/courses/${course.uuid}`"
+                                                        class="truncate text-[15px] font-semibold text-foreground transition-colors group-hover:text-brand"
+                                                    >
+                                                        {{ course.name }}
+                                                    </Link>
+                                                    <p
+                                                        v-else
+                                                        class="truncate text-[15px] font-semibold"
+                                                    >
+                                                        {{ course.name }}
+                                                    </p>
+                                                    <span
+                                                        v-if="
+                                                            course.progress >=
+                                                            100
+                                                        "
+                                                        class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
+                                                    >
+                                                        <CheckCircle2
+                                                            class="h-3 w-3"
+                                                        />
+                                                        Completed
+                                                    </span>
+                                                </div>
+                                                <p
+                                                    class="mt-0.5 text-[13px] text-muted-foreground tabular-nums"
+                                                >
+                                                    {{
+                                                        course.completedLessons
+                                                    }}
+                                                    of
+                                                    {{ course.totalLessons }}
+                                                    lessons
+                                                    <template
+                                                        v-if="
+                                                            course.xpEarned > 0
+                                                        "
+                                                    >
+                                                        ·
+                                                        {{ course.xpEarned }} XP
+                                                    </template>
+                                                </p>
+                                            </div>
                                         </div>
                                         <span
-                                            class="profile-metric shrink-0 text-[17px]"
+                                            class="profile-metric shrink-0 text-[17px] tabular-nums"
+                                            :class="
+                                                course.progress >= 100
+                                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                                    : ''
+                                            "
                                         >
                                             {{ course.progress }}%
                                         </span>
@@ -2481,11 +2671,32 @@ onBeforeUnmount(() => {
                                         class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted"
                                     >
                                         <div
-                                            class="h-full rounded-full bg-foreground transition-all duration-500"
+                                            class="h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                                            :class="
+                                                course.progress >= 100
+                                                    ? 'bg-emerald-500'
+                                                    : 'bg-brand'
+                                            "
                                             :style="{
                                                 width: `${course.progress}%`,
                                             }"
                                         ></div>
+                                    </div>
+
+                                    <div
+                                        v-if="
+                                            course.progress >= 100 &&
+                                            course.certificateId
+                                        "
+                                        class="mt-3 flex justify-end"
+                                    >
+                                        <Link
+                                            :href="`/study/certificates?preview=${course.certificateId}`"
+                                            class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 transition-opacity hover:opacity-75 dark:text-emerald-300"
+                                        >
+                                            <Award class="h-3.5 w-3.5" />
+                                            View certificate
+                                        </Link>
                                     </div>
                                 </div>
                             </template>
