@@ -94,13 +94,29 @@
     --st-sheet-shadow: 0 40px 120px rgba(0, 0, 0, 0.55);
 }
 
-.st-label {
+/* Label: a spec-sheet label, not a banner. Small, mono, sentence case, with
+   tabular figures so stacked labels line up down the column. Written as
+   `:where() .st-label` (0-1-0) so a global `label { text-transform:
+   uppercase }` in app.css can never win on specificity. */
+:where() .st-label {
+    font-family: var(--font-mono, ui-monospace, monospace);
     font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.12em;
+    font-weight: 500;
+    letter-spacing: 0.02em;
     line-height: 1.4;
-    text-transform: uppercase;
     font-variant-numeric: tabular-nums;
+    text-transform: none;
+}
+
+/* Value in a label/value pair: same voice, ink instead of mute. */
+.st-label + .st-value,
+:where() .st-value {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--st-ink);
 }
 
 .st-pill {
@@ -184,13 +200,10 @@
     border-top: 1px solid var(--st-hairline);
 }
 
+/* The stage is a flat well. The old radial "pool" washed two glows behind
+   every product shot — an AI tell, and it fought the photography. */
 .st-pool {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background:
-        radial-gradient(58% 44% at 50% 40%, var(--st-pool-a), transparent 72%),
-        radial-gradient(46% 14% at 50% 88%, var(--st-pool-b), transparent 78%);
+    display: none;
 }
 
 .st-swap {

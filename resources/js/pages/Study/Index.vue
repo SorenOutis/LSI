@@ -6,9 +6,7 @@ import {
     CheckCircle2,
     Clock,
     Flame,
-    GraduationCap,
     Play,
-    Sparkles,
 } from 'lucide-vue-next';
 import { computed, onMounted, ref } from 'vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
@@ -274,17 +272,6 @@ const courseInitials = (name: string): string =>
         .map((word) => word[0]?.toUpperCase() ?? '')
         .join('') || 'C';
 
-const COURSE_BANNER_PALETTES = [
-    'from-sky-500/15 via-indigo-500/8 to-brand/10',
-    'from-emerald-500/15 via-teal-500/8 to-cyan-500/10',
-    'from-violet-500/15 via-fuchsia-500/8 to-brand/10',
-    'from-amber-500/15 via-orange-500/8 to-rose-500/10',
-    'from-brand/16 via-sky-500/8 to-emerald-500/10',
-] as const;
-
-const courseBannerGradient = (courseId: number): string =>
-    COURSE_BANNER_PALETTES[Math.abs(courseId) % COURSE_BANNER_PALETTES.length];
-
 type CourseFilterKey = 'all' | 'in_progress' | 'completed';
 const courseFilter = ref<CourseFilterKey>('all');
 
@@ -332,7 +319,7 @@ const hasCourseFilterVariety = computed(
                         />
                         <div class="min-w-0 flex-1 pt-0.5 sm:pt-1">
                             <p
-                                class="mobile-dashboard-kicker text-[11px] font-semibold tracking-[0.14em] whitespace-nowrap text-muted-foreground uppercase"
+                                class="mobile-dashboard-kicker text-[11px] font-semibold tracking-[0.14em] whitespace-nowrap text-muted-foreground"
                             >
                                 Learning Hub
                             </p>
@@ -406,7 +393,6 @@ const hasCourseFilterVariety = computed(
                                     v-if="props.mastery.total > 0"
                                     class="inline-flex items-center gap-1.5 text-foreground"
                                 >
-                                    <Sparkles class="h-3.5 w-3.5 text-brand" />
                                     {{ props.mastery.percent }}% mastered
                                 </span>
                             </div>
@@ -610,7 +596,7 @@ const hasCourseFilterVariety = computed(
                                 class="flex items-center justify-between gap-2"
                             >
                                 <p
-                                    class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                    class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground"
                                 >
                                     Today's recall
                                 </p>
@@ -752,9 +738,6 @@ const hasCourseFilterVariety = computed(
                         class="flex flex-wrap items-center justify-between gap-3"
                     >
                         <div class="flex items-center gap-2">
-                            <GraduationCap
-                                class="h-4 w-4 text-muted-foreground"
-                            />
                             <h2 class="text-base font-semibold tracking-tight">
                                 Courses &amp; Learning Paths
                             </h2>
@@ -823,18 +806,13 @@ const hasCourseFilterVariety = computed(
                                     />
                                     <div
                                         v-else
-                                        class="flex h-full w-full items-center justify-between bg-gradient-to-br px-6"
-                                        :class="courseBannerGradient(course.id)"
+                                        class="flex h-full w-full items-center justify-between bg-muted px-6"
                                     >
                                         <span
                                             class="flex h-12 min-w-12 items-center justify-center rounded-2xl border border-border/60 bg-card/92 px-2.5 text-sm font-bold tracking-tight text-foreground shadow-xs backdrop-blur-xs"
                                         >
                                             {{ courseInitials(course.name) }}
                                         </span>
-                                        <GraduationCap
-                                            class="h-14 w-14 text-foreground/10 transition-transform duration-300 group-hover:scale-105"
-                                            aria-hidden="true"
-                                        />
                                     </div>
                                     <div
                                         class="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-1.5"
@@ -902,7 +880,7 @@ const hasCourseFilterVariety = computed(
                                             course.certificateStatus ===
                                             'coming_soon'
                                         "
-                                        class="text-[10px] font-semibold tracking-[0.14em] text-amber-600 uppercase dark:text-amber-400"
+                                        class="text-[10px] font-semibold tracking-[0.14em] text-amber-600 dark:text-amber-400"
                                         data-testid="course-card-certificate-coming-soon"
                                     >
                                         Certificate coming soon
@@ -912,13 +890,13 @@ const hasCourseFilterVariety = computed(
                                             (course.certificateStatus ??
                                                 'enabled') === 'enabled'
                                         "
-                                        class="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                        class="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground"
                                     >
                                         Course Certificate
                                     </p>
                                     <p
                                         v-else
-                                        class="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                        class="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground"
                                     >
                                         Learning Path
                                     </p>

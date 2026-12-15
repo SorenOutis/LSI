@@ -113,13 +113,13 @@ describe('Shop.vue studio world', () => {
         const wrapper = mountShop();
 
         expect(wrapper.find('.studio-stage').exists()).toBe(true);
-        expect(wrapper.find('.stage-title').text()).toBe('The merch line.');
+        expect(wrapper.find('.stage-title').text()).toBe('The merch line');
 
         const storeLink = wrapper.find(
             '.studio-stage a[href^="https://koamishin.com"]',
         );
         expect(storeLink.exists()).toBe(true);
-        expect(storeLink.text()).toContain('Visit store');
+        expect(storeLink.text()).toContain('Buy on koamishin.com');
     });
 
     it('leads the stage with the piece that has a colorway story', async () => {
@@ -286,7 +286,7 @@ describe('Shop.vue studio world', () => {
 
         const storeLink = wrapper.find('.empty-stage a');
         expect(storeLink.attributes('href')).toBe('https://koamishin.com/');
-        expect(storeLink.text()).toContain('Visit store');
+        expect(storeLink.text()).toContain('Buy on koamishin.com');
     });
 
     it('navigates pieces on stage using the stage switcher controls', async () => {

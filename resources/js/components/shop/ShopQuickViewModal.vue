@@ -300,7 +300,7 @@ onUnmounted(() => {
                             <button
                                 v-if="hasMultiple"
                                 type="button"
-                                class="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--st-capsule-line)] text-[var(--st-ink-mute)] transition-colors hover:bg-[var(--st-ghost-hover)] hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none sm:h-9 sm:w-9"
+                                class="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--st-capsule-line)] text-[var(--st-ink-mute)] transition-colors hover:bg-[var(--st-ghost-hover)] hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none sm:h-9 sm:w-9"
                                 title="Previous item (←)"
                                 aria-label="Previous item"
                                 @click="handlePrevious"
@@ -310,7 +310,7 @@ onUnmounted(() => {
                             <button
                                 v-if="hasMultiple"
                                 type="button"
-                                class="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--st-capsule-line)] text-[var(--st-ink-mute)] transition-colors hover:bg-[var(--st-ghost-hover)] hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none sm:h-9 sm:w-9"
+                                class="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--st-capsule-line)] text-[var(--st-ink-mute)] transition-colors hover:bg-[var(--st-ghost-hover)] hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none sm:h-9 sm:w-9"
                                 title="Next item (→)"
                                 aria-label="Next item"
                                 @click="handleNext"
@@ -319,7 +319,7 @@ onUnmounted(() => {
                             </button>
                             <button
                                 type="button"
-                                class="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--st-capsule-line)] text-[var(--st-ink-mute)] transition-colors hover:bg-[var(--st-ghost-hover)] hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none sm:h-9 sm:w-9"
+                                class="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--st-capsule-line)] text-[var(--st-ink-mute)] transition-colors hover:bg-[var(--st-ghost-hover)] hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none sm:h-9 sm:w-9"
                                 title="Close (Esc)"
                                 aria-label="Close modal"
                                 @click="emit('close')"
@@ -336,8 +336,6 @@ onUnmounted(() => {
                             class="relative flex min-h-[280px] items-center justify-center overflow-hidden border-b border-[var(--st-hairline)] bg-[var(--st-well-bg)] p-4 transition-colors duration-300 sm:min-h-[400px] sm:p-8 lg:border-r lg:border-b-0"
                             :style="modalBackdropStyle"
                         >
-                            <span class="st-pool" aria-hidden="true"></span>
-
                             <div
                                 v-if="modalDisplayImage"
                                 class="relative z-10 flex max-h-[50vh] w-auto max-w-full cursor-zoom-in items-center justify-center overflow-hidden sm:max-h-[60vh]"
@@ -366,7 +364,7 @@ onUnmounted(() => {
                                     :class="{ 'opacity-0': isZooming }"
                                 >
                                     <ZoomIn
-                                        class="h-3.5 w-3.5 text-[#d97757]"
+                                        class="h-3.5 w-3.5 text-[var(--st-accent-text)]"
                                         aria-hidden="true"
                                     />
                                     <span>Hover to zoom</span>
@@ -385,7 +383,7 @@ onUnmounted(() => {
                                         aria-hidden="true"
                                     />
                                 </div>
-                                <span class="st-label mt-3"> KOAMISHIN </span>
+                                <span class="st-label mt-3">KOAMISHIN</span>
                             </div>
                         </div>
 
@@ -409,7 +407,7 @@ onUnmounted(() => {
                                             >Stock</span
                                         >
                                         <span
-                                            class="text-sm"
+                                            class="st-value"
                                             :class="stockTone"
                                             >{{ merch.stock_label }}</span
                                         >
@@ -419,9 +417,7 @@ onUnmounted(() => {
                                             class="st-label text-[var(--st-ink-mute)]"
                                             >Colorway</span
                                         >
-                                        <span
-                                            class="text-sm text-[var(--st-ink)]"
-                                        >
+                                        <span class="st-value">
                                             {{
                                                 merch.variants?.length
                                                     ? merch.variants[
@@ -452,7 +448,7 @@ onUnmounted(() => {
                                             ) in merch.variants"
                                             :key="variant.name"
                                             type="button"
-                                            class="st-capsule focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                                            class="st-capsule focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                                             :aria-pressed="
                                                 selectedVariantIndex === idx
                                                     ? 'true'
@@ -519,9 +515,9 @@ onUnmounted(() => {
                                     "
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    class="st-pill st-pill--solid flex-1 focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                                    class="st-pill st-pill--solid flex-1 focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                                 >
-                                    <span>Visit store</span>
+                                    <span>Buy on koamishin.com</span>
                                     <ExternalLink
                                         class="h-4 w-4"
                                         aria-hidden="true"
@@ -530,7 +526,7 @@ onUnmounted(() => {
 
                                 <button
                                     type="button"
-                                    class="st-pill st-pill--ghost focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                                    class="st-pill st-pill--ghost focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                                     @click="emit('close')"
                                 >
                                     <span>Close</span>

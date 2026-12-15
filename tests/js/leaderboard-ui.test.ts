@@ -319,7 +319,7 @@ describe('ImprovedLeaderboard tied XP grouping', () => {
         const rankRow = wrapper.find('.lb-rank-row');
         expect(rankRow.exists()).toBe(true);
         expect(rankRow.text()).toContain('#1');
-        expect(rankRow.text()).toContain('Tied with 1 other');
+        expect(rankRow.text()).toContain('tied with 1 other');
     });
 
     it('groups tied students in list rankings (4th rank and below) into the same row card', () => {
@@ -555,7 +555,8 @@ describe('ImprovedLeaderboard tied XP grouping', () => {
         expect(bodyHtml).toContain('Student 5');
         expect(bodyHtml).toContain('Student 6');
         expect(bodyHtml).toContain('████████████████████');
-        expect(bodyHtml).toContain('YOU');
+        // Sentence-case "You" chip, not a shouting "YOU" badge.
+        expect(bodyHtml).toContain('> You </span>');
     });
 
     it('opens tied modal when clicking the "Tied (N)" badge on a multi-avatar podium card', async () => {
