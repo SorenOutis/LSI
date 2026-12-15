@@ -355,11 +355,9 @@ onBeforeUnmount(() => {
                             ]"
                         >
                             <template v-if="firstName">
-                                hey {{ firstName }}, you’re officially in 🎉
+                                hey {{ firstName }}, welcome to LSIv2 🎉
                             </template>
-                            <template v-else>
-                                you’re officially in 🎉
-                            </template>
+                            <template v-else> welcome to LSIv2 🎉 </template>
                         </div>
                     </div>
 
@@ -391,8 +389,8 @@ onBeforeUnmount(() => {
                                 showAvatarAt(2) ? '' : 'ml-10.5',
                             ]"
                         >
-                            i’m {{ creatorName.toLowerCase() }} — welcome to
-                            LSIv2 👋 you’re already on the new version.
+                            i’m {{ creatorName.toLowerCase() }}. you’re already
+                            on the new version 👋
                         </div>
                     </div>
 
@@ -424,8 +422,8 @@ onBeforeUnmount(() => {
                                 showAvatarAt(3) ? '' : 'ml-10.5',
                             ]"
                         >
-                            i built LSIv2 because i kept seeing how easy it is
-                            to pass a quiz and forget everything a week later.
+                            passing a quiz is easy. remembering it a week later
+                            is the hard part.
                         </div>
                     </div>
 
@@ -471,7 +469,7 @@ onBeforeUnmount(() => {
                                 <FileCheck2 class="h-3.5 w-3.5 shrink-0" />
                                 scores
                             </span>
-                            on you, leaving you to figure out how to actually
+                            on you, then leave you to
                             <span
                                 class="pill-chip bg-violet-500/12 text-violet-700 ring-violet-500/20 dark:bg-violet-400/15 dark:text-violet-300 dark:ring-violet-400/25"
                             >
@@ -510,7 +508,7 @@ onBeforeUnmount(() => {
                                 showAvatarAt(5) ? '' : 'ml-10.5',
                             ]"
                         >
-                            so i made a calmer loop:
+                            so i built a calmer loop:
                             <span
                                 class="pill-chip bg-amber-500/14 text-amber-800 ring-amber-500/25 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/25"
                             >
@@ -524,7 +522,7 @@ onBeforeUnmount(() => {
                                 <Layers class="h-3.5 w-3.5 shrink-0" />
                                 active recall
                             </span>
-                            and quick checks that build toward your
+                            and quick checks toward your
                             <span
                                 class="pill-chip bg-emerald-500/12 text-emerald-700 ring-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/25"
                             >
@@ -557,7 +555,7 @@ onBeforeUnmount(() => {
                         <div
                             class="bubble-surface max-w-[388px] rounded-[21px] rounded-tl-[7px] rounded-bl-[5px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
                         >
-                            thank you for being here — let’s make every session
+                            thanks for being here. let’s make every session
                             <span
                                 class="pill-chip bg-emerald-500/12 text-emerald-700 ring-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/25"
                             >

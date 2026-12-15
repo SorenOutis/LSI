@@ -30,7 +30,7 @@ describe('CreatorWelcomeChat', () => {
         // After first typing beat, bubble 1 appears.
         vi.advanceTimersByTime(1150);
         await wrapper.vm.$nextTick();
-        expect(wrapper.text()).toContain('hey Ortiz, you’re officially in');
+        expect(wrapper.text()).toContain('hey Ortiz, welcome to LSIv2');
 
         // Advance through the full typing sequence.
         vi.advanceTimersByTime(15000);
@@ -40,9 +40,11 @@ describe('CreatorWelcomeChat', () => {
             wrapper.find('[data-testid="creator-typing-bubble"]').exists(),
         ).toBe(false);
         expect(wrapper.text()).toContain(
-            'i’m soren — welcome to LSIv2 👋 you’re already on the new version.',
+            'i’m soren. you’re already on the new version',
         );
-        expect(wrapper.text()).toContain('thank you for being here');
+        expect(wrapper.text()).toContain('thanks for being here');
+        expect(wrapper.text()).not.toContain('because');
+        expect(wrapper.text()).not.toContain('—');
         expect(wrapper.text()).toContain('10 mins');
         expect(wrapper.text()).toContain('active recall');
         expect(wrapper.text()).toContain('certificate');
