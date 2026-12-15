@@ -444,7 +444,10 @@ const nextLessonUrl = computed(() => {
                                 >
                                     {{
                                         course.name
-                                            .split(' ')
+                                            .split(/\s+/)
+                                            .filter((w) =>
+                                                /^[A-Za-z0-9]/.test(w),
+                                            )
                                             .map((w) => w[0])
                                             .join('')
                                             .slice(0, 3)

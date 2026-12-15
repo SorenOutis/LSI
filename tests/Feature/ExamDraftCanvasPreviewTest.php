@@ -329,6 +329,7 @@ it('updates full ExamForm fields including ends_at, section, grading component, 
     (new CreateExamTool)->handle(new Request([
         'title' => 'Full Parity Draft Exam',
         'section_id' => $sectionA->id,
+        'exam_date' => '2026-12-15 09:00',
         'ends_at' => '2026-12-15 11:00',
     ]));
 

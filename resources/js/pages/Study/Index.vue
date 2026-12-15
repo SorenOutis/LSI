@@ -269,7 +269,7 @@ const coursePrimaryHref = (course: Course): string => {
 const courseInitials = (name: string): string =>
     name
         .split(/\s+/)
-        .filter(Boolean)
+        .filter((word) => /^[A-Za-z0-9]/.test(word))
         .slice(0, 2)
         .map((word) => word[0]?.toUpperCase() ?? '')
         .join('') || 'C';
