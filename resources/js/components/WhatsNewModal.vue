@@ -4,10 +4,13 @@ import {
     ChevronDown,
     Flame,
     GraduationCap,
+    LayoutGrid,
+    MessageCircle,
     Mic,
     Music,
     Newspaper,
     Rocket,
+    ShieldCheck,
     ShoppingBag,
     Smartphone,
     Sparkles,
@@ -39,6 +42,9 @@ const iconMap: Record<string, unknown> = {
     Rocket,
     Award,
     Sparkles,
+    LayoutGrid,
+    MessageCircle,
+    ShieldCheck,
 };
 
 const resolveIcon = (name?: string) => {
@@ -46,16 +52,16 @@ const resolveIcon = (name?: string) => {
     return iconMap[name] ?? Sparkles;
 };
 
-const tagClass = (tag: ChangelogFeature['tag']) => {
+const tagTextClass = (tag: ChangelogFeature['tag']) => {
     switch (tag) {
         case 'New':
-            return 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400';
+            return 'text-emerald-600 dark:text-emerald-400';
         case 'Improved':
-            return 'border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400';
+            return 'text-amber-600 dark:text-amber-400';
         case 'Fix':
-            return 'border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400';
+            return 'text-sky-600 dark:text-sky-400';
         default:
-            return 'border-border bg-muted text-muted-foreground';
+            return 'text-muted-foreground';
     }
 };
 
@@ -84,14 +90,14 @@ const toggleReleaseExpand = (version: string) => {
                         <Newspaper class="h-4.5 w-4.5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2">
+                        <div class="flex flex-wrap items-baseline gap-2">
                             <h2
-                                class="truncate text-base font-bold tracking-tight text-foreground sm:text-lg"
+                                class="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg"
                             >
-                                What's New in LSI
+                                What's New in LSIv2
                             </h2>
                             <span
-                                class="inline-flex items-center rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-primary sm:text-[11px]"
+                                class="font-mono text-xs font-medium text-muted-foreground"
                             >
                                 {{
                                     currentRelease?.version ||
@@ -178,15 +184,20 @@ const toggleReleaseExpand = (version: string) => {
                             />
                         </div>
                         <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
                                 <h4
                                     class="text-xs font-semibold text-foreground"
                                 >
                                     {{ feature.title }}
                                 </h4>
                                 <span
-                                    class="rounded-full border px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-wider uppercase"
-                                    :class="tagClass(feature.tag)"
+                                    aria-hidden="true"
+                                    class="text-xs text-border"
+                                    >·</span
+                                >
+                                <span
+                                    class="text-[11px] font-medium"
+                                    :class="tagTextClass(feature.tag)"
                                 >
                                     {{ feature.tag }}
                                 </span>
@@ -265,8 +276,8 @@ const toggleReleaseExpand = (version: string) => {
                                 class="flex items-start gap-2.5 rounded-lg bg-muted/40 p-2 text-xs"
                             >
                                 <span
-                                    class="shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase"
-                                    :class="tagClass(feature.tag)"
+                                    class="shrink-0 pt-0.5 text-[10px] font-semibold"
+                                    :class="tagTextClass(feature.tag)"
                                 >
                                     {{ feature.tag }}
                                 </span>
@@ -296,7 +307,7 @@ const toggleReleaseExpand = (version: string) => {
             <span
                 class="font-mono text-[10px] text-muted-foreground sm:text-[11px]"
             >
-                LSI Platform
+                LSIv2 ·
                 {{ currentRelease?.version || `v${currentVersion}` }}
             </span>
             <Button
