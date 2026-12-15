@@ -5542,3 +5542,14 @@ html[data-low-end] .rv-group.is-revealing .rv {
         padding-left: 0.45rem;
     }
 }
+
+select.appearance-none {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    background-image: none !important;
+}
+
+select.appearance-none::picker-icon {
+    display: none !important;
+}

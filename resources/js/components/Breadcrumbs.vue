@@ -46,18 +46,18 @@ defineProps<Props>();
                         </BreadcrumbItem>
                         <BreadcrumbSeparator
                             v-if="index === 0"
-                            class="xl:flex"
+                            class="md:flex"
                         />
                         <BreadcrumbSeparator
                             v-if="index === 0"
-                            class="flex xl:hidden"
+                            class="flex md:hidden"
                         >
                             <span class="opacity-50">...</span>
                         </BreadcrumbSeparator>
                     </template>
                     <!-- On desktop, show middle items -->
                     <template v-else>
-                        <BreadcrumbItem class="hidden xl:flex">
+                        <BreadcrumbItem class="hidden md:flex">
                             <BreadcrumbLink as-child>
                                 <Link
                                     :href="item.href"
@@ -66,7 +66,7 @@ defineProps<Props>();
                                 >
                             </BreadcrumbLink>
                         </BreadcrumbItem>
-                        <BreadcrumbSeparator class="hidden xl:flex" />
+                        <BreadcrumbSeparator class="hidden md:flex" />
                     </template>
                 </template>
                 <template v-else>

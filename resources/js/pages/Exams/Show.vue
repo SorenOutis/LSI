@@ -148,7 +148,7 @@ const props = defineProps<{
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/dashboard' },
-    { title: 'Exams', href: '/exams' },
+    { title: 'Activity Hub', href: '/activities' },
     { title: props.exam.title, href: `/exams/${props.exam.id}` },
 ];
 
@@ -172,6 +172,13 @@ const examHasEnded = computed(
     () => props.exam.has_ended ?? props.exam.status === 'closed',
 );
 const canTakeExam = computed(() => examOpenNow.value && !examHasEnded.value);
+const partsGridClass = computed(() => {
+    const count = props.exam.parts.length;
+    if (count <= 1) return 'grid-cols-1';
+    if (count === 3) return 'grid-cols-1 md:grid-cols-3';
+
+    return 'grid-cols-1 md:grid-cols-2';
+});
 const formatScheduleTime = (iso?: string | null) => {
     if (!iso) return '';
     const d = new Date(iso);
@@ -2437,7 +2444,7 @@ const feedbackContent = computed(() => {
                         <div class="flex items-center gap-3">
                             <Link
                                 v-if="!selectedPart"
-                                href="/exams"
+                                href="/activities"
                                 class="group inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             >
                                 <ChevronLeft
@@ -2513,6 +2520,42 @@ const feedbackContent = computed(() => {
                                 class="flex flex-wrap items-center gap-1.5 text-[11px] font-medium"
                             >
                                 <span
+                                    v-if="allPartsSubmitted"
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 font-semibold text-white"
+                                >
+                                    <span
+                                        class="h-1.5 w-1.5 rounded-full bg-white/90"
+                                    />
+                                    Completed
+                                </span>
+                                <span
+                                    v-else-if="examHasEnded"
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 font-semibold text-muted-foreground ring-1 ring-border/70"
+                                >
+                                    <span
+                                        class="h-1.5 w-1.5 rounded-full bg-muted-foreground/60"
+                                    />
+                                    Closed
+                                </span>
+                                <span
+                                    v-else-if="examUpcoming"
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 px-3 py-1 font-semibold text-sky-700 ring-1 ring-sky-500/30 dark:text-sky-300"
+                                >
+                                    <span
+                                        class="h-1.5 w-1.5 rounded-full bg-sky-500"
+                                    />
+                                    Upcoming
+                                </span>
+                                <span
+                                    v-else
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 font-semibold text-emerald-700 ring-1 ring-emerald-500/30 dark:text-emerald-300"
+                                >
+                                    <span
+                                        class="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                                    />
+                                    Open
+                                </span>
+                                <span
                                     class="rounded-full bg-brand/10 px-3 py-1 text-brand"
                                     >Exam</span
                                 >
@@ -2580,7 +2623,7 @@ const feedbackContent = computed(() => {
                             </div>
                             <p
                                 v-if="examHasEnded"
-                                class="text-xs leading-snug text-[#CB7676]"
+                                class="inline-flex items-center gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2 text-xs leading-snug font-medium text-rose-700 dark:border-rose-400/30 dark:bg-rose-500/15 dark:text-rose-200"
                             >
                                 This exam has closed.<template
                                     v-if="exam.ends_at_iso"
@@ -2593,7 +2636,7 @@ const feedbackContent = computed(() => {
                             </p>
                             <p
                                 v-else-if="examUpcoming"
-                                class="text-xs leading-snug text-[#E0AF68]"
+                                class="inline-flex items-center gap-2 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2 text-xs leading-snug font-medium text-amber-800 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-200"
                             >
                                 This exam has not started yet.<template
                                     v-if="exam.starts_at_iso"
@@ -2676,14 +2719,19 @@ const feedbackContent = computed(() => {
                                 class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto"
                                 @click="selectPart(nextPart, nextPartIndex)"
                             >
-                                {{
-                                    submittedPartsCount > 0
-                                        ? 'Continue'
-                                        : 'Begin'
-                                }}
-                                <span class="max-w-[15rem] truncate">{{
-                                    partTitleDisplay(nextPart, nextPartIndex)
-                                }}</span>
+                                <span class="max-w-[18rem] truncate"
+                                    >{{
+                                        submittedPartsCount > 0
+                                            ? 'Continue'
+                                            : 'Begin'
+                                    }}
+                                    {{
+                                        partTitleDisplay(
+                                            nextPart,
+                                            nextPartIndex,
+                                        )
+                                    }}</span
+                                >
                                 <ArrowRight
                                     class="h-4 w-4 shrink-0"
                                     aria-hidden="true"
@@ -2760,7 +2808,8 @@ const feedbackContent = computed(() => {
                         </div>
                         <div
                             data-test="exam-parts-list"
-                            class="grid grid-cols-1 gap-2.5 md:grid-cols-2"
+                            class="grid gap-2.5"
+                            :class="partsGridClass"
                         >
                             <article
                                 v-for="(part, index) in exam.parts"
@@ -2916,6 +2965,7 @@ const feedbackContent = computed(() => {
                             </article>
                         </div>
                         <div
+                            v-if="!examHasEnded"
                             class="flex items-start gap-2.5 rounded-xl border border-border/30 bg-muted/10 px-4 py-3"
                         >
                             <ListChecks
@@ -2925,9 +2975,10 @@ const feedbackContent = computed(() => {
                             <p
                                 class="text-xs leading-relaxed text-muted-foreground"
                             >
-                                Parts unlock sequentially. Answers are
-                                auto-saved to the server, with a local backup
-                                for outages.
+                                <template v-if="exam.parts.length > 1"
+                                    >Parts unlock sequentially. </template
+                                >Answers are auto-saved to the server, with a
+                                local backup for outages.
                             </p>
                         </div>
                     </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useSlots } from 'vue';
+import { computed, ref, useSlots, watch } from 'vue';
 import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
 
 interface Props {
@@ -31,6 +31,7 @@ const showSantaHat = computed(() =>
 
 const slots = useSlots();
 const webpFailed = ref(false);
+const imageLoaded = ref(false);
 const isMessageVisible = ref(props.initiallyOpen);
 
 const src = computed(() =>
@@ -38,6 +39,10 @@ const src = computed(() =>
         ? `/images/mascots/fox-${props.mascot}.png`
         : `/images/mascots/fox-${props.mascot}.webp`,
 );
+
+watch(src, () => {
+    imageLoaded.value = false;
+});
 
 const toggleMessage = (): void => {
     isMessageVisible.value = !isMessageVisible.value;
@@ -66,7 +71,7 @@ const toggleMessage = (): void => {
             @click="toggleMessage"
         >
             <svg
-                v-if="showSantaHat"
+                v-if="showSantaHat && imageLoaded"
                 viewBox="0 0 64 44"
                 aria-hidden="true"
                 class="pointer-events-none absolute -top-3 left-1/2 z-10 w-10 -translate-x-1/2 -rotate-12 drop-shadow-sm"
@@ -87,10 +92,13 @@ const toggleMessage = (): void => {
                 :alt="label"
                 :width="size"
                 :height="size"
-                class="fox-companion__image h-auto w-auto object-contain select-none"
+                class="fox-companion__image h-auto w-auto object-contain transition-opacity duration-200 select-none"
+                :class="imageLoaded ? 'opacity-100' : 'opacity-0'"
                 :style="{ width: `${size}px`, maxWidth: '32vw' }"
                 draggable="false"
                 decoding="async"
+                fetchpriority="high"
+                @load="imageLoaded = true"
                 @error="webpFailed = true"
             />
         </button>
@@ -101,10 +109,13 @@ const toggleMessage = (): void => {
                 :alt="label"
                 :width="size"
                 :height="size"
-                class="fox-companion__image h-auto w-auto object-contain select-none"
+                class="fox-companion__image h-auto w-auto object-contain transition-opacity duration-200 select-none"
+                :class="imageLoaded ? 'opacity-100' : 'opacity-0'"
                 :style="{ width: `${size}px`, maxWidth: '32vw' }"
                 draggable="false"
                 decoding="async"
+                fetchpriority="high"
+                @load="imageLoaded = true"
                 @error="webpFailed = true"
             />
         </div>

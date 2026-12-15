@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
+import { ref } from 'vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 
 interface SchoolBranding {
@@ -9,6 +10,7 @@ interface SchoolBranding {
 
 const page = usePage();
 const branding = (page.props.schoolBranding ?? {}) as SchoolBranding;
+const logoFailed = ref(false);
 </script>
 
 <template>
@@ -16,10 +18,11 @@ const branding = (page.props.schoolBranding ?? {}) as SchoolBranding;
         class="flex aspect-square size-7 items-center justify-center overflow-hidden rounded-md bg-sidebar-primary text-sidebar-primary-foreground"
     >
         <img
-            v-if="branding.logoUrl"
+            v-if="branding.logoUrl && !logoFailed"
             :src="branding.logoUrl"
             :alt="`${branding.name || 'School'} logo`"
             class="h-full w-full object-cover"
+            @error="logoFailed = true"
         />
         <AppLogoIcon
             v-else

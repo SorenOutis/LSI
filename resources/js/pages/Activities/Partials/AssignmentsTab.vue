@@ -1135,12 +1135,12 @@ onMounted(() => {
             >
                 <!-- Status Tabs -->
                 <div
-                    class="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-full border border-border/50 bg-card p-1 sm:p-1"
+                    class="grid w-full grid-cols-2 gap-1.5 rounded-2xl border border-border/50 bg-card p-1 sm:inline-flex sm:w-auto sm:items-center sm:rounded-full"
                 >
                     <button
                         type="button"
                         @click="activeTab = 'all'"
-                        class="dash-btn inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-all active:scale-95 sm:h-9 sm:px-3.5"
+                        class="dash-btn inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold transition-all active:scale-95 sm:justify-start sm:rounded-full sm:px-3.5"
                         :class="
                             activeTab === 'all'
                                 ? 'bg-brand text-white shadow-xs'
@@ -1163,7 +1163,7 @@ onMounted(() => {
                     <button
                         type="button"
                         @click="activeTab = 'pending'"
-                        class="dash-btn inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-all active:scale-95 sm:h-9 sm:px-3.5"
+                        class="dash-btn inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold transition-all active:scale-95 sm:justify-start sm:rounded-full sm:px-3.5"
                         :class="
                             activeTab === 'pending'
                                 ? 'bg-brand text-white shadow-xs'
@@ -1186,7 +1186,7 @@ onMounted(() => {
                     <button
                         type="button"
                         @click="activeTab = 'submitted'"
-                        class="dash-btn inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-all active:scale-95 sm:h-9 sm:px-3.5"
+                        class="dash-btn inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold transition-all active:scale-95 sm:justify-start sm:rounded-full sm:px-3.5"
                         :class="
                             activeTab === 'submitted'
                                 ? 'bg-brand text-white shadow-xs'
@@ -1209,7 +1209,7 @@ onMounted(() => {
                     <button
                         type="button"
                         @click="activeTab = 'graded'"
-                        class="dash-btn inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-all active:scale-95 sm:h-9 sm:px-3.5"
+                        class="dash-btn inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold transition-all active:scale-95 sm:justify-start sm:rounded-full sm:px-3.5"
                         :class="
                             activeTab === 'graded'
                                 ? 'bg-brand text-white shadow-xs'
@@ -1253,9 +1253,12 @@ onMounted(() => {
                     </div>
 
                     <div class="relative">
+                        <Calendar
+                            class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70"
+                        />
                         <select
                             v-model="selectedMonth"
-                            class="h-10 cursor-pointer appearance-none rounded-full border border-border/60 bg-card py-1.5 pr-8 pl-3.5 text-xs font-medium text-foreground transition-colors outline-none hover:bg-muted/40 focus:border-primary/40 focus:ring-2 focus:ring-primary/20 sm:text-[13px]"
+                            class="h-10 cursor-pointer appearance-none rounded-full border border-border/60 bg-card bg-none py-2 pr-8 pl-8 text-xs leading-5 font-medium text-foreground transition-colors outline-none hover:bg-muted/40 focus:border-primary/40 focus:ring-2 focus:ring-primary/20 sm:text-[13px]"
                             aria-label="Filter by month"
                         >
                             <option
@@ -1266,15 +1269,18 @@ onMounted(() => {
                                 {{ m.label }}
                             </option>
                         </select>
-                        <Calendar
-                            class="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60"
+                        <ChevronDown
+                            class="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70"
                         />
                     </div>
 
                     <div class="relative">
+                        <Clock
+                            class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70"
+                        />
                         <select
                             v-model="sortBy"
-                            class="h-10 cursor-pointer appearance-none rounded-full border border-border/60 bg-card py-1.5 pr-8 pl-3.5 text-xs font-medium text-foreground transition-colors outline-none hover:bg-muted/40 focus:border-primary/40 focus:ring-2 focus:ring-primary/20 sm:text-[13px]"
+                            class="h-10 cursor-pointer appearance-none rounded-full border border-border/60 bg-card bg-none py-2 pr-8 pl-8 text-xs leading-5 font-medium text-foreground transition-colors outline-none hover:bg-muted/40 focus:border-primary/40 focus:ring-2 focus:ring-primary/20 sm:text-[13px]"
                             aria-label="Sort assignments"
                         >
                             <option value="due_soon">Due soonest</option>
@@ -1282,8 +1288,8 @@ onMounted(() => {
                             <option value="title">Title (A–Z)</option>
                             <option value="newest">Recently added</option>
                         </select>
-                        <Clock
-                            class="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60"
+                        <ChevronDown
+                            class="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70"
                         />
                     </div>
 
