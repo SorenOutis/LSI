@@ -279,16 +279,6 @@ onMounted(() => {
             showItemToast.value = false;
         }, 2600);
     }
-
-    if (props.lesson.objectives.length > 0 && typeof window !== 'undefined') {
-        try {
-            if (window.sessionStorage.getItem(introStorageKey.value) !== '1') {
-                showLessonIntro.value = true;
-            }
-        } catch {
-            showLessonIntro.value = true;
-        }
-    }
 });
 
 // ─── Study tools: notes / transcript / Ask Echo ───

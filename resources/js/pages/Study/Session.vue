@@ -332,12 +332,37 @@ const ratingClasses: Record<string, string> = {
     easy: 'border-sky-500/30 bg-sky-500/10 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300',
 };
 
-const summaryRatingLabels: Record<string, string> = {
-    again: 'Again',
-    hard: 'Hard',
-    good: 'Good',
-    easy: 'Easy',
-};
+const summaryRatingLabels = computed<Record<string, string>>(
+    (): Record<string, string> => {
+        if (isLearn.value) {
+            return {
+                again: 'Still learning',
+                good: 'Got it',
+            };
+        }
+
+        return {
+            again: 'Again',
+            hard: 'Hard',
+            good: 'Good',
+            easy: 'Easy',
+        };
+    },
+);
+
+const visibleSummaryRatings = computed<Array<{ key: string; count: number }>>(
+    () => {
+        const ratings = props.summary?.ratings ?? {};
+        const keys = isLearn.value
+            ? ['again', 'good']
+            : ['again', 'hard', 'good', 'easy'];
+
+        return keys.map((key) => ({
+            key,
+            count: ratings[key] ?? 0,
+        }));
+    },
+);
 
 interface EchoExplainState {
     open: boolean;
@@ -687,11 +712,18 @@ watch(
                                 </div>
 
                                 <div
-                                    class="mt-2.5 grid grid-cols-2 gap-1.5 sm:mt-3 sm:grid-cols-4 sm:gap-2"
+                                    class="mt-2.5 grid gap-1.5 sm:mt-3 sm:gap-2"
+                                    :class="
+                                        isLearn
+                                            ? 'grid-cols-2'
+                                            : 'grid-cols-2 sm:grid-cols-4'
+                                    "
                                 >
                                     <div
-                                        v-for="(count, key) in props.summary
-                                            .ratings"
+                                        v-for="{
+                                            key,
+                                            count,
+                                        } in visibleSummaryRatings"
                                         :key="key"
                                         class="flex items-center justify-between rounded-xl border border-border/50 bg-background/80 px-2.5 py-1.5 text-xs font-semibold sm:px-3 sm:py-2"
                                     >

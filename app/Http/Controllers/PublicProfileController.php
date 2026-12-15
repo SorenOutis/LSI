@@ -6,6 +6,7 @@ use App\Models\Badge;
 use App\Models\Season;
 use App\Models\SeasonProgress;
 use App\Models\User;
+use App\Services\CourseCatalogService;
 use App\Support\PublicFileUrl;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -98,22 +99,42 @@ class PublicProfileController extends Controller
             ];
         }
 
-        $courses = [];
-        if ($canViewPrivateProgress && $currentSeason) {
-            $courses = $user->courses()
-                ->wherePivot('season_id', $currentSeason->id)
-                ->limit(24)
-                ->get()
-                ->map(fn ($course) => [
-                    'id' => $course->id,
-                    'name' => $course->name,
-                    'progress' => $course->total_lessons > 0
-                        ? round(($course->pivot->completed_lessons / $course->total_lessons) * 100)
-                        : 0,
-                    'completedLessons' => $course->pivot->completed_lessons,
-                    'totalLessons' => $course->total_lessons,
-                    'xpEarned' => $course->pivot->xp_earned,
+        $courses = collect();
+        if ($canViewPrivateProgress) {
+            $enrolledCourses = $currentSeason
+                ? $user->courses()
+                    ->wherePivot('season_id', $currentSeason->id)
+                    ->limit(24)
+                    ->get()
+                    ->mapWithKeys(fn ($course) => [
+                        $course->id => [
+                            'id' => $course->id,
+                            'name' => $course->name,
+                            'progress' => $course->total_lessons > 0
+                                ? round(($course->pivot->completed_lessons / $course->total_lessons) * 100)
+                                : 0,
+                            'completedLessons' => (int) $course->pivot->completed_lessons,
+                            'totalLessons' => (int) $course->total_lessons,
+                            'xpEarned' => (int) $course->pivot->xp_earned,
+                        ],
+                    ])
+                : collect();
+
+            $studyCourses = app(CourseCatalogService::class)
+                ->forUser($user)
+                ->filter(fn (array $course): bool => ($course['completed_lessons'] ?? 0) > 0)
+                ->mapWithKeys(fn (array $course) => [
+                    $course['id'] => [
+                        'id' => $course['id'],
+                        'name' => $course['name'],
+                        'progress' => (int) ($course['progress'] ?? 0),
+                        'completedLessons' => (int) ($course['completed_lessons'] ?? 0),
+                        'totalLessons' => (int) ($course['total_lessons'] ?? 0),
+                        'xpEarned' => (int) ($enrolledCourses->get($course['id'])['xpEarned'] ?? 0),
+                    ],
                 ]);
+
+            $courses = $enrolledCourses->replace($studyCourses)->values()->take(24);
         }
 
         $history = collect();
