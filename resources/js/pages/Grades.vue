@@ -647,7 +647,7 @@ onMounted(() => {
     <AppLayout :breadcrumbs="breadcrumbs">
         <div
             ref="gradesContainer"
-            class="student-ui mobile-ui-page container mx-auto max-w-[1600px] px-4 py-3 perspective-[1000px] sm:px-6 sm:py-6 lg:px-8 lg:py-8"
+            class="student-ui mobile-ui-page container mx-auto max-w-[1600px] px-4 py-3 pb-24 perspective-[1000px] sm:px-6 sm:py-6 sm:pb-12 lg:px-8 lg:py-8"
         >
             <section
                 class="mobile-grades-intro md:hidden"
@@ -977,7 +977,8 @@ onMounted(() => {
                 <p class="flex shrink-0 items-center gap-1.5">
                     <Clock class="h-3.5 w-3.5" aria-hidden="true" />
                     <span class="sm:hidden"
-                        >{{ totalSubjectCount }} subjects ·
+                        >{{ totalSubjectCount }}
+                        {{ totalSubjectCount === 1 ? 'subject' : 'subjects' }} ·
                     </span>
                     {{
                         latestGradeUpdate

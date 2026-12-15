@@ -166,6 +166,8 @@ const chatsTourSteps: TourStep[] = [
     },
 ];
 
+const headerLogoFailed = ref(false);
+
 const branding = computed<{
     logoUrl?: string | null;
     name?: string;
@@ -1955,10 +1957,11 @@ onBeforeUnmount(() => {
                             class="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--school-accent,#f59e0b)]/15 text-[var(--school-accent,#f59e0b)]"
                         >
                             <img
-                                v-if="branding.logoUrl"
+                                v-if="branding.logoUrl && !headerLogoFailed"
                                 :src="branding.logoUrl"
                                 alt="Echo"
                                 class="h-5 w-5 object-contain"
+                                @error="headerLogoFailed = true"
                             />
                             <AppLogoIcon v-else class="h-4 w-4" />
                         </div>
@@ -1984,7 +1987,7 @@ onBeforeUnmount(() => {
                             <button
                                 type="button"
                                 data-testid="chats-model-switcher"
-                                class="flex cursor-pointer items-center gap-1.5 rounded-full border border-border/70 bg-card px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                                class="flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
                                 @click="
                                     modelMenuOpen = !modelMenuOpen;
                                     styleMenuOpen = false;
@@ -2031,7 +2034,7 @@ onBeforeUnmount(() => {
                             <button
                                 type="button"
                                 data-testid="chats-style-trigger"
-                                class="flex cursor-pointer items-center gap-1 rounded-full border border-border/70 bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground capitalize transition-colors hover:text-foreground"
+                                class="flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground capitalize transition-colors hover:bg-muted/70 hover:text-foreground"
                                 title="Response style & preferences"
                                 @click="
                                     styleMenuOpen = !styleMenuOpen;
@@ -2836,7 +2839,7 @@ onBeforeUnmount(() => {
                                     v-for="(chip, i) in suggestions"
                                     :key="i"
                                     @click="useSuggestion(chip.message)"
-                                    class="cursor-pointer rounded-full border border-border/50 bg-card/80 px-3 py-1.5 text-[11px] font-medium text-muted-foreground transition-all duration-200 hover:border-primary/30 hover:bg-primary/5 hover:text-foreground active:scale-95"
+                                    class="cursor-pointer rounded-lg border border-border/60 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
                                 >
                                     {{ chip.label }}
                                 </button>
@@ -2847,7 +2850,7 @@ onBeforeUnmount(() => {
 
                 <CardFooter
                     v-if="!isNewChat"
-                    class="border-t border-border/40 bg-background/80 px-2 py-2 pt-2 backdrop-blur-md sm:p-3 sm:pt-3"
+                    class="border-t border-border/40 bg-background px-2 py-2 pt-2 sm:p-3 sm:pt-3"
                 >
                     <!-- Attachment validation error -->
                     <transition

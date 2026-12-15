@@ -3,7 +3,6 @@ import { Head, Link } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     ArrowRight,
-    CalendarDays,
     Check,
     ChevronLeft,
     ChevronRight,
@@ -180,14 +179,14 @@ const upcomingEvents = computed(() =>
 
 const chipClasses = (event: CalendarEvent) => {
     if (event.type === 'exam') {
-        return 'bg-primary/15 text-primary hover:bg-primary/25 dark:bg-primary/25';
+        return 'border border-border/70 bg-card text-foreground hover:border-foreground/25';
     }
 
     if (event.isOverdue) {
-        return 'bg-destructive/15 text-red-600 hover:bg-destructive/25 dark:text-red-400';
+        return 'border border-rose-500/25 bg-rose-500/5 text-rose-700 hover:bg-rose-500/10 dark:text-rose-300';
     }
 
-    return 'bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300';
+    return 'border border-border/60 bg-muted/40 text-foreground hover:bg-muted/70';
 };
 
 const dotClasses = (event: CalendarEvent) => {
@@ -222,7 +221,7 @@ const eventTooltip = (event: CalendarEvent) => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div
-            class="mobile-ui-page w-full space-y-5 p-4 sm:space-y-6 sm:p-6 lg:p-8"
+            class="mobile-ui-page w-full space-y-5 p-4 pb-24 sm:space-y-6 sm:p-6 sm:pb-12 lg:p-8"
         >
             <section
                 class="mobile-calendar-agenda md:hidden"
@@ -346,59 +345,29 @@ const eventTooltip = (event: CalendarEvent) => {
                         :initially-open="false"
                     >
                         <div class="min-w-0">
-                            <div class="flex items-center gap-3">
-                                <div
-                                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"
-                                >
-                                    <CalendarDays class="h-5 w-5" />
-                                </div>
-                                <div>
-                                    <p
-                                        class="text-xs font-black tracking-[0.2em] text-primary uppercase"
-                                    >
-                                        Never miss a deadline
-                                    </p>
-                                    <h1
-                                        class="text-3xl font-black tracking-tight sm:text-4xl"
-                                    >
-                                        Calendar
-                                    </h1>
-                                </div>
-                            </div>
-                            <p
-                                class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground"
+                            <h1
+                                class="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
                             >
-                                Every exam and assignment deadline for your
-                                sections in one monthly view — plus what's
-                                coming up next.
+                                Calendar
+                            </h1>
+                            <p
+                                class="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground"
+                            >
+                                Exams and assignment deadlines across your
+                                sections.
                             </p>
                         </div>
                     </FoxCompanion>
                     <div v-else>
-                        <div class="flex items-center gap-3">
-                            <div
-                                class="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/15 text-primary"
-                            >
-                                <CalendarDays class="h-5 w-5" />
-                            </div>
-                            <div>
-                                <p
-                                    class="text-xs font-black tracking-[0.2em] text-primary uppercase"
-                                >
-                                    Never miss a deadline
-                                </p>
-                                <h1
-                                    class="text-3xl font-black tracking-tight sm:text-4xl"
-                                >
-                                    Calendar
-                                </h1>
-                            </div>
-                        </div>
-                        <p
-                            class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground"
+                        <h1
+                            class="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
                         >
-                            Every exam and assignment deadline for your sections
-                            in one monthly view — plus what's coming up next.
+                            Calendar
+                        </h1>
+                        <p
+                            class="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground"
+                        >
+                            Exams and assignment deadlines across your sections.
                         </p>
                     </div>
                 </div>

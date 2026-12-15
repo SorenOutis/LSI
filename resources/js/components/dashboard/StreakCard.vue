@@ -69,8 +69,9 @@ defineExpose({ openCalendar });
                     class="dash-metric flex items-baseline gap-1.5 text-[19px] leading-none text-foreground"
                 >
                     {{ animStreak }}
-                    <span class="text-[11px] font-medium text-muted-foreground"
-                        >days</span
+                    <span
+                        class="text-[11px] font-medium text-muted-foreground"
+                        >{{ animStreak === 1 ? 'day' : 'days' }}</span
                     >
                 </p>
             </div>

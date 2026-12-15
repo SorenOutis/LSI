@@ -2517,29 +2517,29 @@ const feedbackContent = computed(() => {
                     >
                         <div class="min-w-0 space-y-3">
                             <div
-                                class="flex flex-wrap items-center gap-1.5 text-[11px] font-medium"
+                                class="flex flex-wrap items-center gap-2 text-xs font-medium"
                             >
                                 <span
                                     v-if="allPartsSubmitted"
-                                    class="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 font-semibold text-white"
+                                    class="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400"
                                 >
                                     <span
-                                        class="h-1.5 w-1.5 rounded-full bg-white/90"
+                                        class="h-1.5 w-1.5 rounded-full bg-emerald-500"
                                     />
                                     Completed
                                 </span>
                                 <span
                                     v-else-if="examHasEnded"
-                                    class="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 font-semibold text-muted-foreground ring-1 ring-border/70"
+                                    class="inline-flex items-center gap-1.5 font-semibold text-muted-foreground"
                                 >
                                     <span
-                                        class="h-1.5 w-1.5 rounded-full bg-muted-foreground/60"
+                                        class="h-1.5 w-1.5 rounded-full bg-muted-foreground/50"
                                     />
                                     Closed
                                 </span>
                                 <span
                                     v-else-if="examUpcoming"
-                                    class="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 px-3 py-1 font-semibold text-sky-700 ring-1 ring-sky-500/30 dark:text-sky-300"
+                                    class="inline-flex items-center gap-1.5 font-semibold text-sky-700 dark:text-sky-400"
                                 >
                                     <span
                                         class="h-1.5 w-1.5 rounded-full bg-sky-500"
@@ -2548,7 +2548,7 @@ const feedbackContent = computed(() => {
                                 </span>
                                 <span
                                     v-else
-                                    class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 font-semibold text-emerald-700 ring-1 ring-emerald-500/30 dark:text-emerald-300"
+                                    class="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400"
                                 >
                                     <span
                                         class="h-1.5 w-1.5 rounded-full bg-emerald-500"
@@ -2556,24 +2556,41 @@ const feedbackContent = computed(() => {
                                     Open
                                 </span>
                                 <span
-                                    class="rounded-full bg-brand/10 px-3 py-1 text-brand"
-                                    >Exam</span
+                                    aria-hidden="true"
+                                    class="text-muted-foreground/40"
+                                    >·</span
                                 >
-                                <span
-                                    v-if="exam.term"
-                                    class="rounded-full border border-border/60 bg-muted/30 px-3 py-1 text-muted-foreground"
-                                    >{{ exam.term }}</span
-                                >
-                                <span
-                                    v-if="exam.section_name"
-                                    class="rounded-full border border-border/60 bg-muted/30 px-3 py-1 text-muted-foreground"
-                                    >{{ exam.section_name }}</span
-                                >
-                                <span
-                                    v-if="exam.set?.title"
-                                    class="rounded-full bg-brand/10 px-3 py-1 text-brand"
-                                    >{{ exam.set.title }}</span
-                                >
+                                <span class="text-muted-foreground">Exam</span>
+                                <template v-if="exam.term">
+                                    <span
+                                        aria-hidden="true"
+                                        class="text-muted-foreground/40"
+                                        >·</span
+                                    >
+                                    <span class="text-muted-foreground">{{
+                                        exam.term
+                                    }}</span>
+                                </template>
+                                <template v-if="exam.section_name">
+                                    <span
+                                        aria-hidden="true"
+                                        class="text-muted-foreground/40"
+                                        >·</span
+                                    >
+                                    <span class="text-muted-foreground">{{
+                                        exam.section_name
+                                    }}</span>
+                                </template>
+                                <template v-if="exam.set?.title">
+                                    <span
+                                        aria-hidden="true"
+                                        class="text-muted-foreground/40"
+                                        >·</span
+                                    >
+                                    <span class="font-semibold text-brand">{{
+                                        exam.set.title
+                                    }}</span>
+                                </template>
                             </div>
                             <FoxCompanion
                                 class="min-w-0"

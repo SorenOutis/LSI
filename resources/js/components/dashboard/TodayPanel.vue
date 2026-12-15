@@ -208,18 +208,16 @@ const kindLabel = (kind: TodayTask['kind']) =>
     kind === 'exam' ? 'Exam' : 'Assignment';
 
 const kindBadgeClass = (kind: TodayTask['kind']) =>
-    kind === 'exam'
-        ? 'bg-[#4D9375]/10 text-[#4D9375]'
-        : 'bg-brand/10 text-brand';
+    kind === 'exam' ? 'text-muted-foreground' : 'text-brand';
 
 const isOverdue = (task: TodayTask) =>
     !task.isCompleted &&
     new Date(task.dueAtIso).getTime() < now.value.getTime();
 
 const chipClass = (task: TodayTask) => {
-    if (task.isCompleted) return 'bg-muted text-muted-foreground';
-    if (isOverdue(task)) return 'bg-[#CB7676]/10 text-[#CB7676]';
-    return 'bg-muted text-foreground';
+    if (task.isCompleted) return 'text-muted-foreground';
+    if (isOverdue(task)) return 'text-[#CB7676]';
+    return 'text-muted-foreground';
 };
 
 const emptyCopy: Record<TabKey, { title: string; body: string }> = {
@@ -346,9 +344,9 @@ const emptyCopy: Record<TabKey, { title: string; body: string }> = {
                                 >{{ task.title }}</span
                             >
                             <span
-                                class="hidden shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold sm:inline"
+                                class="hidden shrink-0 text-[11px] font-medium sm:inline"
                                 :class="kindBadgeClass(task.kind)"
-                                >{{ kindLabel(task.kind) }}</span
+                                >· {{ kindLabel(task.kind) }}</span
                             >
                         </span>
                         <span
@@ -359,7 +357,7 @@ const emptyCopy: Record<TabKey, { title: string; body: string }> = {
                     </span>
 
                     <span
-                        class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold tabular-nums"
+                        class="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium tabular-nums"
                         :class="chipClass(task)"
                     >
                         <BookOpenCheck

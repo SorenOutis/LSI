@@ -1361,7 +1361,7 @@ const handleLogout = () => {
                  animations; the boot skeleton covers the loading state. -->
             <div
                 v-if="isMdUp && isBooted"
-                class="dashboard-desktop-composition flex w-full min-w-0 flex-col gap-3 sm:gap-4"
+                class="dashboard-desktop-composition flex w-full min-w-0 flex-col gap-3 pb-20 sm:gap-4"
             >
                 <!-- Command bar: greeting, level chip, announcements, claim, refresh -->
                 <CommandBar
@@ -1427,93 +1427,93 @@ const handleLogout = () => {
                     </ImprovedLeaderboard>
                 </div>
 
-                <!-- Today (interactive, tabbed) + consolidated Progress card -->
+                <!-- Lower workspace: two independent vertical columns so short cards never create blank row gaps -->
                 <div
                     class="grid min-w-0 grid-cols-1 items-start gap-3 sm:gap-4 lg:grid-cols-3"
                 >
                     <div
-                        class="min-w-0 lg:col-span-2"
-                        data-tour="dashboard-today"
+                        class="flex min-w-0 flex-col gap-3 sm:gap-4 lg:col-span-2"
                     >
-                        <TodayPanel :tasks="todayTasks" />
-                    </div>
-
-                    <ProgressCard
-                        ref="progressCardRef"
-                        class="dashboard-progress"
-                        data-tour="dashboard-progress"
-                        :user-stats="userStats"
-                        :breakdown="props.statsBreakdown?.xp ?? []"
-                        :xp-history="props.xpHistory ?? []"
-                        :claim-xp="claimXpForPrompt"
-                        :bonus-xp="props.bonusXp"
-                        :login-dates="streak.loginDates"
-                        :streak-restore="props.streakRestore ?? null"
-                        :season-name="activeSeason?.name ?? null"
-                        :season-start-date="activeSeason?.startDate ?? null"
-                        :season-end-date="activeSeason?.endDate ?? null"
-                    />
-                </div>
-
-                <!-- Full rankings (list starts at rank 1; podium lives in the band) -->
-                <div
-                    class="grid min-w-0 grid-cols-1 items-start gap-3 sm:gap-4 lg:grid-cols-3"
-                >
-                    <div
-                        id="dashboard-leaderboard-card"
-                        class="surface-card min-w-0 p-3 sm:p-4 lg:col-span-2"
-                        data-tour="dashboard-leaderboard"
-                    >
-                        <ImprovedLeaderboard
-                            hide-podium
-                            :section-leaderboards="sectionLeaderboards"
-                            :active-season-name="activeSeason?.name"
-                            :available-seasons="props.availableSeasons ?? []"
-                            :active-section-id="leaderboardSectionId"
-                            @update:active-section-id="
-                                leaderboardSectionId = $event
-                            "
-                            show-view-button
-                            show-join-button
-                            @open-section-modal="showSectionModal = true"
-                        />
-                    </div>
-
-                    <section
-                        class="surface-card w-full min-w-0 p-4 sm:p-5"
-                        aria-label="Activity"
-                        data-tour="dashboard-activity"
-                    >
-                        <div
-                            class="mb-4 flex min-w-0 items-start justify-between gap-2 sm:mb-5"
-                            data-tour="dashboard-activity-header"
-                        >
-                            <div class="min-w-0">
-                                <h3
-                                    class="dash-title text-[17px] text-foreground sm:text-lg"
-                                >
-                                    Activity
-                                </h3>
-                                <p
-                                    class="mt-0.5 text-[13px] text-muted-foreground"
-                                >
-                                    Your last 4 weeks at a glance.
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-brand/30 bg-brand/[0.07] px-3 py-1.5 text-[12px] font-semibold text-brand transition-colors hover:bg-brand/15"
-                                title="Open your streak calendar"
-                                @click="showStreakCalendar = true"
-                            >
-                                <CalendarDays class="h-3.5 w-3.5" />
-                                <span class="max-xl:hidden"
-                                    >Streak calendar</span
-                                >
-                            </button>
+                        <div class="min-w-0" data-tour="dashboard-today">
+                            <TodayPanel :tasks="todayTasks" />
                         </div>
-                        <StreakHeatmap :login-dates="streak.loginDates" />
-                    </section>
+
+                        <div
+                            id="dashboard-leaderboard-card"
+                            class="surface-card min-w-0 p-3 sm:p-4"
+                            data-tour="dashboard-leaderboard"
+                        >
+                            <ImprovedLeaderboard
+                                hide-podium
+                                :section-leaderboards="sectionLeaderboards"
+                                :active-season-name="activeSeason?.name"
+                                :available-seasons="
+                                    props.availableSeasons ?? []
+                                "
+                                :active-section-id="leaderboardSectionId"
+                                @update:active-section-id="
+                                    leaderboardSectionId = $event
+                                "
+                                show-view-button
+                                show-join-button
+                                @open-section-modal="showSectionModal = true"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="flex min-w-0 flex-col gap-3 sm:gap-4">
+                        <ProgressCard
+                            ref="progressCardRef"
+                            class="dashboard-progress"
+                            data-tour="dashboard-progress"
+                            :user-stats="userStats"
+                            :breakdown="props.statsBreakdown?.xp ?? []"
+                            :xp-history="props.xpHistory ?? []"
+                            :claim-xp="claimXpForPrompt"
+                            :bonus-xp="props.bonusXp"
+                            :login-dates="streak.loginDates"
+                            :streak-restore="props.streakRestore ?? null"
+                            :season-name="activeSeason?.name ?? null"
+                            :season-start-date="activeSeason?.startDate ?? null"
+                            :season-end-date="activeSeason?.endDate ?? null"
+                        />
+
+                        <section
+                            class="surface-card w-full min-w-0 p-4 sm:p-5"
+                            aria-label="Activity"
+                            data-tour="dashboard-activity"
+                        >
+                            <div
+                                class="mb-4 flex min-w-0 items-start justify-between gap-2 sm:mb-5"
+                                data-tour="dashboard-activity-header"
+                            >
+                                <div class="min-w-0">
+                                    <h3
+                                        class="dash-title text-[17px] text-foreground sm:text-lg"
+                                    >
+                                        Activity
+                                    </h3>
+                                    <p
+                                        class="mt-0.5 text-[13px] text-muted-foreground"
+                                    >
+                                        Your last 4 weeks at a glance.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    title="Open your streak calendar"
+                                    @click="showStreakCalendar = true"
+                                >
+                                    <CalendarDays class="h-3.5 w-3.5" />
+                                    <span class="max-2xl:hidden"
+                                        >Streak calendar</span
+                                    >
+                                </button>
+                            </div>
+                            <StreakHeatmap :login-dates="streak.loginDates" />
+                        </section>
+                    </div>
                 </div>
             </div>
         </div>

@@ -384,18 +384,27 @@ const hasCourseFilterVariety = computed(
                                 v-if="
                                     props.streak > 0 || props.mastery.total > 0
                                 "
-                                class="flex flex-wrap items-center gap-2"
+                                class="flex flex-wrap items-center gap-3 text-xs font-medium text-muted-foreground tabular-nums"
                             >
                                 <span
                                     v-if="props.streak > 0"
-                                    class="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 tabular-nums dark:text-amber-300"
+                                    class="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300"
                                 >
                                     <Flame class="h-3.5 w-3.5" />
                                     {{ props.streak }}d streak
                                 </span>
                                 <span
+                                    v-if="
+                                        props.streak > 0 &&
+                                        props.mastery.total > 0
+                                    "
+                                    aria-hidden="true"
+                                    class="text-border"
+                                    >·</span
+                                >
+                                <span
                                     v-if="props.mastery.total > 0"
-                                    class="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-semibold text-foreground tabular-nums"
+                                    class="inline-flex items-center gap-1.5 text-foreground"
                                 >
                                     <Sparkles class="h-3.5 w-3.5 text-brand" />
                                     {{ props.mastery.percent }}% mastered
@@ -427,26 +436,24 @@ const hasCourseFilterVariety = computed(
                     </div>
                 </header>
 
-                <div
+                <p
                     v-if="planSummary"
-                    class="mt-2 inline-flex flex-wrap items-center gap-2 rounded-full border border-border/60 bg-card/80 px-3 py-1.5 text-[11px] font-medium text-muted-foreground shadow-2xs"
+                    class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
                 >
                     <span
-                        class="rounded-full bg-brand/12 px-2 py-0.5 font-semibold whitespace-nowrap text-brand"
+                        class="font-semibold whitespace-nowrap text-foreground"
+                        >Plan</span
                     >
-                        Your plan
-                    </span>
-                    <span class="whitespace-nowrap text-foreground/80">{{
-                        planSummary
-                    }}</span>
+                    <span aria-hidden="true" class="text-border">·</span>
+                    <span class="whitespace-nowrap">{{ planSummary }}</span>
                     <button
                         type="button"
-                        class="inline-flex min-h-8 cursor-pointer items-center rounded-full px-2 font-semibold whitespace-nowrap text-brand transition-colors hover:bg-brand/10"
+                        class="cursor-pointer whitespace-nowrap underline decoration-border underline-offset-2 hover:text-foreground"
                         @click="openSetup"
                     >
                         Change
                     </button>
-                </div>
+                </p>
 
                 <!-- Hero Stage: Continue Learning Path + Today's Spaced Recall -->
                 <section
@@ -460,21 +467,22 @@ const hasCourseFilterVariety = computed(
                         class="surface-card relative flex flex-col justify-between gap-4 overflow-hidden p-4 sm:gap-5 sm:p-6"
                         :class="hasDecks ? 'lg:col-span-7' : 'lg:col-span-12'"
                     >
-                        <div
-                            class="pointer-events-none absolute -top-20 -right-20 h-48 w-48 rounded-full bg-brand/10 blur-3xl"
-                            aria-hidden="true"
-                        />
                         <div class="flex items-start justify-between gap-4">
                             <div class="min-w-0 flex-1">
-                                <div class="flex flex-wrap items-center gap-2">
+                                <div
+                                    class="flex flex-wrap items-center gap-2 text-xs"
+                                >
                                     <span
-                                        class="inline-flex items-center gap-1.5 rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold text-brand"
+                                        class="inline-flex items-center gap-1.5 font-semibold text-brand"
                                     >
                                         <Play class="h-3 w-3" />
                                         Continue learning
                                     </span>
+                                    <span aria-hidden="true" class="text-border"
+                                        >·</span
+                                    >
                                     <span
-                                        class="truncate text-xs font-medium text-muted-foreground"
+                                        class="truncate font-medium text-muted-foreground"
                                     >
                                         {{ props.resume.course.name }}
                                     </span>
@@ -488,10 +496,10 @@ const hasCourseFilterVariety = computed(
 
                                 <p
                                     v-if="props.resume.item"
-                                    class="mt-2 flex max-w-full items-center gap-1.5 rounded-lg bg-muted/70 px-2.5 py-1 text-xs font-medium text-muted-foreground sm:inline-flex"
+                                    class="mt-2 flex max-w-full items-center gap-1.5 text-xs text-muted-foreground"
                                 >
                                     <span
-                                        class="shrink-0 font-semibold text-foreground"
+                                        class="shrink-0 font-medium text-foreground"
                                     >
                                         Up next:
                                     </span>

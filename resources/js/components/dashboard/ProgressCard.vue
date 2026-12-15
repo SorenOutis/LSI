@@ -88,7 +88,7 @@ const levelCardRef = ref<InstanceType<typeof LevelProgressCard> | null>(null);
 const streakCardRef = ref<InstanceType<typeof StreakCard> | null>(null);
 
 const panes = computed(() => [
-    { key: 'xp' as PaneKey, label: 'XP & level', icon: TrendingUp },
+    { key: 'xp' as PaneKey, label: 'XP', icon: TrendingUp },
     { key: 'streak' as PaneKey, label: 'Streak', icon: Flame },
     { key: 'season' as PaneKey, label: 'Season', icon: Zap },
 ]);
@@ -118,17 +118,17 @@ const quickAction = computed(() => {
 
 <template>
     <section
-        class="surface-card w-full min-w-0 p-3 sm:p-4"
+        class="surface-card w-full min-w-0 overflow-hidden p-3 sm:p-4"
         aria-label="Progress"
         data-tour="dashboard-progress"
     >
         <!-- Segmented control + pane quick action -->
         <div
-            class="mb-3 flex items-center gap-2"
+            class="mb-3 flex min-w-0 items-center gap-2"
             data-tour="dashboard-progress-tabs"
         >
             <div
-                class="flex flex-1 items-center gap-0.5 rounded-full border border-border/50 bg-background/60 p-1"
+                class="flex min-w-0 flex-1 items-center gap-0.5 rounded-full border border-border/50 bg-background/60 p-1"
                 role="tablist"
                 aria-label="Progress sections"
             >
@@ -138,7 +138,7 @@ const quickAction = computed(() => {
                     type="button"
                     role="tab"
                     :aria-selected="activePane === pane.key"
-                    class="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-[13px] font-semibold transition-colors"
+                    class="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors"
                     :class="
                         activePane === pane.key
                             ? 'bg-brand text-white'
@@ -146,8 +146,8 @@ const quickAction = computed(() => {
                     "
                     @click="activePane = pane.key"
                 >
-                    <component :is="pane.icon" class="h-3.5 w-3.5" />
-                    <span>{{ pane.label }}</span>
+                    <component :is="pane.icon" class="h-3.5 w-3.5 shrink-0" />
+                    <span class="truncate">{{ pane.label }}</span>
                 </button>
             </div>
 
@@ -155,12 +155,18 @@ const quickAction = computed(() => {
             <button
                 v-if="quickAction"
                 type="button"
-                class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-brand/30 bg-brand/[0.07] px-3 py-1.5 text-[12px] font-semibold text-brand transition-colors hover:bg-brand/15"
+                class="flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border/60 bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 :title="`Open ${quickAction.label}`"
+                :aria-label="`Open ${quickAction.label}`"
                 @click="quickAction.run()"
             >
-                <component :is="quickAction.icon" class="h-3.5 w-3.5" />
-                <span class="max-lg:hidden">{{ quickAction.label }}</span>
+                <component
+                    :is="quickAction.icon"
+                    class="h-3.5 w-3.5 shrink-0"
+                />
+                <span class="whitespace-nowrap max-2xl:hidden">{{
+                    quickAction.label
+                }}</span>
             </button>
         </div>
 
