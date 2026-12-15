@@ -14,7 +14,7 @@ import {
     X,
     XCircle,
 } from 'lucide-vue-next';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { StudyXpSummary } from '@/components/study/StudyXpSummaryModal.vue';
 import StudyXpSummaryModal from '@/components/study/StudyXpSummaryModal.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -197,6 +197,21 @@ const resetQuestion = (): void => {
     struck.value = [];
     checking.value = false;
 };
+
+watch(
+    () => props.session.id,
+    () => {
+        index.value = 0;
+        resetQuestion();
+        submitting.value = false;
+        hintsUsed.value = 0;
+        picks.value = [];
+        recordedPicks.value = [];
+        elapsedSeconds.value = 0;
+        startedAt.value = props.results === null ? Date.now() : null;
+        xpModalOpen.value = false;
+    },
+);
 
 const pick = (optionIndex: number): void => {
     if (feedback.value || optionIndex === null || optionIndex === undefined) {

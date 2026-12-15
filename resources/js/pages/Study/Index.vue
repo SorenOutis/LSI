@@ -270,9 +270,41 @@ const courseInitials = (name: string): string =>
     name
         .split(/\s+/)
         .filter((word) => /^[A-Za-z0-9]/.test(word))
-        .slice(0, 2)
+        .slice(0, 3)
         .map((word) => word[0]?.toUpperCase() ?? '')
         .join('') || 'C';
+
+const COURSE_BANNER_PALETTES = [
+    'from-sky-500/15 via-indigo-500/8 to-brand/10',
+    'from-emerald-500/15 via-teal-500/8 to-cyan-500/10',
+    'from-violet-500/15 via-fuchsia-500/8 to-brand/10',
+    'from-amber-500/15 via-orange-500/8 to-rose-500/10',
+    'from-brand/16 via-sky-500/8 to-emerald-500/10',
+] as const;
+
+const courseBannerGradient = (courseId: number): string =>
+    COURSE_BANNER_PALETTES[Math.abs(courseId) % COURSE_BANNER_PALETTES.length];
+
+type CourseFilterKey = 'all' | 'in_progress' | 'completed';
+const courseFilter = ref<CourseFilterKey>('all');
+
+const filteredCourses = computed(() => {
+    if (courseFilter.value === 'in_progress') {
+        return props.courses.filter(
+            (course) => course.progress > 0 && course.progress < 100,
+        );
+    }
+
+    if (courseFilter.value === 'completed') {
+        return props.courses.filter((course) => course.progress >= 100);
+    }
+
+    return props.courses;
+});
+
+const hasCourseFilterVariety = computed(
+    () => props.courses.length > 1 && props.courses.some((c) => c.progress > 0),
+);
 </script>
 
 <template>
@@ -395,24 +427,26 @@ const courseInitials = (name: string): string =>
                     </div>
                 </header>
 
-                <p
+                <div
                     v-if="planSummary"
-                    class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-muted-foreground"
+                    class="mt-2 inline-flex flex-wrap items-center gap-2 rounded-full border border-border/60 bg-card/80 px-3 py-1.5 text-[11px] font-medium text-muted-foreground shadow-2xs"
                 >
                     <span
-                        class="rounded-full bg-brand/10 px-2.5 py-0.5 font-semibold whitespace-nowrap text-brand"
+                        class="rounded-full bg-brand/12 px-2 py-0.5 font-semibold whitespace-nowrap text-brand"
                     >
                         Your plan
                     </span>
-                    <span class="whitespace-nowrap">{{ planSummary }}</span>
+                    <span class="whitespace-nowrap text-foreground/80">{{
+                        planSummary
+                    }}</span>
                     <button
                         type="button"
-                        class="cursor-pointer whitespace-nowrap underline decoration-border underline-offset-2 hover:text-foreground"
+                        class="inline-flex min-h-8 cursor-pointer items-center rounded-full px-2 font-semibold whitespace-nowrap text-brand transition-colors hover:bg-brand/10"
                         @click="openSetup"
                     >
                         Change
                     </button>
-                </p>
+                </div>
 
                 <!-- Hero Stage: Continue Learning Path + Today's Spaced Recall -->
                 <section
@@ -426,6 +460,10 @@ const courseInitials = (name: string): string =>
                         class="surface-card relative flex flex-col justify-between gap-4 overflow-hidden p-4 sm:gap-5 sm:p-6"
                         :class="hasDecks ? 'lg:col-span-7' : 'lg:col-span-12'"
                     >
+                        <div
+                            class="pointer-events-none absolute -top-20 -right-20 h-48 w-48 rounded-full bg-brand/10 blur-3xl"
+                            aria-hidden="true"
+                        />
                         <div class="flex items-start justify-between gap-4">
                             <div class="min-w-0 flex-1">
                                 <div class="flex flex-wrap items-center gap-2">
@@ -702,7 +740,9 @@ const courseInitials = (name: string): string =>
                     data-tour="study-courses"
                     class="ui-enter ui-enter-2 space-y-4"
                 >
-                    <div class="flex items-center justify-between gap-3">
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-3"
+                    >
                         <div class="flex items-center gap-2">
                             <GraduationCap
                                 class="h-4 w-4 text-muted-foreground"
@@ -713,8 +753,39 @@ const courseInitials = (name: string): string =>
                             <span
                                 class="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground tabular-nums"
                             >
-                                {{ props.courses.length }}
+                                {{ filteredCourses.length }}
                             </span>
+                        </div>
+
+                        <div
+                            v-if="hasCourseFilterVariety"
+                            class="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/40 p-0.5 text-xs"
+                            role="tablist"
+                            aria-label="Filter courses by progress"
+                        >
+                            <button
+                                v-for="tab in [
+                                    { key: 'all', label: 'All' },
+                                    {
+                                        key: 'in_progress',
+                                        label: 'In progress',
+                                    },
+                                    { key: 'completed', label: 'Completed' },
+                                ] as const"
+                                :key="tab.key"
+                                type="button"
+                                role="tab"
+                                :aria-selected="courseFilter === tab.key"
+                                class="inline-flex min-h-9 cursor-pointer items-center rounded-full px-3.5 text-xs font-medium transition-colors sm:min-h-8"
+                                :class="
+                                    courseFilter === tab.key
+                                        ? 'bg-card text-foreground shadow-2xs'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                "
+                                @click="courseFilter = tab.key"
+                            >
+                                {{ tab.label }}
+                            </button>
                         </div>
                     </div>
 
@@ -722,9 +793,9 @@ const courseInitials = (name: string): string =>
                         class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3"
                     >
                         <article
-                            v-for="course in props.courses"
+                            v-for="course in filteredCourses"
                             :key="course.id"
-                            class="surface-card group flex flex-col justify-between overflow-hidden transition-[border-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-foreground/20"
+                            class="surface-card group flex flex-col justify-between overflow-hidden transition-[border-color,transform,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_12px_32px_-16px_rgb(0_0_0/0.22)] motion-reduce:hover:translate-y-0"
                         >
                             <div>
                                 <!-- Google Certifications-style Cover Banner -->
@@ -744,15 +815,16 @@ const courseInitials = (name: string): string =>
                                     />
                                     <div
                                         v-else
-                                        class="flex h-full w-full items-center justify-between bg-gradient-to-br from-brand/12 via-muted/60 to-emerald-500/10 px-6"
+                                        class="flex h-full w-full items-center justify-between bg-gradient-to-br px-6"
+                                        :class="courseBannerGradient(course.id)"
                                     >
                                         <span
-                                            class="flex h-12 w-12 items-center justify-center rounded-2xl border border-border/60 bg-card/90 text-base font-bold tracking-tight text-foreground shadow-xs"
+                                            class="flex h-12 min-w-12 items-center justify-center rounded-2xl border border-border/60 bg-card/92 px-2.5 text-sm font-bold tracking-tight text-foreground shadow-xs backdrop-blur-xs"
                                         >
                                             {{ courseInitials(course.name) }}
                                         </span>
                                         <GraduationCap
-                                            class="h-14 w-14 text-foreground/10"
+                                            class="h-14 w-14 text-foreground/10 transition-transform duration-300 group-hover:scale-105"
                                             aria-hidden="true"
                                         />
                                     </div>
@@ -947,10 +1019,10 @@ const courseInitials = (name: string): string =>
                             </div>
 
                             <div
-                                class="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-5 py-4"
+                                class="flex flex-col gap-3 border-t border-border/60 px-5 py-4"
                             >
                                 <p
-                                    class="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                                    class="truncate text-xs text-muted-foreground"
                                 >
                                     <template
                                         v-if="
@@ -970,7 +1042,9 @@ const courseInitials = (name: string): string =>
                                     </template>
                                 </p>
 
-                                <div class="flex shrink-0 items-center gap-1.5">
+                                <div
+                                    class="flex items-center justify-between gap-2"
+                                >
                                     <Link
                                         :href="
                                             courseShow(
@@ -979,13 +1053,13 @@ const courseInitials = (name: string): string =>
                                                 ),
                                             ).url
                                         "
-                                        class="inline-flex min-h-10 items-center rounded-xl px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        class="inline-flex min-h-10 items-center rounded-xl border border-border/70 bg-card px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                         Syllabus
                                     </Link>
                                     <Link
                                         :href="coursePrimaryHref(course)"
-                                        class="inline-flex min-h-10 items-center gap-1 rounded-xl bg-foreground px-3.5 text-xs font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
+                                        class="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-foreground px-3.5 text-xs font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
                                     >
                                         {{ courseActionLabel(course) }}
                                         <ArrowRight class="h-3.5 w-3.5" />

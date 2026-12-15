@@ -172,37 +172,65 @@ class CourseCatalogSeeder extends Seeder
             ],
         );
 
-        $module = CourseModule::withoutGlobalScopes()->updateOrCreate(
-            [
-                'course_id' => $course->id,
-                'title' => $courseMeta['module_title'],
-            ],
-            [
-                'description' => $courseMeta['module_description'],
-                'sort_order' => 1,
-                'workspace_id' => $workspace->id,
-                'admin_id' => $owner->id,
-            ],
-        );
+        $topics = $curriculum->topics();
+        $moduleSpecs = $this->moduleSpecsFor($courseMeta, count($topics));
 
-        $position = 0;
+        $existingModules = CourseModule::withoutGlobalScopes()
+            ->where('course_id', $course->id)
+            ->get();
+        $existingLessonsByTitle = Lesson::withoutGlobalScopes()
+            ->whereIn('course_module_id', $existingModules->pluck('id'))
+            ->get()
+            ->keyBy('title');
 
-        foreach ($curriculum->topics() as $topic) {
-            $lesson = Lesson::withoutGlobalScopes()->updateOrCreate(
+        $activeModules = [];
+
+        foreach ($moduleSpecs as $specIndex => $spec) {
+            $activeModules[$specIndex] = CourseModule::withoutGlobalScopes()->updateOrCreate(
                 [
-                    'course_module_id' => $module->id,
-                    'title' => $topic['lesson_title'],
+                    'course_id' => $course->id,
+                    'title' => $spec['title'],
                 ],
                 [
-                    'content' => $topic['content'],
-                    'objectives' => $topic['objectives'],
-                    'key_takeaways' => $topic['key_takeaways'],
-                    'estimated_minutes' => $topic['lesson_minutes'],
-                    'sort_order' => $position++,
+                    'description' => $spec['description'],
+                    'sort_order' => $specIndex + 1,
                     'workspace_id' => $workspace->id,
                     'admin_id' => $owner->id,
                 ],
             );
+        }
+
+        $lessonsPerModule = max(1, (int) ceil(count($topics) / count($activeModules)));
+        $positionInModule = array_fill(0, count($activeModules), 0);
+
+        foreach ($topics as $topicIndex => $topic) {
+            $moduleIndex = min(count($activeModules) - 1, intdiv($topicIndex, $lessonsPerModule));
+            $targetModule = $activeModules[$moduleIndex];
+            $existingLesson = $existingLessonsByTitle->get($topic['lesson_title']);
+
+            $lessonData = [
+                'course_module_id' => $targetModule->id,
+                'content' => $topic['content'],
+                'objectives' => $topic['objectives'],
+                'key_takeaways' => $topic['key_takeaways'],
+                'estimated_minutes' => $topic['lesson_minutes'],
+                'sort_order' => $positionInModule[$moduleIndex]++,
+                'workspace_id' => $workspace->id,
+                'admin_id' => $owner->id,
+            ];
+
+            if ($existingLesson !== null) {
+                $existingLesson->forceFill($lessonData)->save();
+                $lesson = $existingLesson;
+            } else {
+                $lesson = Lesson::withoutGlobalScopes()->updateOrCreate(
+                    [
+                        'course_module_id' => $targetModule->id,
+                        'title' => $topic['lesson_title'],
+                    ],
+                    $lessonData,
+                );
+            }
 
             LessonItem::withoutGlobalScopes()->updateOrCreate(
                 [
@@ -222,6 +250,14 @@ class CourseCatalogSeeder extends Seeder
             $this->seedDeckForTopic($topic, $lesson, $categories, $workspace, $owner);
         }
 
+        // Remove any legacy single-module shell left empty after grouping into thematic modules.
+        $activeModuleIds = array_map(static fn (CourseModule $m): int => $m->id, $activeModules);
+        CourseModule::withoutGlobalScopes()
+            ->where('course_id', $course->id)
+            ->whereNotIn('id', $activeModuleIds)
+            ->whereDoesntHave('lessons')
+            ->delete();
+
         $lessonCount = Lesson::withoutGlobalScopes()
             ->whereIn('course_module_id', CourseModule::withoutGlobalScopes()
                 ->where('course_id', $course->id)
@@ -229,6 +265,38 @@ class CourseCatalogSeeder extends Seeder
             ->count();
 
         $course->forceFill(['total_lessons' => $lessonCount])->save();
+    }
+
+    /**
+     * Split multi-lesson courses into three scannable milestone modules so the
+     * syllabus reads as clear phases rather than one flat list.
+     *
+     * @param  array<string, mixed>  $courseMeta
+     * @return list<array{title: string, description: string}>
+     */
+    private function moduleSpecsFor(array $courseMeta, int $topicCount): array
+    {
+        if ($topicCount < 6) {
+            return [[
+                'title' => (string) $courseMeta['module_title'],
+                'description' => (string) $courseMeta['module_description'],
+            ]];
+        }
+
+        return [
+            [
+                'title' => 'Part 1 · Foundations',
+                'description' => 'Core mental models, vocabulary, and building blocks.',
+            ],
+            [
+                'title' => 'Part 2 · Core Techniques',
+                'description' => 'Working patterns, tradeoffs, and day-to-day execution.',
+            ],
+            [
+                'title' => 'Part 3 · Applied Mastery',
+                'description' => 'Production workflows, reliability, and exam-ready synthesis.',
+            ],
+        ];
     }
 
     /**
@@ -280,7 +348,7 @@ class CourseCatalogSeeder extends Seeder
             ],
         );
 
-        $this->syncDeckCards($deck, $definition['cards']);
+        $this->syncDeckCards($deck, $definition['cards'], $definition['key_takeaways'] ?? []);
     }
 
     /**
@@ -294,8 +362,9 @@ class CourseCatalogSeeder extends Seeder
      * synced, and a missing position is created.
      *
      * @param  list<array<string, mixed>>  $cardDefinitions
+     * @param  list<string>  $keyTakeaways
      */
-    private function syncDeckCards(StudyDeck $deck, array $cardDefinitions): void
+    private function syncDeckCards(StudyDeck $deck, array $cardDefinitions, array $keyTakeaways = []): void
     {
         $existingByPosition = $deck->cards()
             ->orderBy('position')
@@ -304,13 +373,17 @@ class CourseCatalogSeeder extends Seeder
             ->keyBy('position');
 
         foreach ($cardDefinitions as $position => $card) {
+            $explanation = isset($card['explanation']) && trim((string) $card['explanation']) !== ''
+                ? (string) $card['explanation']
+                : $this->deriveExplanation($card, $keyTakeaways, $position);
+
             $attributes = [
                 'type' => $card['type'],
                 'front' => $card['front'],
                 'back' => $card['back'] ?? null,
                 'options' => $card['options'] ?? null,
                 'answer_text' => $card['answer_text'] ?? null,
-                'explanation' => $card['explanation'] ?? null,
+                'explanation' => $explanation,
                 'position' => $position,
             ];
 
@@ -324,6 +397,51 @@ class CourseCatalogSeeder extends Seeder
 
             $deck->cards()->create($attributes);
         }
+    }
+
+    /**
+     * Pick the most relevant authored lesson takeaway as a concise explanation
+     * for basic cards that don't specify a custom explanation.
+     *
+     * @param  array<string, mixed>  $card
+     * @param  list<string>  $keyTakeaways
+     */
+    private function deriveExplanation(array $card, array $keyTakeaways, int $position): ?string
+    {
+        $takeaways = array_values(array_filter(
+            array_map(static fn ($t): string => trim((string) $t), $keyTakeaways),
+            static fn (string $t): bool => $t !== '',
+        ));
+
+        if ($takeaways === []) {
+            return null;
+        }
+
+        $haystack = mb_strtolower((string) ($card['front'] ?? '').' '.(string) ($card['back'] ?? ''));
+        $tokens = array_unique(array_filter(
+            preg_split('/[^a-z0-9]+/i', $haystack) ?: [],
+            static fn (string $w): bool => mb_strlen($w) >= 4,
+        ));
+
+        $bestIndex = $position % count($takeaways);
+        $bestScore = -1;
+
+        foreach ($takeaways as $index => $takeaway) {
+            $lower = mb_strtolower($takeaway);
+            $score = 0;
+            foreach ($tokens as $token) {
+                if (str_contains($lower, $token)) {
+                    $score++;
+                }
+            }
+
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $bestIndex = $index;
+            }
+        }
+
+        return $takeaways[$bestIndex];
     }
 
     /**

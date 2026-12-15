@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Badge;
+use App\Models\CourseCertificate;
 use App\Models\Season;
 use App\Models\SeasonProgress;
 use App\Models\User;
+use App\Services\CourseCatalogService;
 use App\Support\PublicFileUrl;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -98,22 +100,44 @@ class PublicProfileController extends Controller
             ];
         }
 
-        $courses = [];
-        if ($canViewPrivateProgress && $currentSeason) {
-            $courses = $user->courses()
-                ->wherePivot('season_id', $currentSeason->id)
-                ->limit(24)
-                ->get()
-                ->map(fn ($course) => [
-                    'id' => $course->id,
-                    'name' => $course->name,
-                    'progress' => $course->total_lessons > 0
-                        ? round(($course->pivot->completed_lessons / $course->total_lessons) * 100)
-                        : 0,
-                    'completedLessons' => $course->pivot->completed_lessons,
-                    'totalLessons' => $course->total_lessons,
-                    'xpEarned' => $course->pivot->xp_earned,
+        $courses = collect();
+        if ($canViewPrivateProgress) {
+            $enrolledCourses = $currentSeason
+                ? $user->courses()
+                    ->wherePivot('season_id', $currentSeason->id)
+                    ->limit(24)
+                    ->get()
+                    ->mapWithKeys(fn ($course) => [
+                        $course->id => [
+                            'id' => $course->id,
+                            'name' => $course->name,
+                            'progress' => $course->total_lessons > 0
+                                ? round(($course->pivot->completed_lessons / $course->total_lessons) * 100)
+                                : 0,
+                            'completedLessons' => (int) $course->pivot->completed_lessons,
+                            'totalLessons' => (int) $course->total_lessons,
+                            'xpEarned' => (int) $course->pivot->xp_earned,
+                        ],
+                    ])
+                : collect();
+
+            $studyCourses = app(CourseCatalogService::class)
+                ->forUser($user)
+                ->filter(fn (array $course): bool => ($course['completedLessons'] ?? 0) > 0)
+                ->mapWithKeys(fn (array $course) => [
+                    $course['id'] => [
+                        'id' => $course['id'],
+                        'uuid' => $course['uuid'] ?? null,
+                        'name' => $course['name'],
+                        'progress' => (int) ($course['progress'] ?? 0),
+                        'completedLessons' => (int) ($course['completedLessons'] ?? 0),
+                        'totalLessons' => (int) ($course['totalLessons'] ?? 0),
+                        'xpEarned' => (int) ($enrolledCourses->get($course['id'])['xpEarned'] ?? ($course['xpEarned'] ?? 0)),
+                        'certificateId' => $course['certificateId'] ?? null,
+                    ],
                 ]);
+
+            $courses = $enrolledCourses->replace($studyCourses)->values()->take(24);
         }
 
         $history = collect();
@@ -138,8 +162,30 @@ class PublicProfileController extends Controller
 
         $canViewAchievements = $canViewPrivateProgress || $user->profile_show_achievements;
         $badges = [];
+        $certificates = [];
         $currentBadge = null;
         if ($canViewAchievements) {
+            $certificates = CourseCertificate::query()
+                ->where('user_id', $user->id)
+                ->with('course:id,uuid,name,learner_badge_name,learner_badge_image_path,certificate_status')
+                ->latest('issued_at')
+                ->limit(24)
+                ->get()
+                ->filter(fn (CourseCertificate $cert): bool => $cert->course !== null && $cert->course->certificatesEnabled())
+                ->map(fn (CourseCertificate $cert): array => [
+                    'id' => $cert->id,
+                    'uuid' => (string) $cert->uuid,
+                    'courseName' => (string) ($cert->course?->name ?? 'Course'),
+                    'courseUuid' => $cert->course?->uuid ? (string) $cert->course->uuid : null,
+                    'certificateCode' => (string) $cert->certificate_code,
+                    'verificationCode' => (string) $cert->verification_code,
+                    'verifyUrl' => route('certificates.verify', ['code' => $cert->verification_code]),
+                    'issuedAt' => $cert->issued_at?->format('M j, Y') ?? $cert->created_at?->format('M j, Y') ?? '',
+                    'learnerBadgeName' => $cert->course?->learner_badge_name,
+                    'learnerBadgeImageUrl' => $cert->course?->learner_badge_image_url,
+                ])
+                ->values()
+                ->all();
             $earnedByBadge = $user->badges->keyBy('id');
             $badgeSeasonNames = Season::query()
                 ->whereIn('id', $user->badges->pluck('pivot.season_id')->filter()->unique())
@@ -315,6 +361,7 @@ class PublicProfileController extends Controller
             ],
             'history' => $history,
             'badges' => $badges,
+            'certificates' => $certificates,
             'currentBadge' => $currentBadge,
             'sectionRanks' => $sectionRanks,
             'courses' => $courses,

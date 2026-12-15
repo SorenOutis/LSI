@@ -57,8 +57,11 @@ it('seeds the full catalog with decks, cards, and lesson diagrams and is safe to
     ]);
 
     foreach (Course::withoutGlobalScopes()->get() as $course) {
-        expect($course->total_lessons)->toBe(12);
+        expect($course->total_lessons)->toBe(12)
+            ->and($course->modules()->withoutGlobalScopes()->count())->toBe(3);
     }
+
+    expect(StudyCard::query()->whereNull('explanation')->orWhere('explanation', '')->count())->toBe(0);
 
     foreach ([
         AiMachineLearningCurriculum::class,
