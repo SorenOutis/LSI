@@ -11,40 +11,92 @@ on:
       - develop
       - main
       - master
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    outputs:
+      php: ${{ steps.filter.outputs.php }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            php:
+              - '**/*.php'
+              - 'composer.json'
+              - 'composer.lock'
+              - 'pint.json'
+              - '.github/workflows/lint.yml'
+            frontend:
+              - 'resources/**'
+              - 'tests/js/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'eslint.config.*'
+              - '.prettierrc*'
+              - 'tsconfig.json'
+              - '.github/workflows/lint.yml'
+
   quality:
+    needs: changes
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
+      (needs.changes.outputs.php == 'true' || needs.changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
 
       - name: Setup PHP
+        if: needs.changes.outputs.php == 'true' || github.event_name == 'workflow_dispatch'
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
+          coverage: none
 
-      - name: Install Dependencies
-        run: |
-          composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist
-          npm install
+      - name: Cache Composer packages
+        if: needs.changes.outputs.php == 'true' || github.event_name == 'workflow_dispatch'
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
 
-      # :check variants — the previous write-mode commands computed fixes and
-      # discarded them (the auto-commit step below is disabled), so CI passed
-      # on unformatted code.
+      - name: Install PHP Dependencies
+        if: needs.changes.outputs.php == 'true' || github.event_name == 'workflow_dispatch'
+        run: composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist
+
       - name: Run Pint
+        if: needs.changes.outputs.php == 'true' || github.event_name == 'workflow_dispatch'
         run: composer lint:check
 
+      - name: Setup Node
+        if: needs.changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Frontend Dependencies
+        if: needs.changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch'
+        run: npm ci
+
       - name: Format Frontend
+        if: needs.changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch'
         run: npm run format:check
 
       - name: Lint Frontend
+        if: needs.changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch'
         run: npm run lint:check
-
-      # - name: Commit Changes
-      #   uses: stefanzweifel/git-auto-commit-action@v7
-      #   with:
-      #     commit_message: fix code style
-      #     commit_options: '--no-verify' 
