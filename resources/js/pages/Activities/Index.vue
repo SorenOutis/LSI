@@ -1464,19 +1464,17 @@ const activitiesTourSteps: TourStep[] = [
                     v-if="nextExam"
                     type="button"
                     data-test="exam-continue-card"
-                    class="group relative w-full overflow-hidden rounded-2xl border border-brand/25 bg-gradient-to-br from-brand/[0.08] via-card to-card p-4 text-left transition hover:border-brand/45 hover:shadow-md sm:p-5"
+                    class="group relative w-full overflow-hidden rounded-2xl border border-border/70 bg-card p-4 text-left transition-colors hover:border-foreground/25 sm:p-5"
                     @click="openExam(nextExam)"
                 >
                     <div class="flex items-start gap-3">
                         <span
-                            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-white shadow-sm sm:h-11 sm:w-11"
+                            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand sm:h-11 sm:w-11"
                         >
                             <CirclePlay class="h-5 w-5" />
                         </span>
                         <div class="min-w-0 flex-1">
-                            <p
-                                class="text-[10px] font-bold tracking-[0.16em] text-brand/80 uppercase"
-                            >
+                            <p class="text-xs font-medium text-brand">
                                 {{
                                     (nextExam.submitted_parts_count ?? 0) > 0
                                         ? 'Pick up where you left off'
@@ -1596,7 +1594,7 @@ const activitiesTourSteps: TourStep[] = [
                 <div
                     v-if="sectionTabs.length > 1"
                     data-tour="hub-sections"
-                    class="no-scrollbar sticky top-0 z-20 -mx-3 flex items-center gap-2 overflow-x-auto border-b border-transparent bg-background/80 px-3 pt-1.5 pb-2 backdrop-blur-md sm:gap-3 sm:pt-2 sm:pb-3 md:-mx-8 md:px-8"
+                    class="no-scrollbar sticky top-0 z-20 -mx-3 flex items-center gap-2 overflow-x-auto border-b border-transparent bg-background/95 px-3 pt-1.5 pb-2 sm:gap-3 sm:pt-2 sm:pb-3 md:-mx-8 md:px-8"
                 >
                     <button
                         v-for="sec in sectionTabs"
@@ -1741,7 +1739,7 @@ const activitiesTourSteps: TourStep[] = [
                                             </div>
                                             <span
                                                 v-if="canReviewResults(exam)"
-                                                class="inline-flex shrink-0 items-center rounded-full bg-emerald-500/10 px-2 py-1 text-[11px] font-bold text-emerald-700 tabular-nums dark:text-emerald-400"
+                                                class="shrink-0 text-xs font-semibold text-emerald-700 tabular-nums dark:text-emerald-400"
                                             >
                                                 {{ examScoreLabel(exam) }}
                                             </span>

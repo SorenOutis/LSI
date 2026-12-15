@@ -10,12 +10,10 @@ import {
     Eye,
     FileSpreadsheet,
     FileText,
-    Filter,
     Library,
     Loader2,
     Presentation,
     Search,
-    Users,
     X,
 } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -181,23 +179,6 @@ function getFileTypeIcon(ext: string | null | undefined) {
     return BookOpen;
 }
 
-function getFallbackCoverGradient(ext: string | null | undefined): string {
-    const clean = (ext || '').toLowerCase().replace('.', '');
-    if (clean === 'pdf') {
-        return 'from-rose-500/15 via-primary/10 to-amber-500/10 text-rose-500 dark:from-rose-950/40 dark:via-background dark:to-muted';
-    }
-    if (['doc', 'docx'].includes(clean)) {
-        return 'from-sky-500/15 via-primary/10 to-indigo-500/10 text-sky-500 dark:from-sky-950/40 dark:via-background dark:to-muted';
-    }
-    if (['ppt', 'pptx'].includes(clean)) {
-        return 'from-amber-500/15 via-primary/10 to-orange-500/10 text-amber-500 dark:from-amber-950/40 dark:via-background dark:to-muted';
-    }
-    if (['xls', 'xlsx', 'csv'].includes(clean)) {
-        return 'from-emerald-500/15 via-primary/10 to-teal-500/10 text-emerald-500 dark:from-emerald-950/40 dark:via-background dark:to-muted';
-    }
-    return 'from-primary/15 via-primary/5 to-muted text-primary';
-}
-
 const onEsc = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && previewMaterial.value) {
         closePreview();
@@ -314,20 +295,15 @@ onBeforeUnmount(() => {
                                 sections.
                             </p>
                         </div>
-                        <div
-                            class="mt-1 flex flex-wrap gap-2 text-[11px] text-muted-foreground"
+                        <p
+                            class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums"
                         >
-                            <span
-                                class="inline-flex items-center gap-1 rounded-full border border-border/40 bg-background/60 px-2.5 py-1"
-                                ><BookOpen class="h-3 w-3" />
-                                {{ materials.length }} materials</span
+                            <span>{{ materials.length }} materials</span>
+                            <span aria-hidden="true" class="text-border"
+                                >·</span
                             >
-                            <span
-                                class="inline-flex items-center gap-1 rounded-full border border-border/40 bg-background/60 px-2.5 py-1"
-                                ><Filter class="h-3 w-3" />
-                                {{ categories.length }} categories</span
-                            >
-                        </div>
+                            <span>{{ categories.length }} categories</span>
+                        </p>
                     </div>
                 </Motion>
 
@@ -563,27 +539,19 @@ onBeforeUnmount(() => {
                         }"
                     >
                         <div
-                            class="group/card flex h-full flex-col overflow-hidden rounded-xl border border-border/50 bg-card transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5"
+                            class="group/card flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card transition-colors duration-150 hover:border-foreground/25"
                         >
                             <!-- Cover -->
                             <div
-                                class="relative aspect-[16/10] w-full cursor-pointer overflow-hidden bg-muted/30 select-none"
+                                class="relative aspect-[16/10] w-full cursor-pointer overflow-hidden border-b border-border/40 bg-muted/30 select-none"
                                 @click="openPreview(material)"
                                 :title="'Preview ' + material.title"
                             >
                                 <template v-if="material.cover_image">
-                                    <!-- Ambient blurred glow background -->
-                                    <img
-                                        :src="material.cover_image"
-                                        alt=""
-                                        aria-hidden="true"
-                                        class="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-md select-none dark:opacity-20"
-                                    />
-                                    <!-- Sharp full-fit cover image -->
                                     <img
                                         :src="material.cover_image"
                                         :alt="material.title"
-                                        class="relative z-10 h-full w-full object-contain p-1 transition-transform duration-500 group-hover/card:scale-[1.03]"
+                                        class="h-full w-full object-contain p-2 transition-transform duration-300 group-hover/card:scale-[1.02]"
                                         loading="lazy"
                                         @error="
                                             (e) =>
@@ -592,82 +560,59 @@ onBeforeUnmount(() => {
                                                 ).style.display = 'none')
                                         "
                                     />
-                                    <!-- Subtle vignette gradient -->
-                                    <div
-                                        class="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-black/50 via-transparent to-black/30"
-                                    ></div>
                                 </template>
                                 <!-- Fallback cover when no custom cover image is uploaded -->
                                 <template v-else>
                                     <div
-                                        class="relative flex h-full w-full flex-col items-center justify-center bg-gradient-to-br p-3"
-                                        :class="
-                                            getFallbackCoverGradient(
-                                                material.file_extension,
-                                            )
-                                        "
+                                        class="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-muted/40 p-3 text-muted-foreground"
                                     >
-                                        <div
-                                            class="pointer-events-none absolute -right-2 -bottom-2 opacity-10"
+                                        <component
+                                            :is="
+                                                getFileTypeIcon(
+                                                    material.file_extension,
+                                                )
+                                            "
+                                            class="h-6 w-6 text-foreground/70"
+                                        />
+                                        <span
+                                            class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            <BookOpen class="h-20 w-20" />
-                                        </div>
-                                        <div
-                                            class="relative z-10 flex flex-col items-center justify-center rounded-xl border border-white/20 bg-background/80 px-3 py-2 shadow-xs backdrop-blur-sm transition-transform duration-300 group-hover/card:scale-105"
-                                        >
-                                            <component
-                                                :is="
-                                                    getFileTypeIcon(
-                                                        material.file_extension,
-                                                    )
-                                                "
-                                                class="h-6 w-6 text-primary"
-                                            />
-                                            <span
-                                                class="mt-0.5 text-[9px] font-black tracking-wider text-foreground uppercase"
-                                            >
-                                                {{
-                                                    (
-                                                        material.file_extension ||
-                                                        'PDF'
-                                                    ).toUpperCase()
-                                                }}
-                                            </span>
-                                        </div>
+                                            {{
+                                                (
+                                                    material.file_extension ||
+                                                    'PDF'
+                                                ).toUpperCase()
+                                            }}
+                                        </span>
                                     </div>
                                 </template>
+                            </div>
 
-                                <!-- Category badge (top-left) -->
-                                <div
-                                    class="absolute top-2 left-2 z-20 flex max-w-[calc(100%-4.5rem)] gap-1"
+                            <!-- Content -->
+                            <div class="flex flex-1 flex-col p-3.5">
+                                <p
+                                    class="mb-1 flex items-center gap-1.5 truncate text-[11px] font-medium text-muted-foreground"
                                 >
                                     <span
                                         v-if="material.category"
-                                        class="truncate rounded-md bg-background/85 px-1.5 py-0.5 text-[9px] font-bold tracking-tight text-foreground shadow-xs backdrop-blur-md"
+                                        class="truncate"
                                         :title="material.category.name"
                                     >
                                         {{ material.category.name }}
                                     </span>
-                                </div>
-
-                                <!-- File Type badge (top-right) -->
-                                <div class="absolute top-2 right-2 z-20">
                                     <span
-                                        class="rounded-md bg-primary/90 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-primary-foreground uppercase shadow-xs backdrop-blur-md"
+                                        v-if="material.category"
+                                        aria-hidden="true"
+                                        class="text-muted-foreground/40"
+                                        >·</span
                                     >
-                                        {{
-                                            (
-                                                material.file_extension || 'PDF'
-                                            ).toUpperCase()
-                                        }}
+                                    <span class="shrink-0 uppercase">
+                                        {{ material.file_extension || 'PDF' }}
                                     </span>
-                                </div>
-                            </div>
+                                </p>
 
-                            <!-- Content -->
-                            <div class="flex flex-1 flex-col p-3 sm:p-3.5">
                                 <h3
-                                    class="line-clamp-2 cursor-pointer text-xs leading-snug font-bold tracking-tight text-foreground transition-colors group-hover/card:text-primary sm:text-sm"
+                                    class="line-clamp-2 cursor-pointer text-sm leading-snug font-semibold tracking-tight text-foreground transition-colors group-hover/card:text-brand"
                                     @click="openPreview(material)"
                                     :title="material.title"
                                 >
@@ -676,26 +621,22 @@ onBeforeUnmount(() => {
 
                                 <p
                                     v-if="material.description"
-                                    class="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground/75"
+                                    class="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground"
                                 >
                                     {{ material.description }}
                                 </p>
 
-                                <!-- Section Badges -->
-                                <div
+                                <!-- Section metadata -->
+                                <p
                                     v-if="material.sections?.length"
-                                    class="mt-2 flex flex-wrap gap-1"
+                                    class="mt-2 truncate text-[11px] text-muted-foreground"
                                 >
-                                    <span
-                                        v-for="sec in material.sections"
-                                        :key="sec.id"
-                                        class="truncate rounded-md border border-border/40 bg-muted/40 px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground"
-                                    >
-                                        <Users
-                                            class="mr-0.5 inline h-2.5 w-2.5"
-                                        />{{ sec.name }}
-                                    </span>
-                                </div>
+                                    {{
+                                        material.sections
+                                            .map((sec) => sec.name)
+                                            .join(' · ')
+                                    }}
+                                </p>
 
                                 <!-- File Name & Size -->
                                 <div
