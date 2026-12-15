@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Form, Head, router } from '@inertiajs/vue3';
-import gsap from 'gsap';
 import {
     Check,
     ChevronLeft,
@@ -9,15 +8,7 @@ import {
     EyeOff,
     X,
 } from 'lucide-vue-next';
-import {
-    computed,
-    nextTick,
-    onBeforeUnmount,
-    onMounted,
-    reactive,
-    ref,
-    watch,
-} from 'vue';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import CommunityAppBadge from '@/components/community/CommunityAppBadge.vue';
 import InputError from '@/components/InputError.vue';
 import SocialAuthButtons from '@/components/SocialAuthButtons.vue';
@@ -25,14 +16,12 @@ import TextLink from '@/components/TextLink.vue';
 import { Button } from '@/components/ui/button';
 import AnimatedInput from '@/components/ui/input/AnimatedInput.vue';
 import { Label } from '@/components/ui/label';
-import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import {
     isStandaloneDisplay,
     useStandaloneDisplay,
 } from '@/composables/useCommunityPwa';
 import AuthCard from '@/layouts/auth/AuthCardLayout.vue';
-import { isLowEndDeviceSignal } from '@/lib/device';
 import { withForm } from '@/lib/route-helpers';
 import { login, register } from '@/routes';
 import { store } from '@/routes/register';
@@ -267,12 +256,7 @@ const liveErrors = computed<Record<string, string>>(() => {
 // ─────────────────────────────────────────────────────────────
 // Step rendering + navigation
 // ─────────────────────────────────────────────────────────────
-const stepsContainer = ref<HTMLElement | null>(null);
 const stepSections = ref<Record<number, HTMLElement | null>>({});
-
-const progressValue = computed(
-    () => (currentStep.value / (steps.length - 1)) * 100,
-);
 
 /**
  * All sections stay mounted (FormData is read from the DOM on submit),
@@ -349,55 +333,8 @@ const onFormSuccess = (): void => {
     submitting.value = false;
 };
 
-// ─────────────────────────────────────────────────────────────
-// Animations (GSAP — subtle, respecting reduced motion)
-// ─────────────────────────────────────────────────────────────
-let gsapCtx: gsap.Context | null = null;
-
-const prefersReducedMotion = (): boolean =>
-    typeof window !== 'undefined' &&
-    (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-        isLowEndDeviceSignal());
-
 onMounted(() => {
     focusFirstInput(0);
-    if (prefersReducedMotion()) return;
-
-    gsapCtx = gsap.context(() => {
-        const tl = gsap.timeline({ defaults: { ease: 'expo.out' } });
-
-        tl.from(
-            '.rs-node',
-            { y: 12, opacity: 0, stagger: 0.06, duration: 0.5 },
-            0.1,
-        );
-        tl.from(
-            '.rs-connector',
-            {
-                scaleX: 0,
-                opacity: 0,
-                transformOrigin: 'left center',
-                duration: 0.4,
-                stagger: 0.06,
-            },
-            0.25,
-        );
-        tl.from('.rs-progress', { opacity: 0, y: 4, duration: 0.35 }, 0.45);
-    }, stepsContainer.value ?? undefined);
-});
-
-watch(currentStep, (step) => {
-    if (prefersReducedMotion()) return;
-    gsap.from(`[data-rs-node="${step}"]`, {
-        scale: 1.2,
-        duration: 0.4,
-        ease: 'back.out(2)',
-    });
-});
-
-onBeforeUnmount(() => {
-    gsapCtx?.revert();
-    gsapCtx = null;
 });
 </script>
 
@@ -459,10 +396,16 @@ onBeforeUnmount(() => {
         @error="handleSubmitError"
         @success="onFormSuccess"
     >
-        <div class="text-center">
+        <div>
             <CommunityAppBadge v-if="isLoungeApp" class="mb-3" />
+            <p
+                v-else
+                class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+            >
+                LSIv2
+            </p>
             <h1
-                class="text-2xl leading-tight font-bold tracking-tight text-foreground"
+                class="mt-1 text-2xl leading-tight font-semibold tracking-tight text-foreground"
             >
                 {{
                     isLoungeApp
@@ -470,90 +413,42 @@ onBeforeUnmount(() => {
                         : 'Create your account'
                 }}
             </h1>
-            <p
-                class="mx-auto mt-1.5 max-w-xs text-sm font-normal text-muted-foreground"
-            >
+            <p class="mt-1 text-sm text-muted-foreground">
                 {{
                     isLoungeApp
-                        ? 'Sign up to connect with your section and start sharing'
-                        : 'Complete the steps below to get started'
+                        ? 'Connect with your section and start sharing.'
+                        : 'Takes less than a minute.'
                 }}
             </p>
         </div>
 
         <div
             v-if="errors.registration"
-            class="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm font-medium text-destructive"
+            class="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-sm font-medium text-destructive"
         >
             {{ errors.registration }}
         </div>
 
-        <!-- ══════════════ Stepper ══════════════ -->
-        <div ref="stepsContainer" class="space-y-3">
+        <!-- Compact 2-step progress bar -->
+        <div class="space-y-2" aria-label="Registration progress">
             <div
                 class="flex items-center justify-between text-xs font-medium text-muted-foreground"
             >
-                <span>Step {{ currentStep + 1 }} of {{ steps.length }}</span>
+                <span class="tabular-nums"
+                    >Step {{ currentStep + 1 }} of {{ steps.length }}</span
+                >
                 <span class="text-foreground/80">
                     {{ steps[currentStep].title }}
                 </span>
             </div>
-
-            <div
-                class="flex items-center gap-1.5"
-                aria-label="Registration progress"
-            >
-                <template v-for="(step, index) in steps" :key="step.key">
-                    <span
-                        v-if="index > 0"
-                        aria-hidden="true"
-                        class="rs-connector h-px flex-1 transition-colors duration-500"
-                        :class="index <= currentStep ? 'bg-brand' : 'bg-border'"
-                    />
-                    <button
-                        type="button"
-                        :data-rs-node="index"
-                        class="rs-node group flex flex-col items-center gap-1.5"
-                        :disabled="index >= currentStep"
-                        :aria-current="
-                            index === currentStep ? 'step' : undefined
-                        "
-                        @click="jumpTo(index)"
-                    >
-                        <span
-                            class="flex h-8 w-8 items-center justify-center rounded-full border text-xs font-semibold transition-all duration-500"
-                            :class="[
-                                index < currentStep &&
-                                    'border-brand bg-brand text-white',
-                                index === currentStep &&
-                                    'border-brand bg-brand/10 text-brand',
-                                index > currentStep &&
-                                    'border-border text-muted-foreground/50',
-                            ]"
-                        >
-                            <Check
-                                v-if="index < currentStep"
-                                class="h-3.5 w-3.5"
-                            />
-                            <span v-else>{{ index + 1 }}</span>
-                        </span>
-                        <span
-                            class="hidden text-[10px] font-medium text-muted-foreground sm:block"
-                            :class="
-                                index === currentStep
-                                    ? 'text-foreground'
-                                    : index < currentStep
-                                      ? 'text-primary'
-                                      : ''
-                            "
-                        >
-                            {{ step.label }}
-                        </span>
-                    </button>
-                </template>
+            <div class="flex h-1.5 gap-1.5" aria-hidden="true">
+                <span
+                    v-for="(step, index) in steps"
+                    :key="step.key"
+                    class="h-full flex-1 rounded-full transition-colors duration-200"
+                    :class="index <= currentStep ? 'bg-brand' : 'bg-muted'"
+                />
             </div>
-
-            <Progress :value="progressValue" class="rs-progress h-1.5" />
         </div>
 
         <!-- ══════════════ Steps ══════════════ -->
@@ -875,84 +770,56 @@ onBeforeUnmount(() => {
                         <InputError
                             :message="liveErrors.terms || errors.terms"
                         />
-                        <p
-                            class="text-xs leading-relaxed text-muted-foreground"
-                        >
-                            We collect your name, email address, and password to
-                            create and secure your account. Details are in the
-                            <a
-                                href="/privacy"
-                                target="_blank"
-                                rel="noopener"
-                                class="underline underline-offset-4 transition-colors hover:text-foreground"
-                            >
-                                Privacy Policy
-                            </a>
-                            .
-                        </p>
                     </div>
-
-                    <p class="text-center text-xs text-muted-foreground">
-                        Clicking "Create account" will finalize your
-                        registration.
-                    </p>
                 </div>
             </section>
         </div>
 
-        <!-- ══════════════ Navigation ══════════════ -->
-        <!-- Three-column grid keeps the primary action centered on every step,
-             with the optional Back button pinned to the left. -->
-        <div class="grid grid-cols-[1fr_auto_1fr] items-center pt-1">
-            <div class="justify-self-start">
-                <Button
-                    v-if="currentStep > 0"
-                    type="button"
-                    variant="outline"
-                    class="px-4"
-                    @click="goBack"
-                >
-                    <ChevronLeft class="h-4 w-4" />
-                    Back
-                </Button>
-            </div>
+        <!-- Navigation -->
+        <div class="flex items-center gap-2.5 pt-1">
+            <Button
+                v-if="currentStep > 0"
+                type="button"
+                variant="outline"
+                class="h-11 rounded-xl px-4 font-medium"
+                @click="goBack"
+            >
+                <ChevronLeft class="h-4 w-4" />
+                Back
+            </Button>
 
-            <div>
-                <Button
-                    v-if="currentStep < steps.length - 1"
-                    type="button"
-                    variant="brand"
-                    class="px-6 shadow-sm"
-                    @click="goNext"
-                >
-                    Continue
-                    <ChevronRight class="h-4 w-4" />
-                </Button>
-                <Button
-                    v-else
-                    type="submit"
-                    variant="brand"
-                    :disabled="processing || submitting"
-                    class="px-6 shadow-sm"
-                    data-test="register-user-button"
-                >
-                    <Spinner v-if="processing || submitting" class="mr-2" />
-                    {{
-                        processing || submitting
-                            ? 'Creating account...'
-                            : 'Create account'
-                    }}
-                </Button>
-            </div>
-
-            <div></div>
+            <Button
+                v-if="currentStep < steps.length - 1"
+                type="button"
+                variant="brand"
+                class="h-11 flex-1 rounded-xl font-semibold"
+                @click="goNext"
+            >
+                Continue
+                <ChevronRight class="h-4 w-4" />
+            </Button>
+            <Button
+                v-else
+                type="submit"
+                variant="brand"
+                :disabled="processing || submitting"
+                class="h-11 flex-1 rounded-xl font-semibold"
+                data-test="register-user-button"
+            >
+                <Spinner v-if="processing || submitting" class="mr-2" />
+                {{
+                    processing || submitting
+                        ? 'Creating account…'
+                        : 'Create account'
+                }}
+            </Button>
         </div>
 
         <SocialAuthButtons
             :providers="socialProviders"
             action="Sign up"
             divider-label="or sign up with"
-            class="mt-2"
+            class="mt-1"
         />
 
         <div class="text-center text-sm text-muted-foreground">
@@ -961,27 +828,5 @@ onBeforeUnmount(() => {
                 >Log in</TextLink
             >
         </div>
-
-        <p class="text-center text-xs leading-relaxed text-muted-foreground">
-            Social sign up is also covered by our
-            <a
-                href="/terms"
-                target="_blank"
-                rel="noopener"
-                class="underline underline-offset-4 transition-colors hover:text-foreground"
-            >
-                Terms
-            </a>
-            and
-            <a
-                href="/privacy"
-                target="_blank"
-                rel="noopener"
-                class="underline underline-offset-4 transition-colors hover:text-foreground"
-            >
-                Privacy Policy
-            </a>
-            .
-        </p>
     </Form>
 </template>

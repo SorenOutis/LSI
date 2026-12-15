@@ -98,22 +98,24 @@ const onSubmit = (event: Event) => {
 <template>
     <Head title="Log in" />
 
-    <div class="text-center">
+    <div class="mb-6">
         <CommunityAppBadge v-if="isLoungeApp" class="mb-3" />
-        <h1
-            class="text-2xl leading-tight font-bold tracking-tight text-foreground"
-        >
-            {{
-                isLoungeApp ? 'Welcome to the Lounge' : 'Log in to your account'
-            }}
-        </h1>
         <p
-            class="mx-auto mt-1.5 max-w-xs text-sm font-normal text-muted-foreground"
+            v-else
+            class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
         >
+            LSIv2
+        </p>
+        <h1
+            class="mt-1 text-2xl leading-tight font-semibold tracking-tight text-foreground"
+        >
+            {{ isLoungeApp ? 'Welcome to the Lounge' : 'Welcome back' }}
+        </h1>
+        <p class="mt-1 text-sm text-muted-foreground">
             {{
                 isLoungeApp
-                    ? 'Log in to catch up with your section’s posts and stories'
-                    : 'Enter your email and password below to log in'
+                    ? 'Sign in to catch up with your section.'
+                    : 'Sign in with your email and password.'
             }}
         </p>
     </div>
@@ -182,30 +184,31 @@ const onSubmit = (event: Event) => {
                     </button>
                 </div>
                 <InputError :message="errors.password" />
-                <div class="flex items-center justify-end">
-                    <TextLink
-                        v-if="canResetPassword"
-                        :href="request()"
-                        class="text-sm"
-                        :tabindex="5"
-                    >
-                        Forgot password?
-                    </TextLink>
-                </div>
             </div>
 
-            <div class="flex items-center justify-between">
-                <Label for="remember" class="flex items-center space-x-3">
+            <div class="flex items-center justify-between gap-3">
+                <Label
+                    for="remember"
+                    class="flex cursor-pointer items-center gap-2.5 text-sm font-normal text-muted-foreground"
+                >
                     <Checkbox id="remember" name="remember" :tabindex="3" />
                     <span>Remember me</span>
                 </Label>
+                <TextLink
+                    v-if="canResetPassword"
+                    :href="request()"
+                    class="text-xs font-medium text-muted-foreground hover:text-foreground"
+                    :tabindex="5"
+                >
+                    Forgot password?
+                </TextLink>
             </div>
 
             <Button
                 v-if="!loginEnabled"
                 type="button"
                 variant="brand"
-                class="mt-4 w-full cursor-not-allowed opacity-60"
+                class="mt-1 h-11 w-full cursor-not-allowed rounded-xl font-semibold opacity-60"
                 :tabindex="4"
                 @click="showDisabledModal = true"
                 data-test="login-button-disabled"
@@ -217,25 +220,25 @@ const onSubmit = (event: Event) => {
                 v-else
                 type="submit"
                 variant="brand"
-                class="mt-4 w-full shadow-sm"
+                class="mt-1 h-11 w-full rounded-xl font-semibold"
                 :tabindex="4"
                 :disabled="processing || submitting"
                 data-test="login-button"
             >
                 <Spinner v-if="processing || submitting" class="mr-2" />
-                {{ processing || submitting ? 'Logging in...' : 'Log in' }}
+                {{ processing || submitting ? 'Signing in…' : 'Log in' }}
             </Button>
 
             <section
                 v-if="socialProviders.length"
-                class="grid gap-4 border-t border-border pt-6"
+                class="grid gap-3 border-t border-border/70 pt-5"
                 aria-labelledby="social-login-heading"
             >
                 <h2
                     id="social-login-heading"
-                    class="text-center text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                    class="text-center text-xs font-medium text-muted-foreground"
                 >
-                    Social Login
+                    Or continue with
                 </h2>
 
                 <SocialAuthButtons
@@ -290,8 +293,8 @@ const onSubmit = (event: Event) => {
                 </svg>
             </div>
             <DialogTitle
-                class="text-center text-xl font-black tracking-tight uppercase"
-                >Login Disabled</DialogTitle
+                class="text-center text-lg font-semibold tracking-tight"
+                >Login disabled</DialogTitle
             >
             <DialogDescription class="pt-2 text-center leading-relaxed">
                 {{ loginDisabledMessage }}

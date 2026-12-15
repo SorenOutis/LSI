@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
+import { ref } from 'vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import CookieConsentBanner from '@/components/CookieConsentBanner.vue';
 import ChristmasGarland from '@/components/seasonal/ChristmasGarland.vue';
@@ -29,13 +30,14 @@ interface SchoolBranding {
 
 const page = usePage();
 const branding = (page.props.schoolBranding ?? {}) as SchoolBranding;
+const logoFailed = ref(false);
 const { isChristmasActive, isSnowActive } = useSeasonalTheme();
 </script>
 
 <template>
     <SeoHead noindex />
     <div
-        class="theme-neutral-page relative flex min-h-svh flex-col items-center justify-center overflow-hidden bg-background p-6 md:p-10"
+        class="theme-neutral-page relative flex min-h-svh flex-col items-center justify-center overflow-hidden bg-background px-4 py-8 sm:p-8 md:p-10"
     >
         <div
             v-if="isChristmasActive"
@@ -44,59 +46,57 @@ const { isChristmasActive, isSnowActive } = useSeasonalTheme();
             <ChristmasGarland />
         </div>
         <SnowfallOverlay v-if="isSnowActive" />
-        <!-- Ambient radial glow behind the card -->
-        <div
-            class="pointer-events-none absolute -top-24 left-1/2 -z-0 h-[480px] w-[480px] -translate-x-1/2 rounded-full bg-brand/[0.06] blur-[110px]"
-            aria-hidden="true"
-        ></div>
 
         <div
-            class="relative z-10 flex w-full flex-col gap-6"
-            :class="wide ? 'max-w-3xl' : 'max-w-md'"
+            class="relative z-10 flex w-full flex-col gap-5"
+            :class="wide ? 'max-w-3xl' : 'max-w-[440px]'"
         >
             <Link
                 :href="home()"
-                class="group flex flex-col items-center gap-2.5 self-center"
+                class="group inline-flex items-center gap-2.5 self-center rounded-xl px-2 py-1 transition-opacity hover:opacity-80"
             >
                 <div
-                    class="flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border border-border/80 bg-card p-1.5 shadow-sm transition-all duration-300 group-hover:scale-105 group-hover:border-brand/50 group-hover:shadow-md"
+                    class="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-border bg-card p-1"
                 >
                     <img
-                        v-if="branding.logoUrl"
+                        v-if="branding.logoUrl && !logoFailed"
                         :src="branding.logoUrl"
-                        :alt="`${branding.name || 'School'} logo`"
-                        class="h-full w-full rounded-xl object-contain"
+                        :alt="`${branding.name || 'LSIv2'} logo`"
+                        class="h-full w-full rounded-lg object-contain"
+                        @error="logoFailed = true"
                     />
                     <AppLogoIcon
                         v-else
-                        class="size-7 fill-current text-foreground"
+                        class="size-5 fill-current text-foreground"
                     />
                 </div>
                 <span
-                    v-if="branding.name"
-                    class="max-w-[16rem] truncate text-sm font-semibold text-foreground"
+                    class="max-w-[16rem] truncate text-sm font-semibold tracking-tight text-foreground"
                 >
-                    {{ branding.name }}
+                    {{ branding.name || 'LSIv2' }}
                 </span>
             </Link>
 
-            <div class="flex flex-col gap-6">
+            <div class="flex flex-col gap-4">
                 <Card
-                    class="surface-card relative rounded-2xl border border-border/80 bg-card/95 py-0 shadow-xl backdrop-blur-sm"
+                    class="surface-card relative rounded-3xl border border-border bg-card py-0 shadow-[0_20px_50px_-24px_rgb(0_0_0/0.22)]"
                 >
                     <CardHeader
                         v-if="title || description"
-                        class="px-6 pt-8 pb-0 text-center sm:px-10"
+                        class="px-6 pt-7 pb-0 sm:px-8"
                     >
-                        <CardTitle class="text-xl">{{ title }}</CardTitle>
+                        <CardTitle class="text-xl tracking-tight">
+                            {{ title }}
+                        </CardTitle>
                         <CardDescription>
                             {{ description }}
                         </CardDescription>
                     </CardHeader>
-                    <CardContent class="px-6 py-8 sm:px-10">
+                    <CardContent class="px-6 py-7 sm:px-8 sm:py-8">
                         <slot />
                     </CardContent>
                 </Card>
+
                 <p class="text-center text-xs text-muted-foreground">
                     By continuing you agree to our
                     <Link
@@ -110,9 +110,8 @@ const { isChristmasActive, isSnowActive } = useSeasonalTheme();
                         href="/privacy"
                         class="underline underline-offset-4 hover:text-foreground"
                     >
-                        Privacy Policy
-                    </Link>
-                    .
+                        Privacy Policy</Link
+                    >.
                 </p>
             </div>
         </div>
