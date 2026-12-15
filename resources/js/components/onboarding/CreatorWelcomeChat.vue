@@ -391,7 +391,8 @@ onBeforeUnmount(() => {
                                 showAvatarAt(2) ? '' : 'ml-10.5',
                             ]"
                         >
-                            i’m {{ creatorName.toLowerCase() }} — i built LSI 👋
+                            i’m {{ creatorName.toLowerCase() }} — welcome to
+                            LSIv2 👋 you’re already on the new version.
                         </div>
                     </div>
 
@@ -423,8 +424,8 @@ onBeforeUnmount(() => {
                                 showAvatarAt(3) ? '' : 'ml-10.5',
                             ]"
                         >
-                            i kept seeing how easy it is to pass a quiz and
-                            forget everything a week later.
+                            i built LSIv2 because i kept seeing how easy it is
+                            to pass a quiz and forget everything a week later.
                         </div>
                     </div>
 
@@ -556,7 +557,7 @@ onBeforeUnmount(() => {
                         <div
                             class="bubble-surface max-w-[388px] rounded-[21px] rounded-tl-[7px] rounded-bl-[5px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
                         >
-                            glad you’re here. let’s make every session
+                            thank you for being here — let’s make every session
                             <span
                                 class="pill-chip bg-emerald-500/12 text-emerald-700 ring-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/25"
                             >
@@ -664,12 +665,13 @@ onBeforeUnmount(() => {
         0 0 0 1px rgba(0, 0, 0, 0.045);
 }
 
+:global(html.dark) .bubble-surface,
 :global(.dark) .bubble-surface {
-    background-color: rgba(24, 24, 27, 0.94);
-    color: #f4f4f5;
+    background-color: rgba(24, 24, 27, 0.96) !important;
+    color: #f4f4f5 !important;
     box-shadow:
         0 1px 2px rgba(0, 0, 0, 0.35),
-        0 0 0 1px rgba(255, 255, 255, 0.07);
+        0 0 0 1px rgba(255, 255, 255, 0.08) !important;
 }
 
 .pill-chip {
