@@ -179,7 +179,7 @@ class PublicProfileController extends Controller
                     'courseUuid' => $cert->course?->uuid ? (string) $cert->course->uuid : null,
                     'certificateCode' => (string) $cert->certificate_code,
                     'verificationCode' => (string) $cert->verification_code,
-                    'verifyUrl' => route('certificates.verify', ['certificate' => $cert->uuid]),
+                    'verifyUrl' => route('certificates.verify', ['code' => $cert->verification_code]),
                     'issuedAt' => $cert->issued_at?->format('M j, Y') ?? $cert->created_at?->format('M j, Y') ?? '',
                     'learnerBadgeName' => $cert->course?->learner_badge_name,
                     'learnerBadgeImageUrl' => $cert->course?->learner_badge_image_url,

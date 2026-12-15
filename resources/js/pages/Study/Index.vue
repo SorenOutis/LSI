@@ -1019,10 +1019,10 @@ const hasCourseFilterVariety = computed(
                             </div>
 
                             <div
-                                class="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-5 py-4"
+                                class="flex flex-col gap-3 border-t border-border/60 px-5 py-4"
                             >
                                 <p
-                                    class="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                                    class="truncate text-xs text-muted-foreground"
                                 >
                                     <template
                                         v-if="
@@ -1042,7 +1042,9 @@ const hasCourseFilterVariety = computed(
                                     </template>
                                 </p>
 
-                                <div class="flex shrink-0 items-center gap-1.5">
+                                <div
+                                    class="flex items-center justify-between gap-2"
+                                >
                                     <Link
                                         :href="
                                             courseShow(
@@ -1051,13 +1053,13 @@ const hasCourseFilterVariety = computed(
                                                 ),
                                             ).url
                                         "
-                                        class="inline-flex min-h-10 items-center rounded-xl px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        class="inline-flex min-h-10 items-center rounded-xl border border-border/70 bg-card px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                         Syllabus
                                     </Link>
                                     <Link
                                         :href="coursePrimaryHref(course)"
-                                        class="inline-flex min-h-10 items-center gap-1 rounded-xl bg-foreground px-3.5 text-xs font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
+                                        class="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-foreground px-3.5 text-xs font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
                                     >
                                         {{ courseActionLabel(course) }}
                                         <ArrowRight class="h-3.5 w-3.5" />
