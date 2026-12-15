@@ -5260,7 +5260,7 @@ describe('Community Lounge & Curtain Wipe Flow', () => {
             expect(loginSource).toContain('CommunityAppBadge');
             expect(loginSource).toContain('Welcome to the Lounge');
             expect(loginSource).toContain(
-                'Log in to catch up with your section',
+                'Sign in to catch up with your section.',
             );
             expect(loginSource).toContain("app: 'community'");
 
@@ -5272,7 +5272,7 @@ describe('Community Lounge & Curtain Wipe Flow', () => {
             expect(registerSource).toContain('CommunityAppBadge');
             expect(registerSource).toContain('Join the Community Lounge');
             expect(registerSource).toContain(
-                'Sign up to connect with your section',
+                'Connect with your section and start sharing.',
             );
             expect(registerSource).toContain("app: 'community'");
         });
