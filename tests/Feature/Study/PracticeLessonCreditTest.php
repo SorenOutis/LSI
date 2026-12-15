@@ -243,3 +243,61 @@ it('does not credit practice items for a student outside the course', function (
 
     expect(LessonItemProgress::query()->where('lesson_item_id', $this->practiceItem->id)->exists())->toBeFalse();
 });
+
+it('requires a passing score on a course test before completing the lesson and allows retaking until passed', function (): void {
+    $this->course->update(['enforce_sequence' => true]);
+    $this->lesson->update(['sort_order' => 1]);
+
+    $next = Lesson::factory()->forModule($this->lesson->module)->create([
+        'sort_order' => 2,
+    ]);
+
+    $this->post(route('study.practice.start', $this->deck))->assertRedirect();
+    $failedSession = StudySession::query()->latest('id')->firstOrFail();
+
+    // Submit wrong answers for every question (0% accuracy).
+    $wrongAnswers = [];
+    foreach ($failedSession->items()->get() as $item) {
+        $display = is_array($item->response) ? ($item->response['display_options'] ?? null) : null;
+        $wrongIndex = is_array($display)
+            ? collect($display)->search(static fn (array $opt): bool => ! (bool) ($opt['is_correct'] ?? false))
+            : 1;
+        $wrongAnswers[$item->id] = $wrongIndex === false ? 1 : (int) $wrongIndex;
+    }
+
+    $this->post(route('study.practice.submit', $failedSession), [
+        'answers' => $wrongAnswers,
+    ])->assertRedirect(route('study.practice.show', $failedSession));
+
+    expect(LessonUserProgress::query()
+        ->where('lesson_id', $this->lesson->id)
+        ->where('user_id', $this->student->id)
+        ->where('completed', true)
+        ->exists())->toBeFalse();
+
+    $this->get(route('study.practice.show', $failedSession))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('results.passed', false)
+            ->where('results.retake_locked', false)
+            ->where('results.next_step', null));
+
+    $this->get(route('courses.lesson', [
+        'course' => $this->course,
+        'lesson' => $next,
+    ]))->assertRedirect(route('courses.show', $this->course));
+
+    // Retaking starts a fresh attempt and passing unlocks the next lesson.
+    runPracticeDrill($this->deck);
+
+    expect(LessonUserProgress::query()
+        ->where('lesson_id', $this->lesson->id)
+        ->where('user_id', $this->student->id)
+        ->where('completed', true)
+        ->exists())->toBeTrue();
+
+    $this->get(route('courses.lesson', [
+        'course' => $this->course,
+        'lesson' => $next,
+    ]))->assertOk();
+});

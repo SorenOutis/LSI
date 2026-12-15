@@ -477,6 +477,7 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
         ->name('study.certificates.render');
     Route::get('study/certificates/{certificate}/download', [StudyCertificateController::class, 'download'])
         ->name('study.certificates.download');
+    Route::redirect('study/decks', '/study');
     Route::get('study/decks/{deck}', [StudyController::class, 'show'])
         ->middleware('student.page:study')
         ->name('study.show');

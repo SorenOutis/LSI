@@ -1263,9 +1263,9 @@ watch(showResult, (val) => {
                                     <!-- ─── Lesson Header ─── -->
                                     <PathHero>
                                         <template #left>
-                                            <div class="space-y-2">
+                                            <div class="min-w-0 space-y-2">
                                                 <h1
-                                                    class="text-3xl font-extrabold tracking-tight sm:text-4xl"
+                                                    class="text-2xl font-extrabold tracking-tight break-words sm:text-4xl"
                                                 >
                                                     {{ lesson.title }}
                                                 </h1>

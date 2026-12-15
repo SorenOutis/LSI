@@ -956,7 +956,7 @@ watch(
                                 class="card-flip-face card-face-front flex flex-col items-center justify-center"
                             >
                                 <p
-                                    class="max-w-xl text-lg leading-relaxed font-bold whitespace-pre-line sm:text-xl"
+                                    class="max-w-xl text-lg leading-relaxed font-bold whitespace-pre-line text-foreground sm:text-xl"
                                 >
                                     {{ props.card.front }}
                                 </p>
@@ -1223,9 +1223,8 @@ watch(
 }
 
 .is-flipped .card-face-front {
-    opacity: 0;
-    transform: rotateX(-8deg) scale(0.98);
-    pointer-events: none;
+    opacity: 0.88;
+    transform: scale(0.985);
 }
 
 .card-face-back {

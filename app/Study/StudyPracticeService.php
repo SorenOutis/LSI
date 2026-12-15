@@ -53,6 +53,8 @@ class StudyPracticeService
         return min($this->eligibleCards($deck)->count(), self::MAX_QUESTIONS);
     }
 
+    public const COURSE_TEST_PASS_PERCENT = 60;
+
     /** The student's finished drill for this deck, if one exists. */
     public function completedAttempt(StudyDeck $deck, User $user): ?StudySession
     {
@@ -64,6 +66,34 @@ class StudyPracticeService
             ->latest('completed_at')
             ->latest('id')
             ->first();
+    }
+
+    /** Latest completed attempt on a course test that met the passing score. */
+    public function passedAttempt(StudyDeck $deck, User $user): ?StudySession
+    {
+        return StudySession::query()
+            ->where('user_id', $user->id)
+            ->where('study_deck_id', $deck->id)
+            ->where('mode', StudySession::MODE_PRACTICE)
+            ->where('status', StudySession::STATUS_COMPLETED)
+            ->latest('completed_at')
+            ->latest('id')
+            ->get()
+            ->first(fn (StudySession $session): bool => $this->passedCourseTest($session));
+    }
+
+    /** Whether a completed practice session meets the minimum passing score for a course test. */
+    public function passedCourseTest(StudySession $session): bool
+    {
+        $total = (int) $session->cards_completed;
+
+        if ($total <= 0) {
+            return false;
+        }
+
+        $accuracy = (int) round(((int) $session->cards_correct / $total) * 100);
+
+        return $accuracy >= self::COURSE_TEST_PASS_PERCENT;
     }
 
     /** An unexpired drill the student can resume instead of starting another. */

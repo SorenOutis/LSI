@@ -71,6 +71,8 @@ interface Results {
         } | null;
     } | null;
     retake_locked?: boolean;
+    passed?: boolean;
+    passing_score?: number;
 }
 
 const props = defineProps<{
@@ -248,12 +250,22 @@ const checkCurrent = async (): Promise<void> => {
     checking.value = true;
 
     try {
-        const { data } = await axios.post<CheckPick>(
-            studyPracticeCheck(props.session.id).url,
-            { item_id: current.value.id, picked: picked.value },
-        );
+        const { data } = await axios.post<
+            CheckPick & { correct_index?: number }
+        >(studyPracticeCheck(props.session.id).url, {
+            item_id: current.value.id,
+            picked: picked.value,
+        });
 
-        feedback.value = data;
+        feedback.value = {
+            picked: data.picked,
+            correct: data.correct,
+            correctIndex:
+                typeof data.correct_index === 'number'
+                    ? data.correct_index
+                    : data.correctIndex,
+            explanation: data.explanation ?? null,
+        };
         picks.value = [...picks.value, data.correct];
         recordedPicks.value[index.value] = picked.value;
     } catch {
@@ -305,6 +317,8 @@ const onContinue = (): void => {
 };
 
 const retakeLocked = computed(() => props.results?.retake_locked === true);
+const didFailCourseTest = computed(() => props.results?.passed === false);
+const passingScore = computed(() => props.results?.passing_score ?? 60);
 const courseFinish = computed(() => props.results?.next_step?.finish ?? null);
 const missedCount = computed(
     () => props.results?.items.filter((item) => !item.is_correct).length ?? 0,
@@ -800,7 +814,11 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                             <ArrowRight class="h-4 w-4" />
                         </Link>
                         <button
-                            v-if="missedCount > 0 && !retakeLocked"
+                            v-if="
+                                missedCount > 0 &&
+                                !retakeLocked &&
+                                !didFailCourseTest
+                            "
                             type="button"
                             :disabled="submitting"
                             class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground hover:bg-muted active:scale-[0.98] disabled:opacity-50 sm:w-auto"
@@ -811,15 +829,38 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                         <button
                             v-if="!retakeLocked"
                             type="button"
-                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground hover:bg-muted active:scale-[0.98] disabled:opacity-50 sm:w-auto"
+                            data-testid="practice-try-again"
+                            class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold transition-[transform,opacity] active:scale-[0.98] disabled:opacity-50 sm:w-auto"
+                            :class="
+                                didFailCourseTest
+                                    ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                                    : 'border border-border bg-card text-foreground hover:bg-muted'
+                            "
                             @click="practiceAgain"
                         >
-                            Practice again
+                            {{
+                                didFailCourseTest
+                                    ? 'Try again'
+                                    : 'Practice again'
+                            }}
                         </button>
                     </div>
 
                     <p
-                        v-if="retakeLocked"
+                        v-if="didFailCourseTest"
+                        data-testid="check-failed-notice"
+                        class="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-900 dark:text-amber-200"
+                    >
+                        <XCircle class="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>
+                            Score at least {{ passingScore }}% to pass this
+                            check and unlock the next lesson. Review the missed
+                            answers above, then try again.
+                        </span>
+                    </p>
+
+                    <p
+                        v-else-if="retakeLocked"
                         class="mt-3 flex items-start gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2.5 text-xs leading-relaxed text-emerald-800 dark:text-emerald-200"
                     >
                         <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0" />
@@ -948,7 +989,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                                 <X
                                     v-else-if="
                                         feedback &&
-                                        feedback.correct &&
+                                        !feedback.correct &&
                                         picked === optionIndex &&
                                         feedback.correctIndex !== optionIndex
                                     "

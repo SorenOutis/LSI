@@ -21,6 +21,7 @@ import TodayPanel from '@/components/dashboard/TodayPanel.vue';
 import type { TodayTask } from '@/components/dashboard/TodayPanel.vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
 import ImprovedLeaderboard from '@/components/ImprovedLeaderboard.vue';
+import CreatorWelcomeChat from '@/components/onboarding/CreatorWelcomeChat.vue';
 import StudentV2WelcomeModal from '@/components/onboarding/StudentV2WelcomeModal.vue';
 import OnboardingTour from '@/components/OnboardingTour.vue';
 import ResponsiveModal from '@/components/ResponsiveModal.vue';
@@ -28,16 +29,13 @@ import SectionSelectionModal from '@/components/SectionSelectionModal.vue';
 import StreakHeatmap from '@/components/StreakHeatmap.vue';
 import DailyStudyReminderModal from '@/components/study/DailyStudyReminderModal.vue';
 import type { DailyStudyReminder } from '@/components/study/DailyStudyReminderModal.vue';
+import StudySetupFlow from '@/components/study/StudySetupFlow.vue';
 import { useDashboardLayoutBreakpoint } from '@/composables/useBreakpoint';
 import { useLoader } from '@/composables/useLoader';
 import { useMobile } from '@/composables/useMobile';
 import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
 import AppLayout from '@/layouts/AppLayout.vue';
-import {
-    getTourStatus,
-    resetTourStatus,
-    setTourStatus,
-} from '@/lib/onboarding';
+import { resetTourStatus, setTourStatus } from '@/lib/onboarding';
 import type { TourStep } from '@/lib/onboarding';
 import { hasPageMountedBefore } from '@/lib/page-mount-state';
 import { logout } from '@/routes';
@@ -298,16 +296,6 @@ let foxWelcomeTimer: number | null = null;
 const foxWelcomeStorageKey = (): string =>
     `${FOX_WELCOME_STORAGE_PREFIX}:${page.props.auth.user?.public_id ?? 'user'}`;
 
-const hasSeenFoxWelcome = (): boolean => {
-    if (typeof window === 'undefined') return false;
-
-    try {
-        return window.localStorage.getItem(foxWelcomeStorageKey()) === 'seen';
-    } catch {
-        return false;
-    }
-};
-
 const markFoxWelcomeSeen = (): void => {
     if (typeof window === 'undefined') return;
 
@@ -491,6 +479,17 @@ const props = defineProps<{
             new: number;
         }[];
     };
+    studySetup?: {
+        needed: boolean;
+        subjects: string[];
+        prefs: {
+            goals: string[];
+            subjects: string[];
+            level: string | null;
+            daily_minutes: number | null;
+            completed_at: string | null;
+        } | null;
+    };
     resumeLearning?: {
         course: { id: number; name: string };
         lesson: { id: number; title: string; url: string };
@@ -558,28 +557,28 @@ const claimPromptReady = ref(Boolean(props.sectionName));
 // boot chain behind section (while open), welcome, tour, claim and Echo.
 const sectionFlowResolved = ref(Boolean(props.sectionName));
 
-// Whether the onboarding walkthrough still needs to run. Resolved from the
-// account record first (shared as `onboarding.tours`) and localStorage second,
-// so the claim prompt isn't blocked forever for users who already finished or
-// skipped the tour — on this device or any other.
-dashboardTourPending.value =
-    typeof window !== 'undefined' &&
-    getTourStatus(
-        'dashboard',
-        page.props.auth.user?.public_id ?? '',
-        page.props.onboarding,
-    ) === null;
-
 const tourReplayArmedInit =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('tour') === 'replay';
 const welcomeReplayArmed =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('welcome') === 'replay';
+const creatorReplayArmed =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('creator') === 'replay';
 
-if (welcomeReplayArmed && typeof window !== 'undefined') {
+// Legacy dashboard tour and V2 showcase no longer auto-run for new students —
+// they are replaced by Section Code → Study Setup → Creator Welcome Chat.
+// Both remain replayable via ?tour=replay and ?welcome=replay.
+dashboardTourPending.value = tourReplayArmedInit;
+
+if (
+    (welcomeReplayArmed || creatorReplayArmed) &&
+    typeof window !== 'undefined'
+) {
     const params = new URLSearchParams(window.location.search);
     params.delete('welcome');
+    params.delete('creator');
     const query = params.toString();
     window.history.replaceState(
         null,
@@ -590,19 +589,81 @@ if (welcomeReplayArmed && typeof window !== 'undefined') {
 
 const showWelcomeV2Modal = ref(false);
 const welcomeV2Pending = ref(
-    typeof window !== 'undefined' &&
-        !tourReplayArmedInit &&
-        (welcomeReplayArmed ||
-            getTourStatus(
-                'welcome-v2',
-                page.props.auth.user?.public_id ?? '',
-                page.props.onboarding,
-            ) === null),
+    typeof window !== 'undefined' && !tourReplayArmedInit && welcomeReplayArmed,
 );
 
-const chatsEnabled = computed(
-    () => page.props.studentPageControls?.pages?.chats?.mode !== 'disabled',
+// ─── Unified new-student onboarding: Section → Study Setup → Creator Chat ──
+const showStudySetupModal = ref(false);
+const showCreatorWelcomeChat = ref(false);
+const studySetupFinishedInSession = ref(false);
+const creatorChatDailyMinutes = ref<number>(
+    props.studySetup?.prefs?.daily_minutes ?? 10,
 );
+const studySetupNeeded = computed(
+    () =>
+        Boolean(props.studySetup?.needed) && !studySetupFinishedInSession.value,
+);
+const onboardingOverlayActive = computed(
+    () =>
+        showSectionModal.value ||
+        showStudySetupModal.value ||
+        showCreatorWelcomeChat.value ||
+        studySetupNeeded.value,
+);
+const showOnboardingBlankCanvas = computed(
+    () =>
+        !isBanned.value &&
+        ((!props.sectionName && !sectionFlowResolved.value) ||
+            showStudySetupModal.value ||
+            showCreatorWelcomeChat.value ||
+            studySetupNeeded.value),
+);
+
+const onSectionJoined = (): void => {
+    showSectionModal.value = false;
+    router.reload({
+        only: [
+            'sectionName',
+            'studySetup',
+            'dailyStudyReminder',
+            'studyToday',
+            'resumeLearning',
+            'sectionLeaderboards',
+            'upcomingExams',
+            'assignments',
+            'announcements',
+            'onboarding',
+        ],
+        onFinish: () => {
+            sectionFlowResolved.value = true;
+            claimPromptReady.value = true;
+        },
+    });
+};
+
+const onSectionModalClose = (): void => {
+    showSectionModal.value = false;
+    claimPromptReady.value = true;
+    sectionFlowResolved.value = true;
+};
+
+const onStudySetupFinished = (payload: { dailyMinutes: number }): void => {
+    studySetupFinishedInSession.value = true;
+    showStudySetupModal.value = false;
+    creatorChatDailyMinutes.value = payload.dailyMinutes;
+    showCreatorWelcomeChat.value = true;
+};
+
+const onCreatorWelcomeFinish = (): void => {
+    showCreatorWelcomeChat.value = false;
+    const scope = page.props.auth.user?.public_id ?? '';
+    setTourStatus('creator-welcome', 'done', scope);
+    setTourStatus('welcome-v2', 'done', scope, { persistRemote: false });
+    setTourStatus('dashboard', 'done', scope, { persistRemote: false });
+    markFoxWelcomeSeen();
+    markDailyReminderSeen();
+    dailyReminderResolved.value = true;
+};
 
 // The tour waits for boot + the section flow + the v2 welcome showcase, and
 // never runs for banned users.
@@ -611,8 +672,10 @@ const tourCanStart = computed(
         isBooted.value &&
         !isBanned.value &&
         claimPromptReady.value &&
+        !onboardingOverlayActive.value &&
         !welcomeV2Pending.value &&
-        !showWelcomeV2Modal.value,
+        !showWelcomeV2Modal.value &&
+        tourReplayArmedInit,
 );
 
 const resolveWelcomeV2 = (status: 'done' | 'skipped'): void => {
@@ -634,7 +697,7 @@ const exploreStudyFromWelcome = (): void => {
 // waits until the claim flow is fully resolved (dismissed or claimed).
 const isClaimModalOpen = ref(false);
 const claimPromptResolved = ref(false);
-const showSectionModal = ref(false);
+const showSectionModal = ref(!props.sectionName && !isBanned.value);
 
 const handleClaimPromptOpen = (): void => {
     isClaimModalOpen.value = true;
@@ -655,6 +718,7 @@ const needsClaimFirst = computed(
     () =>
         isMdUp.value &&
         claimPromptReady.value &&
+        !onboardingOverlayActive.value &&
         !welcomeV2Pending.value &&
         !showWelcomeV2Modal.value &&
         !dashboardTourPending.value &&
@@ -663,22 +727,10 @@ const needsClaimFirst = computed(
         !claimPromptResolved.value,
 );
 
+// Auto-popup for the legacy Echo welcome modal is disabled in favor of
+// Section Code → Study Setup → Creator Welcome Chat.
 const foxWelcomeCanOpen = computed(
-    () =>
-        chatsEnabled.value &&
-        isBooted.value &&
-        !isBanned.value &&
-        !welcomeV2Pending.value &&
-        !showWelcomeV2Modal.value &&
-        !dashboardTourPending.value &&
-        !isTourActive.value &&
-        claimPromptReady.value &&
-        !showSectionModal.value &&
-        !isClaimModalOpen.value &&
-        !needsClaimFirst.value &&
-        !showDailyReminderModal.value &&
-        !dailyReminderPending.value &&
-        !hasSeenFoxWelcome(),
+    () => false && !isClaimModalOpen.value && !needsClaimFirst.value,
 );
 
 const scheduleFoxWelcome = (): void => {
@@ -763,6 +815,7 @@ const claimXpForPrompt = computed(() => ({
     ...props.claimXp,
     showPrompt:
         claimPromptReady.value &&
+        !onboardingOverlayActive.value &&
         !welcomeV2Pending.value &&
         !showWelcomeV2Modal.value &&
         !dashboardTourPending.value &&
@@ -820,6 +873,7 @@ const dailyReminderShouldShow = computed<boolean>(() => {
     const reminder = props.dailyStudyReminder;
     if (!reminder?.needed) return false;
     if (isBanned.value || !sectionFlowResolved.value) return false;
+    if (onboardingOverlayActive.value) return false;
     if (showSectionModal.value) return false;
     if (welcomeV2Pending.value || showWelcomeV2Modal.value) return false;
     if (dashboardTourPending.value || isTourActive.value) return false;
@@ -1073,6 +1127,52 @@ watch(
 );
 
 watch(
+    [
+        isBooted,
+        isBanned,
+        sectionFlowResolved,
+        showSectionModal,
+        studySetupNeeded,
+        showCreatorWelcomeChat,
+    ],
+    () => {
+        if (
+            isBooted.value &&
+            !isBanned.value &&
+            sectionFlowResolved.value &&
+            !showSectionModal.value &&
+            studySetupNeeded.value &&
+            !showStudySetupModal.value &&
+            !showCreatorWelcomeChat.value
+        ) {
+            showStudySetupModal.value = true;
+        }
+    },
+    { immediate: true },
+);
+
+watch(
+    showOnboardingBlankCanvas,
+    (active) => {
+        if (typeof document === 'undefined') return;
+        const overflow = active ? 'hidden' : '';
+        document.documentElement.style.overflow = overflow;
+        document.body.style.overflow = overflow;
+    },
+    { immediate: true },
+);
+
+watch(
+    [isBooted, isBanned],
+    () => {
+        if (isBooted.value && !isBanned.value && creatorReplayArmed) {
+            showCreatorWelcomeChat.value = true;
+        }
+    },
+    { immediate: true },
+);
+
+watch(
     [isBooted, isBanned, claimPromptReady, showSectionModal, welcomeV2Pending],
     () => {
         if (
@@ -1156,13 +1256,8 @@ onMounted(() => {
         manualRefresh();
     }
 
-    // If user has no sections, show the selection modal immediately but after initial dashboard animations start
-    if (!props.sectionName) {
-        setTimeout(() => {
-            showSectionModal.value = true;
-        }, 800);
-    }
-
+    // New students with no section already open SectionSelectionModal immediately
+    // over the blank onboarding canvas — no delayed dashboard flash.
     if (isBanned.value) {
         pausePolling();
         setTimeout(() => {
@@ -1181,6 +1276,10 @@ watch(showBanModal, (open) => {
 });
 
 onBeforeUnmount(() => {
+    if (typeof document !== 'undefined') {
+        document.documentElement.style.overflow = '';
+        document.body.style.overflow = '';
+    }
     document.removeEventListener('visibilitychange', handleVisibilityChange);
     pausePolling();
     if (foxWelcomeTimer !== null) {
@@ -1419,13 +1518,34 @@ const handleLogout = () => {
             </div>
         </div>
 
+        <!-- Blank opaque canvas during initial onboarding (Section → Study Setup → Creator Chat) so the dashboard stays hidden until finished -->
+        <div
+            v-if="showOnboardingBlankCanvas"
+            data-testid="onboarding-blank-canvas"
+            class="fixed inset-0 z-40 bg-[#F7F6F3] dark:bg-zinc-950"
+            aria-hidden="true"
+        />
+
         <SectionSelectionModal
             :show="showSectionModal"
-            @close="
-                showSectionModal = false;
-                claimPromptReady = true;
-                sectionFlowResolved = true;
-            "
+            :stay-on-page="true"
+            :continue-label="studySetupNeeded ? 'Continue' : 'Enter Dashboard'"
+            @joined="onSectionJoined"
+            @close="onSectionModalClose"
+        />
+
+        <StudySetupFlow
+            :open="showStudySetupModal"
+            :subjects="props.studySetup?.subjects ?? []"
+            :prefs="props.studySetup?.prefs ?? null"
+            @finish="onStudySetupFinished"
+        />
+
+        <CreatorWelcomeChat
+            :open="showCreatorWelcomeChat"
+            :user-name="userName"
+            :daily-minutes="creatorChatDailyMinutes"
+            @finish="onCreatorWelcomeFinish"
         />
 
         <ResponsiveModal
