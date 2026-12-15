@@ -332,17 +332,22 @@ const topEarnedBadges = computed<FeaturedTrophy[]>(() => {
     return [...certTrophies, ...levelTrophies].slice(0, 3);
 });
 
-const trophyGridClass = computed(() => {
-    if (topEarnedBadges.value.length <= 1) {
-        return 'grid-cols-1';
+const showAllBadges = ref(false);
+
+const displayedBadges = computed(() => {
+    if (showAllBadges.value) {
+        return props.badges;
     }
 
-    if (topEarnedBadges.value.length === 2) {
-        return 'grid-cols-2';
-    }
+    const earned = props.badges.filter((b) => b.earned);
+    const locked = props.badges.filter((b) => !b.earned).slice(0, 6);
 
-    return 'grid-cols-2 sm:grid-cols-3';
+    return [...earned, ...locked];
 });
+
+const hiddenBadgesCount = computed(() =>
+    Math.max(0, props.badges.length - displayedBadges.value.length),
+);
 
 // ── Activity feed pagination ────────────────────────────────────────
 const ACTIVITY_PAGE_SIZE = 6;
@@ -1387,7 +1392,7 @@ onBeforeUnmount(() => {
     <Head :title="`${profileUser.name} - Profile`" />
 
     <AppLayout :breadcrumbs="breadcrumbItems">
-        <div class="profile-ui min-h-full bg-background pb-12">
+        <div class="profile-ui min-h-full bg-background pb-24 sm:pb-12">
             <div class="mx-auto w-full max-w-5xl">
                 <!-- ════════════ Cover ════════════ -->
                 <div class="relative">
@@ -1975,7 +1980,7 @@ onBeforeUnmount(() => {
                                     </span>
                                     <button
                                         type="button"
-                                        class="cursor-pointer text-[11px] font-medium text-primary hover:underline"
+                                        class="inline-flex min-h-9 cursor-pointer items-center px-1 text-[11px] font-medium text-primary hover:underline"
                                         @click="activeTab = 'achievements'"
                                     >
                                         View all {{ earnedBadgesCount }}
@@ -1983,12 +1988,24 @@ onBeforeUnmount(() => {
                                 </div>
                                 <div
                                     class="grid gap-2.5"
-                                    :class="trophyGridClass"
+                                    :class="
+                                        topEarnedBadges.length <= 1
+                                            ? 'grid-cols-1'
+                                            : topEarnedBadges.length === 2
+                                              ? 'grid-cols-2'
+                                              : 'grid-cols-2 sm:grid-cols-3'
+                                    "
                                 >
                                     <div
-                                        v-for="badge in topEarnedBadges"
+                                        v-for="(badge, idx) in topEarnedBadges"
                                         :key="badge.key"
                                         class="group flex flex-col items-center gap-1.5 rounded-xl border border-border/40 bg-muted/20 p-2.5 text-center transition-all hover:border-brand/40 hover:bg-muted/40"
+                                        :class="
+                                            topEarnedBadges.length === 3 &&
+                                            idx === 0
+                                                ? 'col-span-2 sm:col-span-1'
+                                                : ''
+                                        "
                                         :title="`${badge.name}: ${badge.description}`"
                                     >
                                         <div
@@ -2493,7 +2510,7 @@ onBeforeUnmount(() => {
                                             <button
                                                 type="button"
                                                 :disabled="activityPage <= 1"
-                                                class="inline-flex min-h-9 cursor-pointer items-center rounded-full border border-border/70 bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                                                class="inline-flex min-h-10 cursor-pointer items-center rounded-full border border-border/70 bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
                                                 @click="activityPage -= 1"
                                             >
                                                 Previous
@@ -2510,7 +2527,7 @@ onBeforeUnmount(() => {
                                                     activityPage >=
                                                     totalActivityPages
                                                 "
-                                                class="inline-flex min-h-9 cursor-pointer items-center rounded-full border border-border/70 bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                                                class="inline-flex min-h-10 cursor-pointer items-center rounded-full border border-border/70 bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
                                                 @click="activityPage += 1"
                                             >
                                                 Next
@@ -2649,7 +2666,7 @@ onBeforeUnmount(() => {
                                                     :href="cert.verifyUrl"
                                                     target="_blank"
                                                     rel="noopener noreferrer"
-                                                    class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 transition-opacity hover:opacity-75 dark:text-emerald-300"
+                                                    class="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/10 dark:text-emerald-300"
                                                 >
                                                     Verify
                                                     <ExternalLink
@@ -2661,79 +2678,107 @@ onBeforeUnmount(() => {
                                     </div>
                                 </div>
 
-                                <div
-                                    v-if="badges.length > 0"
-                                    class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
-                                >
+                                <div v-if="badges.length > 0" class="space-y-3">
                                     <div
-                                        v-for="badge in badges"
-                                        :key="badge.id"
-                                        class="profile-card flex flex-col items-center gap-2.5 bg-card p-5 text-center transition-transform duration-200 hover:-translate-y-0.5"
-                                        :class="!badge.earned && 'opacity-60'"
-                                        :title="
-                                            badge.earned
-                                                ? 'Unlocked'
-                                                : badge.requiredLevel
-                                                  ? `Reach Level ${badge.requiredLevel} to unlock`
-                                                  : 'Locked'
-                                        "
+                                        class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
                                     >
                                         <div
-                                            class="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-muted"
+                                            v-for="badge in displayedBadges"
+                                            :key="badge.id"
+                                            class="profile-card flex flex-col items-center gap-2.5 bg-card p-5 text-center transition-transform duration-200 hover:-translate-y-0.5"
+                                            :class="
+                                                !badge.earned && 'opacity-60'
+                                            "
+                                            :title="
+                                                badge.earned
+                                                    ? 'Unlocked'
+                                                    : badge.requiredLevel
+                                                      ? `Reach Level ${badge.requiredLevel} to unlock`
+                                                      : 'Locked'
+                                            "
                                         >
-                                            <img
-                                                v-if="badge.image"
-                                                :src="badge.image"
-                                                :alt="badge.name"
-                                                class="h-full w-full object-cover"
-                                            />
-                                            <Shield
-                                                v-else
-                                                class="h-6 w-6 text-muted-foreground"
-                                            />
-                                            <!-- Lock badge on locked achievements -->
                                             <div
-                                                v-if="!badge.earned"
-                                                class="absolute inset-0 flex items-center justify-center rounded-full bg-background/60"
+                                                class="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-muted"
                                             >
-                                                <Lock
-                                                    class="h-4 w-4 text-muted-foreground"
+                                                <img
+                                                    v-if="badge.image"
+                                                    :src="badge.image"
+                                                    :alt="badge.name"
+                                                    class="h-full w-full object-cover"
                                                 />
+                                                <Shield
+                                                    v-else
+                                                    class="h-6 w-6 text-muted-foreground"
+                                                />
+                                                <!-- Lock badge on locked achievements -->
+                                                <div
+                                                    v-if="!badge.earned"
+                                                    class="absolute inset-0 flex items-center justify-center rounded-full bg-background/60"
+                                                >
+                                                    <Lock
+                                                        class="h-4 w-4 text-muted-foreground"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div class="space-y-0.5">
+                                                <p
+                                                    class="text-[14px] leading-tight font-semibold"
+                                                >
+                                                    {{ badge.name }}
+                                                </p>
+                                                <p
+                                                    v-if="
+                                                        badge.earned &&
+                                                        badge.earnedAt
+                                                    "
+                                                    class="text-[12px] font-medium text-[#4D9375]"
+                                                >
+                                                    Unlocked
+                                                    {{ badge.earnedAt }}
+                                                </p>
+                                                <p
+                                                    v-else-if="
+                                                        badge.earned &&
+                                                        badge.earnedSeason
+                                                    "
+                                                    class="text-[12px] text-muted-foreground"
+                                                >
+                                                    {{ badge.earnedSeason }}
+                                                </p>
+                                                <p
+                                                    v-else-if="
+                                                        badge.requiredLevel
+                                                    "
+                                                    class="text-[12px] text-muted-foreground"
+                                                >
+                                                    Level
+                                                    {{ badge.requiredLevel }}
+                                                </p>
                                             </div>
                                         </div>
+                                    </div>
 
-                                        <div class="space-y-0.5">
-                                            <p
-                                                class="text-[14px] leading-tight font-semibold"
-                                            >
-                                                {{ badge.name }}
-                                            </p>
-                                            <p
-                                                v-if="
-                                                    badge.earned &&
-                                                    badge.earnedAt
-                                                "
-                                                class="text-[12px] font-medium text-[#4D9375]"
-                                            >
-                                                Unlocked
-                                                {{ badge.earnedAt }}
-                                            </p>
-                                            <p
-                                                v-else-if="
-                                                    badge.earned &&
-                                                    badge.earnedSeason
-                                                "
-                                                class="text-[12px] text-muted-foreground"
-                                            >
-                                                {{ badge.earnedSeason }}
-                                            </p>
-                                            <p
-                                                v-else-if="badge.requiredLevel"
-                                                class="text-[12px] text-muted-foreground"
-                                            >
-                                                Level {{ badge.requiredLevel }}
-                                            </p>
-                                        </div>
+                                    <div
+                                        v-if="
+                                            hiddenBadgesCount > 0 ||
+                                            showAllBadges
+                                        "
+                                        class="flex justify-center pt-1"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="inline-flex min-h-10 cursor-pointer items-center rounded-full border border-border/70 bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+                                            @click="
+                                                showAllBadges = !showAllBadges
+                                            "
+                                        >
+                                            {{
+                                                showAllBadges
+                                                    ? 'Show fewer badges'
+                                                    : `Show all ${badges.length} badges (+${hiddenBadgesCount} more)`
+                                            }}
+                                        </button>
                                     </div>
                                 </div>
 
@@ -2889,7 +2934,7 @@ onBeforeUnmount(() => {
                                         >
                                             <Link
                                                 :href="`/study/certificates?preview=${course.certificateId}`"
-                                                class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 transition-opacity hover:opacity-75 dark:text-emerald-300"
+                                                class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/10 dark:text-emerald-300"
                                             >
                                                 <Award class="h-3.5 w-3.5" />
                                                 View certificate

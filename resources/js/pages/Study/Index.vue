@@ -441,7 +441,7 @@ const hasCourseFilterVariety = computed(
                     }}</span>
                     <button
                         type="button"
-                        class="cursor-pointer font-semibold whitespace-nowrap text-brand transition-opacity hover:opacity-75"
+                        class="inline-flex min-h-8 cursor-pointer items-center rounded-full px-2 font-semibold whitespace-nowrap text-brand transition-colors hover:bg-brand/10"
                         @click="openSetup"
                     >
                         Change
@@ -776,7 +776,7 @@ const hasCourseFilterVariety = computed(
                                 type="button"
                                 role="tab"
                                 :aria-selected="courseFilter === tab.key"
-                                class="cursor-pointer rounded-full px-3 py-1 font-medium transition-colors"
+                                class="inline-flex min-h-9 cursor-pointer items-center rounded-full px-3.5 text-xs font-medium transition-colors sm:min-h-8"
                                 :class="
                                     courseFilter === tab.key
                                         ? 'bg-card text-foreground shadow-2xs'
