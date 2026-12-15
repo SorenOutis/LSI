@@ -122,15 +122,15 @@ class PublicProfileController extends Controller
 
             $studyCourses = app(CourseCatalogService::class)
                 ->forUser($user)
-                ->filter(fn (array $course): bool => ($course['completed_lessons'] ?? 0) > 0)
+                ->filter(fn (array $course): bool => ($course['completedLessons'] ?? 0) > 0)
                 ->mapWithKeys(fn (array $course) => [
                     $course['id'] => [
                         'id' => $course['id'],
                         'name' => $course['name'],
                         'progress' => (int) ($course['progress'] ?? 0),
-                        'completedLessons' => (int) ($course['completed_lessons'] ?? 0),
-                        'totalLessons' => (int) ($course['total_lessons'] ?? 0),
-                        'xpEarned' => (int) ($enrolledCourses->get($course['id'])['xpEarned'] ?? 0),
+                        'completedLessons' => (int) ($course['completedLessons'] ?? 0),
+                        'totalLessons' => (int) ($course['totalLessons'] ?? 0),
+                        'xpEarned' => (int) ($enrolledCourses->get($course['id'])['xpEarned'] ?? ($course['xpEarned'] ?? 0)),
                     ],
                 ]);
 
