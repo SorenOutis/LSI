@@ -26,7 +26,6 @@ import {
     X,
     Maximize,
     HelpCircle,
-    Info,
 } from 'lucide-vue-next';
 import { onMounted, onUnmounted, ref, computed, reactive, watch } from 'vue';
 
@@ -4696,102 +4695,94 @@ const feedbackContent = computed(() => {
                 <transition name="modal-fade">
                     <div
                         v-if="showStartModal"
-                        class="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-4 backdrop-blur-md"
+                        data-test="exam-start-modal"
+                        class="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+                        @click.self="showStartModal = false"
                     >
                         <div
                             ref="startModalRef"
-                            class="surface-card relative w-full max-w-md p-8 md:p-10"
+                            class="relative w-full max-w-[420px] rounded-3xl border border-border bg-card p-6 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.35)] sm:p-7"
                         >
-                            <div
-                                class="flex flex-col items-center gap-6 text-center"
-                            >
-                                <FoxCompanion
-                                    data-test="exam-start-fox"
-                                    mascot="activities"
-                                    :size="112"
-                                    :show-message="false"
-                                    label="Exam start fox"
-                                >
-                                </FoxCompanion>
-
-                                <div class="space-y-2">
-                                    <h3
-                                        class="text-2xl font-semibold tracking-tight text-foreground"
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="flex min-w-0 items-center gap-3.5">
+                                    <div
+                                        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand/10 text-brand"
+                                        aria-hidden="true"
                                     >
-                                        Ready to Start?
-                                    </h3>
-
-                                    <p
-                                        class="mx-auto max-w-sm text-sm text-muted-foreground"
-                                    >
-                                        You're about to begin
-
-                                        <span
-                                            class="font-medium text-foreground"
-                                            >{{
+                                        <Maximize class="h-5 w-5" />
+                                    </div>
+                                    <div class="min-w-0">
+                                        <p
+                                            class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                        >
+                                            Before you begin
+                                        </p>
+                                        <h3
+                                            class="mt-0.5 truncate text-lg leading-tight font-semibold tracking-tight text-foreground"
+                                        >
+                                            {{
                                                 pendingPart
                                                     ? partTitleDisplay(
                                                           pendingPart,
                                                           pendingIndex || 0,
                                                       )
                                                     : `Part ${(pendingIndex || 0) + 1}`
-                                            }}</span
-                                        >.
-                                    </p>
+                                            }}
+                                        </h3>
+                                    </div>
                                 </div>
-
-                                <div
-                                    class="w-full space-y-3 rounded-lg bg-muted/50 p-4 text-left"
+                                <button
+                                    type="button"
+                                    aria-label="Cancel"
+                                    class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    @click="showStartModal = false"
                                 >
-                                    <div class="flex items-start gap-3">
-                                        <Info
-                                            class="mt-0.5 h-4 w-4 shrink-0 text-primary"
-                                        />
+                                    <X class="h-4 w-4" />
+                                </button>
+                            </div>
 
-                                        <p
-                                            class="text-sm leading-relaxed text-muted-foreground"
-                                        >
-                                            Full screen will be enabled for
-                                            focus. Once started, this part must
-                                            be completed — please avoid exiting
-                                            until you’re done.
-                                        </p>
-                                    </div>
+                            <ul
+                                class="mt-5 space-y-2.5 rounded-2xl border border-border/70 bg-muted/40 p-4 text-left text-sm leading-relaxed text-muted-foreground"
+                            >
+                                <li class="flex items-start gap-2.5">
+                                    <Maximize
+                                        class="mt-0.5 h-4 w-4 shrink-0 text-foreground/70"
+                                        aria-hidden="true"
+                                    />
+                                    <span>
+                                        Full screen turns on for focus. Stay in
+                                        this window until you finish.
+                                    </span>
+                                </li>
+                                <li class="flex items-start gap-2.5">
+                                    <CheckCircle2
+                                        class="mt-0.5 h-4 w-4 shrink-0 text-foreground/70"
+                                        aria-hidden="true"
+                                    />
+                                    <span>
+                                        You can review your answers before
+                                        submitting.
+                                    </span>
+                                </li>
+                            </ul>
 
-                                    <div class="flex items-start gap-3">
-                                        <Info
-                                            class="mt-0.5 h-4 w-4 shrink-0 text-primary"
-                                        />
-
-                                        <p
-                                            class="text-sm leading-relaxed text-muted-foreground"
-                                        >
-                                            Take your time and answer each
-                                            question carefully. You'll be able
-                                            to review your answers before
-                                            submitting.
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div class="flex w-full flex-col gap-3">
-                                    <button
-                                        data-test="exam-confirm-start"
-                                        @click="confirmStart"
-                                        class="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground shadow-sm transition-all hover:bg-primary/90 active:scale-[0.98]"
-                                    >
-                                        Start Part
-
-                                        <ArrowRight class="h-4 w-4" />
-                                    </button>
-
-                                    <button
-                                        @click="showStartModal = false"
-                                        class="w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                                    >
-                                        Cancel
-                                    </button>
-                                </div>
+                            <div class="mt-6 grid grid-cols-2 gap-2.5">
+                                <button
+                                    type="button"
+                                    class="inline-flex h-11 cursor-pointer items-center justify-center rounded-xl border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                                    @click="showStartModal = false"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    data-test="exam-confirm-start"
+                                    class="inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition-[transform,opacity] duration-150 hover:opacity-95 active:scale-[0.98]"
+                                    @click="confirmStart"
+                                >
+                                    Start Part
+                                    <ArrowRight class="h-4 w-4" />
+                                </button>
                             </div>
                         </div>
                     </div>
