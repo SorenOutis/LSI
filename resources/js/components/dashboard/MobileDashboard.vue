@@ -3,9 +3,9 @@ import { router, usePage } from '@inertiajs/vue3';
 import {
     ArrowRight,
     ChevronDown,
+    Megaphone,
     Plus,
     RefreshCw,
-    Sparkles,
     Trophy,
     Users,
     X,
@@ -287,7 +287,7 @@ const seasonDateLabel = computed(() => {
                         v-if="!isCommunityDisabled"
                         type="button"
                         data-test="community-lounge-button"
-                        class="mobile-dashboard-icon-button cursor-pointer transition-all duration-200 hover:border-brand/40 hover:bg-brand/10 hover:text-brand"
+                        class="mobile-dashboard-icon-button cursor-pointer transition-all duration-200 hover:border-[var(--color-border)] hover:bg-muted hover:text-foreground"
                         aria-label="Community Lounge"
                         title="Open Community Lounge"
                         @click="handleOpenCommunity"
@@ -372,11 +372,11 @@ const seasonDateLabel = computed(() => {
             aria-label="Announcement"
         >
             <div class="mobile-dashboard-announcement__icon">
-                <Sparkles class="h-4 w-4" />
+                <Megaphone class="h-4 w-4" />
             </div>
             <div class="min-w-0 flex-1">
                 <p class="mobile-dashboard-card-kicker">
-                    {{ firstAnnouncement.sectionName || 'Announcement' }}
+                    {{ firstAnnouncement.sectionName || 'Notice' }}
                 </p>
                 <h2
                     class="mobile-dashboard-card-title line-clamp-2 break-words"

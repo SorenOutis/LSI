@@ -538,7 +538,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                             </span>
                             <div class="min-w-0 flex-1">
                                 <p
-                                    class="text-[10px] font-bold tracking-widest text-muted-foreground uppercase"
+                                    class="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground"
                                 >
                                     Check complete
                                 </p>
@@ -546,7 +546,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                                     class="mt-1 flex flex-wrap items-baseline gap-x-3"
                                 >
                                     <h1
-                                        class="text-3xl font-black tracking-tight sm:text-4xl"
+                                        class="text-3xl font-semibold tracking-tight sm:text-4xl"
                                     >
                                         {{ props.results.accuracy }}%
                                     </h1>
@@ -741,7 +741,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                                             aria-live="polite"
                                         >
                                             <p
-                                                class="text-[10px] font-black tracking-[0.25em] text-primary/70 uppercase"
+                                                class="text-[10px] font-semibold tracking-[0.14em] text-primary/70"
                                             >
                                                 Echo explains
                                             </p>
@@ -793,7 +793,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                         class="animate-rise mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 sm:p-5"
                     >
                         <p
-                            class="text-[10px] font-bold tracking-widest text-emerald-700 uppercase dark:text-emerald-300"
+                            class="text-[10px] font-semibold tracking-[0.14em] text-emerald-700 dark:text-emerald-300"
                         >
                             Course complete
                         </p>
@@ -929,19 +929,19 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                             class="mt-3 flex items-center justify-between gap-3"
                         >
                             <p
-                                class="text-xs font-bold tracking-widest text-muted-foreground uppercase"
+                                class="text-xs font-semibold tracking-[0.14em] text-muted-foreground"
                             >
                                 {{ index + 1 }}/{{ totalQuestions }} · Pick one
                             </p>
                             <p
                                 v-if="streak > 1"
-                                class="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400"
+                                class="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400"
                             >
                                 <Flame class="h-3.5 w-3.5" />
                                 {{ streak }} in a row
                             </p>
                         </div>
-                        <h1 class="mt-1 text-xl font-black tracking-tight">
+                        <h1 class="mt-1 text-xl font-semibold tracking-tight">
                             {{ props.session.deck.title }}
                         </h1>
                     </header>
@@ -1025,7 +1025,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                             role="status"
                         >
                             <p
-                                class="inline-flex items-center gap-1.5 text-sm font-black"
+                                class="inline-flex items-center gap-1.5 text-sm font-semibold"
                                 :class="
                                     feedback.correct
                                         ? 'text-emerald-700 dark:text-emerald-300'

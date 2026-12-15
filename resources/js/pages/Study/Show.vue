@@ -458,7 +458,7 @@ onMounted(() => {
                                 </span>
                                 <div>
                                     <h1
-                                        class="text-xl font-black tracking-tight sm:text-2xl md:text-3xl"
+                                        class="text-xl font-semibold tracking-tight sm:text-2xl md:text-3xl"
                                     >
                                         {{ props.deck.title }}
                                     </h1>
@@ -561,7 +561,7 @@ onMounted(() => {
                 >
                     <div class="flex flex-wrap items-center gap-2">
                         <p
-                            class="mr-1 text-[11px] font-bold tracking-[0.14em] text-muted-foreground uppercase"
+                            class="mr-1 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground"
                         >
                             Your path
                         </p>
@@ -789,7 +789,7 @@ onMounted(() => {
                                 class="surface-card min-w-0 px-3 py-3 sm:px-4 sm:py-3.5"
                             >
                                 <p
-                                    class="text-xl leading-none font-black sm:text-2xl"
+                                    class="text-xl leading-none font-semibold sm:text-2xl"
                                 >
                                     {{ props.counts.due }}
                                 </p>
@@ -803,7 +803,7 @@ onMounted(() => {
                                 class="surface-card min-w-0 px-3 py-3 sm:px-4 sm:py-3.5"
                             >
                                 <p
-                                    class="text-xl leading-none font-black sm:text-2xl"
+                                    class="text-xl leading-none font-semibold sm:text-2xl"
                                 >
                                     {{ props.counts.new }}
                                 </p>
@@ -817,7 +817,7 @@ onMounted(() => {
                                 class="surface-card min-w-0 px-3 py-3 sm:px-4 sm:py-3.5"
                             >
                                 <p
-                                    class="text-xl leading-none font-black sm:text-2xl"
+                                    class="text-xl leading-none font-semibold sm:text-2xl"
                                 >
                                     {{ props.deck.cards_count }}
                                 </p>
@@ -1190,7 +1190,7 @@ onMounted(() => {
                                     >
                                         Due now
                                     </dt>
-                                    <dd class="text-sm font-black">
+                                    <dd class="text-sm font-semibold">
                                         {{ props.counts.due }}
                                     </dd>
                                 </div>
@@ -1200,7 +1200,7 @@ onMounted(() => {
                                     >
                                         New cards today
                                     </dt>
-                                    <dd class="text-sm font-black">
+                                    <dd class="text-sm font-semibold">
                                         {{ props.counts.new }}
                                     </dd>
                                 </div>
@@ -1210,7 +1210,7 @@ onMounted(() => {
                                     >
                                         Cards in deck
                                     </dt>
-                                    <dd class="text-sm font-black">
+                                    <dd class="text-sm font-semibold">
                                         {{ props.deck.cards_count }}
                                     </dd>
                                 </div>

@@ -3,7 +3,6 @@ import { Head, Link } from '@inertiajs/vue3';
 import { ArrowLeft, Trophy } from 'lucide-vue-next';
 import FoxCompanion from '@/components/FoxCompanion.vue';
 import ImprovedLeaderboard from '@/components/ImprovedLeaderboard.vue';
-import SpotlightCard from '@/components/ui/spotlight-card/SpotlightCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 
 interface LeaderboardUser {
@@ -57,23 +56,20 @@ defineProps<{
                         class="min-w-0 flex-1"
                         mascot="activities"
                         :size="68"
-                        message="Every rank is progress. Keep climbing!"
+                        message="Your rank is one clean number. It moves when you do."
                         label="Show leaderboard fox message"
                         compact
                         :initially-open="false"
                     >
                         <div class="min-w-0">
-                            <span class="mobile-dashboard-kicker"
-                                >Compete and grow</span
-                            >
                             <h1 class="mobile-dashboard-title">Leaderboard</h1>
                         </div>
                     </FoxCompanion>
-                    <Trophy class="h-6 w-6 text-primary" />
+                    <Trophy class="h-6 w-6 text-muted-foreground" />
                 </div>
                 <p class="mobile-leaderboard-intro__copy">
-                    See your rank, compare progress, and celebrate every step
-                    up.
+                    Your rank, and everyone else's, in one list. Pick a section
+                    to compare.
                 </p>
                 <div
                     v-if="sectionLeaderboards[0]"
@@ -105,7 +101,7 @@ defineProps<{
                     class="min-w-0"
                     mascot="activities"
                     :size="104"
-                    message="Every rank is progress. Keep climbing!"
+                    message="Your rank is one clean number. It moves when you do."
                     label="Show leaderboard fox message"
                     compact
                     :initially-open="false"
@@ -120,18 +116,13 @@ defineProps<{
                         </Link>
                         <div class="flex items-center gap-3">
                             <div
-                                class="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-400"
+                                class="flex h-11 w-11 items-center justify-center rounded-xl border border-border/60 bg-card text-foreground"
                             >
                                 <Trophy class="h-5 w-5" />
                             </div>
                             <div>
-                                <p
-                                    class="text-xs font-black tracking-[0.2em] text-amber-400 uppercase"
-                                >
-                                    Compete and grow
-                                </p>
                                 <h1
-                                    class="text-3xl font-black tracking-tight sm:text-4xl"
+                                    class="text-3xl font-semibold tracking-tight sm:text-4xl"
                                 >
                                     Leaderboard
                                 </h1>
@@ -141,23 +132,22 @@ defineProps<{
                             class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground"
                         >
                             See how you rank in each section, track XP progress,
-                            and learn from the students leading the season.
+                            and see who is leading the season.
                         </p>
                     </div>
                 </FoxCompanion>
             </div>
 
-            <SpotlightCard
-                customSize
-                glowColor="yellow"
-                className="bg-card/40 p-4 sm:p-6"
+            <section
+                class="rounded-xl border border-border/40 bg-card/40 p-4 sm:p-6"
+                aria-label="Section rankings"
             >
                 <ImprovedLeaderboard
                     :section-leaderboards="sectionLeaderboards"
                     :active-season-name="activeSeasonName"
                     :available-seasons="availableSeasons"
                 />
-            </SpotlightCard>
+            </section>
         </div>
     </AppLayout>
 </template>

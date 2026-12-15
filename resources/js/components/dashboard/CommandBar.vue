@@ -121,16 +121,17 @@ const toggleList = () => {
                         class="truncate text-[17px] leading-tight font-semibold tracking-tight text-foreground sm:text-xl"
                     >
                         {{ greeting }},
-                        <span class="text-brand">{{ userName }}</span>
+                        <span>{{ userName }}</span>
                     </h1>
-                    <div class="mt-1 flex items-center gap-2">
+                    <div class="mt-1.5 flex items-center gap-2">
+                        <!-- Level is a label, not a pill: the bar carries the progress -->
                         <span
-                            class="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-2 py-0.5 text-[12px] font-semibold text-brand"
+                            class="flex items-center gap-2"
                             :title="`Level ${level} · ${currentXp.toLocaleString()} / ${maxXpForLevel.toLocaleString()} XP`"
                         >
-                            Lv {{ level }}
+                            <span class="cmd-label">Lv {{ level }}</span>
                             <span
-                                class="h-1 w-14 overflow-hidden rounded-full bg-brand/20 sm:w-20"
+                                class="h-[3px] w-16 overflow-hidden rounded-full bg-muted sm:w-24"
                             >
                                 <span
                                     class="block h-full rounded-full bg-brand"
@@ -146,13 +147,13 @@ const toggleList = () => {
                 </div>
             </component>
 
-            <!-- Announcement pill (first item) -->
+            <!-- Announcement (first item): one quiet line, not a second brand pill -->
             <div
                 v-if="firstAnnouncement"
-                class="order-last flex w-full min-w-0 flex-1 items-center gap-2 rounded-full border border-brand/25 bg-brand/[0.07] py-1.5 pr-1.5 pl-3 sm:order-none sm:w-auto"
+                class="order-last flex w-full min-w-0 flex-1 items-center gap-2 border-t border-border/40 pt-2 sm:order-none sm:w-auto sm:border-t-0 sm:border-l sm:border-border/40 sm:pt-0 sm:pl-3"
             >
                 <Megaphone
-                    class="h-3.5 w-3.5 shrink-0 text-brand"
+                    class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
                     aria-hidden="true"
                 />
                 <button
@@ -162,10 +163,8 @@ const toggleList = () => {
                     @click="toggleList"
                 >
                     {{ firstAnnouncement.title }}
-                    <span
-                        v-if="overflowCount > 0"
-                        class="font-semibold text-brand"
-                        >+{{ overflowCount }} more</span
+                    <span v-if="overflowCount > 0" class="cmd-label"
+                        >+{{ overflowCount }}</span
                     >
                 </button>
                 <button
@@ -215,7 +214,7 @@ const toggleList = () => {
                     v-if="!isCommunityDisabled"
                     type="button"
                     data-test="community-lounge-button"
-                    class="flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-border/60 bg-card px-3 text-xs font-semibold text-foreground transition-all duration-200 hover:border-brand/40 hover:bg-brand/10 hover:text-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
+                    class="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border/60 bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
                     aria-label="Community Lounge"
                     title="Open Community Lounge"
                     @click="handleOpenCommunity"
@@ -226,7 +225,7 @@ const toggleList = () => {
 
                 <button
                     type="button"
-                    class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     aria-label="Refresh dashboard"
                     :disabled="isRefreshing"
                     @click="emit('refresh')"
@@ -251,18 +250,14 @@ const toggleList = () => {
             v-if="isListOpen"
             class="mt-3 space-y-2 border-t border-border/40 pt-3"
         >
-            <p
-                class="text-[11px] font-bold tracking-wider text-muted-foreground uppercase"
-            >
-                Announcements
-            </p>
+            <p class="cmd-label">Announcements</p>
             <div
                 v-for="item in announcements"
                 :key="item.id"
-                class="flex items-start gap-2.5 rounded-xl bg-muted/40 p-3"
+                class="flex items-start gap-2.5 rounded-lg bg-muted/40 p-3"
             >
                 <Megaphone
-                    class="mt-0.5 h-4 w-4 shrink-0 text-brand"
+                    class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
                     aria-hidden="true"
                 />
                 <div class="min-w-0 flex-1">
@@ -277,7 +272,7 @@ const toggleList = () => {
                         >
                         <span
                             v-if="item.createdAt"
-                            class="text-[11px] text-muted-foreground"
+                            class="cmd-label text-[11px] text-muted-foreground"
                             >{{ item.createdAt }}</span
                         >
                     </div>
@@ -290,7 +285,7 @@ const toggleList = () => {
                     <a
                         v-if="item.link"
                         :href="item.link"
-                        class="mt-1 inline-block text-[13px] font-semibold text-brand hover:underline"
+                        class="mt-1 inline-block text-[13px] font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
                         >Read more</a
                     >
                 </div>
@@ -312,3 +307,16 @@ const toggleList = () => {
         </div>
     </section>
 </template>
+
+<style scoped>
+/* Merch label: mono, small, sentence case. Used for the level and the
+   announcement meta so the bar has one recurring "data" voice. */
+.cmd-label {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--color-muted-foreground);
+    font-variant-numeric: tabular-nums;
+}
+</style>

@@ -375,7 +375,7 @@ onMounted(() => {
             >
                 <Link
                     href="/"
-                    class="transition-colors hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                    class="transition-colors hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                 >
                     Home
                 </Link>
@@ -394,7 +394,7 @@ onMounted(() => {
                     class="flex flex-wrap items-center justify-between gap-3 px-6 pt-6 sm:px-10 lg:px-12"
                 >
                     <p class="st-label text-[var(--st-ink-mute)]">
-                        KOAMISHIN — MERCH LINE
+                        Koamishin merch line
                     </p>
                     <p class="st-label text-[var(--st-ink-mute)]">
                         {{ pad(frames.length) }} items ·
@@ -408,14 +408,14 @@ onMounted(() => {
                     <h1
                         class="stage-title text-4xl font-semibold tracking-[-0.025em] text-[var(--st-ink)] sm:text-5xl lg:text-[3.5rem] lg:leading-[1.06]"
                     >
-                        The merch line.
+                        The merch line
                     </h1>
                     <p
                         class="mt-4 text-[15px] leading-relaxed text-[var(--st-ink-mute)] sm:text-base"
                     >
                         Official KOAMISHIN apparel for educators, learners, and
-                        creators. Specs, stock, and colorways live here —
-                        checkout and fulfillment happen on koamishin.com.
+                        creators. Specs, stock, and colorways live here.
+                        Checkout and fulfilment happen on koamishin.com.
                     </p>
                 </div>
 
@@ -424,12 +424,11 @@ onMounted(() => {
                 >
                     <button
                         type="button"
-                        class="group/garment relative block min-h-[320px] w-full cursor-zoom-in overflow-hidden rounded-[24px] bg-[var(--st-well-bg)] transition-colors duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:ring-inset sm:min-h-[420px] lg:min-h-[520px]"
+                        class="group/garment relative block min-h-[320px] w-full cursor-zoom-in overflow-hidden rounded-[24px] bg-[var(--st-well-bg)] transition-colors duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:ring-inset sm:min-h-[420px] lg:min-h-[520px]"
                         :style="backdropStyle(displayImageUrl)"
                         :aria-label="`Open details for ${currentPiece.name}`"
                         @click="openQuickView(currentPiece)"
                     >
-                        <span class="st-pool" aria-hidden="true"></span>
                         <img
                             v-if="displayImageUrl"
                             :key="displayImageUrl"
@@ -469,7 +468,7 @@ onMounted(() => {
                         >
                             <button
                                 type="button"
-                                class="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-[var(--st-hairline)] bg-[var(--st-stage-bg)]/85 text-[var(--st-ink)] shadow-xs backdrop-blur-xs transition hover:scale-105 hover:bg-[var(--st-stage-bg)] focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                                class="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-[var(--st-hairline)] bg-[var(--st-stage-bg)]/85 text-[var(--st-ink)] shadow-xs backdrop-blur-xs transition duration-200 hover:border-[var(--st-ink-mute)] hover:bg-[var(--st-well-bg)] focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                                 aria-label="Previous piece on stage"
                                 @click.stop="previousPiece"
                             >
@@ -480,7 +479,7 @@ onMounted(() => {
                             </button>
                             <button
                                 type="button"
-                                class="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-[var(--st-hairline)] bg-[var(--st-stage-bg)]/85 text-[var(--st-ink)] shadow-xs backdrop-blur-xs transition hover:scale-105 hover:bg-[var(--st-stage-bg)] focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                                class="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-[var(--st-hairline)] bg-[var(--st-stage-bg)]/85 text-[var(--st-ink)] shadow-xs backdrop-blur-xs transition duration-200 hover:border-[var(--st-ink-mute)] hover:bg-[var(--st-well-bg)] focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                                 aria-label="Next piece on stage"
                                 @click.stop="nextPiece"
                             >
@@ -507,7 +506,7 @@ onMounted(() => {
                             >
                                 <button
                                     type="button"
-                                    class="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--st-hairline)] text-[var(--st-ink-mute)] transition hover:border-[var(--st-ink)] hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                                    class="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--st-hairline)] text-[var(--st-ink-mute)] transition hover:border-[var(--st-ink)] hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                                     aria-label="Previous piece on stage"
                                     @click.stop="previousPiece"
                                 >
@@ -524,7 +523,7 @@ onMounted(() => {
                                 </span>
                                 <button
                                     type="button"
-                                    class="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--st-hairline)] text-[var(--st-ink-mute)] transition hover:border-[var(--st-ink)] hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                                    class="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--st-hairline)] text-[var(--st-ink-mute)] transition hover:border-[var(--st-ink)] hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                                     aria-label="Next piece on stage"
                                     @click.stop="nextPiece"
                                 >
@@ -566,17 +565,16 @@ onMounted(() => {
                                 <span class="st-label text-[var(--st-ink-mute)]"
                                     >Price</span
                                 >
-                                <span
-                                    class="text-xl font-semibold tracking-[-0.01em] text-[var(--st-ink)]"
-                                    >{{ currentPiece.formatted_price }}</span
-                                >
+                                <span class="st-value text-base">{{
+                                    currentPiece.formatted_price
+                                }}</span>
                             </div>
                             <div class="st-row">
                                 <span class="st-label text-[var(--st-ink-mute)]"
                                     >Stock</span
                                 >
                                 <span
-                                    class="text-sm"
+                                    class="st-value"
                                     :class="toneFor(currentPiece)"
                                     >{{ currentPiece.stock_label }}</span
                                 >
@@ -585,7 +583,7 @@ onMounted(() => {
                                 <span class="st-label text-[var(--st-ink-mute)]"
                                     >Colorway</span
                                 >
-                                <span class="text-sm text-[var(--st-ink)]">
+                                <span class="st-value">
                                     {{
                                         variantOptions.length > 0
                                             ? variantOptions[variantIndex]?.name
@@ -605,7 +603,7 @@ onMounted(() => {
                                 v-for="(variant, index) in variantOptions"
                                 :key="variant.name"
                                 type="button"
-                                class="colorway-capsule st-capsule focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                                class="colorway-capsule st-capsule rounded-full focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                                 :aria-pressed="
                                     index === variantIndex ? 'true' : 'false'
                                 "
@@ -636,9 +634,9 @@ onMounted(() => {
                                 "
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                class="st-pill st-pill--solid min-w-[10rem] flex-1 focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                                class="st-pill st-pill--solid min-w-[10rem] flex-1 focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                             >
-                                <span>Visit store</span>
+                                <span>Buy on koamishin.com</span>
                                 <ExternalLink
                                     class="h-4 w-4"
                                     aria-hidden="true"
@@ -646,7 +644,7 @@ onMounted(() => {
                             </a>
                             <button
                                 type="button"
-                                class="st-pill st-pill--ghost focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                                class="st-pill st-pill--ghost focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                                 @click="openQuickView(currentPiece)"
                             >
                                 <span>Details</span>
@@ -655,7 +653,7 @@ onMounted(() => {
                         <p
                             class="st-label mt-4 text-[var(--st-ink-mute)] opacity-80"
                         >
-                            Prices in PHP · Opens koamishin.com
+                            Prices in PHP · checkout happens on koamishin.com
                         </p>
                     </div>
                 </div>
@@ -682,9 +680,9 @@ onMounted(() => {
                     href="https://koamishin.com/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="st-pill st-pill--solid mt-7 inline-flex focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                    class="st-pill st-pill--solid mt-7 inline-flex focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                 >
-                    <span>Visit store</span>
+                    <span>Buy on koamishin.com</span>
                     <ExternalLink class="h-4 w-4" aria-hidden="true" />
                 </a>
             </section>
@@ -710,9 +708,9 @@ onMounted(() => {
                             href="https://koamishin.com/"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="st-label inline-flex items-center gap-1.5 text-[var(--st-accent-text)] transition-colors hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                            class="st-label inline-flex items-center gap-1.5 text-[var(--st-ink-mute)] transition-colors hover:text-[var(--st-ink)] focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                         >
-                            <span>Visit store</span>
+                            <span>Buy on koamishin.com</span>
                             <ExternalLink
                                 class="h-3.5 w-3.5"
                                 aria-hidden="true"
@@ -730,7 +728,7 @@ onMounted(() => {
                     >
                         <button
                             type="button"
-                            class="rounded-full px-3.5 py-1 font-medium transition-all duration-200 focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                            class="rounded-full px-3.5 py-1 font-medium transition-all duration-200 focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                             :class="
                                 activeFilter === 'all'
                                     ? 'bg-[var(--st-panel-bg)] text-[var(--st-ink)] shadow-xs'
@@ -743,7 +741,7 @@ onMounted(() => {
                         </button>
                         <button
                             type="button"
-                            class="rounded-full px-3.5 py-1 font-medium transition-all duration-200 focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                            class="rounded-full px-3.5 py-1 font-medium transition-all duration-200 focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                             :class="
                                 activeFilter === 'in_stock'
                                     ? 'bg-[var(--st-panel-bg)] text-[var(--st-ink)] shadow-xs'
@@ -772,7 +770,7 @@ onMounted(() => {
                     >
                         <button
                             type="button"
-                            class="tile-open group/tile block w-full cursor-pointer overflow-hidden rounded-3xl bg-[var(--st-tile)] text-left transition-transform duration-300 ease-out hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-[#d97757] focus-visible:outline-none"
+                            class="tile-open group/tile block w-full cursor-pointer overflow-hidden rounded-3xl bg-[var(--st-tile)] text-left transition-transform duration-300 ease-out hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:outline-none"
                             :aria-label="`Open details for ${merch.name}`"
                             @click="openQuickView(merch)"
                         >
@@ -782,7 +780,7 @@ onMounted(() => {
                             >
                                 <span
                                     v-if="merch.id === currentPiece?.id"
-                                    class="absolute top-3 left-3 z-10 rounded-full border border-[var(--st-hairline)] bg-[var(--st-panel-bg)]/90 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[var(--st-accent-text)] uppercase backdrop-blur-xs"
+                                    class="absolute top-3 left-3 z-10 rounded-full border border-[var(--st-hairline)] bg-[var(--st-panel-bg)]/90 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[var(--st-accent-text)] backdrop-blur-xs"
                                 >
                                     On stage
                                 </span>

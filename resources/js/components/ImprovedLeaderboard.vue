@@ -9,9 +9,7 @@ import {
     User,
     Award,
     Search,
-    Flame,
     Terminal,
-    Activity,
     History,
     Eye,
     EyeOff,
@@ -21,7 +19,6 @@ import {
     TrendingUp,
     TrendingDown,
     Minus,
-    Users,
     Plus,
 } from 'lucide-vue-next';
 import { ref, computed, onMounted, watch } from 'vue';
@@ -33,7 +30,6 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { SpotlightCard } from '@/components/ui/spotlight-card';
 
 interface LeaderboardUser {
     id: number;
@@ -421,33 +417,30 @@ const podiumOrder = computed(() =>
 const PODIUM_TIED_AVATAR_LIMIT = 8;
 const PODIUM_NAME_LIMIT = 3;
 
+/* Rank stays neutral on every card: only the champion (a 2px accent rule on
+   the card itself) carries the brand colour. `bg` was the gradient wash that
+   tinted 1st/2nd/3rd three different hues; it is gone. */
 const rankMeta = [
     {
         label: '1st',
         icon: Crown,
-        ring: 'ring-brand/50',
-        glow: 'shadow-brand/20',
+        ring: 'ring-brand/40',
         accent: 'text-brand',
-        bg: 'from-brand/15 via-transparent to-transparent',
-        badge: 'bg-brand text-white',
+        badge: 'bg-brand/12 text-brand',
     },
     {
         label: '2nd',
         icon: Medal,
-        ring: 'ring-slate-300/50',
-        glow: 'shadow-slate-300/20',
-        accent: 'text-slate-300',
-        bg: 'from-slate-300/15 via-slate-300/5 to-transparent',
-        badge: 'bg-slate-300 text-slate-900',
+        ring: 'ring-border',
+        accent: 'text-muted-foreground',
+        badge: 'bg-muted text-foreground',
     },
     {
         label: '3rd',
         icon: Award,
-        ring: 'ring-[#E0AF68]/50',
-        glow: 'shadow-[#E0AF68]/20',
-        accent: 'text-[#E0AF68]',
-        bg: 'from-[#E0AF68]/15 via-[#E0AF68]/5 to-transparent',
-        badge: 'bg-[#E0AF68] text-black',
+        ring: 'ring-border',
+        accent: 'text-muted-foreground',
+        badge: 'bg-muted text-foreground',
     },
 ];
 
@@ -754,10 +747,9 @@ const changeSeason = async (seasonId: number) => {
         >
             <div>
                 <div class="mb-1 flex items-center gap-2">
-                    <Trophy class="h-4 w-4 text-brand" />
-                    <span class="text-[13px] font-medium text-muted-foreground">
+                    <span class="lb-label">
                         {{
-                            sectionName ? `${sectionName} Rankings` : 'Rankings'
+                            sectionName ? `${sectionName} rankings` : 'Rankings'
                         }}
                         <template v-if="workspaceName"
                             >· {{ workspaceName }}</template
@@ -775,7 +767,7 @@ const changeSeason = async (seasonId: number) => {
             >
                 <!-- Ranking period: all-time vs this week (client-side re-rank) -->
                 <div
-                    class="flex w-full items-center gap-0.5 rounded-full border border-border/50 bg-card p-1 sm:w-auto"
+                    class="flex w-full items-center gap-1 rounded-lg border border-border/50 bg-card p-1 sm:w-auto"
                     role="tablist"
                     aria-label="Ranking period"
                 >
@@ -783,10 +775,10 @@ const changeSeason = async (seasonId: number) => {
                         type="button"
                         role="tab"
                         :aria-selected="rankMode === 'alltime'"
-                        class="flex-1 cursor-pointer rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors sm:flex-none"
+                        class="flex-1 cursor-pointer rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors sm:flex-none"
                         :class="
                             rankMode === 'alltime'
-                                ? 'bg-brand text-white'
+                                ? 'bg-muted text-foreground'
                                 : 'text-muted-foreground hover:text-foreground'
                         "
                         @click="rankMode = 'alltime'"
@@ -797,10 +789,10 @@ const changeSeason = async (seasonId: number) => {
                         type="button"
                         role="tab"
                         :aria-selected="rankMode === 'weekly'"
-                        class="flex-1 cursor-pointer rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors sm:flex-none"
+                        class="flex-1 cursor-pointer rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors sm:flex-none"
                         :class="
                             rankMode === 'weekly'
-                                ? 'bg-brand text-white'
+                                ? 'bg-muted text-foreground'
                                 : 'text-muted-foreground hover:text-foreground'
                         "
                         @click="rankMode = 'weekly'"
@@ -829,10 +821,10 @@ const changeSeason = async (seasonId: number) => {
                     <Link
                         v-if="showViewButton"
                         href="/leaderboard"
-                        class="dash-btn flex flex-1 items-center justify-center gap-2 bg-brand/10 px-4 text-[14px] text-brand transition hover:bg-brand/15 sm:flex-none"
+                        class="dash-btn flex flex-1 items-center justify-center gap-2 border border-border/60 bg-card px-4 text-[14px] text-foreground transition hover:bg-muted sm:flex-none"
                     >
                         <Trophy class="h-3.5 w-3.5" />
-                        View Leaderboard
+                        Full leaderboard
                     </Link>
                     <!-- Season Dropdown -->
                     <div
@@ -869,7 +861,9 @@ const changeSeason = async (seasonId: number) => {
                         v-else
                         class="lb-season-pill flex min-w-0 flex-1 items-center justify-center gap-1.5 sm:flex-none"
                     >
-                        <Terminal class="h-3 w-3 shrink-0 text-brand" />
+                        <Terminal
+                            class="h-3 w-3 shrink-0 text-muted-foreground"
+                        />
                         <span class="truncate">{{ currentSeasonName }}</span>
                     </div>
 
@@ -908,16 +902,12 @@ const changeSeason = async (seasonId: number) => {
             >
                 <div class="flex min-w-0 items-center gap-3 sm:gap-4">
                     <div
-                        class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand"
+                        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-card text-foreground"
                     >
                         <Trophy class="h-5 w-5" />
                     </div>
                     <div class="min-w-0">
-                        <p
-                            class="text-[13px] font-medium text-muted-foreground"
-                        >
-                            Your rank
-                        </p>
+                        <span class="lb-label">Your rank</span>
                         <div class="flex flex-wrap items-baseline gap-2">
                             <span
                                 class="text-[28px] leading-none font-semibold tracking-tight tabular-nums sm:text-[32px]"
@@ -927,11 +917,10 @@ const changeSeason = async (seasonId: number) => {
                                 v-if="tiedWithCount > 0"
                                 type="button"
                                 @click="openCurrentUserTiedModal"
-                                class="inline-flex cursor-pointer items-center gap-1 rounded-full bg-brand/15 px-2 py-0.5 text-xs font-semibold text-brand transition-colors hover:bg-brand/25 focus:outline-none"
+                                class="inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-muted-foreground underline decoration-border underline-offset-2 transition-colors hover:text-foreground focus:outline-none"
                                 title="View tied students"
                             >
-                                <Users class="h-3 w-3" />
-                                Tied with {{ tiedWithCount }} other{{
+                                tied with {{ tiedWithCount }} other{{
                                     tiedWithCount > 1 ? 's' : ''
                                 }}
                             </button>
@@ -1134,18 +1123,10 @@ const changeSeason = async (seasonId: number) => {
                     class="lb-podium min-w-0"
                     :class="podiumOnly && 'lb-podium--band'"
                 >
-                    <SpotlightCard
+                    <div
                         v-for="{ group, origIdx } in podiumOrder"
                         :key="group.rank"
-                        customSize
-                        :glowColor="
-                            origIdx === 0
-                                ? 'orange'
-                                : origIdx === 1
-                                  ? 'blue'
-                                  : 'red'
-                        "
-                        :className="
+                        :class="
                             [
                                 'lb-podium-card',
                                 origIdx === 0 &&
@@ -1157,22 +1138,7 @@ const changeSeason = async (seasonId: number) => {
                                 .filter(Boolean)
                                 .join(' ')
                         "
-                        :style="{
-                            backgroundColor: 'transparent',
-                            borderColor: 'transparent',
-                        }"
                     >
-                        <!-- Inner container for decorative background glow -->
-                        <div
-                            class="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
-                        >
-                            <!-- Glow bg -->
-                            <div
-                                class="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-b opacity-60"
-                                :class="rankMeta[origIdx].bg"
-                            ></div>
-                        </div>
-
                         <div
                             class="relative z-10 flex flex-col items-center text-center"
                         >
@@ -1287,11 +1253,10 @@ const changeSeason = async (seasonId: number) => {
                                             :href="`/u/${profileIdentifier(u)}`"
                                             :title="u.name"
                                             :class="[
-                                                'lb-avatar ring-2 ring-background transition-transform hover:z-20 hover:scale-110',
+                                                'lb-avatar ring-2 ring-background',
                                                 origIdx === 0
                                                     ? 'h-10 w-10 sm:h-12 sm:w-12'
                                                     : 'h-9 w-9 sm:h-10 sm:w-10',
-                                                rankMeta[origIdx].ring,
                                             ]"
                                         >
                                             <img
@@ -1336,7 +1301,7 @@ const changeSeason = async (seasonId: number) => {
                                         PODIUM_TIED_AVATAR_LIMIT
                                     "
                                     @click.stop="openTiedModal(group, origIdx)"
-                                    class="inline-flex items-center justify-center rounded-full border border-border/40 bg-muted/40 px-2 py-1 text-[11px] font-bold text-muted-foreground transition-colors hover:bg-muted/60"
+                                    class="inline-flex items-center justify-center rounded-lg border border-border/40 bg-muted/40 px-2 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-muted/60"
                                 >
                                     +{{
                                         group.users.length -
@@ -1375,7 +1340,7 @@ const changeSeason = async (seasonId: number) => {
                                 </span>
                                 <span
                                     v-if="group.users[0].isCurrentUser"
-                                    class="mt-1 rounded-full bg-brand px-2 py-0.5 text-[11px] font-semibold text-white"
+                                    class="lb-label rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground"
                                     >You</span
                                 >
                             </template>
@@ -1408,8 +1373,8 @@ const changeSeason = async (seasonId: number) => {
                                         </span>
                                         <span
                                             v-if="u.isCurrentUser"
-                                            class="py-0.2 rounded-full bg-brand px-1.5 text-[10px] font-semibold text-white"
-                                            >YOU</span
+                                            class="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-foreground"
+                                            >You</span
                                         >
                                         <span
                                             v-if="
@@ -1461,50 +1426,35 @@ const changeSeason = async (seasonId: number) => {
                                 >
                             </div>
 
-                            <!-- Stats row -->
-                            <div
-                                class="mt-3 flex items-center gap-3 text-[13px] text-muted-foreground"
-                            >
-                                <div class="flex items-center gap-1">
-                                    <Flame class="h-3 w-3 text-brand" />
-                                    <span class="font-bold"
-                                        >{{ group.maxStreak }}d</span
-                                    >
-                                </div>
-                                <div class="h-3 w-px bg-border/60"></div>
-                                <div class="flex items-center gap-1">
-                                    <Sparkles class="h-3 w-3 text-brand" />
-                                    <span class="font-bold"
-                                        >{{ group.xpProgress }}%</span
-                                    >
-                                </div>
-                            </div>
+                            <!-- Stats: one mono merch-label line, no icons -->
+                            <p class="lb-label mt-3">
+                                <span>{{ group.maxStreak }}-day streak</span>
+                                <span class="lb-label__sep"> · </span>
+                                <span
+                                    >{{ group.xpProgress }}% to next level</span
+                                >
+                            </p>
 
                             <!-- XP bar -->
                             <div
-                                class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted/30"
+                                class="mt-2 h-1 w-full overflow-hidden rounded-full bg-muted/40"
                             >
                                 <div
-                                    class="h-full rounded-full bg-brand transition-all duration-700"
+                                    class="h-full rounded-full bg-brand transition-[width] duration-500"
                                     :style="{ width: `${group.xpProgress}%` }"
                                 ></div>
                             </div>
                         </div>
-                    </SpotlightCard>
+                    </div>
                 </div>
 
                 <!-- ═══════ LIST RANKINGS ═══════ -->
                 <div v-if="showListSection" class="space-y-2">
-                    <div class="mb-3 flex items-center justify-between px-1">
-                        <div class="flex items-center gap-2">
-                            <Activity class="h-3.5 w-3.5 text-brand" />
-                            <span
-                                class="text-[13px] font-medium text-muted-foreground"
-                                >Rankings</span
-                            >
-                        </div>
-                        <span
-                            class="font-mono text-[10px] text-muted-foreground"
+                    <div
+                        class="mb-3 flex items-center justify-between gap-2 px-1"
+                    >
+                        <span class="lb-label">Rankings</span>
+                        <span class="lb-label"
                             >{{ filteredUsers.length }} students ·
                             {{ rankGroups.length }} ranks</span
                         >
@@ -1592,20 +1542,13 @@ const changeSeason = async (seasonId: number) => {
                                         </span>
                                         <span
                                             v-if="group.users[0].isCurrentUser"
-                                            class="shrink-0 rounded-full bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white"
-                                            >YOU</span
+                                            class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-foreground"
+                                            >You</span
                                         >
                                     </div>
-                                    <div class="mt-0.5 flex items-center gap-2">
-                                        <Flame
-                                            class="h-2.5 w-2.5 text-brand/70"
-                                        />
-                                        <span
-                                            class="text-[13px] font-medium text-muted-foreground"
-                                            >{{ group.users[0].streak }}d
-                                            streak</span
-                                        >
-                                    </div>
+                                    <p class="lb-label mt-1">
+                                        {{ group.users[0].streak }}-day streak
+                                    </p>
                                 </div>
                             </template>
 
@@ -1616,10 +1559,9 @@ const changeSeason = async (seasonId: number) => {
                                         <button
                                             type="button"
                                             @click="openTiedModal(group)"
-                                            class="inline-flex cursor-pointer items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand transition-colors hover:bg-brand/20 focus:outline-none"
+                                            class="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-muted-foreground underline decoration-border underline-offset-2 transition-colors hover:text-foreground focus:outline-none"
                                             title="View all tied students"
                                         >
-                                            <Users class="h-3 w-3" />
                                             Tied ({{ group.users.length }}
                                             students)
                                         </button>
@@ -1669,8 +1611,8 @@ const changeSeason = async (seasonId: number) => {
                                             </span>
                                             <span
                                                 v-if="u.isCurrentUser"
-                                                class="py-0.2 rounded-full bg-brand px-1 text-[9px] font-bold text-white"
-                                                >YOU</span
+                                                class="rounded bg-muted px-1 py-0.5 text-[10px] font-semibold text-foreground"
+                                                >You</span
                                             >
                                             <button
                                                 v-if="
@@ -1692,12 +1634,12 @@ const changeSeason = async (seasonId: number) => {
                                             @click="
                                                 toggleExpandGroup(group.rank)
                                             "
-                                            class="rounded-lg border border-border/40 bg-muted/20 px-3 py-1.5 text-xs font-medium text-brand transition-colors hover:bg-muted/40"
+                                            class="rounded-lg border border-border/40 bg-muted/20 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/40"
                                         >
                                             {{
                                                 isGroupExpanded(group.rank)
                                                     ? 'Show less'
-                                                    : `+${group.users.length - 3} more`
+                                                    : `Show ${group.users.length - 3} more`
                                             }}
                                         </button>
                                     </div>
@@ -1725,7 +1667,7 @@ const changeSeason = async (seasonId: number) => {
                                 </div>
                                 <div
                                     v-if="group.users.length === 1"
-                                    class="flex items-center justify-end gap-1"
+                                    class="lb-label flex items-center justify-end gap-1"
                                 >
                                     <component
                                         :is="trendOf(group.users[0]).icon"
@@ -1734,9 +1676,7 @@ const changeSeason = async (seasonId: number) => {
                                             trendOf(group.users[0]).iconColor
                                         "
                                     />
-                                    <Sparkles class="h-2 w-2 text-brand/70" />
                                     <span
-                                        class="text-[12px] text-muted-foreground"
                                         >+{{
                                             group.users[0].weeklyXp >= 1000
                                                 ? (
@@ -1744,13 +1684,11 @@ const changeSeason = async (seasonId: number) => {
                                                       1000
                                                   ).toFixed(1) + 'k'
                                                 : group.users[0].weeklyXp
-                                        }}</span
+                                        }}
+                                        this week</span
                                     >
                                 </div>
-                                <div
-                                    v-else
-                                    class="text-[11px] font-medium text-muted-foreground"
-                                >
+                                <div v-else class="lb-label text-right">
                                     Same score
                                 </div>
                             </div>
@@ -2038,9 +1976,7 @@ const changeSeason = async (seasonId: number) => {
                                     :href="`/u/${profileIdentifier(u)}`"
                                     :title="u.name"
                                     :class="[
-                                        'lb-avatar h-12 w-12 ring-2 transition-transform duration-200 group-hover:scale-105 sm:h-14 sm:w-14',
-                                        getGroupRankMeta(selectedTiedGroup)
-                                            ?.ring,
+                                        'lb-avatar h-12 w-12 ring-2 ring-border sm:h-14 sm:w-14',
                                         u.isCurrentUser && 'ring-brand',
                                     ]"
                                 >
@@ -2080,9 +2016,9 @@ const changeSeason = async (seasonId: number) => {
                                 <!-- Current User Badge -->
                                 <span
                                     v-if="u.isCurrentUser"
-                                    class="py-0.2 absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-brand px-1.5 text-[8px] font-bold text-white shadow-sm ring-1 ring-background"
+                                    class="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded border border-border/60 bg-card px-1.5 text-[10px] font-semibold text-foreground"
                                 >
-                                    YOU
+                                    You
                                 </span>
                             </div>
 
@@ -2104,12 +2040,9 @@ const changeSeason = async (seasonId: number) => {
                             </span>
 
                             <!-- Streak / XP Info -->
-                            <div
-                                class="mt-1 flex items-center gap-0.5 text-[10px] text-muted-foreground"
-                            >
-                                <Flame class="h-2.5 w-2.5 text-brand" />
-                                <span>{{ u.streak }}d</span>
-                            </div>
+                            <p class="lb-label mt-1">
+                                {{ u.streak }}-day streak
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -2135,29 +2068,29 @@ const changeSeason = async (seasonId: number) => {
 <style scoped>
 @reference "../../css/app.css";
 .lb-tab {
-    @apply shrink-0 rounded-full border border-border/50 bg-card px-4 py-2 text-[13px] font-medium text-muted-foreground transition-colors;
+    @apply shrink-0 rounded-lg border border-border/50 bg-card px-3.5 py-2 text-[13px] font-medium text-muted-foreground transition-colors;
     min-height: 44px;
 }
 .lb-tab--active {
-    @apply border-transparent bg-brand text-white;
+    @apply border-border bg-brand/10 text-foreground;
 }
 .lb-tab-workspace {
     @apply text-[11px] font-normal opacity-70;
 }
 .lb-search {
-    @apply rounded-full border border-border/50 bg-muted/40 text-[15px] font-normal transition-colors focus:border-brand/40 focus:ring-2 focus:ring-brand/20 focus:outline-none;
+    @apply rounded-lg border border-border/50 bg-muted/40 text-[15px] font-normal transition-colors focus:border-brand/40 focus:ring-2 focus:ring-brand/20 focus:outline-none;
     min-height: 44px;
 }
 .lb-season-pill {
-    @apply flex items-center gap-1.5 rounded-full border border-border/50 bg-card px-3 py-2 text-[13px] font-medium text-muted-foreground;
+    @apply flex items-center gap-1.5 rounded-lg border border-border/50 bg-card px-3 py-2 text-[13px] font-medium text-muted-foreground;
     min-height: 44px;
 }
 .lb-season-select {
-    @apply rounded-full border border-border/50 bg-card px-3 py-2 text-[13px] font-medium text-muted-foreground transition-colors focus:border-brand/40 focus:ring-2 focus:ring-brand/20 focus:outline-none;
+    @apply rounded-lg border border-border/50 bg-card px-3 py-2 text-[13px] font-medium text-muted-foreground transition-colors focus:border-brand/40 focus:ring-2 focus:ring-brand/20 focus:outline-none;
     min-height: 44px;
 }
 .lb-empty {
-    @apply flex flex-col items-center justify-center rounded-[1.25rem] border border-border/40 bg-card px-6 py-16 text-center;
+    @apply flex flex-col items-center justify-center rounded-xl border border-border/40 bg-card px-6 py-16 text-center;
 }
 
 .lb-root {
@@ -2170,7 +2103,24 @@ const changeSeason = async (seasonId: number) => {
 }
 
 .lb-rank-row {
-    @apply relative overflow-hidden rounded-[1.25rem] border border-border/40 bg-card p-4 sm:p-5;
+    @apply relative overflow-hidden rounded-xl border border-border/40 bg-card p-4 sm:p-5;
+}
+
+/* ── Merch label ──
+   The one repeating element across the board: a mono, tabular line under
+   small sentence-case labels, separated by hairline dots. It replaces the
+   gradient wash, the rank hues and the decorative sparkle icons so a rank
+   reads as a spec sheet entry rather than a trophy card. */
+.lb-label {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--color-muted-foreground);
+    font-variant-numeric: tabular-nums;
+}
+.lb-label__sep {
+    opacity: 0.45;
 }
 
 .lb-podium {
@@ -2197,7 +2147,7 @@ const changeSeason = async (seasonId: number) => {
     }
 }
 .lb-podium-card {
-    @apply relative rounded-[1.25rem] border border-border/40 bg-card p-5 transition-colors sm:p-6;
+    @apply relative rounded-xl border border-border/40 bg-card p-5 transition-colors sm:p-6;
     overflow: hidden;
     width: 100%;
     max-width: 100%;
@@ -2206,11 +2156,12 @@ const changeSeason = async (seasonId: number) => {
 .lb-podium-card:hover {
     @apply bg-muted/30;
 }
+/* Only the champion carries the accent: 2px ink rule on top of a neutral card. */
 .lb-podium-card--champ {
-    @apply border-brand/20;
+    @apply border-t-2 border-t-brand;
 }
 .lb-podium-card--you {
-    @apply ring-1 ring-brand/30;
+    @apply ring-1 ring-border;
 }
 @media (min-width: 640px) {
     .lb-podium-card--champ {
@@ -2241,17 +2192,6 @@ const changeSeason = async (seasonId: number) => {
 }
 .lb-podium--band .lb-podium-card {
     padding: 0.875rem;
-    /* Nested inside another surface-card, the SpotlightCard drop shadow
-       just reads as a dirty clipped line along the bottom edge. */
-    box-shadow: none;
-}
-/* Hide the spotlight outer-glow bleed in the band for the same reason. */
-.lb-podium--band .lb-podium-card > [data-glow] {
-    display: none;
-}
-.lb-podium--band .lb-podium-card::before,
-.lb-podium--band .lb-podium-card::after {
-    display: none;
 }
 .lb-podium--band .lb-podium-card--champ {
     padding-top: 1rem;
@@ -2271,20 +2211,19 @@ const changeSeason = async (seasonId: number) => {
     }
 }
 .lb-rank-badge {
-    @apply mb-3 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold;
+    @apply mb-3 flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-semibold;
 }
 .lb-avatar {
-    @apply block flex items-center justify-center overflow-hidden rounded-full bg-muted/40 transition-transform duration-300;
-}
-.lb-avatar:hover {
-    transform: scale(1.03);
+    @apply block flex items-center justify-center overflow-hidden rounded-full bg-muted/40;
 }
 
 .lb-row {
-    @apply flex items-center justify-between rounded-[1.1rem] border border-border/30 bg-card px-3 py-3 transition-colors hover:bg-muted/30 sm:px-4 sm:py-3.5;
+    @apply flex items-center justify-between rounded-xl border border-border/30 bg-card px-3 py-3 transition-colors hover:bg-muted/30 sm:px-4 sm:py-3.5;
 }
+/* "You" is marked with a hairline accent rule, not a brand wash. */
 .lb-row--you {
-    @apply border-brand/20 bg-brand/[0.04];
+    @apply border-brand/40 bg-muted/20;
+    box-shadow: inset 3px 0 0 var(--color-brand);
 }
 .lb-row-rank {
     @apply flex h-9 w-9 items-center justify-center rounded-full bg-muted/50 sm:h-10 sm:w-10;
@@ -2293,17 +2232,17 @@ const changeSeason = async (seasonId: number) => {
     @apply flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-border/30 bg-muted/30 sm:h-10 sm:w-10;
 }
 .lb-action-btn {
-    @apply rounded-full p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground;
+    @apply rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground;
     min-height: 36px;
     min-width: 36px;
 }
 .lb-show-more {
-    @apply flex items-center gap-2 rounded-full border border-border/50 bg-card px-6 py-2.5 text-[14px] font-medium text-muted-foreground transition-colors hover:bg-muted;
+    @apply flex items-center gap-2 rounded-lg border border-border/50 bg-card px-6 py-2.5 text-[14px] font-medium text-muted-foreground transition-colors hover:bg-muted;
     min-height: 44px;
 }
 
 .lb-blur-toggle {
-    @apply flex items-center gap-1.5 rounded-full border border-border/50 bg-card px-3 py-2 text-[13px] font-medium transition-colors hover:bg-muted disabled:opacity-50;
+    @apply flex items-center gap-1.5 rounded-lg border border-border/50 bg-card px-3 py-2 text-[13px] font-medium transition-colors hover:bg-muted disabled:opacity-50;
     min-height: 44px;
 }
 

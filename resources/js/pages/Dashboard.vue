@@ -138,79 +138,68 @@ const bannedAt = computed(() => {
 });
 const showBanModal = ref(false);
 
-// A friendlier, context-aware greeting that keeps the dashboard from feeling
-// canned. It varies by time of day, day of the week, and the user's current
-// momentum (streak / overdue / due-today). The pick is seeded by the calendar
-// day so it stays stable all day but feels fresh each morning — no generic
-// "Good morning" every single visit.
+// A calmer, context-aware greeting that keeps the dashboard from feeling
+// canned. It varies by time of day and the user's current momentum
+// (streak / overdue / due-today). The pick is seeded by the calendar day so it
+// stays stable all day but feels fresh each morning — no generic "Good
+// morning" every single visit. One voice: plain, second person, no hype.
 const GREETING_POOLS = {
     night: [
-        'Late night grind',
-        'Burning the midnight oil',
-        'Night owl mode',
+        'Still up',
+        'Late one',
         'Quiet hours',
-        'After dark',
+        'Working late',
+        'Night shift',
     ],
     early: [
-        'Early bird',
-        'Rise and shine',
-        'Up and at them',
+        'Early start',
+        'Up before the rest',
+        'First light',
+        'Early hours',
         'Morning light',
-        'Daybreak hustle',
     ],
-    morning: [
-        'Good morning',
-        'Hello! What’s cooking',
-        'Morning superstar',
-        'Rise and grind',
-        'Fresh XP today',
-        'Top of the morning',
-        'Ready to shine',
-    ],
+    morning: ['Good morning', 'Morning', 'Hello', 'New day', 'Fresh start'],
     afternoon: [
         'Good afternoon',
-        'Hello! What’s cooking',
-        'Midday momentum',
-        'Afternoon grind',
-        'Afternoon energy',
-        'Crushing it',
+        'Afternoon',
+        'Hello again',
+        'Midday',
+        'Halfway through',
     ],
     evening: [
         'Good evening',
-        'Hello! What’s cooking',
-        'Evening check-in',
-        'Finishing strong',
-        'Home stretch',
-        'Wind-down wisdom',
+        'Evening',
+        'Winding down',
+        'Later shift',
+        'Almost done',
     ],
     streak: [
-        'On fire',
-        'Unstoppable',
-        'Streak mode',
-        'On a roll',
-        'No breaks, no brakes',
+        'Still going',
+        'On a streak',
+        'Kept it up',
+        'Consistent',
+        'Day after day',
     ],
     champion: [
-        'Legend in the making',
-        'Elite status',
-        'Straight dominating',
-        'Top-tier form',
-        'Unmatched energy',
+        'Long streak',
+        'Still standing',
+        'Built a habit',
+        'Weeks of it',
+        'Reliable',
     ],
     overdue: [
-        'Let’s catch up',
-        'Back in the saddle',
-        'Squashing it',
-        'We got this',
-        'No sweat',
-        'Let’s power through',
+        'Need a catch up',
+        'Some catching up',
+        'Behind schedule',
+        'Overdue items',
+        'Time to catch up',
     ],
     dueToday: [
-        'Let’s make it count',
-        'Game time',
-        'Let’s get after it',
-        'Tackling the day',
-        'Showtime',
+        'Things due',
+        'Due today',
+        'Today’s list',
+        'A few due',
+        'On deck',
     ],
 };
 
@@ -269,14 +258,14 @@ const smarterStatus = computed(() => {
     const dueToday = todaySummary.value.dueTodayCount;
 
     if (overdue > 0)
-        return `You have ${overdue} task${overdue === 1 ? '' : 's'} to catch up on.`;
+        return `${overdue} task${overdue === 1 ? '' : 's'} behind schedule.`;
     if (xpRemaining < 200)
-        return `Almost there — ${xpRemaining} XP to Level ${props.userStats.level + 1}.`;
-    if (streak >= 3) return `${streak}-day streak — keep it going!`;
+        return `${xpRemaining} XP to level ${props.userStats.level + 1}.`;
+    if (streak >= 3) return `${streak}-day streak.`;
     if (dueToday > 0)
         return `${dueToday} item${dueToday === 1 ? '' : 's'} due today.`;
 
-    return `All caught up. Nice work!`;
+    return 'Nothing due.';
 });
 
 const isBooted = ref(false);
