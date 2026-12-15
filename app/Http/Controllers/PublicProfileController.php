@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Badge;
+use App\Models\CourseCertificate;
 use App\Models\Season;
 use App\Models\SeasonProgress;
 use App\Models\User;
@@ -126,11 +127,13 @@ class PublicProfileController extends Controller
                 ->mapWithKeys(fn (array $course) => [
                     $course['id'] => [
                         'id' => $course['id'],
+                        'uuid' => $course['uuid'] ?? null,
                         'name' => $course['name'],
                         'progress' => (int) ($course['progress'] ?? 0),
                         'completedLessons' => (int) ($course['completedLessons'] ?? 0),
                         'totalLessons' => (int) ($course['totalLessons'] ?? 0),
                         'xpEarned' => (int) ($enrolledCourses->get($course['id'])['xpEarned'] ?? ($course['xpEarned'] ?? 0)),
+                        'certificateId' => $course['certificateId'] ?? null,
                     ],
                 ]);
 
@@ -159,8 +162,30 @@ class PublicProfileController extends Controller
 
         $canViewAchievements = $canViewPrivateProgress || $user->profile_show_achievements;
         $badges = [];
+        $certificates = [];
         $currentBadge = null;
         if ($canViewAchievements) {
+            $certificates = CourseCertificate::query()
+                ->where('user_id', $user->id)
+                ->with('course:id,uuid,name,learner_badge_name,learner_badge_image_path,certificate_status')
+                ->latest('issued_at')
+                ->limit(24)
+                ->get()
+                ->filter(fn (CourseCertificate $cert): bool => $cert->course !== null && $cert->course->certificatesEnabled())
+                ->map(fn (CourseCertificate $cert): array => [
+                    'id' => $cert->id,
+                    'uuid' => (string) $cert->uuid,
+                    'courseName' => (string) ($cert->course?->name ?? 'Course'),
+                    'courseUuid' => $cert->course?->uuid ? (string) $cert->course->uuid : null,
+                    'certificateCode' => (string) $cert->certificate_code,
+                    'verificationCode' => (string) $cert->verification_code,
+                    'verifyUrl' => route('certificates.verify', ['certificate' => $cert->uuid]),
+                    'issuedAt' => $cert->issued_at?->format('M j, Y') ?? $cert->created_at?->format('M j, Y') ?? '',
+                    'learnerBadgeName' => $cert->course?->learner_badge_name,
+                    'learnerBadgeImageUrl' => $cert->course?->learner_badge_image_url,
+                ])
+                ->values()
+                ->all();
             $earnedByBadge = $user->badges->keyBy('id');
             $badgeSeasonNames = Season::query()
                 ->whereIn('id', $user->badges->pluck('pivot.season_id')->filter()->unique())
@@ -336,6 +361,7 @@ class PublicProfileController extends Controller
             ],
             'history' => $history,
             'badges' => $badges,
+            'certificates' => $certificates,
             'currentBadge' => $currentBadge,
             'sectionRanks' => $sectionRanks,
             'courses' => $courses,
