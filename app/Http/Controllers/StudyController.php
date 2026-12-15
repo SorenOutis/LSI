@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\StudyRating;
 use App\Models\CourseCertificate;
+use App\Models\LessonUserProgress;
 use App\Models\StudyCard;
 use App\Models\StudyCardState;
 use App\Models\StudyDailyAward;
@@ -100,6 +101,8 @@ class StudyController extends Controller
             ->with([
                 'sections:id,name',
                 'category:id,name,slug',
+                'sourceLesson:id,course_module_id,sort_order',
+                'sourceLesson.module:id,course_id,sort_order',
                 'cards:id,study_deck_id,type,front,back,options,answer_text,position',
             ])
             ->withCount([
@@ -144,13 +147,24 @@ class StudyController extends Controller
             ->get()
             ->keyBy('study_deck_id');
 
-        $payload = $decks->map(function (StudyDeck $deck) use ($activeSessions, $remaining, $practice): array {
+        $completedLessonIds = LessonUserProgress::query()
+            ->where('user_id', $user->id)
+            ->where('completed', true)
+            ->pluck('lesson_id')
+            ->flip();
+
+        $payload = $decks->map(function (StudyDeck $deck) use ($activeSessions, $remaining, $practice, $completedLessonIds): array {
             $deckRemaining = $remaining[$deck->id] ?? ['new' => 0, 'reviews' => 0];
             $totalNew = (int) $deck->new_cards_count;
             $totalDue = (int) $deck->due_cards_count;
             $newCount = min($totalNew, $deckRemaining['new']);
             $dueCount = min($totalDue, $deckRemaining['reviews']);
             $session = $activeSessions->get($deck->id);
+            $lessonOrder = $deck->sourceLesson
+                ? (($deck->sourceLesson->module?->sort_order ?? 0) * 1000) + (int) $deck->sourceLesson->sort_order
+                : PHP_INT_MAX;
+            $lessonCompleted = $deck->source_lesson_id !== null
+                && $completedLessonIds->has($deck->source_lesson_id);
 
             return [
                 'id' => $deck->id,
@@ -179,8 +193,23 @@ class StudyController extends Controller
                     'name' => $section->name,
                 ])->values(),
                 'active_session_id' => $session?->id,
+                '_sort_due' => $dueCount > 0 ? 0 : 1,
+                '_sort_completed' => $lessonCompleted ? 1 : 0,
+                '_sort_order' => $lessonOrder,
             ];
-        })->values();
+        })
+            ->sortBy([
+                ['_sort_due', 'asc'],
+                ['_sort_completed', 'asc'],
+                ['_sort_order', 'asc'],
+                ['title', 'asc'],
+            ])
+            ->map(function (array $row): array {
+                unset($row['_sort_due'], $row['_sort_completed'], $row['_sort_order']);
+
+                return $row;
+            })
+            ->values();
 
         $deckIds = $decks->pluck('id')->all();
 

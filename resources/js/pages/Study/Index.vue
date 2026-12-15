@@ -395,24 +395,26 @@ const courseInitials = (name: string): string =>
                     </div>
                 </header>
 
-                <p
+                <div
                     v-if="planSummary"
-                    class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-muted-foreground"
+                    class="mt-2 inline-flex flex-wrap items-center gap-2 rounded-full border border-border/60 bg-card/80 px-3 py-1.5 text-[11px] font-medium text-muted-foreground shadow-2xs"
                 >
                     <span
-                        class="rounded-full bg-brand/10 px-2.5 py-0.5 font-semibold whitespace-nowrap text-brand"
+                        class="rounded-full bg-brand/12 px-2 py-0.5 font-semibold whitespace-nowrap text-brand"
                     >
                         Your plan
                     </span>
-                    <span class="whitespace-nowrap">{{ planSummary }}</span>
+                    <span class="whitespace-nowrap text-foreground/80">{{
+                        planSummary
+                    }}</span>
                     <button
                         type="button"
-                        class="cursor-pointer whitespace-nowrap underline decoration-border underline-offset-2 hover:text-foreground"
+                        class="cursor-pointer font-semibold whitespace-nowrap text-brand transition-opacity hover:opacity-75"
                         @click="openSetup"
                     >
                         Change
                     </button>
-                </p>
+                </div>
 
                 <!-- Hero Stage: Continue Learning Path + Today's Spaced Recall -->
                 <section
@@ -724,7 +726,7 @@ const courseInitials = (name: string): string =>
                         <article
                             v-for="course in props.courses"
                             :key="course.id"
-                            class="surface-card group flex flex-col justify-between overflow-hidden transition-[border-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-foreground/20"
+                            class="surface-card group flex flex-col justify-between overflow-hidden transition-[border-color,transform,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_12px_32px_-16px_rgb(0_0_0/0.22)] motion-reduce:hover:translate-y-0"
                         >
                             <div>
                                 <!-- Google Certifications-style Cover Banner -->
