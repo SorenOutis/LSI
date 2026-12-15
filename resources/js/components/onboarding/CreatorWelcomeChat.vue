@@ -40,6 +40,9 @@ const emit = defineEmits<{
     finish: [];
 }>();
 
+const BUBBLE_SURFACE_CLASS =
+    'bg-white text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.045)] dark:bg-zinc-900/95 dark:text-zinc-100 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.08)]';
+
 const TOTAL_BUBBLES = 6;
 
 // Natural human reading + typing cadence per message (ms).
@@ -348,8 +351,9 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.48] tracking-[-0.011em]"
+                            class="max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.48] tracking-[-0.011em]"
                             :class="[
+                                BUBBLE_SURFACE_CLASS,
                                 bubbleRadiusClass(1),
                                 showAvatarAt(1) ? '' : 'ml-10.5',
                             ]"
@@ -383,8 +387,9 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.48] tracking-[-0.011em]"
+                            class="max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.48] tracking-[-0.011em]"
                             :class="[
+                                BUBBLE_SURFACE_CLASS,
                                 bubbleRadiusClass(2),
                                 showAvatarAt(2) ? '' : 'ml-10.5',
                             ]"
@@ -416,8 +421,9 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.52] tracking-[-0.011em]"
+                            class="max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.52] tracking-[-0.011em]"
                             :class="[
+                                BUBBLE_SURFACE_CLASS,
                                 bubbleRadiusClass(3),
                                 showAvatarAt(3) ? '' : 'ml-10.5',
                             ]"
@@ -449,8 +455,9 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface max-w-[388px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
+                            class="max-w-[388px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
                             :class="[
+                                BUBBLE_SURFACE_CLASS,
                                 bubbleRadiusClass(4),
                                 showAvatarAt(4) ? '' : 'ml-10.5',
                             ]"
@@ -502,8 +509,9 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface max-w-[388px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
+                            class="max-w-[388px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
                             :class="[
+                                BUBBLE_SURFACE_CLASS,
                                 bubbleRadiusClass(5),
                                 showAvatarAt(5) ? '' : 'ml-10.5',
                             ]"
@@ -553,7 +561,8 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface max-w-[388px] rounded-[21px] rounded-tl-[7px] rounded-bl-[5px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
+                            class="max-w-[388px] rounded-[21px] rounded-tl-[7px] rounded-bl-[5px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
+                            :class="BUBBLE_SURFACE_CLASS"
                         >
                             thanks for being here. let’s make every session
                             <span
@@ -588,7 +597,8 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface inline-flex h-10 items-center gap-1.5 rounded-[21px] rounded-bl-[5px] px-4"
+                            class="inline-flex h-10 items-center gap-1.5 rounded-[21px] rounded-bl-[5px] px-4"
+                            :class="BUBBLE_SURFACE_CLASS"
                         >
                             <span
                                 class="typing-dot h-[7px] w-[7px] rounded-full bg-zinc-400 dark:bg-zinc-500"
@@ -653,23 +663,6 @@ onBeforeUnmount(() => {
 
 .creator-chat-overlay::-webkit-scrollbar {
     display: none;
-}
-
-.bubble-surface {
-    background-color: #ffffff;
-    color: #18181b;
-    box-shadow:
-        0 1px 2px rgba(0, 0, 0, 0.04),
-        0 0 0 1px rgba(0, 0, 0, 0.045);
-}
-
-:global(html.dark) .bubble-surface,
-:global(.dark) .bubble-surface {
-    background-color: rgba(24, 24, 27, 0.96) !important;
-    color: #f4f4f5 !important;
-    box-shadow:
-        0 1px 2px rgba(0, 0, 0, 0.35),
-        0 0 0 1px rgba(255, 255, 255, 0.08) !important;
 }
 
 .pill-chip {
