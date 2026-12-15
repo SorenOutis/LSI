@@ -166,6 +166,8 @@ const chatsTourSteps: TourStep[] = [
     },
 ];
 
+const headerLogoFailed = ref(false);
+
 const branding = computed<{
     logoUrl?: string | null;
     name?: string;
@@ -1955,10 +1957,11 @@ onBeforeUnmount(() => {
                             class="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--school-accent,#f59e0b)]/15 text-[var(--school-accent,#f59e0b)]"
                         >
                             <img
-                                v-if="branding.logoUrl"
+                                v-if="branding.logoUrl && !headerLogoFailed"
                                 :src="branding.logoUrl"
                                 alt="Echo"
                                 class="h-5 w-5 object-contain"
+                                @error="headerLogoFailed = true"
                             />
                             <AppLogoIcon v-else class="h-4 w-4" />
                         </div>

@@ -977,7 +977,8 @@ onMounted(() => {
                 <p class="flex shrink-0 items-center gap-1.5">
                     <Clock class="h-3.5 w-3.5" aria-hidden="true" />
                     <span class="sm:hidden"
-                        >{{ totalSubjectCount }} subjects ·
+                        >{{ totalSubjectCount }}
+                        {{ totalSubjectCount === 1 ? 'subject' : 'subjects' }} ·
                     </span>
                     {{
                         latestGradeUpdate
