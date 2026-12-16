@@ -98,7 +98,7 @@ const user = {
 };
 
 describe('logout confirmation modal', () => {
-    it('introduces Echo with a calm sign-out message', () => {
+    it('renders a calm, minimal sign-out confirmation message', () => {
         const source = readFileSync(
             join(
                 process.cwd(),
@@ -107,11 +107,9 @@ describe('logout confirmation modal', () => {
             'utf8',
         );
 
-        expect(source).toContain('title="Leaving so soon?"');
-        expect(source).toContain(
-            'description="Echo will be here when you return."',
-        );
-        expect(source).toContain('label="Echo, your learning companion"');
+        expect(source).toContain('Sign out?');
+        expect(source).toContain('Your progress is saved for next time.');
+        expect(source).toContain('Stay signed in');
         expect(source).not.toContain('ShieldCheck');
     });
 
@@ -192,7 +190,9 @@ describe('logout confirmation modal', () => {
         const confirmButton = wrapper.get(
             '[data-test="logout-confirm-button"]',
         );
-        expect(wrapper.text()).toContain('Your progress is safe');
+        expect(wrapper.text()).toContain(
+            'Your progress is saved for next time.',
+        );
         await confirmButton.trigger('click');
         await confirmButton.trigger('click');
 
@@ -204,7 +204,7 @@ describe('logout confirmation modal', () => {
             expect.objectContaining({ onFinish: expect.any(Function) }),
         );
         expect(confirmButton.attributes('disabled')).toBeDefined();
-        expect(wrapper.text()).toContain('Logging out…');
+        expect(wrapper.text()).toContain('Signing out…');
 
         const options = inertiaRouter.post.mock.calls[0][2] as {
             onFinish: () => void;

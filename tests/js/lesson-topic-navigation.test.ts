@@ -43,9 +43,9 @@ describe('lesson topic navigation', () => {
 });
 
 describe('lesson diagram svg', () => {
-    it('uses the plain light timeline, not the dark gradient template', () => {
+    it('uses theme-aware brand tokens, not the legacy dark gradient template', () => {
         expect(diagram).toContain('fill="#ffffff"');
-        expect(diagram).toContain('fill="#d97757"');
+        expect(diagram).toContain('var(--ld-brand, #d97757)');
         expect(diagram).not.toContain('#0b1220');
         expect(diagram).not.toContain('linearGradient');
         expect(diagram).not.toContain('Wave 1');

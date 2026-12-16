@@ -32,11 +32,10 @@ describe('lesson page lead and chips', () => {
         expect(lessonPage).toContain('at the end');
     });
 
-    it('shows the On this page list in the sticky rail with a read percent for every lesson', () => {
+    it('tracks read progress and keeps desktop focused without the middle outline rail', () => {
         expect(lessonPage).toContain('const readPercent = computed');
         expect(lessonPage).toContain(':read-percent="readPercent"');
-        expect(lessonPage).toContain(':current-id="activeTopicId"');
-        expect(lessonPage).toContain('variant="rail"');
+        expect(lessonPage).not.toContain('variant="rail"');
     });
 
     it('animates the lead and chips only when motion is allowed', () => {

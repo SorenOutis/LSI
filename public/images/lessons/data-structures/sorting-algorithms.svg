@@ -1,24 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img">
-<rect width="960" height="540" fill="#ffffff"/>
-<rect x="48" y="52" width="864" height="172" rx="24" fill="#f5e6df"/>
-<text x="72" y="96" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2" fill="#d97757">ALGORITHMS</text>
-<text x="72" y="150" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="40" font-weight="700" fill="#1c1917">Sorting: Stability, Complexity, and</text>
-<text x="72" y="200" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="40" font-weight="700" fill="#1c1917">Trade-offs</text>
-<text x="72" y="232" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="17" fill="#78716c">Divide-and-conquer sorts trade memory and worst-case guarantees.</text>
-<line x1="150" y1="330" x2="810" y2="330" stroke="#e7e5e4" stroke-width="3"/>
-<line x1="150" y1="330" x2="810" y2="330" stroke="#d97757" stroke-width="3" stroke-linecap="round" class="ld-flow"/>
-<circle cx="150" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:0.00s"/>
-<text x="150" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">1</text>
-<text x="150" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.00s">Simple sorts</text>
-<circle cx="370" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:0.45s"/>
-<text x="370" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">2</text>
-<text x="370" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.45s">Merge sort</text>
-<circle cx="590" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:0.90s"/>
-<text x="590" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">3</text>
-<text x="590" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.90s">Quicksort</text>
-<circle cx="810" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:1.35s"/>
-<text x="810" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">4</text>
-<text x="810" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:1.35s">Stability</text>
-<line x1="72" y1="492" x2="888" y2="492" stroke="#e7e5e4"/>
-<text x="72" y="518" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#78716c">Learning Systems Institute</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" data-archetype="curves" data-steps="[&quot;Simple sorts&quot;, &quot;Merge sort&quot;, &quot;Quicksort&quot;, &quot;Stability&quot;]">
+<defs>
+  <pattern id="ld-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+    <circle cx="2" cy="2" r="1.2" fill="var(--ld-dot, rgba(120,113,108,0.16))"/>
+  </pattern>
+</defs>
+<rect width="960" height="520" fill="var(--ld-bg, #ffffff)"/>
+<rect width="960" height="520" fill="url(#ld-dots)"/>
+<text x="48" y="48" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="1.8" fill="var(--ld-brand, #d97757)">ALGORITHMS</text>
+<text x="48" y="80" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="24" font-weight="700" fill="var(--ld-ink, #1c1917)">Sorting: Stability, Complexity, and Trade-offs</text>
+<line x1="48" y1="100" x2="912" y2="100" stroke="var(--ld-line, #e7e5e4)" stroke-width="1"/>
+<rect x="72" y="120" width="568" height="280" rx="18" fill="var(--ld-surface, #f8f6f3)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1.2"/>
+<line x1="96" y1="192" x2="620" y2="192" stroke="var(--ld-line, #e7e5e4)" stroke-width="1" stroke-dasharray="4 6"/>
+<line x1="96" y1="250" x2="620" y2="250" stroke="var(--ld-line, #e7e5e4)" stroke-width="1" stroke-dasharray="4 6"/>
+<line x1="96" y1="308" x2="620" y2="308" stroke="var(--ld-line, #e7e5e4)" stroke-width="1" stroke-dasharray="4 6"/>
+<line x1="96" y1="366" x2="620" y2="366" stroke="var(--ld-muted, #78716c)" stroke-width="1.5"/>
+<line x1="96" y1="134" x2="96" y2="366" stroke="var(--ld-muted, #78716c)" stroke-width="1.5"/>
+<text x="620" y="388" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="var(--ld-muted, #78716c)">input size (n) →</text>
+<text x="102" y="146" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="var(--ld-muted, #78716c)">cost</text>
+<path d="M 96 342 L 608 342" fill="none" stroke="var(--ld-muted, #78716c)" stroke-width="2.2" stroke-linecap="round" opacity="0.3"/>
+<path d="M 96 342 L 608 342" fill="none" stroke="var(--ld-muted, #78716c)" stroke-width="2.2" stroke-linecap="round" class="ld-flow" style="animation-delay:0.00s"/>
+<text x="604" y="334" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="var(--ld-muted, #78716c)">O(1)</text>
+<path d="M 96 344 Q 236 292, 608 274" fill="none" stroke="var(--ld-muted, #78716c)" stroke-width="2.4" stroke-linecap="round" opacity="0.3"/>
+<path d="M 96 344 Q 236 292, 608 274" fill="none" stroke="var(--ld-muted, #78716c)" stroke-width="2.4" stroke-linecap="round" class="ld-flow" style="animation-delay:0.35s"/>
+<text x="604" y="264" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="var(--ld-muted, #78716c)">O(log n)</text>
+<path d="M 96 350 L 604 202" fill="none" stroke="var(--ld-brand, #d97757)" stroke-width="2.6" stroke-linecap="round" opacity="0.3"/>
+<path d="M 96 350 L 604 202" fill="none" stroke="var(--ld-brand, #d97757)" stroke-width="2.6" stroke-linecap="round" class="ld-flow" style="animation-delay:0.70s"/>
+<text x="600" y="194" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="var(--ld-brand, #d97757)">O(n)</text>
+<path d="M 96 356 Q 346 348, 451 152" fill="none" stroke="var(--ld-brand, #d97757)" stroke-width="3.0" stroke-linecap="round" opacity="0.3"/>
+<path d="M 96 356 Q 346 348, 451 152" fill="none" stroke="var(--ld-brand, #d97757)" stroke-width="3.0" stroke-linecap="round" class="ld-flow" style="animation-delay:1.05s"/>
+<text x="461" y="160" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="var(--ld-brand, #d97757)">O(n²)</text>
+<g class="ld-card" style="animation-delay:0.00s"><rect x="668" y="120" width="244" height="58" rx="14" fill="var(--ld-surface, #f8f6f3)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1.2"/><circle cx="692" cy="149" r="13" fill="var(--ld-brand, #d97757)" class="ld-step" style="animation-delay:0.00s"/><text x="692" y="154" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">1</text>
+<text x="716" y="154" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="var(--ld-ink, #1c1917)">Simple sorts</text>
+</g>
+<g class="ld-card" style="animation-delay:0.42s"><rect x="668" y="190" width="244" height="58" rx="14" fill="var(--ld-surface, #f8f6f3)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1.2"/><circle cx="692" cy="218" r="13" fill="var(--ld-brand, #d97757)" class="ld-step" style="animation-delay:0.42s"/><text x="692" y="223" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">2</text>
+<text x="716" y="223" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="var(--ld-ink, #1c1917)">Merge sort</text>
+</g>
+<g class="ld-card" style="animation-delay:0.84s"><rect x="668" y="259" width="244" height="58" rx="14" fill="var(--ld-surface, #f8f6f3)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1.2"/><circle cx="692" cy="288" r="13" fill="var(--ld-brand, #d97757)" class="ld-step" style="animation-delay:0.84s"/><text x="692" y="293" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">3</text>
+<text x="716" y="293" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="var(--ld-ink, #1c1917)">Quicksort</text>
+</g>
+<g class="ld-card" style="animation-delay:1.26s"><rect x="668" y="328" width="244" height="58" rx="14" fill="var(--ld-surface, #f8f6f3)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1.2"/><circle cx="692" cy="357" r="13" fill="var(--ld-brand, #d97757)" class="ld-step" style="animation-delay:1.26s"/><text x="692" y="362" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">4</text>
+<text x="716" y="362" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="var(--ld-ink, #1c1917)">Stability</text>
+</g>
+<line x1="72" y1="448" x2="888" y2="448" stroke="var(--ld-line, #e7e5e4)" stroke-width="3" stroke-linecap="round"/>
+<line x1="72" y1="448" x2="888" y2="448" stroke="var(--ld-brand, #d97757)" stroke-width="3" stroke-linecap="round" class="ld-flow"/>
+<text x="72" y="482" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="var(--ld-muted, #78716c)">LSIv2 · animated concept visual</text>
 </svg>

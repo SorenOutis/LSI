@@ -21,7 +21,7 @@ describe('login social sign-in layout', () => {
         const buttons = login.indexOf('<SocialAuthButtons');
 
         expect(login).toContain('aria-labelledby="social-login-heading"');
-        expect(login).toContain('Social Login');
+        expect(login).toContain('Or continue with');
         expect(login).toContain('stacked');
         expect(login).toContain('hide-divider');
         expect(heading).toBeGreaterThan(-1);

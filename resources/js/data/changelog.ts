@@ -16,10 +16,54 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: 'v6.3.0',
+        title: 'LSIv2 Refresh: Guided Onboarding & Minimalist Workspace',
+        date: 'December 2026',
+        isCurrent: true,
+        summary:
+            'A calmer, cleaner LSIv2 interface across every student page, guided class and study onboarding, and verified certificates on your profile.',
+        features: [
+            {
+                title: 'Guided LSIv2 Onboarding',
+                description:
+                    'Join your class by code, pick your daily study pace, and read a personal welcome from Soren before entering the dashboard.',
+                tag: 'New',
+                icon: 'MessageCircle',
+            },
+            {
+                title: 'Minimalist Student Workspace',
+                description:
+                    'Cleaner, quieter layouts across Dashboard, Activity Hub, Calendar, Library, Study, Grades, Chats, and Shop with better desktop alignment.',
+                tag: 'Improved',
+                icon: 'LayoutGrid',
+            },
+            {
+                title: 'Full-Canvas Profile & Trophy Case',
+                description:
+                    'Full-width desktop profile banner, side-by-side Level XP and Trophy Case for verified course certificates, and paginated activity history.',
+                tag: 'Improved',
+                icon: 'Award',
+            },
+            {
+                title: 'Smarter Activity Hub & Exam Overview',
+                description:
+                    'Action-first exam sorting, quick status filters, adaptive part cards, and clearer open, upcoming, and closed exam callouts.',
+                tag: 'Improved',
+                icon: 'GraduationCap',
+            },
+            {
+                title: 'Streamlined Sign-In, Registration & Logout',
+                description:
+                    'Cleaner auth cards, a simpler 2-step sign-up flow with floating-label inputs, and a focused sign-out confirmation.',
+                tag: 'Improved',
+                icon: 'ShieldCheck',
+            },
+        ],
+    },
+    {
         version: 'v6.2.0',
         title: 'Voice Study Companion & Merch Bento',
         date: 'October 2026',
-        isCurrent: true,
         summary:
             'Interactive speech recognition for Echo AI, official student merchandise bento showcase, and responsive mobile bottom sheets.',
         features: [

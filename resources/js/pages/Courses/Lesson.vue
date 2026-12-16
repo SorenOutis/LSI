@@ -19,6 +19,7 @@ import {
 } from 'lucide-vue-next';
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import LessonCourseSidebar from '@/components/lesson/LessonCourseSidebar.vue';
+import LessonHeroVisual from '@/components/lesson/LessonHeroVisual.vue';
 import LessonIntroModal from '@/components/lesson/LessonIntroModal.vue';
 import LessonOutline from '@/components/lesson/LessonOutline.vue';
 import LessonProse from '@/components/lesson/LessonProse.vue';
@@ -1246,7 +1247,7 @@ watch(showResult, (val) => {
                             </div>
 
                             <div
-                                class="xl:grid xl:grid-cols-[minmax(0,1fr)_13rem] xl:items-start xl:gap-8"
+                                class="w-full"
                                 data-testid="lesson-continuous-grid"
                             >
                                 <div class="min-w-0">
@@ -1317,13 +1318,17 @@ watch(showResult, (val) => {
                                             </div>
                                         </template>
                                         <template #right>
-                                            <div
-                                                class="flex h-full min-h-[8rem] items-center justify-center"
-                                            >
-                                                <BookOpen
-                                                    class="h-16 w-16 text-primary/40"
-                                                />
-                                            </div>
+                                            <LessonHeroVisual
+                                                :course-name="course.name"
+                                                :lesson-title="lesson.title"
+                                                :lesson-number="lessonNumber"
+                                                :total-lessons="
+                                                    totalLessonsInCourse
+                                                "
+                                                :completed="
+                                                    userProgress.completed
+                                                "
+                                            />
                                         </template>
                                     </PathHero>
 
@@ -2099,23 +2104,6 @@ watch(showResult, (val) => {
                                             </button>
                                         </div>
                                     </div>
-                                </div>
-                                <div
-                                    class="hidden xl:block xl:self-stretch"
-                                    data-testid="lesson-outline-rail"
-                                >
-                                    <LessonOutline
-                                        v-if="
-                                            outline.length && topics.length > 1
-                                        "
-                                        :headings="outline"
-                                        :viewed-ids="viewedTopicIds"
-                                        :active-topic-id="activeTopicId"
-                                        :current-id="activeTopicId"
-                                        :read-percent="readPercent"
-                                        variant="rail"
-                                        @select="onOutlineSelect"
-                                    />
                                 </div>
                             </div>
 

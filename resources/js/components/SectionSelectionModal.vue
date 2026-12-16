@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
 import axios from 'axios';
-import { Check, GraduationCap, Hash, Loader2, Sparkles } from 'lucide-vue-next';
-import { ref, nextTick, watch, computed } from 'vue';
+import {
+    ArrowRight,
+    Check,
+    GraduationCap,
+    Hash,
+    Loader2,
+} from 'lucide-vue-next';
+import { computed, nextTick, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import ResponsiveModal from '@/components/ResponsiveModal.vue';
 import { Input } from '@/components/ui/input';
@@ -28,6 +34,8 @@ const branding = computed(
         },
 );
 
+const logoFailed = ref(false);
+
 const enterDashboard = () => {
     if (isEnteringDashboard.value) return;
     isEnteringDashboard.value = true;
@@ -38,7 +46,7 @@ const enterDashboard = () => {
     window.location.href = '/dashboard';
 };
 
-// ── Code input state ───────────────────────────────────────────────
+// Code input state
 const joinCode = ref('');
 const isVerifyingCode = ref(false);
 const codeError = ref('');
@@ -82,7 +90,7 @@ const handleCodeInput = (e: Event) => {
 const submitCode = async () => {
     const rawCode = joinCode.value.replace(/-/g, '');
     if (rawCode.length !== 8) {
-        codeError.value = 'Please enter a complete 8-character code.';
+        codeError.value = 'Enter all 8 characters of your class code.';
         return;
     }
 
@@ -98,15 +106,13 @@ const submitCode = async () => {
 
         if (!data.valid || !data.section) {
             codeError.value =
-                data.message ||
-                'Invalid section code. Please check and try again.';
+                data.message || 'Code not found. Check it and try again.';
             return;
         }
 
         joinedSection.value = data.section;
         showSuccess.value = true;
 
-        // Auto-advance after celebration (shorter for already-joined users)
         setTimeout(
             () => {
                 if (!isEnteringDashboard.value) {
@@ -118,20 +124,19 @@ const submitCode = async () => {
                     }
                 }
             },
-            data.section.already_joined ? 1000 : 1400,
+            data.section.already_joined ? 1000 : 1600,
         );
     } catch (err: unknown) {
         if (axios.isAxiosError(err) && err.response?.data?.message) {
             codeError.value = err.response.data.message;
         } else {
-            codeError.value = 'Unable to verify code. Please try again.';
+            codeError.value = 'Could not verify that code. Try again.';
         }
     } finally {
         isVerifyingCode.value = false;
     }
 };
 
-// ── Emits ───────────────────────────────────────────────────────────
 const emit = defineEmits<{
     close: [];
     joined: [section: { id: number; name: string; already_joined: boolean }];
@@ -139,7 +144,6 @@ const emit = defineEmits<{
 
 const close = () => emit('close');
 
-// ── Reset state when modal re-opens ────────────────────────────────
 watch(
     () => props.show,
     (isShown) => {
@@ -157,193 +161,162 @@ watch(
 <template>
     <ResponsiveModal
         :open="show"
-        content-class="w-[94vw] max-w-[460px] overflow-hidden rounded-[28px] border border-black/[0.06] bg-background/80 p-7 shadow-[0_28px_80px_-24px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:p-8 dark:border-white/[0.08]"
+        content-class="w-[94vw] max-w-[440px] overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.35)] sm:p-8"
         @close="close"
     >
-        <!-- ═══════════════ CODE INPUT ═══════════════ -->
+        <!-- CODE INPUT -->
         <template v-if="!showSuccess">
-            <!--
-                Extra horizontal padding on mobile: the bottom-sheet chrome
-                only gives the slot px-2, so we pad here. On desktop sm:px-0
-                lets the dialog's own padding apply.
-            -->
-            <div class="px-4 sm:px-0">
-                <!-- Apple-style squircle icon with gloss -->
-                <div class="flex justify-center">
+            <div class="px-2 sm:px-0">
+                <div class="flex items-center gap-3">
                     <div
-                        class="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-[22px] bg-gradient-to-b from-primary/25 to-primary/10 shadow-lg ring-1 shadow-primary/15 ring-black/5 ring-inset sm:h-[72px] sm:w-[72px] dark:ring-white/10"
+                        class="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border/70 bg-muted/60"
                     >
                         <img
-                            v-if="branding.logoUrl"
+                            v-if="branding.logoUrl && !logoFailed"
                             :src="branding.logoUrl"
-                            :alt="`${branding.name || 'School'} logo`"
-                            class="h-full w-full object-contain p-2.5"
+                            :alt="`${branding.name || 'LSIv2'} logo`"
+                            class="h-full w-full object-contain p-2"
+                            @error="logoFailed = true"
                         />
-                        <template v-else>
-                            <div
-                                class="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/35 to-transparent"
-                                aria-hidden="true"
-                            ></div>
-                            <GraduationCap
-                                class="relative h-8 w-8 text-primary sm:h-9 sm:w-9"
-                            />
-                        </template>
+                        <GraduationCap
+                            v-else
+                            class="h-5 w-5 text-foreground"
+                            aria-hidden="true"
+                        />
+                    </div>
+                    <div class="min-w-0">
+                        <p
+                            class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                        >
+                            LSIv2
+                        </p>
+                        <h2
+                            class="text-xl leading-tight font-semibold tracking-tight text-foreground sm:text-[22px]"
+                        >
+                            Join your class
+                        </h2>
                     </div>
                 </div>
 
-                <!-- Title -->
-                <div class="mt-5 text-center sm:mt-6">
-                    <h2
-                        class="text-[22px] font-semibold tracking-tight text-foreground sm:text-[24px]"
-                    >
-                        Welcome to the Academy
-                    </h2>
-                    <p
-                        class="mx-auto mt-2 max-w-[34ch] text-[15px] leading-relaxed text-muted-foreground"
-                    >
-                        Enter your section code to join your class.
-                    </p>
-                </div>
+                <p class="mt-3 text-sm leading-relaxed text-muted-foreground">
+                    Enter the 8-character code from your instructor.
+                </p>
 
-                <!-- Code field (filled, Apple-style) -->
-                <div class="mx-auto mt-7 max-w-sm sm:mt-8">
+                <div class="mt-6">
                     <div class="relative">
                         <Hash
-                            class="pointer-events-none absolute top-1/2 left-4 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground/40"
+                            class="pointer-events-none absolute top-1/2 left-4 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground/50"
+                            aria-hidden="true"
                         />
                         <Input
                             v-model="joinCode"
-                            placeholder="Enter your class code"
+                            placeholder="XXXX-XXXX"
                             inputmode="text"
                             autocomplete="off"
                             autocapitalize="characters"
                             spellcheck="false"
-                            class="h-14 rounded-2xl border-transparent bg-muted/55 pl-11 text-center font-mono text-lg font-semibold tracking-[0.2em] uppercase shadow-none transition-all placeholder:font-sans placeholder:text-base placeholder:tracking-normal placeholder:text-muted-foreground/60 placeholder:normal-case focus-visible:border-transparent focus-visible:bg-muted/75 focus-visible:ring-2 focus-visible:ring-primary/50 sm:text-xl dark:bg-white/[0.06] dark:focus-visible:bg-white/[0.09]"
+                            aria-label="Class section code"
+                            class="h-13 rounded-2xl border border-border bg-background pl-11 text-center font-mono text-lg font-semibold tracking-[0.2em] uppercase shadow-none transition-colors placeholder:font-mono placeholder:text-base placeholder:tracking-[0.18em] placeholder:text-muted-foreground/45 focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/25 sm:text-xl"
                             maxlength="9"
                             @input="handleCodeInput"
                             @keyup.enter="submitCode"
                         />
                     </div>
                     <InputError :message="codeError" class="mt-2" />
-                    <p
-                        class="mt-2.5 text-center text-[13px] text-muted-foreground/70"
-                    >
-                        8-character code · dashes are added for you
-                    </p>
 
-                    <!-- Primary CTA -->
                     <button
                         type="button"
                         :disabled="
                             joinCode.replace(/-/g, '').length !== 8 ||
                             isVerifyingCode
                         "
-                        class="mt-5 flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-primary text-[16px] font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 sm:h-14 dark:hover:brightness-110"
+                        class="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand text-[15px] font-semibold text-white transition-[transform,opacity] duration-150 hover:opacity-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 sm:h-[52px]"
                         @click="submitCode"
                     >
                         <Loader2
                             v-if="isVerifyingCode"
-                            class="h-5 w-5 animate-spin"
+                            class="h-4 w-4 animate-spin"
                         />
-                        <Sparkles v-else class="h-5 w-5" />
-                        {{ isVerifyingCode ? 'Joining…' : 'Join Section' }}
+                        <span>
+                            {{ isVerifyingCode ? 'Joining…' : 'Join class' }}
+                        </span>
+                        <ArrowRight v-if="!isVerifyingCode" class="h-4 w-4" />
                     </button>
 
-                    <div class="mt-3 flex flex-col items-center gap-1">
+                    <div class="mt-2.5 flex justify-center">
                         <button
                             type="button"
-                            class="h-10 px-4 text-[15px] font-medium text-primary transition-opacity hover:opacity-70"
+                            class="inline-flex h-10 cursor-pointer items-center px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
                             @click="close"
                         >
-                            Not now
+                            Skip for now
                         </button>
                     </div>
                 </div>
             </div>
         </template>
 
-        <!-- ═══════════════ SUCCESS ═══════════════ -->
+        <!-- SUCCESS / ENTER DASHBOARD -->
         <template v-else-if="joinedSection">
-            <div class="px-4 text-center sm:px-0">
-                <!-- Apple-style filled success circle -->
-                <div
-                    class="relative mx-auto flex h-20 w-20 items-center justify-center sm:h-24 sm:w-24"
-                >
+            <div class="px-2 sm:px-0">
+                <div class="flex items-center gap-3.5">
                     <div
-                        class="absolute inset-0 rounded-full blur-2xl"
+                        class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl"
                         :class="
                             joinedSection.already_joined
-                                ? 'bg-amber-500/25'
-                                : 'bg-primary/25'
-                        "
-                        aria-hidden="true"
-                    ></div>
-                    <div
-                        class="relative flex h-full w-full items-center justify-center rounded-full shadow-lg ring-1 ring-white/15 ring-inset"
-                        :class="
-                            joinedSection.already_joined
-                                ? 'bg-gradient-to-b from-amber-400 to-amber-500 shadow-amber-500/30'
-                                : 'bg-gradient-to-b from-primary to-primary/85 shadow-primary/30'
+                                ? 'bg-amber-500/12 text-amber-600 dark:text-amber-400'
+                                : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
                         "
                     >
-                        <Check
-                            class="h-10 w-10 text-primary-foreground sm:h-12 sm:w-12"
-                            :class="isEnteringDashboard ? '' : 'animate-bounce'"
-                        />
+                        <Check class="h-6 w-6" stroke-width="2.25" />
+                    </div>
+                    <div class="min-w-0">
+                        <p
+                            class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                        >
+                            {{
+                                joinedSection.already_joined
+                                    ? 'Already enrolled'
+                                    : 'Class joined'
+                            }}
+                        </p>
+                        <h2
+                            class="truncate text-xl leading-tight font-semibold tracking-tight text-foreground sm:text-[22px]"
+                        >
+                            {{ joinedSection.name }}
+                        </h2>
                     </div>
                 </div>
 
-                <h2
-                    class="mt-5 text-[22px] font-semibold tracking-tight text-foreground sm:text-[24px]"
-                >
-                    {{
-                        joinedSection.already_joined
-                            ? 'Already Joined'
-                            : "You're in!"
-                    }}
-                </h2>
-                <p
-                    class="mx-auto mt-2 max-w-[34ch] text-[15px] leading-relaxed text-muted-foreground"
-                >
+                <p class="mt-3 text-sm leading-relaxed text-muted-foreground">
                     <template v-if="joinedSection.already_joined">
-                        You&apos;re already a member of this class.
+                        You are already in this section.
+                    </template>
+                    <template v-else-if="stayOnPage">
+                        Next up: a quick study setup so LSIv2 fits your pace.
                     </template>
                     <template v-else>
-                        You&apos;ve joined your class.
-                        {{
-                            stayOnPage
-                                ? 'Setting up your study plan…'
-                                : 'Taking you to your dashboard…'
-                        }}
+                        Your class is ready on your dashboard.
                     </template>
                 </p>
 
-                <div class="mt-4 flex justify-center">
-                    <span
-                        class="inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-3.5 py-1.5 text-[13px] font-medium text-foreground dark:bg-white/[0.06]"
-                    >
-                        <Hash class="h-3 w-3 text-muted-foreground" />
-                        {{ joinedSection.name }}
-                    </span>
-                </div>
-
-                <div class="mx-auto mt-6 max-w-sm">
-                    <button
-                        type="button"
-                        :disabled="isEnteringDashboard"
-                        class="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-primary text-[16px] font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 sm:h-14 dark:hover:brightness-110"
-                        @click="enterDashboard"
-                    >
-                        <Loader2
-                            v-if="isEnteringDashboard"
-                            class="h-5 w-5 animate-spin"
-                        />
-                        <Check v-else class="h-5 w-5" />
+                <button
+                    type="button"
+                    :disabled="isEnteringDashboard"
+                    class="mt-6 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand text-[15px] font-semibold text-white transition-[transform,opacity] duration-150 hover:opacity-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 sm:h-[52px]"
+                    @click="enterDashboard"
+                >
+                    <Loader2
+                        v-if="isEnteringDashboard"
+                        class="h-4 w-4 animate-spin"
+                    />
+                    <span>
                         {{
                             isEnteringDashboard ? 'Continuing…' : continueLabel
                         }}
-                    </button>
-                </div>
+                    </span>
+                    <ArrowRight v-if="!isEnteringDashboard" class="h-4 w-4" />
+                </button>
             </div>
         </template>
     </ResponsiveModal>

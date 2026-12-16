@@ -57,9 +57,9 @@ describe('exams and parts student shell', () => {
         expect(page).toContain('FoxCompanion');
         expect(page).toContain('mascot="activities"');
         expect(page).toContain('Show exam fox message');
-        expect(page).toContain('data-test="exam-start-fox"');
-        expect(page).toContain('data-test="exam-result-fox"');
-        expect(page).toContain('data-test="exam-xp-fox"');
+        expect(page).toContain('data-test="exam-start-modal"');
+        expect(page).toContain('data-test="exam-result-modal"');
+        expect(page).toContain('data-test="exam-xp-modal"');
         expect(page).toContain('data-test="exam-submit-warning-fox"');
         expect(page).toContain('data-test="exam-focus-warning-fox"');
         expect(page).toContain('All activities');
@@ -222,9 +222,7 @@ describe('exams and parts student shell', () => {
         expect(page).toContain(
             'if (partsPendingCount.value === 0 && xpAward.value)',
         );
-        expect(page).toContain(
-            ": xpAward\n                                                ? 'View XP Earned'",
-        );
+        expect(page).toMatch(/:\s*xpAward\s*\?\s*'View XP Earned'/);
         expect(page).not.toContain('xpAward.value && examHasEnded.value');
         expect(page).not.toContain(': xpAward && examHasEnded');
         expect(page).not.toContain('Your score and answer review unlock');

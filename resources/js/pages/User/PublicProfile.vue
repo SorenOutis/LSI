@@ -1393,11 +1393,11 @@ onBeforeUnmount(() => {
 
     <AppLayout :breadcrumbs="breadcrumbItems">
         <div class="profile-ui min-h-full bg-background pb-24 sm:pb-12">
-            <div class="mx-auto w-full max-w-5xl">
+            <div class="w-full">
                 <!-- ════════════ Cover ════════════ -->
                 <div class="relative">
                     <div
-                        class="relative max-h-36 min-h-32 w-full overflow-hidden bg-gradient-to-br from-muted via-muted/60 to-background sm:max-h-44 sm:rounded-b-[1.75rem] lg:max-h-52"
+                        class="relative max-h-36 min-h-32 w-full overflow-hidden bg-gradient-to-br from-muted via-muted/60 to-background sm:max-h-44 lg:max-h-52"
                         style="aspect-ratio: 3"
                     >
                         <!-- Decorative banner: alt="" so screen readers skip it. -->
@@ -1907,218 +1907,242 @@ onBeforeUnmount(() => {
                                 </span>
                             </div>
 
-                            <!-- ════════════ Level & Milestone Progress Bar ════════════ -->
-                            <div class="profile-card mt-3 bg-card p-3.5">
-                                <div
-                                    class="flex items-center justify-between gap-2"
-                                >
-                                    <div class="flex items-center gap-2">
-                                        <span
-                                            class="inline-flex items-center gap-1 text-[13px] font-bold text-foreground"
-                                        >
-                                            <Zap class="size-4 text-brand" />
-                                            Level {{ stats.level }}
-                                        </span>
-                                        <span
-                                            class="text-[12px] text-muted-foreground"
-                                        >
-                                            • {{ stats.xp }} Total XP
-                                        </span>
-                                    </div>
-                                    <span
-                                        class="font-mono text-[12px] font-semibold text-muted-foreground"
-                                    >
-                                        {{ currentLevelXp }} / 100 XP
-                                    </span>
-                                </div>
-
-                                <div
-                                    class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-muted"
-                                >
-                                    <div
-                                        class="h-full rounded-full bg-gradient-to-r from-brand to-amber-500 transition-all duration-500"
-                                        :style="{ width: `${levelProgress}%` }"
-                                    ></div>
-                                </div>
-
-                                <div
-                                    class="mt-2 flex items-center justify-between text-[11px] text-muted-foreground"
-                                >
-                                    <span
-                                        class="inline-flex items-center gap-1 font-medium"
-                                    >
-                                        <Sparkle
-                                            class="size-3 text-amber-500"
-                                        />
-                                        {{ xpRemaining }} XP to Level
-                                        {{ nextLevel }}
-                                    </span>
-                                    <span
-                                        class="font-medium text-foreground/80"
-                                    >
-                                        Rank #{{ stats.rank }} of
-                                        {{ stats.totalPlayers }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <!-- ════════════ Featured Badges Showcase (Top 3) ════════════ -->
+                            <!-- ════════════ Level & Trophy Case Grid ════════════ -->
                             <div
-                                v-if="
-                                    showAchievements &&
-                                    topEarnedBadges.length > 0
-                                "
-                                data-testid="profile-trophy-case"
-                                class="profile-card mt-3 bg-card p-3.5"
+                                class="mt-4 grid grid-cols-1 gap-3.5 lg:grid-cols-12"
                             >
+                                <!-- ════════════ Level & Milestone Progress Bar ════════════ -->
                                 <div
-                                    class="mb-2.5 flex items-center justify-between"
-                                >
-                                    <span
-                                        class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
-                                    >
-                                        Featured Badges (Trophy Case)
-                                    </span>
-                                    <button
-                                        type="button"
-                                        class="inline-flex min-h-9 cursor-pointer items-center px-1 text-[11px] font-medium text-primary hover:underline"
-                                        @click="activeTab = 'achievements'"
-                                    >
-                                        View all {{ earnedBadgesCount }}
-                                    </button>
-                                </div>
-                                <div
-                                    class="grid gap-2.5"
+                                    class="profile-card flex flex-col justify-between bg-card p-4"
                                     :class="
-                                        topEarnedBadges.length <= 1
-                                            ? 'grid-cols-1'
-                                            : topEarnedBadges.length === 2
-                                              ? 'grid-cols-2'
-                                              : 'grid-cols-2 sm:grid-cols-3'
+                                        showAchievements &&
+                                        (topEarnedBadges.length > 0 ||
+                                            currentBadge)
+                                            ? 'lg:col-span-5'
+                                            : 'lg:col-span-12'
                                     "
                                 >
                                     <div
-                                        v-for="(badge, idx) in topEarnedBadges"
-                                        :key="badge.key"
-                                        class="group flex flex-col items-center gap-1.5 rounded-xl border border-border/40 bg-muted/20 p-2.5 text-center transition-all hover:border-brand/40 hover:bg-muted/40"
-                                        :class="
-                                            topEarnedBadges.length === 3 &&
-                                            idx === 0
-                                                ? 'col-span-2 sm:col-span-1'
-                                                : ''
-                                        "
-                                        :title="`${badge.name}: ${badge.description}`"
+                                        class="flex items-center justify-between gap-2"
+                                    >
+                                        <div class="flex items-center gap-2">
+                                            <span
+                                                class="inline-flex items-center gap-1 text-[13px] font-bold text-foreground"
+                                            >
+                                                <Zap
+                                                    class="size-4 text-brand"
+                                                />
+                                                Level {{ stats.level }}
+                                            </span>
+                                            <span
+                                                class="text-[12px] text-muted-foreground"
+                                            >
+                                                • {{ stats.xp }} Total XP
+                                            </span>
+                                        </div>
+                                        <span
+                                            class="font-mono text-[12px] font-semibold text-muted-foreground"
+                                        >
+                                            {{ currentLevelXp }} / 100 XP
+                                        </span>
+                                    </div>
+
+                                    <div
+                                        class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-muted"
                                     >
                                         <div
-                                            class="relative flex size-10 items-center justify-center overflow-hidden rounded-full shadow-xs transition-transform group-hover:scale-105"
-                                            :class="
-                                                badge.isCertificate
-                                                    ? 'bg-emerald-500/12 ring-1 ring-emerald-500/25'
-                                                    : 'bg-muted'
-                                            "
-                                        >
-                                            <img
-                                                v-if="badge.image"
-                                                :src="badge.image"
-                                                :alt="badge.name"
-                                                class="h-full w-full object-cover"
-                                            />
-                                            <Award
-                                                v-else-if="badge.isCertificate"
-                                                class="size-5 text-emerald-600 dark:text-emerald-400"
-                                            />
-                                            <Medal
-                                                v-else
-                                                class="size-5 text-brand"
-                                            />
-                                        </div>
-                                        <p
-                                            class="max-w-full truncate text-[12px] font-semibold text-foreground"
-                                        >
-                                            {{ badge.name }}
-                                        </p>
+                                            class="h-full rounded-full bg-gradient-to-r from-brand to-amber-500 transition-all duration-500"
+                                            :style="{
+                                                width: `${levelProgress}%`,
+                                            }"
+                                        ></div>
+                                    </div>
+
+                                    <div
+                                        class="mt-2 flex items-center justify-between text-[11px] text-muted-foreground"
+                                    >
                                         <span
-                                            v-if="badge.pill"
-                                            class="rounded-full px-2 py-0.5 text-[10px] font-medium"
-                                            :class="
-                                                badge.isCertificate
-                                                    ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                                                    : 'bg-background text-muted-foreground'
-                                            "
+                                            class="inline-flex items-center gap-1 font-medium"
                                         >
-                                            {{ badge.pill }}
+                                            <Sparkle
+                                                class="size-3 text-amber-500"
+                                            />
+                                            {{ xpRemaining }} XP to Level
+                                            {{ nextLevel }}
+                                        </span>
+                                        <span
+                                            class="font-medium text-foreground/80"
+                                        >
+                                            Rank #{{ stats.rank }} of
+                                            {{ stats.totalPlayers }}
                                         </span>
                                     </div>
                                 </div>
-                            </div>
 
-                            <!-- ════════════ Current badge (visible to every visitor) ════════════ -->
-                            <div
-                                v-if="
-                                    showAchievements &&
-                                    currentBadge &&
-                                    topEarnedBadges.length === 0
-                                "
-                                class="profile-card mt-3 flex max-w-xl items-center gap-3 bg-card px-4 py-3"
-                            >
+                                <!-- ════════════ Featured Badges Showcase (Top 3) ════════════ -->
                                 <div
-                                    class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted"
+                                    v-if="
+                                        showAchievements &&
+                                        topEarnedBadges.length > 0
+                                    "
+                                    data-testid="profile-trophy-case"
+                                    class="profile-card bg-card p-4 lg:col-span-7"
                                 >
-                                    <img
-                                        v-if="currentBadge.image"
-                                        :src="currentBadge.image"
-                                        :alt="currentBadge.name"
-                                        class="h-full w-full object-cover"
-                                    />
-                                    <Medal
-                                        v-else
-                                        class="h-5 w-5 text-muted-foreground"
-                                    />
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <p
-                                        class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+                                    <div
+                                        class="mb-2.5 flex items-center justify-between"
                                     >
-                                        Current Badge
-                                    </p>
-                                    <p
-                                        class="truncate text-[15px] font-semibold text-foreground"
-                                    >
-                                        {{ currentBadge.name }}
-                                    </p>
-                                    <p
-                                        v-if="
-                                            currentBadge.earnedAt ||
-                                            currentBadge.earnedSeason
-                                        "
-                                        class="truncate text-[12px] text-muted-foreground"
-                                    >
-                                        <span v-if="currentBadge.earnedAt"
-                                            >Unlocked
-                                            {{ currentBadge.earnedAt }}</span
-                                        >
                                         <span
+                                            class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+                                        >
+                                            Featured Badges (Trophy Case)
+                                        </span>
+                                        <button
+                                            type="button"
+                                            class="inline-flex min-h-9 cursor-pointer items-center px-1 text-[11px] font-medium text-primary hover:underline"
+                                            @click="activeTab = 'achievements'"
+                                        >
+                                            View all {{ earnedBadgesCount }}
+                                        </button>
+                                    </div>
+                                    <div
+                                        class="grid gap-2.5"
+                                        :class="
+                                            topEarnedBadges.length <= 1
+                                                ? 'grid-cols-1'
+                                                : topEarnedBadges.length === 2
+                                                  ? 'grid-cols-2'
+                                                  : 'grid-cols-2 sm:grid-cols-3'
+                                        "
+                                    >
+                                        <div
+                                            v-for="(
+                                                badge, idx
+                                            ) in topEarnedBadges"
+                                            :key="badge.key"
+                                            class="group flex flex-col items-center gap-1.5 rounded-xl border border-border/40 bg-muted/20 p-2.5 text-center transition-all hover:border-brand/40 hover:bg-muted/40"
+                                            :class="
+                                                topEarnedBadges.length === 3 &&
+                                                idx === 0
+                                                    ? 'col-span-2 sm:col-span-1'
+                                                    : ''
+                                            "
+                                            :title="`${badge.name}: ${badge.description}`"
+                                        >
+                                            <div
+                                                class="relative flex size-10 items-center justify-center overflow-hidden rounded-full shadow-xs transition-transform group-hover:scale-105"
+                                                :class="
+                                                    badge.isCertificate
+                                                        ? 'bg-emerald-500/12 ring-1 ring-emerald-500/25'
+                                                        : 'bg-muted'
+                                                "
+                                            >
+                                                <img
+                                                    v-if="badge.image"
+                                                    :src="badge.image"
+                                                    :alt="badge.name"
+                                                    class="h-full w-full object-cover"
+                                                />
+                                                <Award
+                                                    v-else-if="
+                                                        badge.isCertificate
+                                                    "
+                                                    class="size-5 text-emerald-600 dark:text-emerald-400"
+                                                />
+                                                <Medal
+                                                    v-else
+                                                    class="size-5 text-brand"
+                                                />
+                                            </div>
+                                            <p
+                                                class="max-w-full truncate text-[12px] font-semibold text-foreground"
+                                            >
+                                                {{ badge.name }}
+                                            </p>
+                                            <span
+                                                v-if="badge.pill"
+                                                class="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                                                :class="
+                                                    badge.isCertificate
+                                                        ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                                                        : 'bg-background text-muted-foreground'
+                                                "
+                                            >
+                                                {{ badge.pill }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- ════════════ Current badge (visible to every visitor) ════════════ -->
+                                <div
+                                    v-if="
+                                        showAchievements &&
+                                        currentBadge &&
+                                        topEarnedBadges.length === 0
+                                    "
+                                    class="profile-card flex items-center gap-3 bg-card px-4 py-3 lg:col-span-7"
+                                >
+                                    <div
+                                        class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted"
+                                    >
+                                        <img
+                                            v-if="currentBadge.image"
+                                            :src="currentBadge.image"
+                                            :alt="currentBadge.name"
+                                            class="h-full w-full object-cover"
+                                        />
+                                        <Medal
+                                            v-else
+                                            class="h-5 w-5 text-muted-foreground"
+                                        />
+                                    </div>
+                                    <div class="min-w-0 flex-1">
+                                        <p
+                                            class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+                                        >
+                                            Current Badge
+                                        </p>
+                                        <p
+                                            class="truncate text-[15px] font-semibold text-foreground"
+                                        >
+                                            {{ currentBadge.name }}
+                                        </p>
+                                        <p
                                             v-if="
-                                                currentBadge.earnedAt &&
+                                                currentBadge.earnedAt ||
                                                 currentBadge.earnedSeason
                                             "
+                                            class="truncate text-[12px] text-muted-foreground"
                                         >
-                                            ·
-                                        </span>
-                                        <span
-                                            v-if="currentBadge.earnedSeason"
-                                            >{{
-                                                currentBadge.earnedSeason
-                                            }}</span
-                                        >
-                                    </p>
+                                            <span v-if="currentBadge.earnedAt"
+                                                >Unlocked
+                                                {{
+                                                    currentBadge.earnedAt
+                                                }}</span
+                                            >
+                                            <span
+                                                v-if="
+                                                    currentBadge.earnedAt &&
+                                                    currentBadge.earnedSeason
+                                                "
+                                            >
+                                                ·
+                                            </span>
+                                            <span
+                                                v-if="currentBadge.earnedSeason"
+                                                >{{
+                                                    currentBadge.earnedSeason
+                                                }}</span
+                                            >
+                                        </p>
+                                    </div>
+                                    <span
+                                        v-if="currentBadge.requiredLevel"
+                                        class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-medium text-muted-foreground"
+                                    >
+                                        Level {{ currentBadge.requiredLevel }}
+                                    </span>
                                 </div>
-                                <span
-                                    v-if="currentBadge.requiredLevel"
-                                    class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-medium text-muted-foreground"
-                                >
-                                    Level {{ currentBadge.requiredLevel }}
-                                </span>
                             </div>
                         </div>
 

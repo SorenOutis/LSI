@@ -40,6 +40,9 @@ const emit = defineEmits<{
     finish: [];
 }>();
 
+const BUBBLE_SURFACE_CLASS =
+    'bg-white text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.045)] dark:bg-zinc-900/95 dark:text-zinc-100 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.08)]';
+
 const TOTAL_BUBBLES = 6;
 
 // Natural human reading + typing cadence per message (ms).
@@ -348,18 +351,17 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.48] tracking-[-0.011em]"
+                            class="max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.48] tracking-[-0.011em]"
                             :class="[
+                                BUBBLE_SURFACE_CLASS,
                                 bubbleRadiusClass(1),
                                 showAvatarAt(1) ? '' : 'ml-10.5',
                             ]"
                         >
                             <template v-if="firstName">
-                                hey {{ firstName }}, you’re officially in 🎉
+                                hey {{ firstName }}, welcome to LSIv2 🎉
                             </template>
-                            <template v-else>
-                                you’re officially in 🎉
-                            </template>
+                            <template v-else> welcome to LSIv2 🎉 </template>
                         </div>
                     </div>
 
@@ -385,13 +387,15 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.48] tracking-[-0.011em]"
+                            class="max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.48] tracking-[-0.011em]"
                             :class="[
+                                BUBBLE_SURFACE_CLASS,
                                 bubbleRadiusClass(2),
                                 showAvatarAt(2) ? '' : 'ml-10.5',
                             ]"
                         >
-                            i’m {{ creatorName.toLowerCase() }} — i built LSI 👋
+                            i’m {{ creatorName.toLowerCase() }}. you’re already
+                            on the new version 👋
                         </div>
                     </div>
 
@@ -417,14 +421,15 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.52] tracking-[-0.011em]"
+                            class="max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.52] tracking-[-0.011em]"
                             :class="[
+                                BUBBLE_SURFACE_CLASS,
                                 bubbleRadiusClass(3),
                                 showAvatarAt(3) ? '' : 'ml-10.5',
                             ]"
                         >
-                            i kept seeing how easy it is to pass a quiz and
-                            forget everything a week later.
+                            passing a quiz is easy. remembering it a week later
+                            is the hard part.
                         </div>
                     </div>
 
@@ -450,8 +455,9 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface max-w-[388px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
+                            class="max-w-[388px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
                             :class="[
+                                BUBBLE_SURFACE_CLASS,
                                 bubbleRadiusClass(4),
                                 showAvatarAt(4) ? '' : 'ml-10.5',
                             ]"
@@ -470,7 +476,7 @@ onBeforeUnmount(() => {
                                 <FileCheck2 class="h-3.5 w-3.5 shrink-0" />
                                 scores
                             </span>
-                            on you, leaving you to figure out how to actually
+                            on you, then leave you to
                             <span
                                 class="pill-chip bg-violet-500/12 text-violet-700 ring-violet-500/20 dark:bg-violet-400/15 dark:text-violet-300 dark:ring-violet-400/25"
                             >
@@ -503,13 +509,14 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface max-w-[388px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
+                            class="max-w-[388px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
                             :class="[
+                                BUBBLE_SURFACE_CLASS,
                                 bubbleRadiusClass(5),
                                 showAvatarAt(5) ? '' : 'ml-10.5',
                             ]"
                         >
-                            so i made a calmer loop:
+                            so i built a calmer loop:
                             <span
                                 class="pill-chip bg-amber-500/14 text-amber-800 ring-amber-500/25 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/25"
                             >
@@ -523,7 +530,7 @@ onBeforeUnmount(() => {
                                 <Layers class="h-3.5 w-3.5 shrink-0" />
                                 active recall
                             </span>
-                            and quick checks that build toward your
+                            and quick checks toward your
                             <span
                                 class="pill-chip bg-emerald-500/12 text-emerald-700 ring-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/25"
                             >
@@ -554,9 +561,10 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface max-w-[388px] rounded-[21px] rounded-tl-[7px] rounded-bl-[5px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
+                            class="max-w-[388px] rounded-[21px] rounded-tl-[7px] rounded-bl-[5px] px-4 py-3 text-[15px] leading-[1.58] tracking-[-0.011em]"
+                            :class="BUBBLE_SURFACE_CLASS"
                         >
-                            glad you’re here. let’s make every session
+                            thanks for being here. let’s make every session
                             <span
                                 class="pill-chip bg-emerald-500/12 text-emerald-700 ring-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/25"
                             >
@@ -589,7 +597,8 @@ onBeforeUnmount(() => {
                             />
                         </div>
                         <div
-                            class="bubble-surface inline-flex h-10 items-center gap-1.5 rounded-[21px] rounded-bl-[5px] px-4"
+                            class="inline-flex h-10 items-center gap-1.5 rounded-[21px] rounded-bl-[5px] px-4"
+                            :class="BUBBLE_SURFACE_CLASS"
                         >
                             <span
                                 class="typing-dot h-[7px] w-[7px] rounded-full bg-zinc-400 dark:bg-zinc-500"
@@ -654,22 +663,6 @@ onBeforeUnmount(() => {
 
 .creator-chat-overlay::-webkit-scrollbar {
     display: none;
-}
-
-.bubble-surface {
-    background-color: #ffffff;
-    color: #18181b;
-    box-shadow:
-        0 1px 2px rgba(0, 0, 0, 0.04),
-        0 0 0 1px rgba(0, 0, 0, 0.045);
-}
-
-:global(.dark) .bubble-surface {
-    background-color: rgba(24, 24, 27, 0.94);
-    color: #f4f4f5;
-    box-shadow:
-        0 1px 2px rgba(0, 0, 0, 0.35),
-        0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 
 .pill-chip {

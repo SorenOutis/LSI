@@ -50,7 +50,8 @@ describe('teacher AI review queue', () => {
 
         expect(exam).toContain('isAwaitingTeacherReview');
         expect(exam).toContain('Awaiting teacher review');
-        expect(exam).toContain('automatic AI scores are applied as');
-        expect(exam).toContain('soon as grading finishes.');
+        expect(exam.replace(/\s+/g, ' ')).toContain(
+            'automatic AI scores are applied as soon as grading finishes.',
+        );
     });
 });

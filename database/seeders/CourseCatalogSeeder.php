@@ -26,6 +26,7 @@ use Database\Seeders\Curriculum\PythonAutomationCurriculum;
 use Database\Seeders\Curriculum\SqlDatabaseCurriculum;
 use Database\Seeders\Curriculum\WebDevelopmentCurriculum;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Storage;
 
 class CourseCatalogSeeder extends Seeder
 {
@@ -64,6 +65,28 @@ class CourseCatalogSeeder extends Seeder
         'deep-learning-llms',
         'oop-fundamentals',
         'architecture-patterns',
+    ];
+
+    /**
+     * Minimalist editorial cover images committed under `public/images/courses/`
+     * and copied onto the `public` storage disk (`course-covers/`) during seeding
+     * so Filament admin and student views resolve them identically.
+     *
+     * @var array<class-string<CourseCurriculum>, string>
+     */
+    private const COURSE_COVER_IMAGES = [
+        SqlDatabaseCurriculum::class => 'sql-databases.jpg',
+        GitCollaborationCurriculum::class => 'git-collaboration.jpg',
+        NetworkingCurriculum::class => 'networking.jpg',
+        CybersecurityCurriculum::class => 'cybersecurity.jpg',
+        PythonAutomationCurriculum::class => 'python-automation.jpg',
+        LinuxAdministrationCurriculum::class => 'linux-administration.jpg',
+        CloudFoundationsCurriculum::class => 'cloud-foundations.jpg',
+        DevOpsEngineeringCurriculum::class => 'devops-engineering.jpg',
+        WebDevelopmentCurriculum::class => 'web-development.jpg',
+        DataStructuresCurriculum::class => 'data-structures.jpg',
+        AiMachineLearningCurriculum::class => 'ai-machine-learning.jpg',
+        ItSupportCurriculum::class => 'it-support.jpg',
     ];
 
     /**
@@ -120,6 +143,39 @@ class CourseCatalogSeeder extends Seeder
     }
 
     /**
+     * Ensure the curriculum's minimalist cover image exists on the public disk
+     * under `course-covers/` so Filament FileUpload, ImageColumn, and student
+     * Course pages all render it without broken links.
+     */
+    private function seedCourseCoverPhoto(CourseCurriculum $curriculum): ?string
+    {
+        $filename = self::COURSE_COVER_IMAGES[$curriculum::class] ?? null;
+
+        if ($filename === null) {
+            return null;
+        }
+
+        $sourcePath = public_path("images/courses/{$filename}");
+
+        if (! is_file($sourcePath)) {
+            return null;
+        }
+
+        $targetPath = "course-covers/{$filename}";
+        $disk = Storage::disk('public');
+
+        if (! $disk->exists($targetPath) || $disk->size($targetPath) !== filesize($sourcePath)) {
+            $contents = file_get_contents($sourcePath);
+
+            if ($contents !== false) {
+                $disk->put($targetPath, $contents, 'public');
+            }
+        }
+
+        return $targetPath;
+    }
+
+    /**
      * @param  list<CourseCurriculum>  $curricula
      * @return array<string, StudyDeckCategory>
      */
@@ -171,6 +227,11 @@ class CourseCatalogSeeder extends Seeder
                 'admin_id' => $owner->id,
             ],
         );
+
+        $coverPath = $this->seedCourseCoverPhoto($curriculum);
+        if ($coverPath !== null && blank($course->cover_photo)) {
+            $course->forceFill(['cover_photo' => $coverPath])->save();
+        }
 
         $topics = $curriculum->topics();
         $moduleSpecs = $this->moduleSpecsFor($courseMeta, count($topics));

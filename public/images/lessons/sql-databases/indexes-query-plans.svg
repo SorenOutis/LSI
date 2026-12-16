@@ -1,24 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img">
-<rect width="960" height="540" fill="#ffffff"/>
-<rect x="48" y="52" width="864" height="172" rx="24" fill="#f5e6df"/>
-<text x="72" y="96" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2" fill="#d97757">SQL &amp; DATABASES</text>
-<text x="72" y="150" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="40" font-weight="700" fill="#1c1917">Indexing Internals: B-Trees, Composite</text>
-<text x="72" y="200" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="40" font-weight="700" fill="#1c1917">Indexes, and EXPLAIN</text>
-<text x="72" y="232" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="17" fill="#78716c">Column order in a composite index determines which queries it can serve.</text>
-<line x1="150" y1="330" x2="810" y2="330" stroke="#e7e5e4" stroke-width="3"/>
-<line x1="150" y1="330" x2="810" y2="330" stroke="#d97757" stroke-width="3" stroke-linecap="round" class="ld-flow"/>
-<circle cx="150" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:0.00s"/>
-<text x="150" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">1</text>
-<text x="150" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.00s">B-tree structure</text>
-<circle cx="370" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:0.45s"/>
-<text x="370" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">2</text>
-<text x="370" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.45s">Selectivity</text>
-<circle cx="590" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:0.90s"/>
-<text x="590" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">3</text>
-<text x="590" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:0.90s">Composite order</text>
-<circle cx="810" cy="330" r="21" fill="#d97757" stroke="#ffffff" stroke-width="4" class="ld-step" style="animation-delay:1.35s"/>
-<text x="810" y="336" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">4</text>
-<text x="810" y="382" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" fill="#1c1917" class="ld-step" style="animation-delay:1.35s">EXPLAIN plan</text>
-<line x1="72" y1="492" x2="888" y2="492" stroke="#e7e5e4"/>
-<text x="72" y="518" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#78716c">Learning Systems Institute</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" data-archetype="schema" data-steps="[&quot;B-tree structure&quot;, &quot;Selectivity&quot;, &quot;Composite order&quot;, &quot;EXPLAIN plan&quot;]">
+<defs>
+  <pattern id="ld-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+    <circle cx="2" cy="2" r="1.2" fill="var(--ld-dot, rgba(120,113,108,0.16))"/>
+  </pattern>
+</defs>
+<rect width="960" height="520" fill="var(--ld-bg, #ffffff)"/>
+<rect width="960" height="520" fill="url(#ld-dots)"/>
+<text x="48" y="48" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="1.8" fill="var(--ld-brand, #d97757)">SQL &amp; DATABASES</text>
+<text x="48" y="80" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="24" font-weight="700" fill="var(--ld-ink, #1c1917)">Indexing Internals: B-Trees, Composite Indexes, and</text>
+<line x1="48" y1="100" x2="912" y2="100" stroke="var(--ld-line, #e7e5e4)" stroke-width="1"/>
+<line x1="250" y1="202" x2="710" y2="202" stroke="var(--ld-line, #e7e5e4)" stroke-width="2.5"/>
+<line x1="250" y1="202" x2="710" y2="202" stroke="var(--ld-brand, #d97757)" stroke-width="2.5" stroke-linecap="round" class="ld-flow" style="animation-delay:0.00s"/>
+<line x1="710" y1="202" x2="250" y2="386" stroke="var(--ld-line, #e7e5e4)" stroke-width="2.5"/>
+<line x1="710" y1="202" x2="250" y2="386" stroke="var(--ld-brand, #d97757)" stroke-width="2.5" stroke-linecap="round" class="ld-flow" style="animation-delay:0.40s"/>
+<line x1="250" y1="386" x2="710" y2="386" stroke="var(--ld-line, #e7e5e4)" stroke-width="2.5"/>
+<line x1="250" y1="386" x2="710" y2="386" stroke="var(--ld-brand, #d97757)" stroke-width="2.5" stroke-linecap="round" class="ld-flow" style="animation-delay:0.80s"/>
+<g class="ld-card" style="animation-delay:0.00s">
+<rect x="80" y="134" width="340" height="136" rx="16" fill="var(--ld-surface, #f8f6f3)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1.3"/>
+<path d="M 96 134 H 404 Q 420 134 420 150 V 176 H 80 V 150 Q 80 134 96 134 Z" fill="var(--ld-brand-soft, #f5e6df)"/>
+<circle cx="102" cy="155" r="9" fill="var(--ld-brand, #d97757)" class="ld-step" style="animation-delay:0.00s"/>
+<text x="102" y="159" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#ffffff">1</text>
+<text x="120" y="160" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700" fill="var(--ld-ink, #1c1917)">B-tree structure</text>
+<rect x="98" y="190" width="38" height="18" rx="6" fill="var(--ld-bg, #ffffff)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1"/>
+<text x="117" y="203" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" fill="var(--ld-brand, #d97757)">PK</text>
+<text x="148" y="203" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="var(--ld-muted, #78716c)">id_1</text>
+<line x1="228" y1="199" x2="398" y2="199" stroke="var(--ld-line, #e7e5e4)" stroke-width="4" stroke-linecap="round"/>
+<rect x="98" y="220" width="38" height="18" rx="6" fill="var(--ld-bg, #ffffff)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1"/>
+<text x="117" y="233" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" fill="var(--ld-brand, #d97757)">KEY</text>
+<text x="148" y="233" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="var(--ld-muted, #78716c)">ref_id_1</text>
+<line x1="228" y1="229" x2="398" y2="229" stroke="var(--ld-line, #e7e5e4)" stroke-width="4" stroke-linecap="round"/>
+</g>
+<g class="ld-card" style="animation-delay:0.45s">
+<rect x="540" y="134" width="340" height="136" rx="16" fill="var(--ld-surface, #f8f6f3)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1.3"/>
+<path d="M 556 134 H 864 Q 880 134 880 150 V 176 H 540 V 150 Q 540 134 556 134 Z" fill="var(--ld-brand-soft, #f5e6df)"/>
+<circle cx="562" cy="155" r="9" fill="var(--ld-brand, #d97757)" class="ld-step" style="animation-delay:0.45s"/>
+<text x="562" y="159" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#ffffff">2</text>
+<text x="580" y="160" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700" fill="var(--ld-ink, #1c1917)">Selectivity</text>
+<rect x="558" y="190" width="38" height="18" rx="6" fill="var(--ld-bg, #ffffff)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1"/>
+<text x="577" y="203" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" fill="var(--ld-brand, #d97757)">PK</text>
+<text x="608" y="203" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="var(--ld-muted, #78716c)">id_2</text>
+<line x1="688" y1="199" x2="858" y2="199" stroke="var(--ld-line, #e7e5e4)" stroke-width="4" stroke-linecap="round"/>
+<rect x="558" y="220" width="38" height="18" rx="6" fill="var(--ld-bg, #ffffff)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1"/>
+<text x="577" y="233" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" fill="var(--ld-brand, #d97757)">KEY</text>
+<text x="608" y="233" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="var(--ld-muted, #78716c)">ref_id_2</text>
+<line x1="688" y1="229" x2="858" y2="229" stroke="var(--ld-line, #e7e5e4)" stroke-width="4" stroke-linecap="round"/>
+</g>
+<g class="ld-card" style="animation-delay:0.90s">
+<rect x="80" y="318" width="340" height="136" rx="16" fill="var(--ld-surface, #f8f6f3)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1.3"/>
+<path d="M 96 318 H 404 Q 420 318 420 334 V 360 H 80 V 334 Q 80 318 96 318 Z" fill="var(--ld-brand-soft, #f5e6df)"/>
+<circle cx="102" cy="339" r="9" fill="var(--ld-brand, #d97757)" class="ld-step" style="animation-delay:0.90s"/>
+<text x="102" y="343" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#ffffff">3</text>
+<text x="120" y="344" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700" fill="var(--ld-ink, #1c1917)">Composite order</text>
+<rect x="98" y="374" width="38" height="18" rx="6" fill="var(--ld-bg, #ffffff)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1"/>
+<text x="117" y="387" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" fill="var(--ld-brand, #d97757)">PK</text>
+<text x="148" y="387" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="var(--ld-muted, #78716c)">id_3</text>
+<line x1="228" y1="383" x2="398" y2="383" stroke="var(--ld-line, #e7e5e4)" stroke-width="4" stroke-linecap="round"/>
+<rect x="98" y="404" width="38" height="18" rx="6" fill="var(--ld-bg, #ffffff)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1"/>
+<text x="117" y="417" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" fill="var(--ld-brand, #d97757)">KEY</text>
+<text x="148" y="417" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="var(--ld-muted, #78716c)">ref_id_3</text>
+<line x1="228" y1="413" x2="398" y2="413" stroke="var(--ld-line, #e7e5e4)" stroke-width="4" stroke-linecap="round"/>
+</g>
+<g class="ld-card" style="animation-delay:1.35s">
+<rect x="540" y="318" width="340" height="136" rx="16" fill="var(--ld-surface, #f8f6f3)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1.3"/>
+<path d="M 556 318 H 864 Q 880 318 880 334 V 360 H 540 V 334 Q 540 318 556 318 Z" fill="var(--ld-brand-soft, #f5e6df)"/>
+<circle cx="562" cy="339" r="9" fill="var(--ld-brand, #d97757)" class="ld-step" style="animation-delay:1.35s"/>
+<text x="562" y="343" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#ffffff">4</text>
+<text x="580" y="344" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700" fill="var(--ld-ink, #1c1917)">EXPLAIN plan</text>
+<rect x="558" y="374" width="38" height="18" rx="6" fill="var(--ld-bg, #ffffff)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1"/>
+<text x="577" y="387" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" fill="var(--ld-brand, #d97757)">PK</text>
+<text x="608" y="387" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="var(--ld-muted, #78716c)">id_4</text>
+<line x1="688" y1="383" x2="858" y2="383" stroke="var(--ld-line, #e7e5e4)" stroke-width="4" stroke-linecap="round"/>
+<rect x="558" y="404" width="38" height="18" rx="6" fill="var(--ld-bg, #ffffff)" stroke="var(--ld-line, #e7e5e4)" stroke-width="1"/>
+<text x="577" y="417" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" fill="var(--ld-brand, #d97757)">KEY</text>
+<text x="608" y="417" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="var(--ld-muted, #78716c)">ref_id_4</text>
+<line x1="688" y1="413" x2="858" y2="413" stroke="var(--ld-line, #e7e5e4)" stroke-width="4" stroke-linecap="round"/>
+</g>
+<text x="48" y="492" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="var(--ld-muted, #78716c)">LSIv2 · relational data model</text>
 </svg>
