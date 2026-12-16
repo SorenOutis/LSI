@@ -616,7 +616,7 @@ watch(
     }
     :deep(.lesson-diagram-svg .ld-flow) {
         stroke-dasharray: 14 14;
-        animation: flow 2.4s linear infinite;
+        animation: flow 2.7s linear infinite;
     }
 }
 :deep(.lesson-diagram.is-paused .ld-step),

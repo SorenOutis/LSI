@@ -4950,7 +4950,8 @@ const feedbackContent = computed(() => {
                                     >
                                         Your essay is saved. Teacher-graded
                                         essays remain pending, while automatic
-                                        AI scores apply once grading finishes.
+                                        AI scores are applied as soon as grading
+                                        finishes.
                                     </p>
                                 </div>
 
