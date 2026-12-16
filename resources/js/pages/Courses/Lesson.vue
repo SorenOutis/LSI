@@ -19,6 +19,7 @@ import {
 } from 'lucide-vue-next';
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import LessonCourseSidebar from '@/components/lesson/LessonCourseSidebar.vue';
+import LessonHeroVisual from '@/components/lesson/LessonHeroVisual.vue';
 import LessonIntroModal from '@/components/lesson/LessonIntroModal.vue';
 import LessonOutline from '@/components/lesson/LessonOutline.vue';
 import LessonProse from '@/components/lesson/LessonProse.vue';
@@ -1317,13 +1318,17 @@ watch(showResult, (val) => {
                                             </div>
                                         </template>
                                         <template #right>
-                                            <div
-                                                class="flex h-full min-h-[8rem] items-center justify-center"
-                                            >
-                                                <BookOpen
-                                                    class="h-16 w-16 text-primary/40"
-                                                />
-                                            </div>
+                                            <LessonHeroVisual
+                                                :course-name="course.name"
+                                                :lesson-title="lesson.title"
+                                                :lesson-number="lessonNumber"
+                                                :total-lessons="
+                                                    totalLessonsInCourse
+                                                "
+                                                :completed="
+                                                    userProgress.completed
+                                                "
+                                            />
                                         </template>
                                     </PathHero>
 
