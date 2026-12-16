@@ -1247,7 +1247,7 @@ watch(showResult, (val) => {
                             </div>
 
                             <div
-                                class="xl:grid xl:grid-cols-[minmax(0,1fr)_13rem] xl:items-start xl:gap-8"
+                                class="w-full"
                                 data-testid="lesson-continuous-grid"
                             >
                                 <div class="min-w-0">
@@ -2104,23 +2104,6 @@ watch(showResult, (val) => {
                                             </button>
                                         </div>
                                     </div>
-                                </div>
-                                <div
-                                    class="hidden xl:block xl:self-stretch"
-                                    data-testid="lesson-outline-rail"
-                                >
-                                    <LessonOutline
-                                        v-if="
-                                            outline.length && topics.length > 1
-                                        "
-                                        :headings="outline"
-                                        :viewed-ids="viewedTopicIds"
-                                        :active-topic-id="activeTopicId"
-                                        :current-id="activeTopicId"
-                                        :read-percent="readPercent"
-                                        variant="rail"
-                                        @select="onOutlineSelect"
-                                    />
                                 </div>
                             </div>
 
