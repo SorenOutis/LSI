@@ -4871,210 +4871,177 @@ const feedbackContent = computed(() => {
                 <transition name="modal-fade">
                     <div
                         v-if="showSuccessModal"
-                        class="fixed inset-0 z-[100] flex items-center justify-center bg-background/90 p-4 backdrop-blur-2xl"
+                        data-test="exam-result-modal"
+                        class="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
                     >
                         <div
                             ref="successModalRef"
-                            class="surface-card relative w-full max-w-md p-8 md:p-10"
+                            class="relative w-full max-w-[420px] rounded-3xl border border-border bg-card p-6 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.35)] sm:p-7"
                         >
-                            <div
-                                class="flex flex-col items-center gap-6 text-center"
-                            >
+                            <div class="flex items-center gap-3.5">
                                 <div
-                                    class="flex h-16 w-16 items-center justify-center rounded-full bg-[#4D9375]/10"
+                                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                                    aria-hidden="true"
                                 >
-                                    <CheckCircle2
-                                        class="h-8 w-8 text-[#4D9375]"
-                                    />
+                                    <CheckCircle2 class="h-5 w-5" />
                                 </div>
-
-                                <div class="space-y-2">
-                                    <h3
-                                        class="text-2xl font-semibold tracking-tight text-foreground"
-                                    >
-                                        Part Complete!
-                                    </h3>
-
+                                <div class="min-w-0">
                                     <p
-                                        class="mx-auto max-w-sm text-sm text-muted-foreground"
+                                        class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
                                     >
-                                        Great work! Your answers have been saved
-                                        successfully.
+                                        {{
+                                            partsPendingCount > 0
+                                                ? 'Part saved'
+                                                : 'Exam complete'
+                                        }}
+                                    </p>
+                                    <h3
+                                        class="mt-0.5 text-lg leading-tight font-semibold tracking-tight text-foreground"
+                                    >
+                                        {{
+                                            partsPendingCount > 0
+                                                ? 'Part complete'
+                                                : 'All parts submitted'
+                                        }}
+                                    </h3>
+                                </div>
+                            </div>
+
+                            <p
+                                class="mt-3 text-sm leading-relaxed text-muted-foreground"
+                            >
+                                {{
+                                    partsPendingCount > 0
+                                        ? `Your answers are saved. ${partsPendingCount} part${partsPendingCount === 1 ? '' : 's'} remaining in this exam.`
+                                        : 'Your answers have been recorded.'
+                                }}
+                            </p>
+
+                            <!-- Progress / Score Info -->
+                            <div
+                                v-if="partsPendingCount > 0"
+                                class="mt-4 flex items-center justify-between rounded-2xl border border-border/70 bg-muted/35 px-4 py-3 text-sm"
+                            >
+                                <span class="text-muted-foreground">
+                                    Remaining
+                                </span>
+                                <span
+                                    class="font-semibold text-foreground tabular-nums"
+                                >
+                                    {{ partsPendingCount }} part{{
+                                        partsPendingCount === 1 ? '' : 's'
+                                    }}
+                                </span>
+                            </div>
+
+                            <!-- Final Score Reveal -->
+                            <div v-else class="mt-5">
+                                <div
+                                    v-if="isAwaitingTeacherReview"
+                                    class="rounded-2xl border border-amber-500/25 bg-amber-500/8 p-4 text-left"
+                                >
+                                    <p
+                                        class="text-sm font-semibold text-foreground"
+                                    >
+                                        Awaiting teacher review
+                                    </p>
+                                    <p
+                                        class="mt-1 text-xs leading-relaxed text-muted-foreground"
+                                    >
+                                        Your essay is saved. Teacher-graded
+                                        essays remain pending, while automatic
+                                        AI scores apply once grading finishes.
                                     </p>
                                 </div>
 
                                 <div
-                                    class="w-full rounded-xl border border-brand/15 bg-brand/[0.06] px-4 py-3"
+                                    v-else-if="isCalculatingScore"
+                                    class="flex items-center justify-center gap-3 rounded-2xl border border-border/70 bg-muted/35 py-6"
                                 >
-                                    <FoxCompanion
-                                        data-test="exam-result-fox"
-                                        mascot="activities"
-                                        :size="76"
-                                        :show-message="false"
-                                        label="Exam result fox"
-                                    >
-                                        <p
-                                            class="text-left text-sm leading-relaxed text-muted-foreground"
-                                        >
-                                            Nice work — your progress has been
-                                            recorded. Keep going at your own
-                                            pace.
-                                        </p>
-                                    </FoxCompanion>
+                                    <div
+                                        class="h-5 w-5 animate-spin rounded-full border-2 border-brand border-t-transparent"
+                                    ></div>
+                                    <p class="text-sm text-muted-foreground">
+                                        {{
+                                            currentPartHasEssay
+                                                ? 'Reviewing your essay…'
+                                                : 'Calculating your score…'
+                                        }}
+                                    </p>
                                 </div>
-
-                                <!-- Progress / Score Info -->
 
                                 <div
-                                    v-if="partsPendingCount > 0"
-                                    class="w-full space-y-3"
+                                    v-else
+                                    class="rounded-2xl border border-border/70 bg-muted/35 p-5 text-center"
                                 >
-                                    <div class="rounded-lg bg-muted/50 p-4">
-                                        <p
-                                            class="text-sm text-muted-foreground"
-                                        >
-                                            {{ partsPendingCount }} part{{
-                                                partsPendingCount === 1
-                                                    ? ''
-                                                    : 's'
-                                            }}
-                                            remaining
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <!-- Final Score Reveal -->
-
-                                <div v-else class="w-full space-y-4">
-                                    <div
-                                        v-if="isAwaitingTeacherReview"
-                                        class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 text-center"
+                                    <p
+                                        class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
                                     >
-                                        <p
-                                            class="font-semibold text-foreground"
+                                        Final score
+                                    </p>
+                                    <div
+                                        class="mt-1.5 flex items-baseline justify-center gap-1.5"
+                                    >
+                                        <span
+                                            class="text-4xl font-bold tracking-tight text-foreground tabular-nums sm:text-5xl"
+                                            >{{ displayedScore }}</span
                                         >
-                                            Awaiting teacher review
-                                        </p>
-                                        <p
-                                            class="mt-1 text-sm text-muted-foreground"
+                                        <span
+                                            class="text-lg font-medium text-muted-foreground/60 tabular-nums"
+                                            >/ {{ totalPossiblePoints }}</span
                                         >
-                                            Your essay is saved. Essays assigned
-                                            to the teacher remain pending, while
-                                            automatic AI scores are applied as
-                                            soon as grading finishes.
-                                        </p>
                                     </div>
 
                                     <div
-                                        v-else-if="isCalculatingScore"
-                                        class="flex flex-col items-center gap-4 py-4"
+                                        v-if="isExamPendingReview"
+                                        class="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400"
                                     >
-                                        <div
-                                            class="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent"
-                                        ></div>
-
-                                        <p
-                                            class="text-sm text-muted-foreground"
-                                        >
-                                            {{
-                                                currentPartHasEssay
-                                                    ? 'Reviewing your essay...'
-                                                    : 'Calculating your score...'
-                                            }}
-                                        </p>
+                                        <Clock class="h-3.5 w-3.5" />
+                                        <span>Awaiting review</span>
                                     </div>
-
-                                    <div v-else class="space-y-4">
-                                        <div class="rounded-lg bg-muted/50 p-6">
-                                            <div
-                                                class="flex items-baseline justify-center gap-2"
-                                            >
-                                                <span
-                                                    class="text-5xl font-bold tracking-tight text-primary tabular-nums"
-                                                    >{{ displayedScore }}</span
-                                                >
-
-                                                <span
-                                                    class="text-xl font-semibold text-muted-foreground/40"
-                                                    >/
-                                                    {{
-                                                        totalPossiblePoints
-                                                    }}</span
-                                                >
-                                            </div>
-                                        </div>
-
-                                        <div
-                                            v-if="isExamPendingReview"
-                                            class="flex items-center justify-center gap-2 rounded-lg border border-[#E0AF68]/30 bg-[#E0AF68]/5 px-4 py-2"
-                                        >
-                                            <Clock
-                                                class="h-4 w-4 text-[#E0AF68]"
-                                            />
-
-                                            <span
-                                                class="text-sm font-medium text-[#E0AF68]"
-                                                >Awaiting review</span
-                                            >
-                                        </div>
-
-                                        <div
-                                            v-else
-                                            class="flex items-center justify-center gap-2 rounded-lg border px-4 py-2"
-                                            :class="[
-                                                feedbackContent.border,
-
-                                                feedbackContent.bg,
-                                            ]"
-                                        >
-                                            <component
-                                                :is="feedbackContent.icon"
-                                                :class="[
-                                                    'h-4 w-4',
-                                                    feedbackContent.color,
-                                                ]"
-                                            />
-
-                                            <span
-                                                :class="[
-                                                    'text-sm font-medium',
-                                                    feedbackContent.color,
-                                                ]"
-                                                >{{
-                                                    feedbackContent.text
-                                                }}</span
-                                            >
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <button
-                                    @click="continueFromSuccess"
-                                    class="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground shadow-sm transition-all hover:bg-primary/90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    <span>{{
-                                        isCalculatingScore
-                                            ? currentPartHasEssay
-                                                ? 'Continue while reviewing'
-                                                : 'Calculating...'
-                                            : partsPendingCount > 0
-                                              ? 'Continue to Next Part'
-                                              : xpAward
-                                                ? 'View XP Earned'
-                                                : 'Back to Exams'
-                                    }}</span>
-
-                                    <ArrowRight
-                                        v-if="!isCalculatingScore"
-                                        class="h-4 w-4"
-                                    />
 
                                     <div
                                         v-else
-                                        class="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/20 border-t-primary-foreground"
-                                    ></div>
-                                </button>
+                                        class="mt-3 inline-flex items-center gap-1.5 text-xs font-medium"
+                                        :class="feedbackContent.color"
+                                    >
+                                        <component
+                                            :is="feedbackContent.icon"
+                                            class="h-3.5 w-3.5"
+                                        />
+                                        <span>{{ feedbackContent.text }}</span>
+                                    </div>
+                                </div>
                             </div>
+
+                            <button
+                                type="button"
+                                data-test="exam-result-continue"
+                                class="mt-6 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-brand px-5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 hover:opacity-95 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                                @click="continueFromSuccess"
+                            >
+                                <span>{{
+                                    isCalculatingScore
+                                        ? currentPartHasEssay
+                                            ? 'Continue while reviewing'
+                                            : 'Calculating…'
+                                        : partsPendingCount > 0
+                                          ? 'Continue to Next Part'
+                                          : xpAward
+                                            ? 'View XP Earned'
+                                            : 'Back to Exams'
+                                }}</span>
+
+                                <ArrowRight
+                                    v-if="!isCalculatingScore"
+                                    class="h-4 w-4"
+                                />
+
+                                <div
+                                    v-else
+                                    class="h-4 w-4 animate-spin rounded-full border-2 border-white/25 border-t-white"
+                                ></div>
+                            </button>
                         </div>
                     </div>
                 </transition>
@@ -5084,129 +5051,114 @@ const feedbackContent = computed(() => {
                 <transition name="modal-fade">
                     <div
                         v-if="showXpModal && xpAward"
-                        class="fixed inset-0 z-[100] flex items-center justify-center bg-background/90 p-4 backdrop-blur-2xl"
+                        data-test="exam-xp-modal"
+                        class="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
                     >
-                        <div class="surface-card w-full max-w-md p-8 md:p-10">
-                            <div
-                                class="flex flex-col items-center gap-6 text-center"
-                            >
+                        <div
+                            class="w-full max-w-[420px] rounded-3xl border border-border bg-card p-6 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.35)] sm:p-7"
+                        >
+                            <div class="flex items-center gap-3.5">
                                 <div
-                                    class="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10"
+                                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand/10 text-brand"
+                                    aria-hidden="true"
                                 >
-                                    <Zap class="h-8 w-8 text-primary" />
+                                    <Zap class="h-5 w-5" />
                                 </div>
-                                <div class="space-y-2">
-                                    <p class="dash-label">Progress reward</p>
+                                <div class="min-w-0">
+                                    <p
+                                        class="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                                    >
+                                        Progress reward
+                                    </p>
                                     <h3
-                                        class="text-2xl font-semibold tracking-tight text-foreground"
+                                        class="mt-0.5 text-lg leading-tight font-semibold tracking-tight text-foreground tabular-nums"
                                     >
                                         +{{ xpAward.total_xp }} XP earned
                                     </h3>
-                                    <p class="text-sm text-muted-foreground">
-                                        Your exam score remains separate from
-                                        these level-up rewards.
-                                    </p>
                                 </div>
-
-                                <div
-                                    class="w-full rounded-xl border border-brand/15 bg-brand/[0.06] px-4 py-3"
-                                >
-                                    <FoxCompanion
-                                        data-test="exam-xp-fox"
-                                        mascot="activities"
-                                        :size="76"
-                                        :show-message="false"
-                                        label="Exam XP fox"
-                                    >
-                                        <p
-                                            class="text-left text-sm leading-relaxed text-muted-foreground"
-                                        >
-                                            Every completed part helps you level
-                                            up.
-                                        </p>
-                                    </FoxCompanion>
-                                </div>
-
-                                <div
-                                    class="w-full divide-y divide-border/50 rounded-lg border border-border/60 bg-muted/20 text-left"
-                                >
-                                    <div
-                                        class="flex items-center justify-between px-4 py-3"
-                                    >
-                                        <span
-                                            class="text-sm text-muted-foreground"
-                                            >Completed all parts</span
-                                        >
-                                        <strong class="text-sm text-primary"
-                                            >+{{
-                                                xpAward.completion_xp
-                                            }}
-                                            XP</strong
-                                        >
-                                    </div>
-                                    <div
-                                        class="flex items-center justify-between px-4 py-3"
-                                    >
-                                        <span
-                                            class="text-sm text-muted-foreground"
-                                            >Submitted on time</span
-                                        >
-                                        <strong
-                                            class="text-sm"
-                                            :class="
-                                                xpAward.on_time_xp > 0
-                                                    ? 'text-primary'
-                                                    : 'text-muted-foreground'
-                                            "
-                                        >
-                                            +{{ xpAward.on_time_xp }} XP
-                                        </strong>
-                                    </div>
-                                    <div
-                                        class="flex items-center justify-between px-4 py-3"
-                                    >
-                                        <span
-                                            class="text-sm text-muted-foreground"
-                                        >
-                                            Accuracy bonus
-                                            <span
-                                                v-if="
-                                                    xpAward.accuracy_percentage !==
-                                                    null
-                                                "
-                                            >
-                                                ({{
-                                                    xpAward.accuracy_percentage
-                                                }}%)
-                                            </span>
-                                        </span>
-                                        <strong
-                                            v-if="!xpAward.accuracy_pending"
-                                            class="text-sm"
-                                            :class="
-                                                xpAward.accuracy_xp > 0
-                                                    ? 'text-primary'
-                                                    : 'text-muted-foreground'
-                                            "
-                                        >
-                                            +{{ xpAward.accuracy_xp }} XP
-                                        </strong>
-                                        <span
-                                            v-else
-                                            class="text-xs font-medium text-[#E0AF68]"
-                                            >Pending grading</span
-                                        >
-                                    </div>
-                                </div>
-
-                                <button
-                                    @click="closeXpModal"
-                                    class="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground shadow-sm transition-all hover:bg-primary/90 active:scale-[0.98]"
-                                >
-                                    Back to Exams
-                                    <ArrowRight class="h-4 w-4" />
-                                </button>
                             </div>
+
+                            <p
+                                class="mt-3 text-sm leading-relaxed text-muted-foreground"
+                            >
+                                Your exam score remains separate from these
+                                level-up rewards.
+                            </p>
+
+                            <div
+                                class="mt-5 divide-y divide-border/60 rounded-2xl border border-border/70 bg-muted/30 text-left"
+                            >
+                                <div
+                                    class="flex items-center justify-between px-4 py-3"
+                                >
+                                    <span class="text-sm text-muted-foreground"
+                                        >Completed all parts</span
+                                    >
+                                    <strong
+                                        class="text-sm font-semibold text-foreground tabular-nums"
+                                        >+{{ xpAward.completion_xp }} XP</strong
+                                    >
+                                </div>
+                                <div
+                                    class="flex items-center justify-between px-4 py-3"
+                                >
+                                    <span class="text-sm text-muted-foreground"
+                                        >Submitted on time</span
+                                    >
+                                    <strong
+                                        class="text-sm font-semibold tabular-nums"
+                                        :class="
+                                            xpAward.on_time_xp > 0
+                                                ? 'text-foreground'
+                                                : 'text-muted-foreground'
+                                        "
+                                    >
+                                        +{{ xpAward.on_time_xp }} XP
+                                    </strong>
+                                </div>
+                                <div
+                                    class="flex items-center justify-between px-4 py-3"
+                                >
+                                    <span class="text-sm text-muted-foreground">
+                                        Accuracy bonus
+                                        <span
+                                            v-if="
+                                                xpAward.accuracy_percentage !==
+                                                null
+                                            "
+                                            class="tabular-nums"
+                                        >
+                                            ({{ xpAward.accuracy_percentage }}%)
+                                        </span>
+                                    </span>
+                                    <strong
+                                        v-if="!xpAward.accuracy_pending"
+                                        class="text-sm font-semibold tabular-nums"
+                                        :class="
+                                            xpAward.accuracy_xp > 0
+                                                ? 'text-foreground'
+                                                : 'text-muted-foreground'
+                                        "
+                                    >
+                                        +{{ xpAward.accuracy_xp }} XP
+                                    </strong>
+                                    <span
+                                        v-else
+                                        class="text-xs font-medium text-amber-600 dark:text-amber-400"
+                                        >Pending grading</span
+                                    >
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                data-test="exam-xp-close"
+                                class="mt-6 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-brand px-5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 hover:opacity-95 active:scale-[0.98]"
+                                @click="closeXpModal"
+                            >
+                                Back to Exams
+                                <ArrowRight class="h-4 w-4" />
+                            </button>
                         </div>
                     </div>
                 </transition>
