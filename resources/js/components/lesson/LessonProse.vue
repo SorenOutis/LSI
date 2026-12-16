@@ -70,10 +70,13 @@ const inlineLessonDiagrams = async (): Promise<void> => {
     for (const img of images) {
         if (!img.isConnected) continue;
 
-        const src = (img.getAttribute('src') ?? '').split('?')[0];
+        const rawSrc = img.getAttribute('src') ?? '';
+        const src = rawSrc.split('?')[0];
 
         try {
-            const response = await fetch(src);
+            const response = await fetch(`${src}?${DIAGRAM_VERSION}&t=4`, {
+                cache: 'no-cache',
+            });
 
             if (!response.ok) continue;
 
