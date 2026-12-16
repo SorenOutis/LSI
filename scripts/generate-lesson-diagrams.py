@@ -144,21 +144,6 @@ def pick_archetype(title, subject, src):
     if any(
         k in hay
         for k in (
-            "sql",
-            "database",
-            "relational",
-            "schema",
-            "normaliz",
-            "join",
-            "index",
-            "query",
-            "transaction",
-        )
-    ):
-        return "schema"
-    if any(
-        k in hay
-        for k in (
             "http",
             "dns",
             "lifecycle",
@@ -178,6 +163,20 @@ def pick_archetype(title, subject, src):
     if any(
         k in hay
         for k in (
+            "sql",
+            "database",
+            "relational",
+            "schema",
+            "normaliz",
+            "join",
+            "query",
+            "transaction",
+        )
+    ):
+        return "schema"
+    if any(
+        k in hay
+        for k in (
             "layer",
             "osi",
             "tcp",
@@ -193,6 +192,9 @@ def pick_archetype(title, subject, src):
             "firewall",
             "defense",
             "memory",
+            "stack",
+            "queue",
+            "heap",
         )
     ):
         return "stack"
@@ -213,6 +215,8 @@ def pick_archetype(title, subject, src):
             "foundation",
             "support",
             "troubleshoot",
+            "tree",
+            "graph",
         )
     ):
         return "hub"
