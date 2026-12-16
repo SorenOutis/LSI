@@ -731,7 +731,7 @@ onBeforeUnmount(() => {
                             class="creator-thread flex flex-col items-start gap-[7px]"
                             :class="
                                 phase === 'tour'
-                                    ? 'max-h-[260px] overflow-y-auto pr-1 lg:max-h-[340px]'
+                                    ? 'creator-thread-tour max-h-[260px] overflow-y-auto pt-4 pr-1 lg:max-h-[340px]'
                                     : ''
                             "
                         >
@@ -1328,6 +1328,21 @@ onBeforeUnmount(() => {
 .creator-chat-overlay::-webkit-scrollbar,
 .creator-thread::-webkit-scrollbar {
     display: none;
+}
+
+.creator-thread-tour {
+    mask-image: linear-gradient(
+        to bottom,
+        transparent 0px,
+        black 28px,
+        black 100%
+    );
+    -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0px,
+        black 28px,
+        black 100%
+    );
 }
 
 .pill-chip {
