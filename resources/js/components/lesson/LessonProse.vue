@@ -519,6 +519,32 @@ watch(
 /* ── Animated diagram figures ─────────────────────────────────── */
 :deep(figure.lesson-diagram) {
     @apply relative;
+    --ld-bg: #ffffff;
+    --ld-surface: #f8f6f3;
+    --ld-ink: #1c1917;
+    --ld-muted: #78716c;
+    --ld-brand: var(--color-brand, #d97757);
+    --ld-brand-soft: color-mix(
+        in srgb,
+        var(--color-brand, #d97757) 14%,
+        transparent
+    );
+    --ld-line: #e7e5e4;
+    --ld-dot: rgba(120, 113, 108, 0.16);
+}
+:global(html.dark) :deep(figure.lesson-diagram) {
+    --ld-bg: #141312;
+    --ld-surface: #1d1b19;
+    --ld-ink: #f5f4f2;
+    --ld-muted: #a8a29e;
+    --ld-brand: var(--color-brand, #e08262);
+    --ld-brand-soft: color-mix(
+        in srgb,
+        var(--color-brand, #e08262) 16%,
+        transparent
+    );
+    --ld-line: #2e2a27;
+    --ld-dot: rgba(168, 162, 158, 0.14);
 }
 :deep(figure.lesson-diagram-panel) {
     @apply rounded-2xl border border-border/70 bg-card p-3 sm:p-4;
@@ -539,28 +565,67 @@ watch(
     0%,
     100% {
         opacity: 1;
+        transform: scale(1);
     }
-    50% {
-        opacity: 0.45;
+    45% {
+        opacity: 0.72;
+        transform: scale(1.1);
+    }
+}
+@keyframes lesson-diagram-ring {
+    0% {
+        opacity: 0.6;
+        transform: scale(0.95);
+    }
+    70%,
+    100% {
+        opacity: 0;
+        transform: scale(1.6);
+    }
+}
+@keyframes lesson-diagram-card {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    45% {
+        transform: translateY(-4px);
     }
 }
 /* Diagram pulse/flow use the shared study motion tokens in `app.css`:
-   `flow` (dashoffset) for .ld-flow, pulse below for .ld-step. */
+   `flow` (dashoffset) for .ld-flow, pulse/ring/card waves below. */
 @media (prefers-reduced-motion: no-preference) {
     :deep(.lesson-diagram-svg .ld-step) {
-        animation: lesson-diagram-pulse 2.7s ease-in-out infinite;
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: lesson-diagram-pulse 2.6s ease-in-out infinite;
+    }
+    :deep(.lesson-diagram-svg .ld-ring) {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: lesson-diagram-ring 2.6s cubic-bezier(0.22, 1, 0.36, 1)
+            infinite;
+    }
+    :deep(.lesson-diagram-svg .ld-card) {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: lesson-diagram-card 2.6s ease-in-out infinite;
     }
     :deep(.lesson-diagram-svg .ld-flow) {
-        stroke-dasharray: 100;
-        animation: flow 2.7s linear infinite;
+        stroke-dasharray: 14 14;
+        animation: flow 2.4s linear infinite;
     }
 }
 :deep(.lesson-diagram.is-paused .ld-step),
+:deep(.lesson-diagram.is-paused .ld-ring),
+:deep(.lesson-diagram.is-paused .ld-card),
 :deep(.lesson-diagram.is-paused .ld-flow) {
     animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {
     :deep(.lesson-diagram-svg .ld-step),
+    :deep(.lesson-diagram-svg .ld-ring),
+    :deep(.lesson-diagram-svg .ld-card),
     :deep(.lesson-diagram-svg .ld-flow) {
         animation: none;
     }
@@ -593,5 +658,22 @@ watch(
 }
 :deep(svg) {
     @apply h-auto max-w-full;
+}
+</style>
+
+<style>
+html.dark .lesson-prose figure.lesson-diagram {
+    --ld-bg: #141312;
+    --ld-surface: #1d1b19;
+    --ld-ink: #f5f4f2;
+    --ld-muted: #a8a29e;
+    --ld-brand: var(--color-brand, #e08262);
+    --ld-brand-soft: color-mix(
+        in srgb,
+        var(--color-brand, #e08262) 16%,
+        transparent
+    );
+    --ld-line: #2e2a27;
+    --ld-dot: rgba(168, 162, 158, 0.14);
 }
 </style>
