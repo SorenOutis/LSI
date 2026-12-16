@@ -142,7 +142,16 @@ const enhanceDiagramControls = (): void => {
             button.setAttribute('aria-pressed', String(paused));
         });
 
-        figure.appendChild(button);
+        const caption = figure.querySelector('figcaption');
+        const footer = document.createElement('div');
+        footer.className = 'lesson-diagram-footer';
+
+        if (caption) {
+            footer.appendChild(caption);
+        }
+
+        footer.appendChild(button);
+        figure.appendChild(footer);
     });
 };
 
@@ -512,13 +521,19 @@ watch(
     @apply relative;
 }
 :deep(figure.lesson-diagram-panel) {
-    @apply rounded-3xl border border-primary/20 bg-primary/[0.04] p-3 sm:p-4;
+    @apply rounded-2xl border border-border/70 bg-card p-3 sm:p-4;
 }
 :deep(figure.lesson-diagram-panel svg) {
-    @apply rounded-2xl;
+    @apply rounded-xl;
+}
+:deep(.lesson-diagram-footer) {
+    @apply mt-3 flex flex-wrap items-center justify-between gap-2.5 px-1;
+}
+:deep(.lesson-diagram-footer figcaption) {
+    @apply mt-0 min-w-0 flex-1 text-left text-xs leading-relaxed text-muted-foreground sm:text-sm;
 }
 :deep(.lesson-diagram-pause) {
-    @apply absolute right-4 bottom-4 inline-flex items-center gap-2 rounded-full bg-foreground px-3.5 py-1.5 text-xs font-semibold text-background shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground;
+    @apply ml-auto inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground;
 }
 @keyframes lesson-diagram-pulse {
     0%,
