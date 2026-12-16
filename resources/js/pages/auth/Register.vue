@@ -770,6 +770,12 @@ onMounted(() => {
                         <InputError
                             :message="liveErrors.terms || errors.terms"
                         />
+                        <p
+                            class="text-xs leading-relaxed text-muted-foreground"
+                        >
+                            We collect your name, email address, and password to
+                            create and secure your account.
+                        </p>
                     </div>
                 </div>
             </section>
