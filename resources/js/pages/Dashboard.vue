@@ -643,7 +643,7 @@ const onStudySetupFinished = (payload: { dailyMinutes: number }): void => {
     showCreatorWelcomeChat.value = true;
 };
 
-const onCreatorWelcomeFinish = (): void => {
+const onCreatorWelcomeFinish = (payload?: { destination?: string }): void => {
     showCreatorWelcomeChat.value = false;
     const scope = page.props.auth.user?.public_id ?? '';
     setTourStatus('creator-welcome', 'done', scope);
@@ -652,6 +652,11 @@ const onCreatorWelcomeFinish = (): void => {
     markFoxWelcomeSeen();
     markDailyReminderSeen();
     dailyReminderResolved.value = true;
+
+    const destination = payload?.destination;
+    if (destination && destination !== '/dashboard') {
+        router.visit(destination);
+    }
 };
 
 // The tour waits for boot + the section flow + the v2 welcome showcase, and
