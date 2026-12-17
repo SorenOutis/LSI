@@ -54,7 +54,7 @@ describe('CreatorWelcomeChat', () => {
         ).toBe(true);
     });
 
-    it('runs the 4-step split-screen tour and redirects to the chosen destination', async () => {
+    it('runs the 5-step split-screen tour and redirects to the chosen destination', async () => {
         const wrapper = mount(CreatorWelcomeChat, {
             props: {
                 open: true,
@@ -83,28 +83,35 @@ describe('CreatorWelcomeChat', () => {
         await wrapper.vm.$nextTick();
         expect(wrapper.text()).toContain('first up is');
         expect(wrapper.text()).toContain('Study');
-        expect(wrapper.text()).toContain('1 of 4');
+        expect(wrapper.text()).toContain('1 of 5');
 
         // Step 2: Activity Hub
         await wrapper.get('[data-testid="creator-tour-next"]').trigger('click');
         vi.advanceTimersByTime(700);
         await wrapper.vm.$nextTick();
         expect(wrapper.text()).toContain('Activity Hub');
-        expect(wrapper.text()).toContain('2 of 4');
+        expect(wrapper.text()).toContain('2 of 5');
 
         // Step 3: Calendar
         await wrapper.get('[data-testid="creator-tour-next"]').trigger('click');
         vi.advanceTimersByTime(700);
         await wrapper.vm.$nextTick();
         expect(wrapper.text()).toContain('Calendar');
-        expect(wrapper.text()).toContain('3 of 4');
+        expect(wrapper.text()).toContain('3 of 5');
 
-        // Step 4: Library & Grades
+        // Step 4: Library Hub
         await wrapper.get('[data-testid="creator-tour-next"]').trigger('click');
         vi.advanceTimersByTime(700);
         await wrapper.vm.$nextTick();
-        expect(wrapper.text()).toContain('Library & Grades');
-        expect(wrapper.text()).toContain('4 of 4');
+        expect(wrapper.text()).toContain('Library Hub');
+        expect(wrapper.text()).toContain('4 of 5');
+
+        // Step 5: Grades
+        await wrapper.get('[data-testid="creator-tour-next"]').trigger('click');
+        vi.advanceTimersByTime(700);
+        await wrapper.vm.$nextTick();
+        expect(wrapper.text()).toContain('Grades');
+        expect(wrapper.text()).toContain('5 of 5');
         expect(
             wrapper.get('[data-testid="creator-tour-next"]').text(),
         ).toContain('Done');

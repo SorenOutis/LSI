@@ -104,14 +104,24 @@ const TOUR_STEPS: readonly TourStepConfig[] = [
             '. every exam date and assignment deadline sits on one clear timeline.',
     },
     {
-        id: 'library-grades',
-        label: 'Library & Grades',
+        id: 'library',
+        label: 'Library Hub',
+        messageLead: 'next up is',
+        chipLabel: 'Library Hub',
+        chipTone:
+            'bg-violet-500/12 text-violet-700 ring-violet-500/20 dark:bg-violet-400/15 dark:text-violet-300 dark:ring-violet-400/25',
+        messageTail:
+            '. open free PDF modules, handouts, and study guides shared with your section.',
+    },
+    {
+        id: 'grades',
+        label: 'Grades',
         messageLead: 'lastly,',
-        chipLabel: 'Library & Grades',
+        chipLabel: 'Grades',
         chipTone:
             'bg-emerald-500/12 text-emerald-700 ring-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/25',
         messageTail:
-            '. grab class notes anytime in Library, and check every score in Grades.',
+            '. track your scores by subject and quarter, or export a clean PDF report anytime.',
     },
 ] as const;
 

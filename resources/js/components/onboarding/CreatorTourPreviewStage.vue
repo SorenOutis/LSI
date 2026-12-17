@@ -5,6 +5,7 @@ import {
     CalendarDays,
     CheckCircle2,
     Clock,
+    Download,
     FileText,
     GraduationCap,
     Layers,
@@ -12,11 +13,17 @@ import {
     Library,
     MessageSquareText,
     Play,
+    Printer,
     Sparkles,
 } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
-export type TourStepId = 'study' | 'activities' | 'calendar' | 'library-grades';
+export type TourStepId =
+    | 'study'
+    | 'activities'
+    | 'calendar'
+    | 'library'
+    | 'grades';
 
 const props = defineProps<{
     activeStep: TourStepId;
@@ -26,7 +33,6 @@ interface StepMeta {
     url: string;
     pathHint: string;
     sidebarIndex: number;
-    secondarySidebarIndex?: number;
     zoomOrigin: string;
     zoomScale: number;
     zoomX: number;
@@ -65,16 +71,25 @@ const STEP_META: Record<TourStepId, StepMeta> = {
         zoomY: 4,
         pointerTop: 94,
     },
-    'library-grades': {
-        url: 'luav6.test/library & /grades',
-        pathHint: 'Sidebar · Library & Grades',
+    library: {
+        url: 'luav6.test/library',
+        pathHint: 'Sidebar · Library Hub',
         sidebarIndex: 3,
-        secondarySidebarIndex: 5,
         zoomOrigin: '56% 24%',
-        zoomScale: 1.07,
+        zoomScale: 1.08,
         zoomX: -10,
         zoomY: 4,
         pointerTop: 126,
+    },
+    grades: {
+        url: 'luav6.test/grades',
+        pathHint: 'Sidebar · Grades',
+        sidebarIndex: 5,
+        zoomOrigin: '56% 24%',
+        zoomScale: 1.08,
+        zoomX: -10,
+        zoomY: 4,
+        pointerTop: 190,
     },
 };
 
@@ -157,8 +172,7 @@ const cameraStyle = computed(() => {
 });
 
 const isSidebarActive = (index: number): boolean =>
-    index === meta.value.sidebarIndex ||
-    index === meta.value.secondarySidebarIndex;
+    index === meta.value.sidebarIndex;
 </script>
 
 <template>
@@ -628,10 +642,10 @@ const isSidebarActive = (index: number): boolean =>
                             </div>
                         </div>
 
-                        <!-- 4. LIBRARY & GRADES PREVIEW -->
+                        <!-- 4. LIBRARY HUB PREVIEW -->
                         <div
-                            v-else
-                            key="library-grades"
+                            v-else-if="activeStep === 'library'"
+                            key="library"
                             class="flex h-full flex-col gap-3"
                         >
                             <div class="flex items-center justify-between">
@@ -639,98 +653,251 @@ const isSidebarActive = (index: number): boolean =>
                                     <p
                                         class="text-[10px] font-semibold tracking-[0.08em] text-zinc-400 uppercase dark:text-zinc-500"
                                     >
-                                        Library & Grades
+                                        Library Hub
                                     </p>
                                     <h3
                                         class="text-[15px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
                                     >
-                                        Materials & Progress
+                                        Learning materials
                                     </h3>
                                 </div>
-                            </div>
-
-                            <!-- Library Materials Card -->
-                            <div
-                                class="rounded-2xl border border-black/[0.06] bg-white p-3.5 dark:border-white/[0.08] dark:bg-zinc-900/90"
-                            >
-                                <div class="flex items-center justify-between">
+                                <div
+                                    class="flex items-center gap-1 rounded-full bg-zinc-200/70 p-0.5 text-[10px] font-medium dark:bg-zinc-800"
+                                >
                                     <span
-                                        class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300"
+                                        class="rounded-full bg-white px-2.5 py-0.5 text-zinc-900 shadow-xs dark:bg-zinc-700 dark:text-zinc-100"
                                     >
-                                        <Library class="h-3.5 w-3.5" />
-                                        Library Hub
+                                        All
                                     </span>
                                     <span
-                                        class="text-[10px] text-zinc-400 dark:text-zinc-500"
+                                        class="px-2 py-0.5 text-zinc-500 dark:text-zinc-400"
                                     >
-                                        PDF · Slides · Notes
+                                        Modules
                                     </span>
-                                </div>
-                                <div class="mt-2.5 grid grid-cols-2 gap-2">
-                                    <div
-                                        class="rounded-lg bg-zinc-50 px-2.5 py-2 dark:bg-zinc-800/75"
+                                    <span
+                                        class="px-2 py-0.5 text-zinc-500 dark:text-zinc-400"
                                     >
-                                        <p
-                                            class="truncate text-[11.5px] font-medium text-zinc-900 dark:text-zinc-100"
-                                        >
-                                            Week 4 Study Guide
-                                        </p>
-                                        <p
-                                            class="text-[10px] text-zinc-400 dark:text-zinc-500"
-                                        >
-                                            PDF · 2.4 MB
-                                        </p>
-                                    </div>
-                                    <div
-                                        class="rounded-lg bg-zinc-50 px-2.5 py-2 dark:bg-zinc-800/75"
-                                    >
-                                        <p
-                                            class="truncate text-[11.5px] font-medium text-zinc-900 dark:text-zinc-100"
-                                        >
-                                            SQL Cheat Sheet
-                                        </p>
-                                        <p
-                                            class="text-[10px] text-zinc-400 dark:text-zinc-500"
-                                        >
-                                            Reference · Quick view
-                                        </p>
-                                    </div>
+                                        Handouts
+                                    </span>
                                 </div>
                             </div>
 
-                            <!-- Grades Summary Card -->
+                            <!-- Featured PDF Material Card -->
                             <div
-                                class="rounded-2xl border bg-white p-3.5 shadow-sm transition-all duration-500 dark:bg-zinc-900/90"
+                                class="rounded-2xl border bg-white p-4 shadow-sm transition-all duration-500 dark:bg-zinc-900/90"
                                 :class="
                                     isZoomed
                                         ? 'border-[#d97757]/55 ring-2 ring-[#d97757]/20'
                                         : 'border-black/[0.06] dark:border-white/[0.08]'
                                 "
                             >
-                                <div class="flex items-center justify-between">
-                                    <div>
-                                        <span
-                                            class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400"
+                                <div
+                                    class="flex items-start justify-between gap-3"
+                                >
+                                    <div class="flex items-start gap-2.5">
+                                        <div
+                                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/12 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300"
                                         >
-                                            <Award class="h-3.5 w-3.5" />
-                                            Grades overview
-                                        </span>
-                                        <p
-                                            class="mt-1 text-[18px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
-                                        >
-                                            94.5%
+                                            <FileText class="h-4 w-4" />
+                                        </div>
+                                        <div>
                                             <span
-                                                class="text-[11px] font-normal text-zinc-500 dark:text-zinc-400"
+                                                class="inline-block rounded-md bg-zinc-100 px-1.5 py-0.5 text-[9.5px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
                                             >
-                                                average across 6 items
+                                                Module · PDF
                                             </span>
-                                        </p>
+                                            <p
+                                                class="mt-1 text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100"
+                                            >
+                                                Week 4 · Database Design Guide
+                                            </p>
+                                            <p
+                                                class="text-[11px] text-zinc-500 dark:text-zinc-400"
+                                            >
+                                                2.4 MB · Shared with your
+                                                section
+                                            </p>
+                                        </div>
                                     </div>
                                     <span
-                                        class="rounded-full bg-emerald-500/12 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300"
+                                        class="inline-flex shrink-0 items-center gap-1 rounded-full bg-zinc-900 px-2.5 py-1 text-[10.5px] font-medium text-white dark:bg-zinc-100 dark:text-zinc-950"
                                     >
-                                        On track
+                                        <Download class="h-3 w-3" />
+                                        Open PDF
                                     </span>
+                                </div>
+                            </div>
+
+                            <!-- Secondary Material Rows -->
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <div
+                                    class="rounded-xl border border-black/[0.06] bg-white/90 p-3 dark:border-white/[0.07] dark:bg-zinc-900/75"
+                                >
+                                    <p
+                                        class="truncate text-[12px] font-semibold text-zinc-900 dark:text-zinc-100"
+                                    >
+                                        SQL Queries Cheat Sheet
+                                    </p>
+                                    <p
+                                        class="mt-0.5 text-[10.5px] text-zinc-500 dark:text-zinc-400"
+                                    >
+                                        Handout · 840 KB
+                                    </p>
+                                </div>
+                                <div
+                                    class="rounded-xl border border-black/[0.06] bg-white/90 p-3 dark:border-white/[0.07] dark:bg-zinc-900/75"
+                                >
+                                    <p
+                                        class="truncate text-[12px] font-semibold text-zinc-900 dark:text-zinc-100"
+                                    >
+                                        Midterm Reviewer Deck
+                                    </p>
+                                    <p
+                                        class="mt-0.5 text-[10.5px] text-zinc-500 dark:text-zinc-400"
+                                    >
+                                        Study Guide · 1.6 MB
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 5. GRADES PREVIEW -->
+                        <div
+                            v-else
+                            key="grades"
+                            class="flex h-full flex-col gap-3"
+                        >
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <p
+                                        class="text-[10px] font-semibold tracking-[0.08em] text-zinc-400 uppercase dark:text-zinc-500"
+                                    >
+                                        Grades
+                                    </p>
+                                    <h3
+                                        class="text-[15px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
+                                    >
+                                        Academic standing
+                                    </h3>
+                                </div>
+                                <span
+                                    class="inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-white px-2.5 py-1 text-[10.5px] font-medium text-zinc-700 dark:border-white/[0.1] dark:bg-zinc-900 dark:text-zinc-300"
+                                >
+                                    <Printer class="h-3 w-3" />
+                                    Export PDF
+                                </span>
+                            </div>
+
+                            <!-- Overall Average Strip -->
+                            <div class="grid grid-cols-3 gap-2">
+                                <div
+                                    class="rounded-xl border border-black/[0.06] bg-white p-2.5 dark:border-white/[0.08] dark:bg-zinc-900/90"
+                                >
+                                    <p
+                                        class="text-[10px] text-zinc-500 dark:text-zinc-400"
+                                    >
+                                        Overall average
+                                    </p>
+                                    <p
+                                        class="mt-0.5 text-[16px] font-semibold text-zinc-900 dark:text-zinc-100"
+                                    >
+                                        94.5%
+                                    </p>
+                                </div>
+                                <div
+                                    class="rounded-xl border border-black/[0.06] bg-white p-2.5 dark:border-white/[0.08] dark:bg-zinc-900/90"
+                                >
+                                    <p
+                                        class="text-[10px] text-zinc-500 dark:text-zinc-400"
+                                    >
+                                        Subjects
+                                    </p>
+                                    <p
+                                        class="mt-0.5 text-[16px] font-semibold text-zinc-900 dark:text-zinc-100"
+                                    >
+                                        4
+                                    </p>
+                                </div>
+                                <div
+                                    class="rounded-xl border border-black/[0.06] bg-white p-2.5 dark:border-white/[0.08] dark:bg-zinc-900/90"
+                                >
+                                    <p
+                                        class="text-[10px] text-zinc-500 dark:text-zinc-400"
+                                    >
+                                        Status
+                                    </p>
+                                    <p
+                                        class="mt-0.5 text-[13px] font-semibold text-emerald-600 dark:text-emerald-400"
+                                    >
+                                        Passed
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- Per-Quarter Subject Grade Table -->
+                            <div
+                                class="rounded-2xl border bg-white p-3 shadow-sm transition-all duration-500 dark:bg-zinc-900/90"
+                                :class="
+                                    isZoomed
+                                        ? 'border-[#d97757]/55 ring-2 ring-[#d97757]/20'
+                                        : 'border-black/[0.06] dark:border-white/[0.08]'
+                                "
+                            >
+                                <div
+                                    class="grid grid-cols-12 border-b border-black/[0.05] pb-1.5 text-[10px] font-semibold text-zinc-400 dark:border-white/[0.06] dark:text-zinc-500"
+                                >
+                                    <span class="col-span-6">Subject</span>
+                                    <span class="col-span-2 text-right"
+                                        >Q1</span
+                                    >
+                                    <span class="col-span-2 text-right"
+                                        >Q2</span
+                                    >
+                                    <span class="col-span-2 text-right"
+                                        >Final</span
+                                    >
+                                </div>
+                                <div
+                                    class="mt-2 space-y-2 text-[11.5px] font-medium"
+                                >
+                                    <div
+                                        class="grid grid-cols-12 items-center text-zinc-800 dark:text-zinc-200"
+                                    >
+                                        <span class="col-span-6 truncate"
+                                            >Web Development</span
+                                        >
+                                        <span
+                                            class="col-span-2 text-right text-zinc-500 dark:text-zinc-400"
+                                            >95</span
+                                        >
+                                        <span
+                                            class="col-span-2 text-right text-zinc-500 dark:text-zinc-400"
+                                            >97</span
+                                        >
+                                        <span
+                                            class="col-span-2 text-right font-semibold text-emerald-600 dark:text-emerald-400"
+                                            >96</span
+                                        >
+                                    </div>
+                                    <div
+                                        class="grid grid-cols-12 items-center text-zinc-800 dark:text-zinc-200"
+                                    >
+                                        <span class="col-span-6 truncate"
+                                            >Database Systems</span
+                                        >
+                                        <span
+                                            class="col-span-2 text-right text-zinc-500 dark:text-zinc-400"
+                                            >92</span
+                                        >
+                                        <span
+                                            class="col-span-2 text-right text-zinc-500 dark:text-zinc-400"
+                                            >94</span
+                                        >
+                                        <span
+                                            class="col-span-2 text-right font-semibold text-emerald-600 dark:text-emerald-400"
+                                            >93</span
+                                        >
+                                    </div>
                                 </div>
                             </div>
                         </div>
