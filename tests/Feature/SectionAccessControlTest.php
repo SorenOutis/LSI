@@ -1,9 +1,15 @@
 <?php
 
+use App\Models\Course;
+use App\Models\CourseModule;
+use App\Models\Lesson;
 use App\Models\Season;
 use App\Models\Section;
+use App\Models\StudyDeck;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Support\StudyPreferences;
+use App\Support\WorkspaceContext;
 
 it('restricts class-only routes to students with an enrolled section while allowing dashboard and study', function () {
     $student = User::factory()->create();
@@ -100,4 +106,66 @@ it('shows a server-side masked community leaderboard on dashboard for sectionles
         ->and($viewerRow['name'])->toBe('Mina Lopez')
         ->and($viewerRow['isCurrentUser'])->toBeTrue()
         ->and($viewerRow['masked'])->toBeFalse();
+});
+
+it('assigns the default active workspace on registration so self-study students see open subjects and courses', function () {
+    $workspace = Workspace::query()->whereNull('archived_at')->orderBy('id')->first()
+        ?? Workspace::query()->create([
+            'name' => 'Default Workspace',
+            'slug' => 'default-workspace',
+        ]);
+
+    $course = app(WorkspaceContext::class)->run($workspace, function () use ($workspace): Course {
+        $course = Course::query()->forceCreate([
+            'workspace_id' => $workspace->id,
+            'name' => 'Python Automation',
+            'is_published' => true,
+        ]);
+        $module = CourseModule::query()->forceCreate([
+            'course_id' => $course->id,
+            'title' => 'Foundations',
+            'sort_order' => 1,
+        ]);
+        $lesson = Lesson::query()->forceCreate([
+            'course_module_id' => $module->id,
+            'title' => 'Variables',
+            'sort_order' => 1,
+            'is_published' => true,
+        ]);
+        StudyDeck::query()->forceCreate([
+            'workspace_id' => $workspace->id,
+            'title' => 'Python Basics',
+            'slug' => 'python-basics-open',
+            'subject' => 'Python',
+            'status' => 'published',
+            'source_lesson_id' => $lesson->id,
+        ]);
+
+        return $course;
+    });
+
+    $this->post('/register', [
+        'first_name' => 'Self',
+        'last_name' => 'Learner',
+        'email' => 'self_learner@example.com',
+        'password' => 'Password123!',
+        'password_confirmation' => 'Password123!',
+        'terms' => true,
+    ])->assertRedirect();
+
+    $user = User::query()->where('email', 'self_learner@example.com')->firstOrFail();
+    expect($user->current_workspace_id)->toBe($workspace->id);
+
+    $this->actingAs($user)
+        ->get('/dashboard')
+        ->assertSuccessful()
+        ->assertInertia(fn ($page) => $page
+            ->where('studySetup.subjects', ['Python']));
+
+    $this->actingAs($user)
+        ->get('/study')
+        ->assertSuccessful()
+        ->assertInertia(fn ($page) => $page
+            ->where('courses.0.id', $course->id)
+            ->where('courses.0.name', 'Python Automation'));
 });

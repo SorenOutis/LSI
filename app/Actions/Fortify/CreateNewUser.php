@@ -6,6 +6,7 @@ use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
 use App\Models\Setting;
 use App\Models\User;
+use App\Models\Workspace;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
@@ -35,12 +36,23 @@ class CreateNewUser implements CreatesNewUsers
             'terms.accepted' => 'You must accept the Terms and Conditions and the Privacy Policy to create an account.',
         ])->validate();
 
-        return User::create([
+        $defaultWorkspaceId = Workspace::query()
+            ->whereNull('archived_at')
+            ->orderBy('id')
+            ->value('id');
+
+        $user = User::create([
             'first_name' => $input['first_name'],
             'middle_name' => $input['middle_name'] ?? null,
             'last_name' => $input['last_name'],
             'email' => $input['email'],
             'password' => $input['password'],
         ]);
+
+        if ($defaultWorkspaceId) {
+            $user->forceFill(['current_workspace_id' => (int) $defaultWorkspaceId])->save();
+        }
+
+        return $user;
     }
 }
