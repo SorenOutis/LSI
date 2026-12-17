@@ -591,6 +591,9 @@ const studySetupFinishedInSession = ref(false);
 const creatorChatDailyMinutes = ref<number>(
     props.studySetup?.prefs?.daily_minutes ?? 10,
 );
+const creatorChatSubjects = ref<string[]>(
+    props.studySetup?.prefs?.subjects ?? [],
+);
 const studySetupNeeded = computed(
     () =>
         Boolean(props.studySetup?.needed) && !studySetupFinishedInSession.value,
@@ -662,10 +665,15 @@ const onSectionModalClose = (): void => {
     sectionFlowResolved.value = true;
 };
 
-const onStudySetupFinished = (payload: { dailyMinutes: number }): void => {
+const onStudySetupFinished = (payload: {
+    dailyMinutes: number;
+    subjects?: string[];
+}): void => {
     studySetupFinishedInSession.value = true;
     showStudySetupModal.value = false;
     creatorChatDailyMinutes.value = payload.dailyMinutes;
+    creatorChatSubjects.value =
+        payload.subjects ?? props.studySetup?.prefs?.subjects ?? [];
     showCreatorWelcomeChat.value = true;
 };
 
@@ -1618,6 +1626,7 @@ const handleLogout = () => {
             :open="showCreatorWelcomeChat"
             :user-name="userName"
             :daily-minutes="creatorChatDailyMinutes"
+            :selected-subjects="creatorChatSubjects"
             :has-section="Boolean(props.sectionName)"
             :section-name="props.sectionName ?? null"
             :start-at-tour="creatorChatStartAtTour"
