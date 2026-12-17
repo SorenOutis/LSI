@@ -29,7 +29,9 @@ class StudySetupController extends Controller
         $validated = $request->validate([
             'goals' => ['required', 'array', 'min:1'],
             'goals.*' => ['string', Rule::in(StudyPreferences::GOALS)],
-            'subjects' => [$hasSubjects ? 'required' : 'sometimes', 'array', 'min:1', 'max:12'],
+            'subjects' => $hasSubjects
+                ? ['required', 'array', 'min:1', 'max:12']
+                : ['sometimes', 'nullable', 'array', 'max:12'],
             'subjects.*' => ['string', 'max:80'],
             'level' => ['nullable', 'string', Rule::in(StudyPreferences::LEVELS)],
             'daily_minutes' => ['nullable', 'integer', Rule::in(StudyPreferences::DAILY_MINUTES)],

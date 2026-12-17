@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import axios from 'axios';
 import {
     ArrowLeft,
     ArrowRight,
@@ -9,9 +10,12 @@ import {
     Clock,
     FileCheck2,
     GraduationCap,
+    Hash,
     Layers,
     LayoutGrid,
     Library,
+    Loader2,
+    Send,
     TrendingUp,
     Volume2,
     VolumeX,
@@ -36,11 +40,18 @@ export interface CreatorWelcomeFinishPayload {
     destination?: string;
 }
 
+export interface JoinedSectionPayload {
+    id: number;
+    name: string;
+    already_joined: boolean;
+}
+
 const props = withDefaults(
     defineProps<{
         open: boolean;
         userName?: string;
         dailyMinutes?: number | null;
+        hasSection?: boolean;
         creatorName?: string;
         creatorRole?: string;
         creatorAvatarUrl?: string | null;
@@ -48,6 +59,7 @@ const props = withDefaults(
     {
         userName: '',
         dailyMinutes: 10,
+        hasSection: true,
         creatorName: 'Soren',
         creatorRole: 'Creator',
         creatorAvatarUrl: null,
@@ -56,12 +68,14 @@ const props = withDefaults(
 
 const emit = defineEmits<{
     finish: [payload?: CreatorWelcomeFinishPayload];
+    'section-joined': [section: JoinedSectionPayload];
 }>();
 
 const BUBBLE_SURFACE_CLASS =
     'bg-white text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.045)] dark:bg-zinc-900/95 dark:text-zinc-100 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.08)]';
 
 type Phase = 'intro' | 'tour' | 'choose';
+type SectionStage = 'none' | 'ask' | 'input' | 'joined' | 'self-study';
 
 interface TourStepConfig {
     id: TourStepId;
@@ -72,7 +86,7 @@ interface TourStepConfig {
     messageTail: string;
 }
 
-const TOUR_STEPS: readonly TourStepConfig[] = [
+const FULL_TOUR_STEPS: readonly TourStepConfig[] = [
     {
         id: 'study',
         label: 'Study',
@@ -125,6 +139,29 @@ const TOUR_STEPS: readonly TourStepConfig[] = [
     },
 ] as const;
 
+const SELF_STUDY_TOUR_STEPS: readonly TourStepConfig[] = [
+    {
+        id: 'dashboard',
+        label: 'Dashboard',
+        messageLead: 'first up is your',
+        chipLabel: 'Dashboard',
+        chipTone:
+            'bg-sky-500/12 text-sky-700 ring-sky-500/20 dark:bg-sky-400/15 dark:text-sky-300 dark:ring-sky-400/25',
+        messageTail:
+            '. check your daily streak, resume lessons, or join a class section anytime from here.',
+    },
+    {
+        id: 'study',
+        label: 'Study',
+        messageLead: 'next is',
+        chipLabel: 'Study',
+        chipTone:
+            'bg-amber-500/14 text-amber-800 ring-amber-500/25 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/25',
+        messageTail:
+            '. open it from the sidebar for guided lessons, daily recall, and your verified certificate.',
+    },
+] as const;
+
 interface DestinationOption {
     id: string;
     label: string;
@@ -132,7 +169,7 @@ interface DestinationOption {
     icon: typeof Layers;
 }
 
-const DESTINATION_OPTIONS: readonly DestinationOption[] = [
+const ALL_DESTINATION_OPTIONS: readonly DestinationOption[] = [
     { id: 'study', label: 'Start studying', href: '/study', icon: Layers },
     {
         id: 'activities',
@@ -156,9 +193,20 @@ const DESTINATION_OPTIONS: readonly DestinationOption[] = [
     },
 ] as const;
 
+const SELF_STUDY_DESTINATION_OPTIONS: readonly DestinationOption[] = [
+    { id: 'study', label: 'Start studying', href: '/study', icon: Layers },
+    {
+        id: 'dashboard',
+        label: 'Dashboard',
+        href: '/dashboard',
+        icon: LayoutGrid,
+    },
+] as const;
+
 const INTRO_BUBBLES = 5;
 const INTRO_TYPING_DURATIONS = [1050, 950, 1550, 2000, 2100] as const;
 const PAUSE_BETWEEN_BUBBLES_MS = 480;
+const SECTION_PROMPT_TYPING_MS = 650;
 const TOUR_TYPING_MS = 620;
 const CHOOSE_TYPING_DURATIONS = [850, 750] as const;
 
@@ -192,6 +240,15 @@ const creatorInitials = computed(() => {
 
 const phase = ref<Phase>('intro');
 const visibleCount = ref(0);
+const resolvedHasSection = ref(props.hasSection);
+const sectionStage = ref<SectionStage>('none');
+const sectionCodeInput = ref('');
+const submittedSectionCode = ref('');
+const joinedSectionName = ref('');
+const sectionError = ref('');
+const isVerifyingSection = ref(false);
+const sectionInputRef = ref<HTMLInputElement | null>(null);
+
 const tourStepIndex = ref(0);
 const tourMessageVisible = ref(false);
 const chooseVisibleCount = ref(0);
@@ -202,14 +259,34 @@ const canInteract = ref(false);
 const soundEnabled = ref(true);
 const threadScrollRef = ref<HTMLElement | null>(null);
 
+const activeTourSteps = computed<readonly TourStepConfig[]>(() =>
+    resolvedHasSection.value ? FULL_TOUR_STEPS : SELF_STUDY_TOUR_STEPS,
+);
+
+const activeDestinationOptions = computed<readonly DestinationOption[]>(() =>
+    resolvedHasSection.value
+        ? ALL_DESTINATION_OPTIONS
+        : SELF_STUDY_DESTINATION_OPTIONS,
+);
+
 const activeTourStep = computed<TourStepConfig>(
-    () => TOUR_STEPS[tourStepIndex.value] ?? TOUR_STEPS[0],
+    () =>
+        activeTourSteps.value[tourStepIndex.value] ?? activeTourSteps.value[0],
 );
 
 const introRevealed = computed(() => visibleCount.value >= INTRO_BUBBLES);
+const readyForTour = computed(
+    () =>
+        phase.value === 'intro' &&
+        introRevealed.value &&
+        !isTyping.value &&
+        (sectionStage.value === 'none' ||
+            sectionStage.value === 'joined' ||
+            sectionStage.value === 'self-study'),
+);
 const chooseRevealed = computed(() => chooseVisibleCount.value >= 2);
 const isLastTourStep = computed(
-    () => tourStepIndex.value >= TOUR_STEPS.length - 1,
+    () => tourStepIndex.value >= activeTourSteps.value.length - 1,
 );
 
 const scrollThreadToBottom = (): void => {
@@ -244,7 +321,10 @@ const bubbleRadiusClass = (
     bubbleNumber: number,
     totalVisible: number,
 ): string => {
-    const isLastVisible = bubbleNumber === totalVisible && !isTyping.value;
+    const isLastVisible =
+        bubbleNumber === totalVisible &&
+        !isTyping.value &&
+        sectionStage.value === 'none';
 
     if (bubbleNumber === 1 && isLastVisible) {
         return 'rounded-[21px] rounded-bl-[5px]';
@@ -263,6 +343,7 @@ const bubbleRadiusClass = (
 
 const showIntroAvatarAt = (bubbleNumber: number): boolean =>
     phase.value === 'intro' &&
+    sectionStage.value === 'none' &&
     bubbleNumber === visibleCount.value &&
     !isTyping.value;
 
@@ -292,6 +373,35 @@ const prefersReducedMotion = (): boolean =>
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const promptSectionQuestionIfNeeded = (): void => {
+    if (resolvedHasSection.value) {
+        sectionStage.value = 'none';
+        isTyping.value = false;
+        return;
+    }
+
+    if (prefersReducedMotion()) {
+        isTyping.value = false;
+        sectionStage.value = 'ask';
+        scrollThreadToBottom();
+        return;
+    }
+
+    isTyping.value = true;
+    scrollThreadToBottom();
+
+    sequenceTimer = window.setTimeout(() => {
+        isTyping.value = false;
+        sectionStage.value = 'ask';
+
+        if (soundEnabled.value) {
+            playIncomingMessagePop(5);
+        }
+
+        scrollThreadToBottom();
+    }, SECTION_PROMPT_TYPING_MS);
+};
+
 const revealIntroImmediately = (): void => {
     if (sequenceTimer !== null) {
         window.clearTimeout(sequenceTimer);
@@ -300,11 +410,17 @@ const revealIntroImmediately = (): void => {
 
     isTyping.value = false;
     visibleCount.value = INTRO_BUBBLES;
+
+    if (!resolvedHasSection.value && sectionStage.value === 'none') {
+        sectionStage.value = 'ask';
+    }
+
+    scrollThreadToBottom();
 };
 
 const scheduleIntroBubble = (index: number): void => {
     if (index >= INTRO_BUBBLES) {
-        isTyping.value = false;
+        promptSectionQuestionIfNeeded();
         return;
     }
 
@@ -319,12 +435,109 @@ const scheduleIntroBubble = (index: number): void => {
             playIncomingMessagePop(index);
         }
 
+        scrollThreadToBottom();
+
         if (index + 1 < INTRO_BUBBLES) {
             sequenceTimer = window.setTimeout(() => {
                 scheduleIntroBubble(index + 1);
             }, PAUSE_BETWEEN_BUBBLES_MS);
+        } else {
+            sequenceTimer = window.setTimeout(() => {
+                promptSectionQuestionIfNeeded();
+            }, PAUSE_BETWEEN_BUBBLES_MS);
         }
     }, typingMs);
+};
+
+const formatCodeInput = (value: string): string => {
+    let cleaned = value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+    if (cleaned.length > 4) {
+        cleaned = `${cleaned.slice(0, 4)}-${cleaned.slice(4, 8)}`;
+    }
+
+    return cleaned.slice(0, 9);
+};
+
+const handleSectionCodeInput = (event: Event): void => {
+    const target = event.target as HTMLInputElement;
+    sectionCodeInput.value = formatCodeInput(target.value);
+    sectionError.value = '';
+};
+
+const chooseHasSectionCode = (): void => {
+    unlockCreatorChatAudio();
+    sectionError.value = '';
+    sectionStage.value = 'input';
+
+    if (soundEnabled.value) {
+        playIncomingMessagePop(2);
+    }
+
+    scrollThreadToBottom();
+    void nextTick(() => {
+        sectionInputRef.value?.focus();
+    });
+};
+
+const chooseSelfStudy = (): void => {
+    unlockCreatorChatAudio();
+    sectionError.value = '';
+    resolvedHasSection.value = false;
+    sectionStage.value = 'self-study';
+
+    if (soundEnabled.value) {
+        playIncomingMessagePop(3);
+    }
+
+    scrollThreadToBottom();
+};
+
+const submitSectionCode = async (): Promise<void> => {
+    unlockCreatorChatAudio();
+    const rawCode = sectionCodeInput.value.replace(/-/g, '').trim();
+
+    if (rawCode.length !== 8) {
+        sectionError.value = 'Enter all 8 characters of your class code.';
+        return;
+    }
+
+    isVerifyingSection.value = true;
+    sectionError.value = '';
+
+    try {
+        const { data } = await axios.post<{
+            valid: boolean;
+            message?: string;
+            section?: JoinedSectionPayload;
+        }>('/sections/join-by-code', { code: rawCode });
+
+        if (!data.valid || !data.section) {
+            sectionError.value =
+                data.message || 'Code not found. Check it and try again.';
+            return;
+        }
+
+        submittedSectionCode.value = formatCodeInput(rawCode);
+        joinedSectionName.value = data.section.name;
+        resolvedHasSection.value = true;
+        sectionStage.value = 'joined';
+        emit('section-joined', data.section);
+
+        if (soundEnabled.value) {
+            playIncomingMessagePop(4);
+        }
+
+        scrollThreadToBottom();
+    } catch (error: unknown) {
+        const responseMessage = (
+            error as { response?: { data?: { message?: string } } }
+        )?.response?.data?.message;
+        sectionError.value =
+            responseMessage || 'Could not verify that code. Try again.';
+    } finally {
+        isVerifyingSection.value = false;
+    }
 };
 
 const revealTourStep = (index: number): void => {
@@ -333,7 +546,10 @@ const revealTourStep = (index: number): void => {
         sequenceTimer = null;
     }
 
-    tourStepIndex.value = Math.max(0, Math.min(index, TOUR_STEPS.length - 1));
+    tourStepIndex.value = Math.max(
+        0,
+        Math.min(index, activeTourSteps.value.length - 1),
+    );
     tourMessageVisible.value = false;
 
     if (prefersReducedMotion()) {
@@ -511,6 +727,13 @@ watch(
         if (!isOpen) {
             phase.value = 'intro';
             visibleCount.value = 0;
+            resolvedHasSection.value = props.hasSection;
+            sectionStage.value = 'none';
+            sectionCodeInput.value = '';
+            submittedSectionCode.value = '';
+            joinedSectionName.value = '';
+            sectionError.value = '';
+            isVerifyingSection.value = false;
             tourStepIndex.value = 0;
             tourMessageVisible.value = false;
             chooseVisibleCount.value = 0;
@@ -522,6 +745,13 @@ watch(
         }
 
         phase.value = 'intro';
+        resolvedHasSection.value = props.hasSection;
+        sectionStage.value = 'none';
+        sectionCodeInput.value = '';
+        submittedSectionCode.value = '';
+        joinedSectionName.value = '';
+        sectionError.value = '';
+        isVerifyingSection.value = false;
         tourStepIndex.value = 0;
         tourMessageVisible.value = false;
         chooseVisibleCount.value = 0;
@@ -536,6 +766,9 @@ watch(
         if (prefersReducedMotion()) {
             visibleCount.value = INTRO_BUBBLES;
             isTyping.value = false;
+            if (!resolvedHasSection.value) {
+                sectionStage.value = 'ask';
+            }
             return;
         }
 
@@ -547,8 +780,26 @@ watch(
     { immediate: true },
 );
 
+watch(
+    () => props.hasSection,
+    (nextHasSection) => {
+        if (nextHasSection) {
+            resolvedHasSection.value = true;
+        }
+    },
+);
+
 const onKeyDown = (event: KeyboardEvent): void => {
     if (!props.open || !canInteract.value || isRedirecting.value) {
+        return;
+    }
+
+    const activeTag = (document.activeElement?.tagName ?? '').toUpperCase();
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            handleSkipAll();
+        }
         return;
     }
 
@@ -563,7 +814,7 @@ const onKeyDown = (event: KeyboardEvent): void => {
             event.preventDefault();
             if (!introRevealed.value) {
                 revealIntroImmediately();
-            } else {
+            } else if (readyForTour.value) {
                 startTour();
             }
         }
@@ -687,6 +938,7 @@ onBeforeUnmount(() => {
                         >
                             <CreatorTourPreviewStage
                                 :active-step="activeTourStep.id"
+                                :self-study-only="!resolvedHasSection"
                             />
                         </div>
                     </Transition>
@@ -725,7 +977,7 @@ onBeforeUnmount(() => {
                                 class="text-[11.5px] font-medium text-zinc-400 dark:text-zinc-500"
                             >
                                 {{ tourStepIndex + 1 }} of
-                                {{ TOUR_STEPS.length }}
+                                {{ activeTourSteps.length }}
                             </span>
                             <span
                                 v-else-if="introRevealed"
@@ -735,14 +987,16 @@ onBeforeUnmount(() => {
                             </span>
                         </div>
 
-                        <!-- Scrollable thread during tour, open during intro & choose -->
+                        <!-- Scrollable thread -->
                         <div
                             ref="threadScrollRef"
                             class="creator-thread flex flex-col items-start gap-[7px]"
                             :class="
                                 phase === 'tour'
                                     ? 'creator-thread-tour max-h-[260px] overflow-y-auto pt-4 pr-1 lg:max-h-[340px]'
-                                    : ''
+                                    : sectionStage !== 'none'
+                                      ? 'max-h-[58vh] overflow-y-auto pr-1'
+                                      : ''
                             "
                         >
                             <!-- INTRO BUBBLES (1–5) -->
@@ -1015,6 +1269,212 @@ onBeforeUnmount(() => {
                                             >.
                                         </div>
                                     </div>
+
+                                    <!-- INTERACTIVE SECTION CODE CONVERSATION (for sectionless new students) -->
+                                    <template v-if="sectionStage !== 'none'">
+                                        <!-- Soren asks about section code -->
+                                        <div
+                                            data-testid="creator-section-question"
+                                            class="creator-bubble mt-1 flex items-end gap-2.5"
+                                        >
+                                            <div
+                                                v-if="sectionStage === 'ask'"
+                                                class="creator-avatar relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-zinc-700 to-zinc-950 text-[11px] font-semibold tracking-tight text-white shadow-[0_2px_6px_rgba(0,0,0,0.16)] ring-2 ring-[#F7F6F3] dark:from-zinc-100 dark:to-zinc-300 dark:text-zinc-950 dark:ring-zinc-950"
+                                                aria-hidden="true"
+                                            >
+                                                <img
+                                                    v-if="creatorAvatarUrl"
+                                                    :src="creatorAvatarUrl"
+                                                    :alt="creatorName"
+                                                    class="h-full w-full rounded-full object-cover"
+                                                />
+                                                <span v-else>{{
+                                                    creatorInitials
+                                                }}</span>
+                                                <span
+                                                    class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#F7F6F3] dark:ring-zinc-950"
+                                                />
+                                            </div>
+                                            <div
+                                                class="max-w-[388px] rounded-[21px] rounded-tl-[7px] rounded-bl-[5px] px-4 py-2.5 text-[15px] leading-[1.5] tracking-[-0.011em]"
+                                                :class="[
+                                                    BUBBLE_SURFACE_CLASS,
+                                                    sectionStage === 'ask'
+                                                        ? ''
+                                                        : 'ml-10.5',
+                                                ]"
+                                            >
+                                                before we look around, do you
+                                                have a class section code?
+                                            </div>
+                                        </div>
+
+                                        <!-- Student chose "Yes, I have a code" -->
+                                        <div
+                                            v-if="
+                                                sectionStage === 'input' ||
+                                                sectionStage === 'joined'
+                                            "
+                                            class="creator-reply-bubble mt-1 flex w-full justify-end"
+                                        >
+                                            <div
+                                                class="inline-flex items-center gap-1.5 rounded-[21px] rounded-br-[5px] bg-zinc-900 px-4 py-2 text-[14.5px] font-medium text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-950"
+                                            >
+                                                Yes, I have a code
+                                            </div>
+                                        </div>
+
+                                        <!-- Soren prompts for the 8-char code -->
+                                        <div
+                                            v-if="
+                                                sectionStage === 'input' ||
+                                                sectionStage === 'joined'
+                                            "
+                                            class="creator-bubble mt-1 flex items-end gap-2.5"
+                                        >
+                                            <div
+                                                v-if="sectionStage === 'input'"
+                                                class="creator-avatar relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-zinc-700 to-zinc-950 text-[11px] font-semibold tracking-tight text-white shadow-[0_2px_6px_rgba(0,0,0,0.16)] ring-2 ring-[#F7F6F3] dark:from-zinc-100 dark:to-zinc-300 dark:text-zinc-950 dark:ring-zinc-950"
+                                                aria-hidden="true"
+                                            >
+                                                <img
+                                                    v-if="creatorAvatarUrl"
+                                                    :src="creatorAvatarUrl"
+                                                    :alt="creatorName"
+                                                    class="h-full w-full rounded-full object-cover"
+                                                />
+                                                <span v-else>{{
+                                                    creatorInitials
+                                                }}</span>
+                                                <span
+                                                    class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#F7F6F3] dark:ring-zinc-950"
+                                                />
+                                            </div>
+                                            <div
+                                                class="max-w-[388px] rounded-[21px] rounded-bl-[5px] px-4 py-2.5 text-[15px] leading-[1.5] tracking-[-0.011em]"
+                                                :class="[
+                                                    BUBBLE_SURFACE_CLASS,
+                                                    sectionStage === 'input'
+                                                        ? ''
+                                                        : 'ml-10.5',
+                                                ]"
+                                            >
+                                                drop your 8-character code below
+                                                and i’ll get you in.
+                                            </div>
+                                        </div>
+
+                                        <!-- Student's submitted code + Soren's confirmation -->
+                                        <template
+                                            v-if="sectionStage === 'joined'"
+                                        >
+                                            <div
+                                                class="creator-reply-bubble mt-1 flex w-full justify-end"
+                                            >
+                                                <div
+                                                    class="inline-flex items-center gap-1.5 rounded-[21px] rounded-br-[5px] bg-zinc-900 px-4 py-2 font-mono text-[14px] font-semibold tracking-wider text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-950"
+                                                >
+                                                    <Hash class="h-3.5 w-3.5" />
+                                                    {{ submittedSectionCode }}
+                                                </div>
+                                            </div>
+
+                                            <div
+                                                data-testid="creator-section-joined-bubble"
+                                                class="creator-bubble mt-1 flex items-end gap-2.5"
+                                            >
+                                                <div
+                                                    v-if="phase === 'intro'"
+                                                    class="creator-avatar relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-zinc-700 to-zinc-950 text-[11px] font-semibold tracking-tight text-white shadow-[0_2px_6px_rgba(0,0,0,0.16)] ring-2 ring-[#F7F6F3] dark:from-zinc-100 dark:to-zinc-300 dark:text-zinc-950 dark:ring-zinc-950"
+                                                    aria-hidden="true"
+                                                >
+                                                    <img
+                                                        v-if="creatorAvatarUrl"
+                                                        :src="creatorAvatarUrl"
+                                                        :alt="creatorName"
+                                                        class="h-full w-full rounded-full object-cover"
+                                                    />
+                                                    <span v-else>{{
+                                                        creatorInitials
+                                                    }}</span>
+                                                    <span
+                                                        class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#F7F6F3] dark:ring-zinc-950"
+                                                    />
+                                                </div>
+                                                <div
+                                                    class="max-w-[388px] rounded-[21px] rounded-bl-[5px] px-4 py-2.5 text-[15px] leading-[1.52] tracking-[-0.011em]"
+                                                    :class="[
+                                                        BUBBLE_SURFACE_CLASS,
+                                                        phase === 'intro'
+                                                            ? ''
+                                                            : 'ml-10.5',
+                                                    ]"
+                                                >
+                                                    nice, you’re in
+                                                    <span
+                                                        class="pill-chip bg-emerald-500/12 text-emerald-700 ring-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/25"
+                                                    >
+                                                        {{ joinedSectionName }}
+                                                    </span>
+                                                    ! ready for a quick look
+                                                    around?
+                                                </div>
+                                            </div>
+                                        </template>
+
+                                        <!-- Student chose "No, just self-study" -->
+                                        <template
+                                            v-if="sectionStage === 'self-study'"
+                                        >
+                                            <div
+                                                class="creator-reply-bubble mt-1 flex w-full justify-end"
+                                            >
+                                                <div
+                                                    class="inline-flex items-center gap-1.5 rounded-[21px] rounded-br-[5px] bg-zinc-900 px-4 py-2 text-[14.5px] font-medium text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-950"
+                                                >
+                                                    No, just self-study
+                                                </div>
+                                            </div>
+
+                                            <div
+                                                data-testid="creator-self-study-bubble"
+                                                class="creator-bubble mt-1 flex items-end gap-2.5"
+                                            >
+                                                <div
+                                                    v-if="phase === 'intro'"
+                                                    class="creator-avatar relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-zinc-700 to-zinc-950 text-[11px] font-semibold tracking-tight text-white shadow-[0_2px_6px_rgba(0,0,0,0.16)] ring-2 ring-[#F7F6F3] dark:from-zinc-100 dark:to-zinc-300 dark:text-zinc-950 dark:ring-zinc-950"
+                                                    aria-hidden="true"
+                                                >
+                                                    <img
+                                                        v-if="creatorAvatarUrl"
+                                                        :src="creatorAvatarUrl"
+                                                        :alt="creatorName"
+                                                        class="h-full w-full rounded-full object-cover"
+                                                    />
+                                                    <span v-else>{{
+                                                        creatorInitials
+                                                    }}</span>
+                                                    <span
+                                                        class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#F7F6F3] dark:ring-zinc-950"
+                                                    />
+                                                </div>
+                                                <div
+                                                    class="max-w-[388px] rounded-[21px] rounded-bl-[5px] px-4 py-2.5 text-[15px] leading-[1.52] tracking-[-0.011em]"
+                                                    :class="[
+                                                        BUBBLE_SURFACE_CLASS,
+                                                        phase === 'intro'
+                                                            ? ''
+                                                            : 'ml-10.5',
+                                                    ]"
+                                                >
+                                                    no problem. you can learn at
+                                                    your own pace in Study, and
+                                                    join a class anytime from
+                                                    your dashboard.
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </template>
                                 </div>
                             </template>
 
@@ -1195,7 +1655,6 @@ onBeforeUnmount(() => {
 
                         <!-- BOTTOM ACTION AREA -->
                         <div class="mt-6 min-h-11" @click.stop>
-                            <!-- Phase 1 CTA -->
                             <Transition
                                 mode="out-in"
                                 enter-active-class="transition-[opacity,transform] duration-250 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
@@ -1205,8 +1664,103 @@ onBeforeUnmount(() => {
                                 leave-from-class="opacity-100"
                                 leave-to-class="opacity-0"
                             >
+                                <!-- Section question: 2 quick-reply pills -->
                                 <div
-                                    v-if="phase === 'intro' && introRevealed"
+                                    v-if="
+                                        phase === 'intro' &&
+                                        sectionStage === 'ask'
+                                    "
+                                    key="section-ask"
+                                    data-testid="creator-section-choice"
+                                    class="flex flex-wrap items-center justify-end gap-2"
+                                >
+                                    <button
+                                        type="button"
+                                        data-testid="creator-section-no"
+                                        class="inline-flex cursor-pointer items-center rounded-full border border-black/[0.08] bg-white px-4 py-2.5 text-[13.5px] font-medium text-zinc-700 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-[transform,background-color,color] duration-150 hover:bg-zinc-100 hover:text-zinc-950 active:scale-[0.97] dark:border-white/[0.1] dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-white"
+                                        @click="chooseSelfStudy"
+                                    >
+                                        No, just self-study
+                                    </button>
+                                    <button
+                                        type="button"
+                                        data-testid="creator-section-yes"
+                                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-zinc-900 px-4.5 py-2.5 text-[13.5px] font-medium text-white shadow-[0_2px_10px_-2px_rgba(0,0,0,0.25)] transition-[transform,background-color] duration-150 hover:bg-zinc-800 active:scale-[0.97] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                                        @click="chooseHasSectionCode"
+                                    >
+                                        <Hash class="h-3.5 w-3.5" />
+                                        Yes, I have a code
+                                    </button>
+                                </div>
+
+                                <!-- Inline section code composer -->
+                                <form
+                                    v-else-if="
+                                        phase === 'intro' &&
+                                        sectionStage === 'input'
+                                    "
+                                    key="section-input"
+                                    class="flex flex-col gap-2 pl-10.5"
+                                    @submit.prevent="submitSectionCode"
+                                >
+                                    <div
+                                        class="flex items-center gap-2 rounded-full border border-black/[0.1] bg-white p-1.5 pl-4 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.12)] focus-within:border-zinc-900 dark:border-white/[0.12] dark:bg-zinc-900 dark:focus-within:border-zinc-300"
+                                    >
+                                        <Hash
+                                            class="h-4 w-4 shrink-0 text-zinc-400"
+                                        />
+                                        <input
+                                            ref="sectionInputRef"
+                                            v-model="sectionCodeInput"
+                                            type="text"
+                                            inputmode="text"
+                                            autocomplete="off"
+                                            spellcheck="false"
+                                            maxlength="9"
+                                            placeholder="XXXX-XXXX"
+                                            data-testid="creator-section-code-input"
+                                            class="w-full bg-transparent font-mono text-[14.5px] font-semibold tracking-[0.14em] text-zinc-900 uppercase placeholder:font-normal placeholder:tracking-[0.12em] placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                                            @input="handleSectionCodeInput"
+                                        />
+                                        <button
+                                            type="submit"
+                                            data-testid="creator-section-code-submit"
+                                            :disabled="isVerifyingSection"
+                                            class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-zinc-900 px-4 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                                        >
+                                            <Loader2
+                                                v-if="isVerifyingSection"
+                                                class="h-3.5 w-3.5 animate-spin"
+                                            />
+                                            <Send v-else class="h-3.5 w-3.5" />
+                                            Join
+                                        </button>
+                                    </div>
+                                    <div
+                                        class="flex items-center justify-between gap-2 px-1"
+                                    >
+                                        <p
+                                            v-if="sectionError"
+                                            data-testid="creator-section-error"
+                                            class="text-[12px] font-medium text-rose-600 dark:text-rose-400"
+                                        >
+                                            {{ sectionError }}
+                                        </p>
+                                        <span v-else />
+                                        <button
+                                            type="button"
+                                            data-testid="creator-section-fallback-self-study"
+                                            class="cursor-pointer text-[12px] font-medium text-zinc-400 transition-colors hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200"
+                                            @click="chooseSelfStudy"
+                                        >
+                                            Continue without a code
+                                        </button>
+                                    </div>
+                                </form>
+
+                                <!-- Phase 1 CTA (ready for tour) -->
+                                <div
+                                    v-else-if="readyForTour"
                                     key="intro-cta"
                                     class="flex items-center justify-end gap-2.5"
                                 >
@@ -1248,7 +1802,9 @@ onBeforeUnmount(() => {
                                         aria-label="Feature tour steps"
                                     >
                                         <button
-                                            v-for="(step, idx) in TOUR_STEPS"
+                                            v-for="(
+                                                step, idx
+                                            ) in activeTourSteps"
                                             :key="step.id"
                                             type="button"
                                             role="tab"
@@ -1305,7 +1861,7 @@ onBeforeUnmount(() => {
                                     class="flex flex-wrap justify-end gap-2 pl-8"
                                 >
                                     <button
-                                        v-for="option in DESTINATION_OPTIONS"
+                                        v-for="option in activeDestinationOptions"
                                         :key="option.id"
                                         type="button"
                                         :data-testid="`creator-dest-${option.id}`"

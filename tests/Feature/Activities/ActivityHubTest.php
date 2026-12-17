@@ -14,8 +14,17 @@ use App\Models\User;
 
 use function Pest\Laravel\actingAs;
 
-it('passes visible exams to the activity hub card props', function () {
+function createActivityHubStudent(): User
+{
     $user = User::factory()->create();
+    $section = Section::factory()->create();
+    $section->users()->attach($user->id);
+
+    return $user;
+}
+
+it('passes visible exams to the activity hub card props', function () {
+    $user = createActivityHubStudent();
     $exam = Exam::factory()->published()->create([
         'title' => 'Visible activity',
     ]);
@@ -42,7 +51,7 @@ it('passes visible exams to the activity hub card props', function () {
 });
 
 it('returns the next activities page from the hub listing endpoint', function () {
-    $user = User::factory()->create();
+    $user = createActivityHubStudent();
 
     Exam::factory()
         ->count(25)
@@ -66,7 +75,7 @@ it('returns the next activities page from the hub listing endpoint', function ()
 });
 
 it('passes per-activity scores to the My Scores drawer prop', function () {
-    $user = User::factory()->create();
+    $user = createActivityHubStudent();
 
     // `created_at` is not fillable, so unguard to pin the timestamp and keep
     // the drawer's newest-first ordering deterministic.
@@ -100,7 +109,7 @@ it('passes per-activity scores to the My Scores drawer prop', function () {
 });
 
 it('flags a scheduled exam as upcoming and not open before its start time', function () {
-    $user = User::factory()->create();
+    $user = createActivityHubStudent();
     $exam = Exam::factory()->published()->create([
         'title' => 'Scheduled activity',
         'starts_at' => now()->addHour(),
@@ -128,7 +137,7 @@ it('flags a scheduled exam as upcoming and not open before its start time', func
 });
 
 it('flags a scheduled exam as open inside its window', function () {
-    $user = User::factory()->create();
+    $user = createActivityHubStudent();
     $exam = Exam::factory()->published()->create([
         'starts_at' => now()->subMinute(),
         'ends_at' => now()->addHour(),
@@ -147,7 +156,7 @@ it('flags a scheduled exam as open inside its window', function () {
 });
 
 it('treats an exam whose window ended as closed in the tiles, cards and scores alike', function () {
-    $user = User::factory()->create();
+    $user = createActivityHubStudent();
 
     // Published (never manually closed) but the scheduled window is over.
     $ended = Exam::factory()->published()->create([
@@ -179,7 +188,7 @@ it('treats an exam whose window ended as closed in the tiles, cards and scores a
 });
 
 it('counts an ended exam the student answered as completed', function () {
-    $user = User::factory()->create();
+    $user = createActivityHubStudent();
 
     $ended = Exam::factory()->published()->create([
         'title' => 'Ended and taken',
@@ -205,7 +214,7 @@ it('counts an ended exam the student answered as completed', function () {
 });
 
 it('passes an empty My Scores list when the student has no visible exams', function () {
-    $user = User::factory()->create();
+    $user = createActivityHubStudent();
 
     actingAs($user)
         ->get(route('activities.index'))

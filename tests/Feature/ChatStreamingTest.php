@@ -8,6 +8,7 @@
  */
 
 use App\Ai\Agents\AssistantAgent;
+use App\Models\Section;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AiChatLogger;
@@ -441,6 +442,8 @@ it('persists thinking duration on conversational streamed turns without tool cal
     AssistantAgent::fake(['Hello there!']);
 
     $user = User::factory()->create();
+    $section = Section::factory()->create();
+    $section->users()->attach($user->id);
     $session = $user->chatSessions()->create(['title' => 'Greeting']);
 
     $response = $this->actingAs($user)

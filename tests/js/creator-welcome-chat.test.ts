@@ -1,6 +1,13 @@
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
+import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CreatorWelcomeChat from '@/components/onboarding/CreatorWelcomeChat.vue';
+
+vi.mock('axios', () => ({
+    default: {
+        post: vi.fn(),
+    },
+}));
 
 describe('CreatorWelcomeChat', () => {
     beforeEach(() => {
@@ -170,5 +177,125 @@ describe('CreatorWelcomeChat', () => {
         expect(wrapper.emitted('finish')).toEqual([
             [{ destination: '/dashboard' }],
         ]);
+    });
+
+    it('lets sectionless students choose self-study and shows only Dashboard and Study in the tour', async () => {
+        const wrapper = mount(CreatorWelcomeChat, {
+            props: {
+                open: true,
+                userName: 'Maya Santos',
+                dailyMinutes: 10,
+                hasSection: false,
+            },
+        });
+
+        vi.advanceTimersByTime(15000);
+        await wrapper.vm.$nextTick();
+
+        expect(
+            wrapper.find('[data-testid="creator-section-question"]').exists(),
+        ).toBe(true);
+        expect(
+            wrapper.find('[data-testid="creator-section-yes"]').exists(),
+        ).toBe(true);
+        expect(
+            wrapper.find('[data-testid="creator-section-no"]').exists(),
+        ).toBe(true);
+
+        await wrapper
+            .get('[data-testid="creator-section-no"]')
+            .trigger('click');
+        expect(
+            wrapper.find('[data-testid="creator-self-study-bubble"]').exists(),
+        ).toBe(true);
+
+        // Start 2-step self-study tour: Dashboard -> Study
+        await wrapper
+            .get('[data-testid="creator-start-tour"]')
+            .trigger('click');
+        vi.advanceTimersByTime(700);
+        await wrapper.vm.$nextTick();
+        expect(wrapper.text()).toContain('Dashboard');
+        expect(wrapper.text()).toContain('1 of 2');
+
+        await wrapper.get('[data-testid="creator-tour-next"]').trigger('click');
+        vi.advanceTimersByTime(700);
+        await wrapper.vm.$nextTick();
+        expect(wrapper.text()).toContain('Study');
+        expect(wrapper.text()).toContain('2 of 2');
+        expect(
+            wrapper.get('[data-testid="creator-tour-next"]').text(),
+        ).toContain('Done');
+
+        // Destination chooser only shows Start studying and Dashboard
+        await wrapper.get('[data-testid="creator-tour-next"]').trigger('click');
+        vi.advanceTimersByTime(2500);
+        await wrapper.vm.$nextTick();
+
+        expect(
+            wrapper.find('[data-testid="creator-dest-study"]').exists(),
+        ).toBe(true);
+        expect(
+            wrapper.find('[data-testid="creator-dest-dashboard"]').exists(),
+        ).toBe(true);
+        expect(
+            wrapper.find('[data-testid="creator-dest-activities"]').exists(),
+        ).toBe(false);
+        expect(
+            wrapper.find('[data-testid="creator-dest-grades"]').exists(),
+        ).toBe(false);
+    });
+
+    it('lets sectionless students enter a section code inline and unlocks the full 5-step tour', async () => {
+        vi.mocked(axios.post).mockResolvedValueOnce({
+            data: {
+                valid: true,
+                section: { id: 7, name: 'Drinks', already_joined: false },
+            },
+        });
+
+        const wrapper = mount(CreatorWelcomeChat, {
+            props: {
+                open: true,
+                userName: 'Leo Cruz',
+                dailyMinutes: 10,
+                hasSection: false,
+            },
+        });
+
+        vi.advanceTimersByTime(15000);
+        await wrapper.vm.$nextTick();
+
+        await wrapper
+            .get('[data-testid="creator-section-yes"]')
+            .trigger('click');
+
+        const input = wrapper.get('[data-testid="creator-section-code-input"]');
+        await input.setValue('epf8syse');
+        await input.trigger('input');
+        expect((input.element as HTMLInputElement).value).toBe('EPF8-SYSE');
+
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(axios.post).toHaveBeenCalledWith('/sections/join-by-code', {
+            code: 'EPF8SYSE',
+        });
+        expect(wrapper.emitted('section-joined')).toEqual([
+            [{ id: 7, name: 'Drinks', already_joined: false }],
+        ]);
+        expect(
+            wrapper
+                .find('[data-testid="creator-section-joined-bubble"]')
+                .text(),
+        ).toContain('Drinks');
+
+        // Full 5-step tour is now unlocked
+        await wrapper
+            .get('[data-testid="creator-start-tour"]')
+            .trigger('click');
+        vi.advanceTimersByTime(700);
+        await wrapper.vm.$nextTick();
+        expect(wrapper.text()).toContain('1 of 5');
     });
 });
