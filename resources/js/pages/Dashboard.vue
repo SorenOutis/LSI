@@ -643,10 +643,17 @@ const onStudySetupFinished = (payload: { dailyMinutes: number }): void => {
     showCreatorWelcomeChat.value = true;
 };
 
-const onCreatorWelcomeFinish = (): void => {
+const onCreatorWelcomeFinish = (payload?: { destination?: string }): void => {
     showCreatorWelcomeChat.value = false;
     const scope = page.props.auth.user?.public_id ?? '';
-    setTourStatus('creator-welcome', 'done', scope);
+    const destination = payload?.destination;
+    setTourStatus('creator-welcome', 'done', scope, {
+        onFinish: () => {
+            if (destination && destination !== '/dashboard') {
+                router.visit(destination);
+            }
+        },
+    });
     setTourStatus('welcome-v2', 'done', scope, { persistRemote: false });
     setTourStatus('dashboard', 'done', scope, { persistRemote: false });
     markFoxWelcomeSeen();

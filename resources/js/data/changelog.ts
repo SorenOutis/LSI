@@ -24,9 +24,9 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
             'A calmer, cleaner LSIv2 interface across every student page, guided class and study onboarding, and verified certificates on your profile.',
         features: [
             {
-                title: 'Guided LSIv2 Onboarding',
+                title: 'Guided LSIv2 Onboarding & Interactive Tour',
                 description:
-                    'Join your class by code, pick your daily study pace, and read a personal welcome from Soren before entering the dashboard.',
+                    'Join your class by code, pick your daily study pace, take an interactive split-screen feature tour with Soren, and jump straight to where you want to start.',
                 tag: 'New',
                 icon: 'MessageCircle',
             },

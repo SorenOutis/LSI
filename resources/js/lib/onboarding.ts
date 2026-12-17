@@ -133,11 +133,12 @@ export function setTourStatus(
     tourId: string,
     status: TourStatus,
     scope = '',
-    options: { persistRemote?: boolean } = {},
+    options: { persistRemote?: boolean; onFinish?: () => void } = {},
 ): void {
     writeLocalTourStatus(tourId, status, scope);
 
     if (options.persistRemote === false || typeof window === 'undefined') {
+        options.onFinish?.();
         return;
     }
 
@@ -152,6 +153,9 @@ export function setTourStatus(
             only: ['onboarding'],
             onError: () => {
                 // Local record already applied — stay silent.
+            },
+            onFinish: () => {
+                options.onFinish?.();
             },
         },
     );
