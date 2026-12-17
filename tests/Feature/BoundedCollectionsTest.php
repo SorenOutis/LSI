@@ -12,8 +12,17 @@ use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
 
-it('paginates chat summaries without loading an unbounded session list', function () {
+function createBoundedStudent(): User
+{
     $user = User::factory()->create();
+    $section = Section::factory()->create();
+    $section->users()->attach($user->id);
+
+    return $user;
+}
+
+it('paginates chat summaries without loading an unbounded session list', function () {
+    $user = createBoundedStudent();
 
     foreach (range(1, 35) as $number) {
         $user->chatSessions()->create(['title' => "Chat {$number}"]);
@@ -39,7 +48,7 @@ it('paginates chat summaries without loading an unbounded session list', functio
 });
 
 it('loads chat messages in bounded newest-first pages while rendering chronologically', function () {
-    $user = User::factory()->create();
+    $user = createBoundedStudent();
     $session = $user->chatSessions()->create(['title' => 'Long conversation']);
 
     foreach (range(1, 85) as $number) {
@@ -68,7 +77,7 @@ it('loads chat messages in bounded newest-first pages while rendering chronologi
 });
 
 it('searches conversations by title and message content', function () {
-    $user = User::factory()->create();
+    $user = createBoundedStudent();
     $one = $user->chatSessions()->create(['title' => 'Algebra help']);
     $one->messages()->create(['role' => 'user', 'content' => 'How do I solve quadratic equations?']);
     $two = $user->chatSessions()->create(['title' => 'Random chat']);
@@ -215,7 +224,7 @@ it('bounds each leaderboard while preserving complete totals and the viewer rank
 });
 
 it('paginates lightweight exam cards and defers answer-heavy review data', function () {
-    $user = User::factory()->create();
+    $user = createBoundedStudent();
 
     Exam::factory()->count(25)->published()->create()->each(function (Exam $exam): void {
         ExamPart::factory()->forExam($exam)->multipleChoice()->create();
@@ -242,7 +251,7 @@ it('paginates lightweight exam cards and defers answer-heavy review data', funct
 });
 
 it('loads full exam answers only from the authorized review endpoint', function () {
-    $user = User::factory()->create();
+    $user = createBoundedStudent();
     $exam = Exam::factory()->closed()->create();
     $part = ExamPart::factory()->forExam($exam)->multipleChoice(1)->create();
 

@@ -15,6 +15,7 @@ use App\Ai\Agents\AssistantAgent;
 use App\Http\Controllers\ChatHistoryController;
 use App\Models\ChatMessage;
 use App\Models\ChatSession;
+use App\Models\Section;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AiChatLogger;
@@ -38,8 +39,17 @@ beforeEach(function () {
     Setting::set('openai_api_key', 'db-key');
 });
 
-it('renders the chats page with the user sessions', function () {
+function createChatStudent(): User
+{
     $user = User::factory()->create();
+    $section = Section::factory()->create();
+    $section->users()->attach($user->id);
+
+    return $user;
+}
+
+it('renders the chats page with the user sessions', function () {
+    $user = createChatStudent();
     $session = $user->chatSessions()->create(['title' => 'About exams']);
     $session->messages()->createMany([
         ['role' => 'user', 'content' => 'What exams do I have?'],
@@ -61,7 +71,7 @@ it('keeps chat history accessible while AI chat is under maintenance', function 
     Setting::set('ai_chat_enabled', '0');
     Setting::set('ai_chat_maintenance_message', 'Echo is getting an upgrade. Please try again soon.');
 
-    $user = User::factory()->create();
+    $user = createChatStudent();
     $session = $user->chatSessions()->create(['title' => 'Readable history']);
     $session->messages()->createMany([
         ['role' => 'user', 'content' => 'An earlier question'],
@@ -152,7 +162,7 @@ it('allows regular admin to chat when student chat is disabled but admin chat is
 });
 
 it('lists only the authenticated users sessions on the chats page', function () {
-    $user = User::factory()->create();
+    $user = createChatStudent();
     $otherUser = User::factory()->create();
 
     $user->chatSessions()->create(['title' => 'Mine']);
@@ -166,7 +176,7 @@ it('lists only the authenticated users sessions on the chats page', function () 
 });
 
 it('loads a session with its messages on the chats show page', function () {
-    $user = User::factory()->create();
+    $user = createChatStudent();
     $session = $user->chatSessions()->create(['title' => 'My chat']);
     $session->messages()->createMany([
         ['role' => 'user', 'content' => 'Hello'],
@@ -186,7 +196,7 @@ it('hides another users session from the show page', function () {
     $otherUser = User::factory()->create();
     $session = $otherUser->chatSessions()->create(['title' => 'Secret']);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(createChatStudent())
         ->get(route('chats.show', $session))
         ->assertNotFound();
 });
