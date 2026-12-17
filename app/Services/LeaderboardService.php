@@ -81,7 +81,13 @@ class LeaderboardService
         }
 
         if (! $user->isSuperAdmin()) {
-            return $this->forUserSections($user, $season);
+            $sectionBoards = $this->forUserSections($user, $season);
+
+            if ($sectionBoards === [] && ! $user->is_admin && ! $user->sections()->exists()) {
+                return $this->forSelfStudyViewer($user, $season);
+            }
+
+            return $sectionBoards;
         }
 
         $sections = Section::query()
@@ -380,6 +386,144 @@ class LeaderboardService
 
             return $leaderboard;
         })->values()->all();
+    }
+
+    /**
+     * Build a privacy-masked community leaderboard for self-study students who
+     * have not joined a class section yet. Ranks all active non-admin learners
+     * in the current season while masking every other learner's name server-side,
+     * stripping their avatar/publicId, and leaving only the viewer's own row unmasked.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function forSelfStudyViewer(
+        User $user,
+        ?Season $season,
+        int $maxVisibleUsers = self::MAX_VISIBLE_USERS,
+    ): array {
+        if (! $season) {
+            return [];
+        }
+
+        $ranked = DB::table('users')
+            ->leftJoin('season_progress as progress', function ($join) use ($season): void {
+                $join->on('progress.user_id', '=', 'users.id')
+                    ->where('progress.season_id', '=', $season->id);
+            })
+            ->where('users.is_admin', false)
+            ->where('users.is_super_admin', false)
+            ->where('users.is_banned', false)
+            ->select([
+                'users.id as user_id',
+                'users.public_id',
+                'users.name',
+                'users.avatar',
+                'users.current_streak',
+                'users.created_at',
+                'users.blur_leaderboard',
+            ])
+            ->selectRaw('COALESCE(progress.exp, 0) as xp')
+            ->selectRaw('COALESCE(progress.level, 1) as level')
+            ->selectRaw('RANK() OVER (ORDER BY COALESCE(progress.exp, 0) DESC) as rank_position')
+            ->selectRaw('ROW_NUMBER() OVER (ORDER BY COALESCE(progress.exp, 0) DESC, users.id ASC) as row_position')
+            ->selectRaw('COUNT(*) OVER () as total_players');
+
+        $visibleRows = DB::query()
+            ->fromSub($ranked, 'ranked_users')
+            ->where(function ($query) use ($user, $maxVisibleUsers): void {
+                $query->where('row_position', '<=', $maxVisibleUsers)
+                    ->orWhere('user_id', $user->id);
+            })
+            ->orderBy('row_position')
+            ->get();
+
+        if ($visibleRows->isEmpty()) {
+            return [];
+        }
+
+        $visibleUserIds = $visibleRows->pluck('user_id')->map(fn ($id): int => (int) $id)->unique()->values();
+        $thisWeekStart = now()->subDays(7);
+        $prevWeekStart = now()->subDays(14);
+
+        $weekStats = DB::table('gamification_histories')
+            ->whereIn('user_id', $visibleUserIds)
+            ->where('created_at', '>=', $prevWeekStart)
+            ->where('amount_xp', '>', 0)
+            ->selectRaw(
+                'user_id, SUM(CASE WHEN created_at >= ? THEN amount_xp ELSE 0 END) as this_week, SUM(CASE WHEN created_at < ? THEN amount_xp ELSE 0 END) as prev_week',
+                [$thisWeekStart, $thisWeekStart]
+            )
+            ->groupBy('user_id')
+            ->get()
+            ->keyBy('user_id');
+
+        $leaderboardUsers = $visibleRows->map(function ($row) use ($weekStats, $user) {
+            $isViewer = (int) $row->user_id === (int) $user->id;
+            $weekly = $weekStats[(int) $row->user_id] ?? null;
+            $thisWeek = (float) ($weekly->this_week ?? 0);
+            $prevWeek = (float) ($weekly->prev_week ?? 0);
+            $xp = (float) $row->xp;
+
+            return [
+                'id' => (int) $row->user_id,
+                'publicId' => $isViewer ? (string) $row->public_id : null,
+                'name' => $isViewer ? (string) $row->name : self::maskName((string) $row->name),
+                'avatar' => $isViewer ? PublicFileUrl::resolve($row->avatar) : null,
+                'xp' => $xp,
+                'level' => (int) $row->level,
+                'xpProgress' => (int) fmod($xp, 100),
+                'streak' => (int) $row->current_streak,
+                'joinedAt' => Carbon::parse($row->created_at)->format('M Y'),
+                'weeklyXp' => (int) round($thisWeek),
+                'trend' => $this->trendFor($thisWeek, $prevWeek),
+                'isCurrentUser' => $isViewer,
+                'blurred' => $isViewer
+                    ? filter_var($row->blur_leaderboard, FILTER_VALIDATE_BOOL)
+                    : false,
+                'masked' => ! $isViewer,
+            ];
+        })->values();
+
+        $viewer = $visibleRows->first(fn ($row): bool => (int) $row->user_id === (int) $user->id);
+        $first = $visibleRows->first();
+
+        return [[
+            'sectionId' => 0,
+            'sectionName' => 'Community Leaderboard',
+            'leaderboardEnabled' => true,
+            'isMasked' => true,
+            'users' => $leaderboardUsers,
+            'userRank' => (int) ($viewer->rank_position ?? 0),
+            'totalPlayers' => (int) ($first->total_players ?? 0),
+            'isTruncated' => (int) ($first->total_players ?? 0) > $leaderboardUsers->count(),
+        ]];
+    }
+
+    /**
+     * Mask every token of a learner's name after its first character so
+     * initials stay recognizable while real names remain private.
+     * Example: "Nina Cruz" -> "N*** C***".
+     */
+    public static function maskName(string $name): string
+    {
+        $parts = preg_split('/\s+/u', trim($name), -1, PREG_SPLIT_NO_EMPTY);
+
+        if (! $parts) {
+            return 'L******';
+        }
+
+        return collect($parts)
+            ->map(function (string $part): string {
+                $length = mb_strlen($part, 'UTF-8');
+                $first = mb_substr($part, 0, 1, 'UTF-8');
+
+                if ($length <= 1) {
+                    return $first.'*';
+                }
+
+                return $first.str_repeat('*', $length - 1);
+            })
+            ->implode(' ');
     }
 
     /**

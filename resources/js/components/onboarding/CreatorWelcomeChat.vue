@@ -52,6 +52,8 @@ const props = withDefaults(
         userName?: string;
         dailyMinutes?: number | null;
         hasSection?: boolean;
+        sectionName?: string | null;
+        startAtTour?: boolean;
         creatorName?: string;
         creatorRole?: string;
         creatorAvatarUrl?: string | null;
@@ -60,6 +62,8 @@ const props = withDefaults(
         userName: '',
         dailyMinutes: 10,
         hasSection: true,
+        sectionName: null,
+        startAtTour: false,
         creatorName: 'Soren',
         creatorRole: 'Creator',
         creatorAvatarUrl: null,
@@ -207,6 +211,7 @@ const INTRO_BUBBLES = 5;
 const INTRO_TYPING_DURATIONS = [1050, 950, 1550, 2000, 2100] as const;
 const PAUSE_BETWEEN_BUBBLES_MS = 480;
 const SECTION_PROMPT_TYPING_MS = 650;
+const SECTION_REPLY_TYPING_MS = 360;
 const TOUR_TYPING_MS = 620;
 const CHOOSE_TYPING_DURATIONS = [850, 750] as const;
 
@@ -242,12 +247,17 @@ const phase = ref<Phase>('intro');
 const visibleCount = ref(0);
 const resolvedHasSection = ref(props.hasSection);
 const sectionStage = ref<SectionStage>('none');
+const sectionReplyVisible = ref(true);
 const sectionCodeInput = ref('');
 const submittedSectionCode = ref('');
 const joinedSectionName = ref('');
 const sectionError = ref('');
 const isVerifyingSection = ref(false);
 const sectionInputRef = ref<HTMLInputElement | null>(null);
+
+const activeSectionName = computed(
+    () => joinedSectionName.value || props.sectionName || null,
+);
 
 const tourStepIndex = ref(0);
 const tourMessageVisible = ref(false);
@@ -280,6 +290,7 @@ const readyForTour = computed(
         phase.value === 'intro' &&
         introRevealed.value &&
         !isTyping.value &&
+        sectionReplyVisible.value &&
         (sectionStage.value === 'none' ||
             sectionStage.value === 'joined' ||
             sectionStage.value === 'self-study'),
@@ -465,18 +476,60 @@ const handleSectionCodeInput = (event: Event): void => {
     sectionError.value = '';
 };
 
+const handleSectionCodePaste = (event: ClipboardEvent): void => {
+    const pasted = event.clipboardData?.getData('text') ?? '';
+    const cleaned = pasted.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+    if (cleaned.length < 8) {
+        return;
+    }
+
+    event.preventDefault();
+    sectionCodeInput.value = formatCodeInput(cleaned);
+    sectionError.value = '';
+    void submitSectionCode();
+};
+
+const revealSectionReply = (popIndex: number, onShown?: () => void): void => {
+    if (sequenceTimer !== null) {
+        window.clearTimeout(sequenceTimer);
+        sequenceTimer = null;
+    }
+
+    if (prefersReducedMotion()) {
+        isTyping.value = false;
+        sectionReplyVisible.value = true;
+        scrollThreadToBottom();
+        onShown?.();
+        return;
+    }
+
+    sectionReplyVisible.value = false;
+    isTyping.value = true;
+    scrollThreadToBottom();
+
+    sequenceTimer = window.setTimeout(() => {
+        isTyping.value = false;
+        sectionReplyVisible.value = true;
+
+        if (soundEnabled.value) {
+            playIncomingMessagePop(popIndex);
+        }
+
+        scrollThreadToBottom();
+        onShown?.();
+    }, SECTION_REPLY_TYPING_MS);
+};
+
 const chooseHasSectionCode = (): void => {
     unlockCreatorChatAudio();
     sectionError.value = '';
     sectionStage.value = 'input';
 
-    if (soundEnabled.value) {
-        playIncomingMessagePop(2);
-    }
-
-    scrollThreadToBottom();
-    void nextTick(() => {
-        sectionInputRef.value?.focus();
+    revealSectionReply(2, () => {
+        void nextTick(() => {
+            sectionInputRef.value?.focus();
+        });
     });
 };
 
@@ -485,15 +538,14 @@ const chooseSelfStudy = (): void => {
     sectionError.value = '';
     resolvedHasSection.value = false;
     sectionStage.value = 'self-study';
-
-    if (soundEnabled.value) {
-        playIncomingMessagePop(3);
-    }
-
-    scrollThreadToBottom();
+    revealSectionReply(3);
 };
 
 const submitSectionCode = async (): Promise<void> => {
+    if (isVerifyingSection.value) {
+        return;
+    }
+
     unlockCreatorChatAudio();
     const rawCode = sectionCodeInput.value.replace(/-/g, '').trim();
 
@@ -523,12 +575,7 @@ const submitSectionCode = async (): Promise<void> => {
         resolvedHasSection.value = true;
         sectionStage.value = 'joined';
         emit('section-joined', data.section);
-
-        if (soundEnabled.value) {
-            playIncomingMessagePop(4);
-        }
-
-        scrollThreadToBottom();
+        revealSectionReply(4);
     } catch (error: unknown) {
         const responseMessage = (
             error as { response?: { data?: { message?: string } } }
@@ -729,6 +776,7 @@ watch(
             visibleCount.value = 0;
             resolvedHasSection.value = props.hasSection;
             sectionStage.value = 'none';
+            sectionReplyVisible.value = true;
             sectionCodeInput.value = '';
             submittedSectionCode.value = '';
             joinedSectionName.value = '';
@@ -747,6 +795,7 @@ watch(
         phase.value = 'intro';
         resolvedHasSection.value = props.hasSection;
         sectionStage.value = 'none';
+        sectionReplyVisible.value = true;
         sectionCodeInput.value = '';
         submittedSectionCode.value = '';
         joinedSectionName.value = '';
@@ -762,6 +811,14 @@ watch(
         unlockTimer = window.setTimeout(() => {
             canInteract.value = true;
         }, 300);
+
+        if (props.startAtTour) {
+            visibleCount.value = INTRO_BUBBLES;
+            phase.value = 'tour';
+            unlockCreatorChatAudio();
+            revealTourStep(0);
+            return;
+        }
 
         if (prefersReducedMotion()) {
             visibleCount.value = INTRO_BUBBLES;
@@ -939,6 +996,9 @@ onBeforeUnmount(() => {
                             <CreatorTourPreviewStage
                                 :active-step="activeTourStep.id"
                                 :self-study-only="!resolvedHasSection"
+                                :user-name="userName"
+                                :section-name="activeSectionName"
+                                :daily-minutes="dailyMinutes"
                             />
                         </div>
                     </Transition>
@@ -1327,7 +1387,8 @@ onBeforeUnmount(() => {
                                         <!-- Soren prompts for the 8-char code -->
                                         <div
                                             v-if="
-                                                sectionStage === 'input' ||
+                                                (sectionStage === 'input' &&
+                                                    sectionReplyVisible) ||
                                                 sectionStage === 'joined'
                                             "
                                             class="creator-bubble mt-1 flex items-end gap-2.5"
@@ -1380,6 +1441,7 @@ onBeforeUnmount(() => {
                                             </div>
 
                                             <div
+                                                v-if="sectionReplyVisible"
                                                 data-testid="creator-section-joined-bubble"
                                                 class="creator-bubble mt-1 flex items-end gap-2.5"
                                             >
@@ -1437,6 +1499,7 @@ onBeforeUnmount(() => {
                                             </div>
 
                                             <div
+                                                v-if="sectionReplyVisible"
                                                 data-testid="creator-self-study-bubble"
                                                 class="creator-bubble mt-1 flex items-end gap-2.5"
                                             >
@@ -1697,7 +1760,8 @@ onBeforeUnmount(() => {
                                 <form
                                     v-else-if="
                                         phase === 'intro' &&
-                                        sectionStage === 'input'
+                                        sectionStage === 'input' &&
+                                        sectionReplyVisible
                                     "
                                     key="section-input"
                                     class="flex flex-col gap-2 pl-10.5"
@@ -1721,6 +1785,7 @@ onBeforeUnmount(() => {
                                             data-testid="creator-section-code-input"
                                             class="w-full bg-transparent font-mono text-[14.5px] font-semibold tracking-[0.14em] text-zinc-900 uppercase placeholder:font-normal placeholder:tracking-[0.12em] placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
                                             @input="handleSectionCodeInput"
+                                            @paste="handleSectionCodePaste"
                                         />
                                         <button
                                             type="submit"

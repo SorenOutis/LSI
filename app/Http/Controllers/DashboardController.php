@@ -423,8 +423,7 @@ class DashboardController extends Controller
             ->values()
             ->all();
 
-        $needed = ! $preferences->isComplete()
-            || ($subjects !== [] && $preferences->subjects() === []);
+        $needed = ! $preferences->isComplete();
 
         return [
             'needed' => $needed,

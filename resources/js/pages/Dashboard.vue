@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { Head, usePage, usePoll, router } from '@inertiajs/vue3';
-import { CalendarDays, ChevronDown } from 'lucide-vue-next';
+import {
+    ArrowRight,
+    CalendarDays,
+    ChevronDown,
+    Sparkles,
+    X,
+} from 'lucide-vue-next';
 import {
     onMounted,
     onBeforeUnmount,
@@ -579,6 +585,8 @@ const welcomeV2Pending = ref(
 // ─── Unified new-student onboarding: Study Setup → Creator Chat (with section code) ──
 const showStudySetupModal = ref(false);
 const showCreatorWelcomeChat = ref(false);
+const creatorChatStartAtTour = ref(false);
+const unlockedSectionName = ref<string | null>(null);
 const studySetupFinishedInSession = ref(false);
 const creatorChatDailyMinutes = ref<number>(
     props.studySetup?.prefs?.daily_minutes ?? 10,
@@ -623,9 +631,25 @@ const reloadSectionDashboardProps = (): void => {
     });
 };
 
-const onSectionJoined = (): void => {
+const onSectionJoined = (section?: { id: number; name: string }): void => {
+    const wasSectionless = !props.sectionName;
     showSectionModal.value = false;
+    if (wasSectionless && section?.name) {
+        unlockedSectionName.value = section.name;
+    }
     reloadSectionDashboardProps();
+};
+
+const openUnlockedPagesTour = (): void => {
+    unlockedSectionName.value = null;
+    creatorChatStartAtTour.value = true;
+    showCreatorWelcomeChat.value = true;
+};
+
+const onReplayCreatorTourEvent = (): void => {
+    if (isBanned.value) return;
+    creatorChatStartAtTour.value = false;
+    showCreatorWelcomeChat.value = true;
 };
 
 const onSectionJoinedFromChat = (): void => {
@@ -647,6 +671,7 @@ const onStudySetupFinished = (payload: { dailyMinutes: number }): void => {
 
 const onCreatorWelcomeFinish = (payload?: { destination?: string }): void => {
     showCreatorWelcomeChat.value = false;
+    creatorChatStartAtTour.value = false;
     const scope = page.props.auth.user?.public_id ?? '';
     const destination = payload?.destination;
     setTourStatus('creator-welcome', 'done', scope, {
@@ -1222,6 +1247,10 @@ const handleVisibilityChange = () => {
 
 onMounted(() => {
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener(
+        'lsi:replay-creator-tour',
+        onReplayCreatorTourEvent,
+    );
 
     // Sync isBooted with global loader
     if (!isLoaderVisible.value) {
@@ -1274,6 +1303,10 @@ watch(showBanModal, (open) => {
 });
 
 onBeforeUnmount(() => {
+    window.removeEventListener(
+        'lsi:replay-creator-tour',
+        onReplayCreatorTourEvent,
+    );
     if (typeof document !== 'undefined') {
         document.documentElement.style.overflow = '';
         document.body.style.overflow = '';
@@ -1361,6 +1394,48 @@ const handleLogout = () => {
                 v-if="isMdUp && isBooted"
                 class="dashboard-desktop-composition flex w-full min-w-0 flex-col gap-3 pb-20 sm:gap-4"
             >
+                <!-- Celebratory unlock banner when a self-study student joins a class section -->
+                <div
+                    v-if="unlockedSectionName"
+                    data-testid="section-unlocked-banner"
+                    class="surface-card flex flex-wrap items-center justify-between gap-3 border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-3 dark:border-emerald-400/25 dark:bg-emerald-400/[0.08]"
+                >
+                    <div class="flex min-w-0 items-center gap-2.5">
+                        <span
+                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        >
+                            <Sparkles class="h-4 w-4" />
+                        </span>
+                        <p class="text-[13.5px] leading-snug text-foreground">
+                            Welcome to
+                            <span class="font-semibold">{{
+                                unlockedSectionName
+                            }}</span
+                            >! Activity Hub, Calendar, Library Hub, and Grades
+                            are now unlocked.
+                        </p>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                        <button
+                            type="button"
+                            data-testid="section-unlocked-tour-cta"
+                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-foreground px-3.5 py-1.5 text-[12.5px] font-medium text-background transition-opacity hover:opacity-90"
+                            @click="openUnlockedPagesTour"
+                        >
+                            Tour new pages
+                            <ArrowRight class="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Dismiss notice"
+                            class="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            @click="unlockedSectionName = null"
+                        >
+                            <X class="h-3.5 w-3.5" />
+                        </button>
+                    </div>
+                </div>
+
                 <!-- Command bar: greeting, level chip, announcements, claim, refresh -->
                 <CommandBar
                     data-tour="dashboard-hero"
@@ -1544,6 +1619,8 @@ const handleLogout = () => {
             :user-name="userName"
             :daily-minutes="creatorChatDailyMinutes"
             :has-section="Boolean(props.sectionName)"
+            :section-name="props.sectionName ?? null"
+            :start-at-tour="creatorChatStartAtTour"
             @section-joined="onSectionJoinedFromChat"
             @finish="onCreatorWelcomeFinish"
         />

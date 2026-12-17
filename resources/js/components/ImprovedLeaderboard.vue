@@ -33,10 +33,10 @@ import {
 
 interface LeaderboardUser {
     id: number;
-    publicId?: string;
+    publicId?: string | null;
     name: string;
     xp: number;
-    avatar?: string;
+    avatar?: string | null;
     xpProgress: number;
     streak: number;
     joinedAt: string;
@@ -44,6 +44,7 @@ interface LeaderboardUser {
     trend: 'up' | 'down' | 'stable';
     isCurrentUser?: boolean;
     blurred?: boolean;
+    masked?: boolean;
 }
 
 interface LeaderboardData {
@@ -56,6 +57,7 @@ interface LeaderboardData {
     userRank: number;
     totalPlayers: number;
     isTruncated?: boolean;
+    isMasked?: boolean;
 }
 
 interface Season {
@@ -126,6 +128,8 @@ const emit = defineEmits<{
 const BLURRED_NAME = '████████████████████';
 const profileIdentifier = (user: LeaderboardUser) =>
     user.publicId || String(user.id);
+const canViewProfile = (user: LeaderboardUser): boolean =>
+    !user.blurred && !user.masked;
 
 const activeTabIndex = ref(0);
 const searchQuery = ref('');
@@ -481,6 +485,9 @@ const applyXpHistoryPage = (payload: any, append = false) => {
 };
 
 const openHistory = async (user: LeaderboardUser) => {
+    if (user.masked) {
+        return;
+    }
     selectedUser.value = user;
     isHistoryOpen.value = true;
     isLoadingHistory.value = true;
@@ -891,6 +898,16 @@ const changeSeason = async (seasonId: number) => {
             </div>
         </div>
 
+        <!-- Masked privacy notice for self-study students -->
+        <p
+            v-if="!podiumOnly && activeLeaderboard?.isMasked"
+            data-testid="leaderboard-privacy-notice"
+            class="mt-1 mb-3 text-[12.5px] text-muted-foreground"
+        >
+            Names are masked for privacy · Join a class section to see your
+            classmates
+        </p>
+
         <!-- Your Rank Row -->
         <div
             v-if="!podiumOnly && currentUser && totalPlayers > 0"
@@ -1027,7 +1044,7 @@ const changeSeason = async (seasonId: number) => {
                         <div class="lb-mobile-podium__avatars">
                             <template v-if="group.users.length === 1">
                                 <Link
-                                    v-if="!group.users[0].blurred"
+                                    v-if="canViewProfile(group.users[0])"
                                     :href="`/u/${profileIdentifier(group.users[0])}`"
                                     class="lb-mobile-podium__avatar"
                                 >
@@ -1175,7 +1192,7 @@ const changeSeason = async (seasonId: number) => {
                                 class="relative"
                             >
                                 <Link
-                                    v-if="!group.users[0].blurred"
+                                    v-if="canViewProfile(group.users[0])"
                                     :href="`/u/${profileIdentifier(group.users[0])}`"
                                     :class="[
                                         'lb-avatar',
@@ -1249,7 +1266,7 @@ const changeSeason = async (seasonId: number) => {
                                 >
                                     <div class="relative">
                                         <Link
-                                            v-if="!u.blurred"
+                                            v-if="canViewProfile(u)"
                                             :href="`/u/${profileIdentifier(u)}`"
                                             :title="u.name"
                                             :class="[
@@ -1313,7 +1330,7 @@ const changeSeason = async (seasonId: number) => {
                             <!-- Single User Name -->
                             <template v-if="group.users.length === 1">
                                 <Link
-                                    v-if="!group.users[0].blurred"
+                                    v-if="canViewProfile(group.users[0])"
                                     :href="`/u/${profileIdentifier(group.users[0])}`"
                                     :class="[
                                         'mt-3 max-w-full text-center leading-snug font-semibold tracking-tight break-words transition-colors hover:text-brand',
@@ -1325,6 +1342,18 @@ const changeSeason = async (seasonId: number) => {
                                 >
                                     {{ group.users[0].name }}
                                 </Link>
+                                <span
+                                    v-else-if="group.users[0].masked"
+                                    :class="[
+                                        'mt-3 max-w-full text-center leading-snug font-semibold tracking-tight break-words text-foreground/90',
+                                        getNameSize(
+                                            group.users[0].name,
+                                            origIdx === 0,
+                                        ),
+                                    ]"
+                                >
+                                    {{ group.users[0].name }}
+                                </span>
                                 <span
                                     v-else
                                     :class="[
@@ -1359,12 +1388,18 @@ const changeSeason = async (seasonId: number) => {
                                 >
                                     <div class="inline-flex items-center gap-1">
                                         <Link
-                                            v-if="!u.blurred"
+                                            v-if="canViewProfile(u)"
                                             :href="`/u/${profileIdentifier(u)}`"
                                             class="text-xs font-semibold tracking-tight transition-colors hover:text-brand sm:text-sm"
                                         >
                                             {{ u.name }}
                                         </Link>
+                                        <span
+                                            v-else-if="u.masked"
+                                            class="text-xs font-semibold tracking-tight text-foreground/90 sm:text-sm"
+                                        >
+                                            {{ u.name }}
+                                        </span>
                                         <span
                                             v-else
                                             class="lb-blurred-text text-xs font-semibold sm:text-sm"
@@ -1484,7 +1519,7 @@ const changeSeason = async (seasonId: number) => {
                                 <!-- Avatar -->
                                 <div class="relative shrink-0">
                                     <Link
-                                        v-if="!group.users[0].blurred"
+                                        v-if="canViewProfile(group.users[0])"
                                         :href="`/u/${profileIdentifier(group.users[0])}`"
                                         class="lb-row-avatar"
                                     >
@@ -1527,12 +1562,20 @@ const changeSeason = async (seasonId: number) => {
                                         class="flex flex-wrap items-center gap-1.5"
                                     >
                                         <Link
-                                            v-if="!group.users[0].blurred"
+                                            v-if="
+                                                canViewProfile(group.users[0])
+                                            "
                                             :href="`/u/${profileIdentifier(group.users[0])}`"
                                             class="text-xs font-bold tracking-tight break-words transition-colors hover:text-brand sm:text-sm"
                                         >
                                             {{ group.users[0].name }}
                                         </Link>
+                                        <span
+                                            v-else-if="group.users[0].masked"
+                                            class="text-xs font-bold tracking-tight break-words text-foreground/90 sm:text-sm"
+                                        >
+                                            {{ group.users[0].name }}
+                                        </span>
                                         <span
                                             v-else
                                             class="lb-blurred-text text-xs font-bold tracking-tight break-words sm:text-sm"
@@ -1597,12 +1640,18 @@ const changeSeason = async (seasonId: number) => {
                                                 />
                                             </div>
                                             <Link
-                                                v-if="!u.blurred"
+                                                v-if="canViewProfile(u)"
                                                 :href="`/u/${profileIdentifier(u)}`"
                                                 class="text-xs font-semibold hover:text-brand"
                                             >
                                                 {{ u.name }}
                                             </Link>
+                                            <span
+                                                v-else-if="u.masked"
+                                                class="text-xs font-semibold text-foreground/90"
+                                            >
+                                                {{ u.name }}
+                                            </span>
                                             <span
                                                 v-else
                                                 class="lb-blurred-text text-xs font-semibold"
@@ -1697,7 +1746,7 @@ const changeSeason = async (seasonId: number) => {
                             <div
                                 v-if="
                                     group.users.length === 1 &&
-                                    !group.users[0].blurred
+                                    canViewProfile(group.users[0])
                                 "
                                 class="hidden items-center gap-1 opacity-0 transition-opacity duration-300 group-hover:opacity-100 sm:flex"
                             >
@@ -1972,7 +2021,7 @@ const changeSeason = async (seasonId: number) => {
                             <!-- Circle Profile Avatar -->
                             <div class="relative">
                                 <Link
-                                    v-if="!u.blurred"
+                                    v-if="canViewProfile(u)"
                                     :href="`/u/${profileIdentifier(u)}`"
                                     :title="u.name"
                                     :class="[
@@ -2024,13 +2073,19 @@ const changeSeason = async (seasonId: number) => {
 
                             <!-- Name below circle profile -->
                             <Link
-                                v-if="!u.blurred"
+                                v-if="canViewProfile(u)"
                                 :href="`/u/${profileIdentifier(u)}`"
                                 class="mt-2 line-clamp-2 w-full text-center text-[11px] leading-tight font-semibold break-words transition-colors hover:text-brand sm:text-xs"
                                 :title="u.name"
                             >
                                 {{ u.name }}
                             </Link>
+                            <span
+                                v-else-if="u.masked"
+                                class="mt-2 line-clamp-2 w-full text-center text-[11px] leading-tight font-semibold break-words text-foreground/90 sm:text-xs"
+                            >
+                                {{ u.name }}
+                            </span>
                             <span
                                 v-else
                                 class="lb-blurred-text mt-2 line-clamp-1 w-full text-center text-[11px] leading-tight font-semibold sm:text-xs"
