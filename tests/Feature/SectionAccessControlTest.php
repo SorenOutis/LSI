@@ -53,4 +53,10 @@ it('allows a sectionless student to complete study setup with an empty subjects 
         ])
         ->assertSessionHasNoErrors()
         ->assertRedirect();
+
+    $this->actingAs($student)
+        ->get('/study')
+        ->assertSuccessful()
+        ->assertInertia(fn ($page) => $page
+            ->where('setup.needed', false));
 });
