@@ -30,11 +30,41 @@ const props = withDefaults(
     defineProps<{
         activeStep: TourStepId;
         selfStudyOnly?: boolean;
+        userName?: string;
+        sectionName?: string | null;
+        dailyMinutes?: number | null;
     }>(),
     {
         selfStudyOnly: false,
+        userName: '',
+        sectionName: null,
+        dailyMinutes: 10,
     },
 );
+
+const firstName = computed(() => {
+    const raw = props.userName?.trim() ?? '';
+
+    if (!raw || raw.toLowerCase() === 'user') {
+        return '';
+    }
+
+    const token = raw.split(/\s+/)[0] ?? '';
+
+    return token ? token.charAt(0).toUpperCase() + token.slice(1) : '';
+});
+
+const primarySectionName = computed(() => {
+    const raw = props.sectionName?.trim() ?? '';
+
+    if (!raw) {
+        return '';
+    }
+
+    return raw.split(',')[0]?.trim() ?? '';
+});
+
+const dailyGoalMinutes = computed(() => props.dailyMinutes ?? 10);
 
 interface StepMeta {
     url: string;
@@ -328,7 +358,11 @@ const isSidebarActive = (id: string): boolean => id === meta.value.sidebarId;
                                     <h3
                                         class="text-[15px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
                                     >
-                                        Your daily home
+                                        {{
+                                            firstName
+                                                ? `Good to see you, ${firstName}`
+                                                : 'Your daily home'
+                                        }}
                                     </h3>
                                 </div>
                                 <span
@@ -366,7 +400,8 @@ const isSidebarActive = (id: string): boolean => id === meta.value.sidebarId;
                                             class="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400"
                                         >
                                             Track your streak, XP, and daily
-                                            10-min study goal
+                                            {{ dailyGoalMinutes }}-min study
+                                            goal
                                         </p>
                                     </div>
                                     <span
@@ -426,7 +461,11 @@ const isSidebarActive = (id: string): boolean => id === meta.value.sidebarId;
                                     <h3
                                         class="text-[15px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
                                     >
-                                        Your learning path
+                                        {{
+                                            firstName
+                                                ? `${firstName}’s learning path`
+                                                : 'Your learning path'
+                                        }}
                                     </h3>
                                 </div>
                                 <span
@@ -530,7 +569,7 @@ const isSidebarActive = (id: string): boolean => id === meta.value.sidebarId;
                                     <p
                                         class="mt-1 text-[12px] font-semibold text-zinc-900 dark:text-zinc-100"
                                     >
-                                        Quick 10m loop
+                                        Quick {{ dailyGoalMinutes }}m loop
                                     </p>
                                 </div>
                             </div>
@@ -547,7 +586,11 @@ const isSidebarActive = (id: string): boolean => id === meta.value.sidebarId;
                                     <p
                                         class="text-[10px] font-semibold tracking-[0.08em] text-zinc-400 uppercase dark:text-zinc-500"
                                     >
-                                        Activity Hub
+                                        {{
+                                            primarySectionName
+                                                ? `Activity Hub · ${primarySectionName}`
+                                                : 'Activity Hub'
+                                        }}
                                     </p>
                                     <h3
                                         class="text-[15px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
@@ -834,8 +877,11 @@ const isSidebarActive = (id: string): boolean => id === meta.value.sidebarId;
                                             <p
                                                 class="text-[11px] text-zinc-500 dark:text-zinc-400"
                                             >
-                                                2.4 MB · Shared with your
-                                                section
+                                                2.4 MB · Shared with
+                                                {{
+                                                    primarySectionName ||
+                                                    'your section'
+                                                }}
                                             </p>
                                         </div>
                                     </div>
@@ -892,7 +938,11 @@ const isSidebarActive = (id: string): boolean => id === meta.value.sidebarId;
                                     <p
                                         class="text-[10px] font-semibold tracking-[0.08em] text-zinc-400 uppercase dark:text-zinc-500"
                                     >
-                                        Grades
+                                        {{
+                                            primarySectionName
+                                                ? `Grades · ${primarySectionName}`
+                                                : 'Grades'
+                                        }}
                                     </p>
                                     <h3
                                         class="text-[15px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"

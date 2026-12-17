@@ -205,17 +205,24 @@ describe('CreatorWelcomeChat', () => {
         await wrapper
             .get('[data-testid="creator-section-no"]')
             .trigger('click');
+        // Typing indicator briefly plays before Soren's self-study reply lands.
+        expect(
+            wrapper.find('[data-testid="creator-typing-bubble"]').exists(),
+        ).toBe(true);
+        vi.advanceTimersByTime(400);
+        await wrapper.vm.$nextTick();
+
         expect(
             wrapper.find('[data-testid="creator-self-study-bubble"]').exists(),
         ).toBe(true);
 
-        // Start 2-step self-study tour: Dashboard -> Study
+        // Start 2-step self-study tour: Dashboard -> Study (personalized with first name)
         await wrapper
             .get('[data-testid="creator-start-tour"]')
             .trigger('click');
         vi.advanceTimersByTime(700);
         await wrapper.vm.$nextTick();
-        expect(wrapper.text()).toContain('Dashboard');
+        expect(wrapper.text()).toContain('Good to see you, Maya');
         expect(wrapper.text()).toContain('1 of 2');
 
         await wrapper.get('[data-testid="creator-tour-next"]').trigger('click');
@@ -269,6 +276,8 @@ describe('CreatorWelcomeChat', () => {
         await wrapper
             .get('[data-testid="creator-section-yes"]')
             .trigger('click');
+        vi.advanceTimersByTime(400);
+        await wrapper.vm.$nextTick();
 
         const input = wrapper.get('[data-testid="creator-section-code-input"]');
         await input.setValue('epf8syse');
@@ -277,6 +286,8 @@ describe('CreatorWelcomeChat', () => {
 
         await wrapper.find('form').trigger('submit');
         await flushPromises();
+        vi.advanceTimersByTime(400);
+        await wrapper.vm.$nextTick();
 
         expect(axios.post).toHaveBeenCalledWith('/sections/join-by-code', {
             code: 'EPF8SYSE',
@@ -290,12 +301,71 @@ describe('CreatorWelcomeChat', () => {
                 .text(),
         ).toContain('Drinks');
 
-        // Full 5-step tour is now unlocked
+        // Full 5-step tour is now unlocked and personalized with student name + joined section
         await wrapper
             .get('[data-testid="creator-start-tour"]')
             .trigger('click');
         vi.advanceTimersByTime(700);
         await wrapper.vm.$nextTick();
         expect(wrapper.text()).toContain('1 of 5');
+        expect(wrapper.text()).toContain('Leo’s learning path');
+
+        await wrapper.get('[data-testid="creator-tour-next"]').trigger('click');
+        vi.advanceTimersByTime(700);
+        await wrapper.vm.$nextTick();
+        expect(wrapper.text()).toContain('Activity Hub · Drinks');
+    });
+
+    it('auto-submits when an 8-character code is pasted and supports startAtTour mode', async () => {
+        vi.mocked(axios.post).mockResolvedValueOnce({
+            data: {
+                valid: true,
+                section: { id: 7, name: 'Drinks', already_joined: false },
+            },
+        });
+
+        const wrapper = mount(CreatorWelcomeChat, {
+            props: {
+                open: true,
+                userName: 'Sam Rivera',
+                dailyMinutes: 10,
+                hasSection: false,
+            },
+        });
+
+        vi.advanceTimersByTime(15000);
+        await wrapper.vm.$nextTick();
+
+        await wrapper
+            .get('[data-testid="creator-section-yes"]')
+            .trigger('click');
+        vi.advanceTimersByTime(400);
+        await wrapper.vm.$nextTick();
+
+        const input = wrapper.get('[data-testid="creator-section-code-input"]');
+        await input.trigger('paste', {
+            clipboardData: { getData: () => 'EPF8-SYSE' },
+        });
+        await flushPromises();
+
+        expect(axios.post).toHaveBeenCalledWith('/sections/join-by-code', {
+            code: 'EPF8SYSE',
+        });
+
+        const directTour = mount(CreatorWelcomeChat, {
+            props: {
+                open: true,
+                userName: 'Sam Rivera',
+                hasSection: true,
+                sectionName: 'Drinks',
+                startAtTour: true,
+            },
+        });
+        vi.advanceTimersByTime(700);
+        await directTour.vm.$nextTick();
+        expect(
+            directTour.find('[data-testid="creator-tour-preview"]').exists(),
+        ).toBe(true);
+        expect(directTour.text()).toContain('Sam’s learning path');
     });
 });

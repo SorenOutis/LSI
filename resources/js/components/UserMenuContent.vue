@@ -3,6 +3,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     Building2,
     Check,
+    Compass,
     LifeBuoy,
     LogOut,
     Newspaper,
@@ -65,6 +66,18 @@ const activateWorkspace = (workspaceId: string) => {
 const stopInspecting = () => {
     router.delete('/workspaces/inspection');
 };
+
+const replayCreatorTour = () => {
+    if (
+        typeof window !== 'undefined' &&
+        window.location.pathname === '/dashboard'
+    ) {
+        window.dispatchEvent(new CustomEvent('lsi:replay-creator-tour'));
+        return;
+    }
+
+    router.visit('/dashboard?creator=replay');
+};
 </script>
 
 <template>
@@ -125,6 +138,14 @@ const stopInspecting = () => {
             <span class="font-mono text-[10px] text-muted-foreground"
                 >v{{ currentVersion }}</span
             >
+        </DropdownMenuItem>
+        <DropdownMenuItem
+            class="cursor-pointer"
+            data-testid="menu-replay-tour"
+            @select="replayCreatorTour"
+        >
+            <Compass class="mr-2 h-4 w-4 text-muted-foreground" />
+            <span class="flex-1">Replay tour</span>
         </DropdownMenuItem>
     </DropdownMenuGroup>
     <DropdownMenuSeparator />
