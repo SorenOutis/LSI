@@ -3,6 +3,7 @@
 use App\Models\Season;
 use App\Models\Section;
 use App\Models\User;
+use App\Support\StudyPreferences;
 
 it('restricts class-only routes to students with an enrolled section while allowing dashboard and study', function () {
     $student = User::factory()->create();
@@ -38,4 +39,18 @@ it('allows admins without a section to access class routes', function () {
             ->get($classRoute)
             ->assertSuccessful();
     }
+});
+
+it('allows a sectionless student to complete study setup with an empty subjects array', function () {
+    $student = User::factory()->create();
+
+    $this->actingAs($student)
+        ->post('/study/setup', [
+            'goals' => [StudyPreferences::GOALS[0]],
+            'subjects' => [],
+            'level' => StudyPreferences::LEVELS[0],
+            'daily_minutes' => 10,
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
 });
