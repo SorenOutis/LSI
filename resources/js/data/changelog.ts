@@ -26,7 +26,7 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
             {
                 title: 'Guided LSIv2 Onboarding & Interactive Tour',
                 description:
-                    'Join your class by code, pick your daily study pace, take an interactive split-screen feature tour with Soren, and jump straight to where you want to start.',
+                    'Pick your daily study pace, enter your class section code or continue in self-study mode inside Soren’s chat, and take a tailored split-screen feature tour.',
                 tag: 'New',
                 icon: 'MessageCircle',
             },

@@ -19,81 +19,91 @@ import {
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 export type TourStepId =
+    | 'dashboard'
     | 'study'
     | 'activities'
     | 'calendar'
     | 'library'
     | 'grades';
 
-const props = defineProps<{
-    activeStep: TourStepId;
-}>();
+const props = withDefaults(
+    defineProps<{
+        activeStep: TourStepId;
+        selfStudyOnly?: boolean;
+    }>(),
+    {
+        selfStudyOnly: false,
+    },
+);
 
 interface StepMeta {
     url: string;
     pathHint: string;
-    sidebarIndex: number;
+    sidebarId: string;
     zoomOrigin: string;
     zoomScale: number;
     zoomX: number;
     zoomY: number;
-    pointerTop: number;
 }
 
 const STEP_META: Record<TourStepId, StepMeta> = {
-    study: {
-        url: 'luav6.test/study',
-        pathHint: 'Sidebar · Study',
-        sidebarIndex: 4,
+    dashboard: {
+        url: 'luav6.test/dashboard',
+        pathHint: 'Sidebar · Dashboard',
+        sidebarId: 'dashboard',
         zoomOrigin: '56% 24%',
         zoomScale: 1.08,
         zoomX: -10,
         zoomY: 4,
-        pointerTop: 158,
+    },
+    study: {
+        url: 'luav6.test/study',
+        pathHint: 'Sidebar · Study',
+        sidebarId: 'study',
+        zoomOrigin: '56% 24%',
+        zoomScale: 1.08,
+        zoomX: -10,
+        zoomY: 4,
     },
     activities: {
         url: 'luav6.test/activities',
         pathHint: 'Sidebar · Activity Hub',
-        sidebarIndex: 1,
+        sidebarId: 'activities',
         zoomOrigin: '56% 24%',
         zoomScale: 1.08,
         zoomX: -10,
         zoomY: 4,
-        pointerTop: 62,
     },
     calendar: {
         url: 'luav6.test/calendar',
         pathHint: 'Sidebar · Calendar',
-        sidebarIndex: 2,
+        sidebarId: 'calendar',
         zoomOrigin: '60% 24%',
         zoomScale: 1.08,
         zoomX: -12,
         zoomY: 4,
-        pointerTop: 94,
     },
     library: {
         url: 'luav6.test/library',
         pathHint: 'Sidebar · Library Hub',
-        sidebarIndex: 3,
+        sidebarId: 'library',
         zoomOrigin: '56% 24%',
         zoomScale: 1.08,
         zoomX: -10,
         zoomY: 4,
-        pointerTop: 126,
     },
     grades: {
         url: 'luav6.test/grades',
         pathHint: 'Sidebar · Grades',
-        sidebarIndex: 5,
+        sidebarId: 'grades',
         zoomOrigin: '56% 24%',
         zoomScale: 1.08,
         zoomX: -10,
         zoomY: 4,
-        pointerTop: 190,
     },
 };
 
-const SIDEBAR_ITEMS = [
+const ALL_SIDEBAR_ITEMS = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
     { id: 'activities', label: 'Activity Hub', icon: GraduationCap },
     { id: 'calendar', label: 'Calendar', icon: CalendarDays },
@@ -103,7 +113,24 @@ const SIDEBAR_ITEMS = [
     { id: 'chats', label: 'Chats', icon: MessageSquareText },
 ] as const;
 
+const visibleSidebarItems = computed(() =>
+    props.selfStudyOnly
+        ? ALL_SIDEBAR_ITEMS.filter(
+              (item) => item.id === 'dashboard' || item.id === 'study',
+          )
+        : ALL_SIDEBAR_ITEMS,
+);
+
 const meta = computed(() => STEP_META[props.activeStep]);
+
+const pointerTop = computed(() => {
+    const idx = visibleSidebarItems.value.findIndex(
+        (item) => item.id === meta.value.sidebarId,
+    );
+    const safeIdx = idx >= 0 ? idx : 0;
+
+    return 44 + safeIdx * 34;
+});
 
 // Two-beat choreography per step:
 // Beat 1: wide view, cursor glides to sidebar icon and pulses click ring.
@@ -171,8 +198,7 @@ const cameraStyle = computed(() => {
     };
 });
 
-const isSidebarActive = (index: number): boolean =>
-    index === meta.value.sidebarIndex;
+const isSidebarActive = (id: string): boolean => id === meta.value.sidebarId;
 </script>
 
 <template>
@@ -230,22 +256,18 @@ const isSidebarActive = (index: number): boolean =>
                     </div>
 
                     <div
-                        v-for="(item, idx) in SIDEBAR_ITEMS"
+                        v-for="item in visibleSidebarItems"
                         :key="item.id"
                         class="relative flex h-7 w-7 items-center justify-center rounded-lg transition-all duration-300"
                         :class="
-                            isSidebarActive(idx)
+                            isSidebarActive(item.id)
                                 ? 'bg-zinc-900 text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-950'
                                 : 'text-zinc-400 dark:text-zinc-500'
                         "
                     >
                         <component :is="item.icon" class="h-3.5 w-3.5" />
                         <span
-                            v-if="
-                                isSidebarActive(idx) &&
-                                isPointerClicking &&
-                                idx === meta.sidebarIndex
-                            "
+                            v-if="isSidebarActive(item.id) && isPointerClicking"
                             class="pointer-ring absolute inset-0 rounded-lg ring-2 ring-[#d97757]"
                         />
                     </div>
@@ -254,7 +276,7 @@ const isSidebarActive = (index: number): boolean =>
                     <div
                         class="pointer-dot pointer-events-none absolute left-6 z-20 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:hidden"
                         :style="{
-                            top: `${meta.pointerTop}px`,
+                            top: `${pointerTop}px`,
                             opacity: isZoomed ? 0 : 1,
                             transform: isPointerClicking
                                 ? 'scale(0.86)'
@@ -290,9 +312,107 @@ const isSidebarActive = (index: number): boolean =>
                         leave-from-class="opacity-100"
                         leave-to-class="opacity-0"
                     >
+                        <!-- 0. DASHBOARD PREVIEW (Self-study home) -->
+                        <div
+                            v-if="activeStep === 'dashboard'"
+                            key="dashboard"
+                            class="flex h-full flex-col gap-3"
+                        >
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <p
+                                        class="text-[10px] font-semibold tracking-[0.08em] text-zinc-400 uppercase dark:text-zinc-500"
+                                    >
+                                        Dashboard
+                                    </p>
+                                    <h3
+                                        class="text-[15px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
+                                    >
+                                        Your daily home
+                                    </h3>
+                                </div>
+                                <span
+                                    class="inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-white px-2.5 py-0.5 text-[10.5px] font-medium text-zinc-600 dark:border-white/[0.1] dark:bg-zinc-900 dark:text-zinc-300"
+                                >
+                                    Join section anytime
+                                </span>
+                            </div>
+
+                            <!-- Resume Learning Card -->
+                            <div
+                                class="rounded-2xl border bg-white p-4 shadow-sm transition-all duration-500 dark:bg-zinc-900/90"
+                                :class="
+                                    isZoomed
+                                        ? 'border-[#d97757]/55 ring-2 ring-[#d97757]/20'
+                                        : 'border-black/[0.06] dark:border-white/[0.08]'
+                                "
+                            >
+                                <div
+                                    class="flex items-start justify-between gap-3"
+                                >
+                                    <div>
+                                        <span
+                                            class="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#d97757]"
+                                        >
+                                            <Sparkles class="h-3 w-3" />
+                                            Daily rhythm
+                                        </span>
+                                        <p
+                                            class="mt-1 text-[14px] font-semibold text-zinc-900 dark:text-zinc-100"
+                                        >
+                                            Continue where you left off
+                                        </p>
+                                        <p
+                                            class="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400"
+                                        >
+                                            Track your streak, XP, and daily
+                                            10-min study goal
+                                        </p>
+                                    </div>
+                                    <span
+                                        class="rounded-full bg-zinc-900 px-3 py-1 text-[11px] font-medium text-white dark:bg-zinc-100 dark:text-zinc-950"
+                                    >
+                                        Resume
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Quick Stats Strip -->
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <div
+                                    class="rounded-xl border border-black/[0.06] bg-white/90 p-3 dark:border-white/[0.07] dark:bg-zinc-900/75"
+                                >
+                                    <p
+                                        class="text-[10.5px] text-zinc-500 dark:text-zinc-400"
+                                    >
+                                        Daily streak
+                                    </p>
+                                    <p
+                                        class="mt-1 text-[13px] font-semibold text-zinc-900 dark:text-zinc-100"
+                                    >
+                                        Day 1 · Fresh start
+                                    </p>
+                                </div>
+                                <div
+                                    class="rounded-xl border border-black/[0.06] bg-white/90 p-3 dark:border-white/[0.07] dark:bg-zinc-900/75"
+                                >
+                                    <p
+                                        class="text-[10.5px] text-zinc-500 dark:text-zinc-400"
+                                    >
+                                        Class access
+                                    </p>
+                                    <p
+                                        class="mt-1 text-[13px] font-semibold text-zinc-900 dark:text-zinc-100"
+                                    >
+                                        Add code later
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- 1. STUDY PREVIEW -->
                         <div
-                            v-if="activeStep === 'study'"
+                            v-else-if="activeStep === 'study'"
                             key="study"
                             class="flex h-full flex-col gap-3"
                         >

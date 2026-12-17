@@ -10,11 +10,45 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsureStudentPageIsAvailable
 {
+    /**
+     * Class-dependent student pages that require at least one enrolled section.
+     * Self-study students without a section only access Dashboard and Study.
+     *
+     * @var list<string>
+     */
+    private const SECTION_REQUIRED_PAGES = [
+        'exams',
+        'assignments',
+        'calendar',
+        'library',
+        'grades',
+        'chats',
+        'games',
+    ];
+
     public function handle(Request $request, Closure $next, string $pageKey): Response
     {
+        $user = $request->user();
+        $isAdmin = (bool) ($user?->is_admin || $user?->isSuperAdmin());
+
+        if (
+            $user &&
+            ! $isAdmin &&
+            in_array($pageKey, self::SECTION_REQUIRED_PAGES, true) &&
+            ! $user->sections()->exists()
+        ) {
+            if (! $request->isMethod('get') || $request->expectsJson()) {
+                abort(403, 'Join a class section to access this page.');
+            }
+
+            return redirect()
+                ->route('dashboard')
+                ->with('info', 'Join a class section to unlock class pages.');
+        }
+
         $control = StudentPageRegistry::controlFor($pageKey);
 
-        if ($request->user()?->is_admin || $request->user()?->isSuperAdmin() || $control['mode'] !== StudentPageRegistry::MODE_DISABLED) {
+        if ($isAdmin || $control['mode'] !== StudentPageRegistry::MODE_DISABLED) {
             return $next($request);
         }
 

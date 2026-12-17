@@ -535,16 +535,11 @@ const props = defineProps<{
 
 const userStats = computed(() => props.userStats);
 
-// The daily XP prompt must wait until the section-selection flow is done:
-// new users (no section) see the section modal first, then the claim prompt.
-// Declared above claimXpForPrompt so the computed can reference it safely.
-const claimPromptReady = ref(Boolean(props.sectionName));
-
-// The daily study reminder must not wait for the section flow: a student
-// with no section can dismiss the section picker with "Not now", and the
-// reminder has to appear after that, same session. It stays last in the
-// boot chain behind section (while open), welcome, tour, claim and Echo.
-const sectionFlowResolved = ref(Boolean(props.sectionName));
+// Section code onboarding now happens interactively inside Soren's Creator
+// Welcome Chat after Study Setup, so the standalone SectionSelectionModal no
+// longer auto-pops on boot (it remains available on-demand via "Join section").
+const claimPromptReady = ref(true);
+const sectionFlowResolved = ref(true);
 
 const tourReplayArmedInit =
     typeof window !== 'undefined' &&
@@ -581,7 +576,7 @@ const welcomeV2Pending = ref(
     typeof window !== 'undefined' && !tourReplayArmedInit && welcomeReplayArmed,
 );
 
-// ─── Unified new-student onboarding: Section → Study Setup → Creator Chat ──
+// ─── Unified new-student onboarding: Study Setup → Creator Chat (with section code) ──
 const showStudySetupModal = ref(false);
 const showCreatorWelcomeChat = ref(false);
 const studySetupFinishedInSession = ref(false);
@@ -602,14 +597,12 @@ const onboardingOverlayActive = computed(
 const showOnboardingBlankCanvas = computed(
     () =>
         !isBanned.value &&
-        ((!props.sectionName && !sectionFlowResolved.value) ||
-            showStudySetupModal.value ||
+        (showStudySetupModal.value ||
             showCreatorWelcomeChat.value ||
             studySetupNeeded.value),
 );
 
-const onSectionJoined = (): void => {
-    showSectionModal.value = false;
+const reloadSectionDashboardProps = (): void => {
     router.reload({
         only: [
             'sectionName',
@@ -628,6 +621,15 @@ const onSectionJoined = (): void => {
             claimPromptReady.value = true;
         },
     });
+};
+
+const onSectionJoined = (): void => {
+    showSectionModal.value = false;
+    reloadSectionDashboardProps();
+};
+
+const onSectionJoinedFromChat = (): void => {
+    reloadSectionDashboardProps();
 };
 
 const onSectionModalClose = (): void => {
@@ -693,7 +695,7 @@ const exploreStudyFromWelcome = (): void => {
 // waits until the claim flow is fully resolved (dismissed or claimed).
 const isClaimModalOpen = ref(false);
 const claimPromptResolved = ref(false);
-const showSectionModal = ref(!props.sectionName && !isBanned.value);
+const showSectionModal = ref(false);
 
 const handleClaimPromptOpen = (): void => {
     isClaimModalOpen.value = true;
@@ -1541,6 +1543,8 @@ const handleLogout = () => {
             :open="showCreatorWelcomeChat"
             :user-name="userName"
             :daily-minutes="creatorChatDailyMinutes"
+            :has-section="Boolean(props.sectionName)"
+            @section-joined="onSectionJoinedFromChat"
             @finish="onCreatorWelcomeFinish"
         />
 

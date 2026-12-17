@@ -39,11 +39,31 @@ interface MobileNavItem {
 const page = usePage();
 const showMore = ref(false);
 
+const SELF_STUDY_PAGE_KEYS = new Set(['dashboard', 'study']);
+
+const hasEnrolledSection = computed<boolean>(() => {
+    const user = page.props.auth?.user;
+    if (user?.is_admin || user?.is_super_admin) {
+        return true;
+    }
+
+    const sectionName = (page.props as Record<string, unknown>).sectionName;
+    if (sectionName === undefined) {
+        return true;
+    }
+
+    return typeof sectionName === 'string' && sectionName.trim().length > 0;
+});
+
 const isPageVisible = (key: string): boolean => {
     const user = page.props.auth?.user;
 
     if (user?.is_admin || user?.is_super_admin) {
         return true;
+    }
+
+    if (!hasEnrolledSection.value && !SELF_STUDY_PAGE_KEYS.has(key)) {
+        return false;
     }
 
     return page.props.studentPageControls?.pages?.[key]?.mode !== 'disabled';
