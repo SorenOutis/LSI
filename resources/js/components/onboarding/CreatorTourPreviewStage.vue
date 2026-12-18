@@ -33,14 +33,32 @@ const props = withDefaults(
         userName?: string;
         sectionName?: string | null;
         dailyMinutes?: number | null;
+        selectedSubjects?: string[];
     }>(),
     {
         selfStudyOnly: false,
         userName: '',
         sectionName: null,
         dailyMinutes: 10,
+        selectedSubjects: () => [],
     },
 );
+
+const chosenSubjectsLabel = computed(() => {
+    const list = (props.selectedSubjects ?? [])
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+    if (list.length === 0) {
+        return '';
+    }
+
+    if (list.length <= 2) {
+        return list.join(' · ');
+    }
+
+    return `${list.slice(0, 2).join(' · ')} +${list.length - 2}`;
+});
 
 const firstName = computed(() => {
     const raw = props.userName?.trim() ?? '';
@@ -503,8 +521,11 @@ const isSidebarActive = (id: string): boolean => id === meta.value.sidebarId;
                                         <p
                                             class="text-[11.5px] text-zinc-500 dark:text-zinc-400"
                                         >
-                                            Next: Semantic HTML & Accessible
-                                            Forms
+                                            {{
+                                                chosenSubjectsLabel
+                                                    ? `Focus: ${chosenSubjectsLabel}`
+                                                    : 'Next: Semantic HTML & Accessible Forms'
+                                            }}
                                         </p>
                                     </div>
                                     <span

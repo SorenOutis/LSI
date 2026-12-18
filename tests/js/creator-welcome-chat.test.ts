@@ -356,6 +356,7 @@ describe('CreatorWelcomeChat', () => {
             props: {
                 open: true,
                 userName: 'Sam Rivera',
+                selectedSubjects: ['Python', 'Web'],
                 hasSection: true,
                 sectionName: 'Drinks',
                 startAtTour: true,
@@ -366,6 +367,10 @@ describe('CreatorWelcomeChat', () => {
         expect(
             directTour.find('[data-testid="creator-tour-preview"]').exists(),
         ).toBe(true);
+        expect(directTour.text()).toContain('you picked');
+        expect(directTour.text()).toContain('Python');
+        expect(directTour.text()).toContain('Web');
         expect(directTour.text()).toContain('Sam’s learning path');
+        expect(directTour.text()).toContain('Focus: Python · Web');
     });
 });

@@ -51,6 +51,7 @@ const props = withDefaults(
         open: boolean;
         userName?: string;
         dailyMinutes?: number | null;
+        selectedSubjects?: string[];
         hasSection?: boolean;
         sectionName?: string | null;
         startAtTour?: boolean;
@@ -61,6 +62,7 @@ const props = withDefaults(
     {
         userName: '',
         dailyMinutes: 10,
+        selectedSubjects: () => [],
         hasSection: true,
         sectionName: null,
         startAtTour: false,
@@ -228,6 +230,14 @@ const firstName = computed(() => {
 });
 
 const minutesLabel = computed(() => `${props.dailyMinutes ?? 10} mins`);
+
+const cleanSubjects = computed(() =>
+    (props.selectedSubjects ?? []).map((s) => s.trim()).filter(Boolean),
+);
+const highlightedSubjects = computed(() => cleanSubjects.value.slice(0, 2));
+const extraSubjectsCount = computed(() =>
+    Math.max(0, cleanSubjects.value.length - 2),
+);
 
 const creatorInitials = computed(() => {
     const parts = props.creatorName.trim().split(/\s+/).filter(Boolean);
@@ -999,6 +1009,7 @@ onBeforeUnmount(() => {
                                 :user-name="userName"
                                 :section-name="activeSectionName"
                                 :daily-minutes="dailyMinutes"
+                                :selected-subjects="cleanSubjects"
                             />
                         </div>
                     </Transition>
@@ -1300,7 +1311,63 @@ onBeforeUnmount(() => {
                                                     : 'ml-10.5',
                                             ]"
                                         >
-                                            so i built a calmer loop:
+                                            <template
+                                                v-if="
+                                                    highlightedSubjects.length >
+                                                    0
+                                                "
+                                            >
+                                                you picked
+                                                <template
+                                                    v-for="(
+                                                        subject, idx
+                                                    ) in highlightedSubjects"
+                                                    :key="subject"
+                                                >
+                                                    <span
+                                                        data-testid="creator-chosen-subject"
+                                                        class="pill-chip bg-sky-500/12 text-sky-700 ring-sky-500/20 dark:bg-sky-400/15 dark:text-sky-300 dark:ring-sky-400/25"
+                                                    >
+                                                        {{ subject }}
+                                                    </span>
+                                                    <template
+                                                        v-if="
+                                                            idx === 0 &&
+                                                            highlightedSubjects.length ===
+                                                                2 &&
+                                                            extraSubjectsCount ===
+                                                                0
+                                                        "
+                                                    >
+                                                        and
+                                                    </template>
+                                                    <template
+                                                        v-else-if="
+                                                            idx <
+                                                                highlightedSubjects.length -
+                                                                    1 ||
+                                                            extraSubjectsCount >
+                                                                0
+                                                        "
+                                                    >
+                                                        ,
+                                                    </template>
+                                                </template>
+                                                <span
+                                                    v-if="
+                                                        extraSubjectsCount > 0
+                                                    "
+                                                    class="pill-chip bg-zinc-500/10 text-zinc-700 ring-zinc-500/20 dark:bg-zinc-400/15 dark:text-zinc-300 dark:ring-zinc-400/25"
+                                                >
+                                                    +{{ extraSubjectsCount }}
+                                                    more
+                                                </span>
+                                                . i lined them up in a calmer
+                                                loop:
+                                            </template>
+                                            <template v-else>
+                                                so i built a calmer loop:
+                                            </template>
                                             <span
                                                 class="pill-chip bg-amber-500/14 text-amber-800 ring-amber-500/25 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/25"
                                             >

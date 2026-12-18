@@ -39,7 +39,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-    finish: [payload: { dailyMinutes: number }];
+    finish: [payload: { dailyMinutes: number; subjects: string[] }];
     close: [];
 }>();
 
@@ -205,7 +205,10 @@ const finish = (): void => {
         preserveScroll: true,
         onSuccess: () => {
             submitting.value = false;
-            emit('finish', { dailyMinutes: dailyMinutes.value });
+            emit('finish', {
+                dailyMinutes: dailyMinutes.value,
+                subjects: [...selectedSubjects.value],
+            });
         },
         onError: () => {
             submitting.value = false;
