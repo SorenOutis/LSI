@@ -127,7 +127,7 @@
             }
 
             html.dark {
-                background-color: #1a1410;
+                background-color: #000000;
             }
         </style>
 

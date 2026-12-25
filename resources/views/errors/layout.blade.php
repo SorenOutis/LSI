@@ -121,11 +121,11 @@
                 --sage: #6b8f71;
             }
             html.dark {
-                --bg: #1a1410;
-                --fg: #f5f0eb;
-                --card: #221c18;
-                --muted-fg: #a09890;
-                --border: #3a322c;
+                --bg: #000000;
+                --fg: #f5f5f7;
+                --card: #0c0c0e;
+                --muted-fg: #9898a0;
+                --border: #242429;
                 --muted: #2a2420;
                 --accent: #e08a63;
                 --sage: #8fb896;

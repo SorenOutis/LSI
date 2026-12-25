@@ -14,11 +14,11 @@
 }
 
 .dark {
-    --admin-surface: #221c18;
-    --admin-surface-strong: #2a231e;
-    --admin-border: #3a322c;
+    --admin-surface: #0c0c0e;
+    --admin-surface-strong: #141417;
+    --admin-border: #242429;
     --admin-glow: color-mix(in oklab, var(--primary-500) 10%, transparent);
-    --admin-shadow: 0 12px 32px -18px rgb(0 0 0 / 0.55);
+    --admin-shadow: 0 12px 32px -18px rgb(0 0 0 / 0.8);
 }
 
 .fi-body {
@@ -28,9 +28,7 @@
 }
 
 .dark .fi-body {
-    background:
-        radial-gradient(circle at 15% 0%, var(--admin-glow), transparent 28rem),
-        #1a1410;
+    background: #000000;
 }
 
 .fi-main {
