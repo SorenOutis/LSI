@@ -26,6 +26,10 @@ const prefersReducedMotion =
 
 let progressDone = false;
 let shownAt = 0;
+// Tracks when pendingHide became true (i.e. when the router visit
+// completed) so the loader stays visible at least minDisplayMs *after*
+// that point, not just from when it was first shown.
+let pendingHideAt = 0;
 const progressProxy = { val: 0 };
 
 const setInertOnSiblings = (active: boolean) => {
@@ -45,8 +49,19 @@ const setInertOnSiblings = (active: boolean) => {
 
 const tryExit = () => {
     if (!(progressDone && pendingHide.value)) return;
-    const elapsed = performance.now() - shownAt;
-    const wait = Math.max(0, props.minDisplayMs - elapsed);
+    // Use whichever reference point gives the longer wait so the loader
+    // never lifts before minDisplayMs have elapsed from *either* the
+    // moment it was shown or the moment hide was requested.
+    const elapsedFromShown = performance.now() - shownAt;
+    const elapsedFromPending =
+        pendingHideAt > 0
+            ? performance.now() - pendingHideAt
+            : elapsedFromShown;
+    const wait = Math.max(
+        0,
+        props.minDisplayMs - elapsedFromShown,
+        props.minDisplayMs - elapsedFromPending,
+    );
     setTimeout(startExit, wait > 0 ? wait : 0);
 };
 
@@ -90,6 +105,7 @@ const startEntrance = () => {
     progress.value = 0;
     progressProxy.val = 0;
     shownAt = performance.now();
+    pendingHideAt = 0;
 
     gsap.set(loaderContainer.value, { display: 'flex', autoAlpha: 1 });
     setInertOnSiblings(true);
@@ -222,7 +238,10 @@ const startExit = (fast = false) => {
 };
 
 watch(pendingHide, (isPending) => {
-    if (isPending) tryExit();
+    if (isPending) {
+        pendingHideAt = performance.now();
+        tryExit();
+    }
 });
 </script>
 

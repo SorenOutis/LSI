@@ -38,6 +38,7 @@ import {
 
 export interface CreatorWelcomeFinishPayload {
     destination?: string;
+    destinationLabel?: string;
 }
 
 export interface JoinedSectionPayload {
@@ -731,7 +732,10 @@ const selectDestination = (option: DestinationOption): void => {
 
     const delayMs = prefersReducedMotion() ? 40 : 360;
     redirectTimer = window.setTimeout(() => {
-        emit('finish', { destination: option.href });
+        emit('finish', {
+            destination: option.href,
+            destinationLabel: option.label,
+        });
     }, delayMs);
 };
 

@@ -1198,4 +1198,13 @@ describe('page wiring', () => {
         expect(src).toContain('resetTourStatus');
         expect(src).toContain('ref="tourRef"');
     });
+
+    it('plays a reveal loader over the creator-chat destination navigation', () => {
+        const src = read('resources/js/pages/Dashboard.vue');
+        expect(src).toContain('destinationLabel');
+        expect(src).toContain('showLoader(`Opening ${destinationLabel}...`)');
+        expect(src).toContain('hideLoaderWhenReady()');
+        expect(src).toContain('onCancel');
+        expect(src).toContain('onError');
+    });
 });
