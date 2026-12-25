@@ -122,10 +122,10 @@
             }
             html.dark {
                 --bg: #000000;
-                --fg: #f5f5f7;
-                --card: #0c0c0e;
-                --muted-fg: #9898a0;
-                --border: #242429;
+                --fg: #f5f5f5;
+                --card: #0c0c0c;
+                --muted-fg: #9a9a9a;
+                --border: #242424;
                 --muted: #2a2420;
                 --accent: #e08a63;
                 --sage: #8fb896;

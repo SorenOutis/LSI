@@ -14,9 +14,9 @@
 }
 
 .dark {
-    --admin-surface: #0c0c0e;
-    --admin-surface-strong: #141417;
-    --admin-border: #242429;
+    --admin-surface: #0c0c0c;
+    --admin-surface-strong: #141414;
+    --admin-border: #242424;
     --admin-glow: color-mix(in oklab, var(--primary-500) 10%, transparent);
     --admin-shadow: 0 12px 32px -18px rgb(0 0 0 / 0.8);
 }
