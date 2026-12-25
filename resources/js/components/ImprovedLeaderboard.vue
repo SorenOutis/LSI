@@ -45,6 +45,7 @@ interface LeaderboardUser {
     isCurrentUser?: boolean;
     blurred?: boolean;
     masked?: boolean;
+    isPro?: boolean;
 }
 
 interface LeaderboardData {
@@ -1116,6 +1117,16 @@ const changeSeason = async (seasonId: number) => {
                             </p>
                             <p class="lb-mobile-podium__meta">
                                 <span
+                                    v-if="
+                                        group.users.some(
+                                            (u) => u.isPro && !u.blurred,
+                                        )
+                                    "
+                                    data-testid="leaderboard-pro-badge"
+                                    class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
+                                    >PRO</span
+                                >
+                                <span
                                     v-if="group.hasCurrentUser"
                                     class="lb-mobile-podium__you"
                                     >You</span
@@ -1368,6 +1379,15 @@ const changeSeason = async (seasonId: number) => {
                                     <span>{{ BLURRED_NAME }}</span>
                                 </span>
                                 <span
+                                    v-if="
+                                        group.users[0].isPro &&
+                                        !group.users[0].blurred
+                                    "
+                                    data-testid="leaderboard-pro-badge"
+                                    class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
+                                    >PRO</span
+                                >
+                                <span
                                     v-if="group.users[0].isCurrentUser"
                                     class="lb-label rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground"
                                     >You</span
@@ -1406,6 +1426,12 @@ const changeSeason = async (seasonId: number) => {
                                         >
                                             {{ BLURRED_NAME }}
                                         </span>
+                                        <span
+                                            v-if="u.isPro && !u.blurred"
+                                            data-testid="leaderboard-pro-badge"
+                                            class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
+                                            >PRO</span
+                                        >
                                         <span
                                             v-if="u.isCurrentUser"
                                             class="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-foreground"
@@ -1584,6 +1610,15 @@ const changeSeason = async (seasonId: number) => {
                                             {{ BLURRED_NAME }}
                                         </span>
                                         <span
+                                            v-if="
+                                                group.users[0].isPro &&
+                                                !group.users[0].blurred
+                                            "
+                                            data-testid="leaderboard-pro-badge"
+                                            class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
+                                            >PRO</span
+                                        >
+                                        <span
                                             v-if="group.users[0].isCurrentUser"
                                             class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-foreground"
                                             >You</span
@@ -1658,6 +1693,12 @@ const changeSeason = async (seasonId: number) => {
                                             >
                                                 {{ BLURRED_NAME }}
                                             </span>
+                                            <span
+                                                v-if="u.isPro && !u.blurred"
+                                                data-testid="leaderboard-pro-badge"
+                                                class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
+                                                >PRO</span
+                                            >
                                             <span
                                                 v-if="u.isCurrentUser"
                                                 class="rounded bg-muted px-1 py-0.5 text-[10px] font-semibold text-foreground"

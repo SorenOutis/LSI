@@ -54,6 +54,7 @@ const emit = defineEmits<{
 
 const page = usePage();
 const curtainRef = ref<InstanceType<typeof CurtainWipeOverlay> | null>(null);
+const isPro = computed(() => Boolean(page.props.auth?.user?.is_pro));
 
 const isCommunityDisabled = computed(() => {
     const controls = (page.props as any).studentPageControls?.pages;
@@ -117,12 +118,21 @@ const toggleList = () => {
                 </Avatar>
 
                 <div class="min-w-0">
-                    <h1
-                        class="truncate text-[17px] leading-tight font-semibold tracking-tight text-foreground sm:text-xl"
-                    >
-                        {{ greeting }},
-                        <span>{{ userName }}</span>
-                    </h1>
+                    <div class="flex min-w-0 items-center gap-2">
+                        <h1
+                            class="truncate text-[17px] leading-tight font-semibold tracking-tight text-foreground sm:text-xl"
+                        >
+                            {{ greeting }},
+                            <span>{{ userName }}</span>
+                        </h1>
+                        <span
+                            v-if="isPro"
+                            data-testid="dashboard-pro-badge"
+                            class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] text-brand uppercase"
+                        >
+                            PRO
+                        </span>
+                    </div>
                     <div class="mt-1.5 flex items-center gap-2">
                         <!-- Level is a label, not a pill: the bar carries the progress -->
                         <span

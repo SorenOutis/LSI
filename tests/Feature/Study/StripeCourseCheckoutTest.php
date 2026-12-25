@@ -4,9 +4,12 @@ use App\Enums\StudyDeckStatus;
 use App\Models\Course;
 use App\Models\CourseModule;
 use App\Models\Lesson;
+use App\Models\Season;
+use App\Models\Section;
 use App\Models\StudyDeck;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\LeaderboardService;
 use App\Services\StripeCourseCheckoutService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery\MockInterface;
@@ -311,4 +314,39 @@ it('unlocks course access on valid Stripe webhook signature and is idempotent', 
 
     expect($this->guest->course_access_paid_at->equalTo($firstPaidAt))->toBeTrue()
         ->and($this->guest->notifications()->where('data->type', 'course_access_unlocked')->count())->toBe(1);
+});
+
+it('exposes isPro on section and self-study community leaderboards', function (): void {
+    $season = Season::factory()->active()->create(['workspace_id' => $this->workspace->id]);
+    $unpaidPeer = User::factory()->create([
+        'current_workspace_id' => $this->workspace->id,
+        'has_paid_course_access' => false,
+    ]);
+    $unpaidPeer->workspaces()->attach($this->workspace->id, ['role' => Workspace::ROLE_STUDENT]);
+
+    app(StripeCourseCheckoutService::class)->grantCourseAccess($this->guest, 'pi_lb_pro_1');
+    $this->guest->refresh();
+
+    // Self-study community leaderboard (no sections joined).
+    $communityBoards = app(LeaderboardService::class)->forViewer($this->guest, $season);
+    expect($communityBoards)->not->toBeEmpty();
+
+    $communityUsers = collect($communityBoards[0]['users'])->keyBy('id');
+    expect($communityUsers->get($this->guest->id)['isPro'] ?? null)->toBeTrue()
+        ->and($communityUsers->get($unpaidPeer->id)['isPro'] ?? null)->toBeFalse();
+
+    // Section leaderboard.
+    $section = Section::factory()->forSeason($season)->create([
+        'workspace_id' => $this->workspace->id,
+        'leaderboard_enabled' => true,
+    ]);
+    $this->guest->sections()->attach($section->id, ['season_id' => $season->id]);
+    $unpaidPeer->sections()->attach($section->id, ['season_id' => $season->id]);
+
+    $sectionBoards = app(LeaderboardService::class)->forViewer($this->guest, $season);
+    expect($sectionBoards)->not->toBeEmpty();
+
+    $sectionUsers = collect($sectionBoards[0]['users'])->keyBy('id');
+    expect($sectionUsers->get($this->guest->id)['isPro'] ?? null)->toBeTrue()
+        ->and($sectionUsers->get($unpaidPeer->id)['isPro'] ?? null)->toBeFalse();
 });
