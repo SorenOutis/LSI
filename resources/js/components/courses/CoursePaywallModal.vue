@@ -23,6 +23,8 @@ export interface CoursePaywallState {
     priceLabel: string;
     checkoutUrl: string;
     joinSectionUrl: string;
+    stripeEnabled?: boolean;
+    courseUuid?: string;
 }
 
 const props = defineProps<{
@@ -53,6 +55,7 @@ const joinLoading = ref(false);
 const joinError = ref('');
 
 const successMessage = ref('');
+const isStripeEnabled = computed(() => Boolean(props.paywall.stripeEnabled));
 
 const methods = computed(() => [
     {
@@ -128,6 +131,30 @@ const close = (): void => {
 
 const submitCheckout = (): void => {
     checkoutError.value = '';
+
+    if (isStripeEnabled.value) {
+        checkoutLoading.value = true;
+
+        router.post(
+            props.paywall.checkoutUrl,
+            {
+                course_uuid: props.paywall.courseUuid ?? null,
+            },
+            {
+                preserveScroll: true,
+                onError: (errors) => {
+                    checkoutError.value =
+                        (errors.course_uuid as string) ||
+                        'Could not start Stripe checkout. Please try again.';
+                },
+                onFinish: () => {
+                    checkoutLoading.value = false;
+                },
+            },
+        );
+        return;
+    }
+
     const name = billingName.value.trim();
 
     if (!name) {
@@ -305,62 +332,83 @@ const submitJoinSection = async (): Promise<void> => {
                 class="mt-5 space-y-4"
                 @submit.prevent="submitCheckout"
             >
-                <div>
-                    <p class="mb-2 text-xs font-semibold text-foreground">
-                        Payment method
-                    </p>
-                    <div class="grid grid-cols-3 gap-2">
-                        <button
-                            v-for="method in methods"
-                            :key="method.id"
-                            type="button"
-                            :data-testid="`paywall-method-${method.id}`"
-                            class="flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border p-3 text-center transition-colors"
-                            :class="
-                                paymentMethod === method.id
-                                    ? 'border-brand bg-brand/10 text-foreground'
-                                    : 'border-border/70 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground'
-                            "
-                            @click="paymentMethod = method.id"
-                        >
-                            <component :is="method.icon" class="h-4 w-4" />
-                            <span class="text-xs font-semibold">{{
-                                method.label
-                            }}</span>
-                        </button>
-                    </div>
-                </div>
-
-                <div>
-                    <label
-                        for="paywall-billing-name"
-                        class="mb-1.5 block text-xs font-semibold text-foreground"
+                <template v-if="isStripeEnabled">
+                    <div
+                        class="flex items-start gap-2.5 rounded-2xl border border-border/70 bg-muted/40 p-3.5 text-xs leading-relaxed text-muted-foreground"
                     >
-                        Billing name
-                    </label>
-                    <input
-                        id="paywall-billing-name"
-                        v-model="billingName"
-                        type="text"
-                        required
-                        placeholder="Full name"
-                        data-testid="paywall-billing-name"
-                        class="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-                    />
-                </div>
+                        <ShieldCheck
+                            class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
+                        />
+                        <div>
+                            <p class="font-semibold text-foreground">
+                                One-time payment via Stripe Checkout
+                            </p>
+                            <p class="mt-0.5">
+                                Pay securely with card or supported wallets.
+                                Unlocks Modules 2+ across all LSI courses and
+                                verified certificates right after confirmation.
+                            </p>
+                        </div>
+                    </div>
+                </template>
+                <template v-else>
+                    <div>
+                        <p class="mb-2 text-xs font-semibold text-foreground">
+                            Payment method
+                        </p>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button
+                                v-for="method in methods"
+                                :key="method.id"
+                                type="button"
+                                :data-testid="`paywall-method-${method.id}`"
+                                class="flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border p-3 text-center transition-colors"
+                                :class="
+                                    paymentMethod === method.id
+                                        ? 'border-brand bg-brand/10 text-foreground'
+                                        : 'border-border/70 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground'
+                                "
+                                @click="paymentMethod = method.id"
+                            >
+                                <component :is="method.icon" class="h-4 w-4" />
+                                <span class="text-xs font-semibold">{{
+                                    method.label
+                                }}</span>
+                            </button>
+                        </div>
+                    </div>
 
-                <div
-                    class="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground"
-                >
-                    <ShieldCheck
-                        class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
-                    />
-                    <span>
-                        Built-in demo checkout — no real card or wallet will be
-                        charged. Unlocks Modules 2+ across all courses
-                        immediately.
-                    </span>
-                </div>
+                    <div>
+                        <label
+                            for="paywall-billing-name"
+                            class="mb-1.5 block text-xs font-semibold text-foreground"
+                        >
+                            Billing name
+                        </label>
+                        <input
+                            id="paywall-billing-name"
+                            v-model="billingName"
+                            type="text"
+                            required
+                            placeholder="Full name"
+                            data-testid="paywall-billing-name"
+                            class="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+                        />
+                    </div>
+
+                    <div
+                        class="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground"
+                    >
+                        <ShieldCheck
+                            class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
+                        />
+                        <span>
+                            Built-in demo checkout — no real card or wallet will
+                            be charged. Unlocks Modules 2+ across all courses
+                            immediately.
+                        </span>
+                    </div>
+                </template>
 
                 <p
                     v-if="checkoutError"
@@ -379,6 +427,9 @@ const submitJoinSection = async (): Promise<void> => {
                         v-if="checkoutLoading"
                         class="h-4 w-4 animate-spin"
                     />
+                    <span v-else-if="isStripeEnabled">
+                        Continue to Stripe Checkout — {{ paywall.priceLabel }}
+                    </span>
                     <span v-else>
                         Pay {{ paywall.priceLabel }} &amp; Unlock Full Access
                         (Demo)

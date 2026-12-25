@@ -32,6 +32,9 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/stripe',
+        ]);
         $middleware->alias([
             'banned.redirect' => RedirectBannedUsers::class,
             'student.page' => EnsureStudentPageIsAvailable::class,

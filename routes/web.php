@@ -56,6 +56,7 @@ use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\SitemapController;
+use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\StudyCertificateController;
 use App\Http\Controllers\StudyController;
 use App\Http\Controllers\StudyPracticeController;
@@ -113,6 +114,8 @@ Route::post('/csp/report', CspReportController::class)
     ->withoutMiddleware(ValidateCsrfToken::class)
     ->middleware('throttle:csp-reports')
     ->name('csp.report');
+Route::post('webhooks/stripe', StripeWebhookController::class)
+    ->name('webhooks.stripe');
 
 // ─── Branding ───────────────────────────────────────────────────────────────
 
@@ -431,6 +434,10 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::post('courses/access/checkout', CourseAccessCheckoutController::class)
         ->middleware('throttle:10,1')
         ->name('courses.access.checkout');
+    Route::get('courses/access/checkout/success', [CourseAccessCheckoutController::class, 'success'])
+        ->name('courses.access.checkout.success');
+    Route::get('courses/access/checkout/cancel', [CourseAccessCheckoutController::class, 'cancel'])
+        ->name('courses.access.checkout.cancel');
     Route::get('courses/{course}', [CourseController::class, 'show'])
         ->middleware('student.page:courses')
         ->name('courses.show');

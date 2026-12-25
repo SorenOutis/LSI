@@ -62,4 +62,23 @@ return [
         'redirect' => env('GITHUB_REDIRECT_URI', '/auth/github/callback'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Stripe (Course Access Checkout)
+    |--------------------------------------------------------------------------
+    |
+    | Supports both Stripe Sandbox (sk_test_...) and Live (sk_live_...) keys.
+    | When secret is blank, the built-in demo checkout remains active.
+    |
+    */
+
+    'stripe' => [
+        'key' => env('STRIPE_KEY'),
+        'secret' => env('STRIPE_SECRET'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        'course_access_price_id' => env('STRIPE_COURSE_ACCESS_PRICE_ID'),
+        'course_access_amount' => (int) env('STRIPE_COURSE_ACCESS_AMOUNT', 49900),
+        'currency' => env('STRIPE_CURRENCY', 'php'),
+    ],
+
 ];

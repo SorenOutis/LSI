@@ -16,6 +16,8 @@ use Inertia\Testing\AssertableInertia as Assert;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
+    config()->set('services.stripe.secret', null);
+
     $this->workspace = Workspace::factory()->create();
     $this->season = Season::factory()->active()->create(['workspace_id' => $this->workspace->id]);
     $this->section = Section::factory()->forSeason($this->season)->create([
