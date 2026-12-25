@@ -264,7 +264,7 @@ const markAllNotificationsAsRead = () => {
             </DropdownMenu>
 
             <div
-                class="hidden flex-col items-end justify-center leading-none sm:flex"
+                class="hidden shrink-0 flex-col items-end justify-center leading-none whitespace-nowrap sm:flex"
             >
                 <span
                     class="text-[11px] font-black tracking-tighter text-foreground uppercase sm:text-xs"

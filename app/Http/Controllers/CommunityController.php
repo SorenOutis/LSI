@@ -278,6 +278,7 @@ class CommunityController extends Controller
             'has_active_stories' => $hasActiveStories,
             'bio' => $user->bio ?: 'Student · Learning in Lounge',
             'level' => (int) ($user->level ?? 1),
+            'is_pro' => (bool) $user->has_paid_course_access,
             'section_name' => $userSection?->name ?? 'Your Section',
             'can_follow' => $canFollow,
             'is_following' => $isFollowing,
@@ -565,6 +566,7 @@ class CommunityController extends Controller
                 'avatar' => $user->avatar ? PublicFileUrl::resolve($user->avatar) : null,
                 'bio' => $user->bio ?: 'Student · Learning in Lounge',
                 'level' => (int) ($user->level ?? 1),
+                'is_pro' => (bool) $user->has_paid_course_access,
                 'section_name' => $userSection?->name ?? 'Your Section',
                 'presence_status' => $presenceStatus,
                 'presence_activity' => $presenceActivity,
@@ -816,7 +818,7 @@ class CommunityController extends Controller
                     ->where('community_post_hides.user_id', $viewer->id);
             }))
             ->with([
-                'user:id,public_id,name,avatar,level',
+                'user:id,public_id,name,avatar,level,has_paid_course_access',
                 'section:id,name',
                 'media',
                 'musicTrack',
@@ -975,6 +977,7 @@ class CommunityController extends Controller
                     'is_same_section' => $isSameSection,
                     'is_masked' => $isMasked,
                     'is_following' => in_array($post->user_id, $viewerFollowingIds, true),
+                    'is_pro' => ! $isMasked && (bool) ($author?->has_paid_course_access ?? false),
                     'section_name' => $authorSectionName,
                 ],
                 'comments' => $post->comments->map(fn (CommunityComment $comment) => $this->serializeComment($comment, $viewer, $section, $activeSectionViewableIds, $viewerSectionAnonMode))->values()->all(),
@@ -1000,7 +1003,7 @@ class CommunityController extends Controller
             ->where('user_id', $viewer->id)
             ->where('is_hidden', true)
             ->with([
-                'user:id,public_id,name,avatar,level',
+                'user:id,public_id,name,avatar,level,has_paid_course_access',
                 'section:id,name',
                 'media',
                 'musicTrack',
@@ -1046,6 +1049,7 @@ class CommunityController extends Controller
                     'is_same_section' => true,
                     'is_masked' => false,
                     'is_following' => false,
+                    'is_pro' => (bool) ($author?->has_paid_course_access ?? false),
                     'section_name' => $post->section?->name ?? $section?->name ?? 'Your Section',
                 ],
                 'comments' => [],
@@ -1059,7 +1063,7 @@ class CommunityController extends Controller
     private function commentRelations(?User $viewer): array
     {
         $withComment = fn ($q) => $q
-            ->with(['user' => fn ($uq) => $uq->select('id', 'public_id', 'name', 'avatar', 'level')->with('sections:id,name')])
+            ->with(['user' => fn ($uq) => $uq->select('id', 'public_id', 'name', 'avatar', 'level', 'has_paid_course_access')->with('sections:id,name')])
             ->withExists(['likes as is_liked' => fn ($likes) => $likes->where('user_id', $viewer?->id)]);
 
         return [

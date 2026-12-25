@@ -36,6 +36,7 @@ beforeEach(function (): void {
 
     $this->student = User::factory()->create([
         'first_name' => 'Maria',
+        'middle_name' => null,
         'last_name' => 'Santos',
         'current_workspace_id' => $this->workspace->id,
         'has_paid_course_access' => false,

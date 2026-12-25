@@ -65,29 +65,29 @@ describe('Welcome and shop share one studio skin', () => {
         )?.[1];
 
         expect(welcomeCardLight).toContain('--color-card: #f5f0e8');
-        expect(welcomeCardDark).toContain('--color-card: #1a1410');
+        expect(welcomeCardDark).toContain('--color-card: #000000');
 
         // …matching the ground declared for the same mode.
         expect(bodyOf(skinBlock)).toContain('--color-background: #f5f0e8');
-        expect(bodyOf(darkSkinBlock)).toContain('--color-background: #1a1410');
+        expect(bodyOf(darkSkinBlock)).toContain('--color-background: #000000');
     });
 
     it('keeps the shop stage distinct from its page ground', () => {
         const shopStage = appCss.match(/\.dark \.shop-root\s*\{([^}]*)\}/)?.[1];
 
         expect(shopStage).toBeUndefined();
-        expect(bodyOf(darkSkinBlock)).toContain('--color-card: #14100d');
-        expect(bodyOf(darkSkinBlock)).not.toContain('--color-card: #1a1410');
+        expect(bodyOf(darkSkinBlock)).toContain('--color-card: #0c0c0c');
+        expect(bodyOf(darkSkinBlock)).not.toContain('--color-card: #000000');
     });
 
-    it('keeps the card surfaces warm, not the hero window’s cold near-blacks', () => {
+    it('keeps the card surfaces neutral stark black, not cold blue near-blacks', () => {
         const dark = bodyOf(darkSkinBlock);
 
-        expect(dark).toContain('--color-card: #14100d');
-        expect(dark).toContain('--color-secondary: #1e1813');
-        expect(dark).toContain('--color-border: #2c2520');
-        expect(dark).toContain('--color-foreground: #f5f0eb');
-        expect(dark).toContain('--color-muted-foreground: #a1968a');
+        expect(dark).toContain('--color-card: #0c0c0c');
+        expect(dark).toContain('--color-secondary: #171717');
+        expect(dark).toContain('--color-border: #242424');
+        expect(dark).toContain('--color-foreground: #f5f5f5');
+        expect(dark).toContain('--color-muted-foreground: #9a9a9a');
     });
 
     it('never puts a blue cast on a dark surface', () => {
@@ -112,10 +112,8 @@ describe('Welcome and shop share one studio skin', () => {
         }
     });
 
-    it('leaves the page ground on its original warm tone', () => {
-        // Only the cards go near-black. Repainting the ground too would swallow
-        // the contrast between the page and the panels sitting on it.
-        expect(bodyOf(darkSkinBlock)).toContain('--color-background: #1a1410');
+    it('keeps the page ground stark black in dark mode and cream in light mode', () => {
+        expect(bodyOf(darkSkinBlock)).toContain('--color-background: #000000');
         expect(bodyOf(skinBlock)).toContain('--color-background: #f5f0e8');
     });
 

@@ -67,6 +67,7 @@ export interface CommunityProfileData {
     avatar?: string | null;
     bio?: string;
     level?: number;
+    is_pro?: boolean;
     section_name?: string;
     presence_status?: 'online' | 'idle' | 'offline';
     presence_activity?: string;
@@ -676,12 +677,21 @@ onBeforeUnmount(() => {
                                 <div
                                     class="flex flex-wrap items-center justify-between gap-2"
                                 >
-                                    <div class="flex items-center gap-2">
+                                    <div
+                                        class="flex flex-wrap items-center gap-2"
+                                    >
                                         <h1
                                             class="text-base font-bold tracking-tight text-foreground sm:text-lg"
                                         >
                                             {{ profile.name }}
                                         </h1>
+                                        <span
+                                            v-if="profile.is_pro"
+                                            data-testid="community-profile-pro-badge"
+                                            class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] text-brand uppercase"
+                                        >
+                                            PRO
+                                        </span>
                                         <span
                                             v-if="profile.level"
                                             class="rounded-full bg-brand/15 px-2 py-0.5 text-[10px] font-bold text-brand"

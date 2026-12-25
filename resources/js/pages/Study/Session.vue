@@ -205,19 +205,75 @@ const rate = (rating: string): void => {
     );
 };
 
+const endDialogEl = ref<HTMLDialogElement | null>(null);
+const endDialogOpen = ref(false);
+const endingSession = ref(false);
+
 const endSession = (): void => {
-    if (
-        !window.confirm(
-            'End this session? Cards you already answered stay scheduled; the rest go back in the queue.',
-        )
-    ) {
+    endDialogOpen.value = true;
+    const dialog = endDialogEl.value;
+
+    if (dialog && !dialog.open) {
+        if (typeof dialog.showModal === 'function') {
+            dialog.showModal();
+        } else {
+            dialog.setAttribute('open', '');
+        }
+    }
+};
+
+const closeEndDialog = (): void => {
+    endDialogOpen.value = false;
+    const dialog = endDialogEl.value;
+
+    if (dialog?.open) {
+        if (typeof dialog.close === 'function') {
+            dialog.close();
+        } else {
+            dialog.removeAttribute('open');
+        }
+    }
+};
+
+const handleEndBackdropClick = (event: MouseEvent): void => {
+    if (event.target === endDialogEl.value && !endingSession.value) {
+        closeEndDialog();
+    }
+};
+
+const confirmEndSession = (): void => {
+    if (endingSession.value) {
         return;
     }
 
-    router.post(studyAbandon(props.session.id).url);
+    endingSession.value = true;
+    closeEndDialog();
+
+    router.post(
+        studyAbandon(props.session.id).url,
+        {},
+        {
+            onFinish: () => {
+                endingSession.value = false;
+            },
+        },
+    );
 };
 
+onBeforeUnmount(() => {
+    if (
+        endDialogEl.value?.open &&
+        typeof endDialogEl.value.close === 'function'
+    ) {
+        endDialogEl.value.close();
+    }
+});
+
 const onKeydown = (event: KeyboardEvent): void => {
+    if (endDialogOpen.value) {
+        return;
+    }
+
     const target = event.target as HTMLElement | null;
 
     if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
@@ -1234,8 +1290,95 @@ watch(
                 </template>
             </div>
         </div>
+
+        <dialog
+            ref="endDialogEl"
+            data-testid="end-session-dialog"
+            class="end-session-dialog m-auto w-[min(calc(100vw-2rem),22rem)] overflow-hidden rounded-[24px] border border-border/70 bg-card p-0 text-foreground shadow-[0_24px_64px_-16px_rgb(0_0_0/0.4)]"
+            aria-labelledby="end-session-title"
+            aria-describedby="end-session-desc"
+            @cancel.prevent="!endingSession && closeEndDialog()"
+            @click="handleEndBackdropClick"
+            @close="endDialogOpen = false"
+        >
+            <div class="p-6 text-center">
+                <span
+                    class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400"
+                >
+                    <LogOut class="h-5 w-5" />
+                </span>
+                <h2
+                    id="end-session-title"
+                    class="mt-3.5 text-base font-semibold tracking-tight text-foreground"
+                >
+                    End study session?
+                </h2>
+                <p
+                    id="end-session-desc"
+                    class="mt-1.5 text-xs leading-relaxed text-muted-foreground"
+                >
+                    Cards you already answered stay scheduled, and the remaining
+                    cards return to your queue.
+                </p>
+
+                <div class="mt-5 flex flex-col gap-2">
+                    <button
+                        type="button"
+                        autofocus
+                        data-testid="end-session-cancel"
+                        class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-2xl bg-muted px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted/80 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                        @click="closeEndDialog"
+                    >
+                        Keep Studying
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="endingSession"
+                        data-testid="end-session-confirm"
+                        class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-rose-600 px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-rose-500/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                        @click="confirmEndSession"
+                    >
+                        <Loader2
+                            v-if="endingSession"
+                            class="h-4 w-4 animate-spin"
+                        />
+                        <span>End Session</span>
+                    </button>
+                </div>
+            </div>
+        </dialog>
     </AppLayout>
 </template>
+
+<style>
+.end-session-dialog:modal {
+    overscroll-behavior: contain;
+}
+
+.end-session-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgb(0 0 0 / 0.45);
+    backdrop-filter: blur(10px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .end-session-dialog[open] {
+        animation: end-session-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes end-session-in {
+        from {
+            opacity: 0;
+            transform: scale(0.96);
+        }
+        to {
+            opacity: 1;
+            transform: scale(1);
+        }
+    }
+}
+</style>
 
 <style scoped>
 /* Review card flip (Phase 6). The front face turns away as the answer

@@ -103,6 +103,7 @@ export interface PostAuthor {
     is_same_section: boolean;
     is_masked: boolean;
     is_following: boolean;
+    is_pro?: boolean;
     section_name?: string;
 }
 
@@ -4180,6 +4181,16 @@ const jumpToPostFromTrending = (post: CommunityFeedPost) => {
                                                 </span>
                                                 <span
                                                     v-if="
+                                                        post.author.is_pro &&
+                                                        !post.author.is_masked
+                                                    "
+                                                    data-testid="community-pro-badge"
+                                                    class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
+                                                >
+                                                    PRO
+                                                </span>
+                                                <span
+                                                    v-if="
                                                         !post.author
                                                             .is_masked &&
                                                         post.author.handle
@@ -7982,17 +7993,29 @@ const jumpToPostFromTrending = (post: CommunityFeedPost) => {
                                 </span>
                             </div>
                             <div class="min-w-0">
-                                <h3
-                                    class="truncate text-xs font-bold text-foreground sm:text-sm"
-                                    data-test="lightbox-author-name"
-                                >
-                                    {{
-                                        lightboxPost.author.is_masked
-                                            ? lightboxPost.author.name
-                                            : lightboxPost.author.name ||
-                                              lightboxPost.author.handle
-                                    }}
-                                </h3>
+                                <div class="flex min-w-0 items-center gap-1.5">
+                                    <h3
+                                        class="truncate text-xs font-bold text-foreground sm:text-sm"
+                                        data-test="lightbox-author-name"
+                                    >
+                                        {{
+                                            lightboxPost.author.is_masked
+                                                ? lightboxPost.author.name
+                                                : lightboxPost.author.name ||
+                                                  lightboxPost.author.handle
+                                        }}
+                                    </h3>
+                                    <span
+                                        v-if="
+                                            lightboxPost.author.is_pro &&
+                                            !lightboxPost.author.is_masked
+                                        "
+                                        data-testid="community-lightbox-pro-badge"
+                                        class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
+                                    >
+                                        PRO
+                                    </span>
+                                </div>
                                 <p class="text-[11px] text-muted-foreground">
                                     {{
                                         lightboxPost.author.is_masked
