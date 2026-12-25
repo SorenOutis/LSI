@@ -168,8 +168,8 @@ class CertificateImageRenderer
         // 3. Automatic Date of Completion
         if ((bool) ($config['show_date'] ?? true)) {
             $dateLabel = $certificate->issued_at->format('F j, Y');
-            $dateX = (int) round(($width * (int) ($config['date_x'] ?? 26)) / 100);
-            $dateY = (int) round(($height * (int) ($config['date_y'] ?? 82)) / 100);
+            $dateX = (int) round(($width * (int) ($config['date_x'] ?? 35)) / 100);
+            $dateY = (int) round(($height * (int) ($config['date_y'] ?? 79)) / 100);
 
             $this->drawCenteredText(
                 $canvas,
@@ -179,7 +179,7 @@ class CertificateImageRenderer
                 $bottomFontSize,
                 $sansRegular,
                 $primaryColor,
-                (int) round($width * 0.32),
+                (int) round($width * 0.17),
             );
         }
 
@@ -254,10 +254,10 @@ class CertificateImageRenderer
             $this->drawVerificationQrCode($canvas, $certificate, $qrCenterX, $qrCenterY, $qrPixelSize);
         }
 
-        // 6. Certificate ID + Verify ID, printed over the template's own label lines
+        // 6. Certificate ID + optional Verify ID, printed over the template's own label lines
         if ((bool) ($config['show_code'] ?? true)) {
             $codeX = (int) round(($width * (int) ($config['code_x'] ?? 65)) / 100);
-            $codeY = (int) round(($height * (int) ($config['code_y'] ?? 84)) / 100);
+            $codeY = (int) round(($height * (int) ($config['code_y'] ?? 79)) / 100);
             $verifyX = (int) round(($width * (int) ($config['verify_x'] ?? 84)) / 100);
             $verifyY = (int) round(($height * (int) ($config['verify_y'] ?? 84)) / 100);
 
@@ -269,10 +269,10 @@ class CertificateImageRenderer
                 $bottomFontSize,
                 $sansRegular,
                 $primaryColor,
-                (int) round($width * 0.20),
+                (int) round($width * 0.17),
             );
 
-            if (filled($certificate->verification_code)) {
+            if ((bool) ($config['show_verify'] ?? false) && filled($certificate->verification_code)) {
                 $this->drawCenteredText(
                     $canvas,
                     (string) $certificate->verification_code,
@@ -328,7 +328,9 @@ class CertificateImageRenderer
         $sansRegular = $this->resolveFont('sans');
 
         [$r, $g, $b] = $this->parseHexColor((string) ($config['name_color'] ?? '#FFFFFF'));
-        $nameColor = imagecolorallocate($canvas, $r, $g, $b);
+        $nameColor = ($r + $g + $b) < 180
+            ? $white
+            : imagecolorallocate($canvas, $r, $g, $b);
 
         $courseName = (string) ($course?->name ?? ($certificate->meta['course_name'] ?? 'Course'));
 
@@ -437,8 +439,38 @@ class CertificateImageRenderer
             $left = (int) round($centerX - ($boxSize / 2));
             $top = (int) round($centerY - ($boxSize / 2));
 
-            $white = imagecolorallocate($canvas, 255, 255, 255);
-            imagefilledrectangle($canvas, $left, $top, $left + $boxSize, $top + $boxSize, $white);
+            $sampleX = max(0, min(imagesx($canvas) - 1, $centerX));
+            $sampleY = max(0, min(imagesy($canvas) - 1, $top - 6));
+            $sampleRgb = imagecolorat($canvas, $sampleX, $sampleY);
+            $sr = ($sampleRgb >> 16) & 0xFF;
+            $sg = ($sampleRgb >> 8) & 0xFF;
+            $sb = $sampleRgb & 0xFF;
+            $luminance = ($sr + $sg + $sb) / 3;
+
+            if ($luminance > 200) {
+                $paperColor = imagecolorallocate($canvas, $sr, $sg, $sb);
+                imagefilledrectangle($canvas, $left, $top, $left + $boxSize, $top + $boxSize, $paperColor);
+
+                $qrImg = $this->ensureTrueColor($qrImg);
+                $qrW = imagesx($qrImg);
+                $qrH = imagesy($qrImg);
+
+                for ($y = 0; $y < $qrH; $y++) {
+                    for ($x = 0; $x < $qrW; $x++) {
+                        $rgb = imagecolorat($qrImg, $x, $y);
+                        $qrR = ($rgb >> 16) & 0xFF;
+                        $qrG = ($rgb >> 8) & 0xFF;
+                        $qrB = $rgb & 0xFF;
+
+                        if ($qrR > 235 && $qrG > 235 && $qrB > 235) {
+                            imagesetpixel($qrImg, $x, $y, $paperColor);
+                        }
+                    }
+                }
+            } else {
+                $white = imagecolorallocate($canvas, 255, 255, 255);
+                imagefilledrectangle($canvas, $left, $top, $left + $boxSize, $top + $boxSize, $white);
+            }
 
             imagecopyresampled(
                 $canvas,

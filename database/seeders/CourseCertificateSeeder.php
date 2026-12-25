@@ -45,35 +45,48 @@ class CourseCertificateSeeder extends Seeder
         Course::withoutGlobalScopes()->orderBy('id')->each(function (Course $course): void {
             $existing = is_array($course->certificate_config) ? $course->certificate_config : [];
             $template = trim((string) $course->certificate_template_image);
+            $usesSharedTemplate = $template === '' || $template === self::TEMPLATE_PATH;
 
             $signatoryName = trim((string) $course->certificate_signatory_name);
             $signatoryTitle = trim((string) $course->certificate_signatory_title);
+            $hasSignatureImage = trim((string) $course->certificate_signature_image) !== '';
 
             if ($signatoryTitle === self::LEGACY_SIGNATORY_TITLE) {
                 $signatoryTitle = '';
             }
 
+            if ($usesSharedTemplate) {
+                if ($signatoryName === self::SIGNATORY_NAME && ! $hasSignatureImage) {
+                    $signatoryName = '';
+                    $signatoryTitle = '';
+                }
+
+                $course->forceFill([
+                    'certificate_status' => Course::CERTIFICATE_ENABLED,
+                    'certificate_signatory_name' => $signatoryName !== '' ? $signatoryName : null,
+                    'certificate_signatory_title' => $signatoryTitle !== '' ? $signatoryTitle : null,
+                    'certificate_template_image' => self::TEMPLATE_PATH,
+                    'certificate_config' => Course::defaultCertificateConfig(),
+                ])->save();
+
+                return;
+            }
+
             $course->forceFill([
                 'certificate_status' => Course::CERTIFICATE_ENABLED,
-                'certificate_signatory_name' => $signatoryName !== '' ? $signatoryName : self::SIGNATORY_NAME,
+                'certificate_signatory_name' => $signatoryName !== '' ? $signatoryName : null,
                 'certificate_signatory_title' => $signatoryTitle !== '' ? $signatoryTitle : null,
-                'certificate_template_image' => $template !== '' ? $template : self::TEMPLATE_PATH,
+                'certificate_template_image' => $template,
                 'certificate_config' => array_replace(Course::defaultCertificateConfig(), $existing),
             ])->save();
         });
     }
 
     /**
-     * Copy the shipped template into private storage when it is missing.
+     * Copy the shipped template into private storage whenever missing or updated.
      */
     private function ensureTemplate(): void
     {
-        $disk = Storage::disk('local');
-
-        if ($disk->exists(self::TEMPLATE_PATH)) {
-            return;
-        }
-
         $source = database_path(self::TEMPLATE_ASSET);
 
         if (! is_file($source)) {
@@ -82,6 +95,13 @@ class CourseCertificateSeeder extends Seeder
             return;
         }
 
-        $disk->put(self::TEMPLATE_PATH, (string) file_get_contents($source));
+        $sourceBytes = (string) file_get_contents($source);
+        $disk = Storage::disk('local');
+
+        if ($disk->exists(self::TEMPLATE_PATH) && md5((string) $disk->get(self::TEMPLATE_PATH)) === md5($sourceBytes)) {
+            return;
+        }
+
+        $disk->put(self::TEMPLATE_PATH, $sourceBytes);
     }
 }

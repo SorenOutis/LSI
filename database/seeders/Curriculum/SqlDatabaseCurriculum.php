@@ -276,7 +276,7 @@ class SqlDatabaseCurriculum extends CourseCurriculum
                 mcq: [
                     'front' => 'Which predicate correctly finds rows where the email column is missing?',
                     'correct' => 'email IS NULL',
-                    'distractors' => ['email = NULL', 'email &lt;&gt; NULL'],
+                    'distractors' => ['email = NULL', 'email LIKE NULL'],
                     'explanation' => 'IS NULL tests for absence; equality comparisons with NULL evaluate to unknown.',
                 ],
                 extraHtml: $this->contentBlocks(

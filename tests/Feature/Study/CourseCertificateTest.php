@@ -75,8 +75,8 @@ it('issues a certificate with mixed alphanumeric IDs, hides blank templates, and
     ]);
     $this->student->courses()->attach($course->id);
 
-    // Default text color is white for dark templates.
-    expect($course->normalizedCertificateConfig()['name_color'])->toBe('#FFFFFF');
+    // Default text color is dark charcoal for the cream certificate template.
+    expect($course->normalizedCertificateConfig()['name_color'])->toBe('#252A2E');
 
     $module = CourseModule::factory()->forCourse($course)->create();
     $lesson1 = Lesson::factory()->forModule($module)->create(['sort_order' => 1]);
@@ -123,7 +123,7 @@ it('issues a certificate with mixed alphanumeric IDs, hides blank templates, and
             ->where('certificates.0.course_name', 'Computer Science Foundations')
             ->where('certificates.0.verification_code', $cert->verification_code)
             ->where('certificates.0.signatory_name', 'Dr. Maria Santos')
-            ->where('certificates.0.config.name_color', '#FFFFFF')
+            ->where('certificates.0.config.name_color', '#252A2E')
             ->missing('certificates.0.template_image_url')
             ->where('certificates.0.uuid', $cert->uuid)
             ->where('certificates.0.public_url', route('certificate.public', ['uuid' => $cert->uuid]))
@@ -222,8 +222,9 @@ it('draws each course title on the shared certificate template', function (): vo
         ->and($first)->not->toBe($second)
         ->and($courses[0]->normalizedCertificateConfig())
         ->toHaveKeys(['title_x', 'title_y', 'title_color', 'title_size'])
-        ->and($courses[0]->normalizedCertificateConfig()['date_x'])->toBe(16)
-        ->and($courses[0]->normalizedCertificateConfig()['date_y'])->toBe(84)
+        ->and($courses[0]->normalizedCertificateConfig()['date_x'])->toBe(35)
+        ->and($courses[0]->normalizedCertificateConfig()['date_y'])->toBe(79)
+        ->and($courses[0]->normalizedCertificateConfig()['show_verify'])->toBeFalse()
         ->and($courses[0]->normalizedCertificateConfig())
         ->toHaveKeys(['code_x', 'code_y', 'verify_x', 'verify_y'])
         ->and($courses[0]->normalizedCertificateConfig()['code_size'])->toBe('md');
@@ -237,7 +238,7 @@ it('draws each course title on the shared certificate template', function (): vo
 
 it('uses one text size for the completion date, Certificate ID and Verify ID', function (): void {
     Storage::fake('local');
-    Storage::disk('local')->put('course-certificates/shared.png', makeTinyPngBytes(800, 560));
+    Storage::disk('local')->put('course-certificates/shared.png', makeTinyPngBytes(2000, 1403));
 
     app(WorkspaceContext::class)->set($this->workspace);
 
@@ -250,19 +251,26 @@ it('uses one text size for the completion date, Certificate ID and Verify ID', f
         'workspace_id' => $this->workspace->id,
         'user_id' => $this->student->id,
         'course_id' => $course->id,
+        'certificate_code' => 'LSI-2026-K7M4P9X2',
+        'verification_code' => 'VRF-9X4B2N7Q',
     ]);
 
     $renderer = app(CertificateImageRenderer::class);
 
     $regionHashes = function (string $size) use ($course, $certificate, $renderer): array {
-        $course->update(['certificate_config' => ['code_size' => $size]]);
+        $course->update(['certificate_config' => ['code_size' => $size, 'show_verify' => true, 'name_color' => '#FFFFFF']]);
         $image = imagecreatefromstring($renderer->renderPng($certificate->fresh(), 'Ada Lovelace'));
 
         $hashes = [];
 
-        foreach (['date' => 0.16, 'code' => 0.65, 'verify' => 0.84] as $key => $centerXRatio) {
-            $centerX = (int) round(800 * $centerXRatio);
-            $crop = imagecrop($image, ['x' => $centerX - 70, 'y' => 448, 'width' => 140, 'height' => 36]);
+        foreach ([
+            'date' => [0.35, 0.79],
+            'code' => [0.65, 0.79],
+            'verify' => [0.84, 0.84],
+        ] as $key => [$centerXRatio, $centerYRatio]) {
+            $centerX = (int) round(2000 * $centerXRatio);
+            $centerY = (int) round(1403 * $centerYRatio);
+            $crop = imagecrop($image, ['x' => $centerX - 180, 'y' => $centerY - 35, 'width' => 360, 'height' => 70]);
             ob_start();
             imagepng($crop);
             $hashes[$key] = md5((string) ob_get_clean());
@@ -502,4 +510,44 @@ it('permanently removes revoked certificates from the student account and invali
     $this->get(route('certificate.public', ['uuid' => $cert->uuid]))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('valid', true));
+});
+
+it('resolves the certificate course and renders the template even without an active workspace context', function (): void {
+    Storage::fake('local');
+    Storage::disk('local')->put('course-certificates/ctx-template.png', makeTinyPngBytes(800, 560));
+
+    $course = Course::factory()->forWorkspace($this->workspace)->create([
+        'name' => 'Cross Context Course',
+        'certificate_template_image' => 'course-certificates/ctx-template.png',
+        'certificate_signatory_name' => 'Registrar Name',
+    ]);
+
+    $cert = CourseCertificate::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'user_id' => $this->student->id,
+        'course_id' => $course->id,
+    ]);
+
+    auth()->logout();
+    app(WorkspaceContext::class)->clear();
+
+    $loaded = CourseCertificate::withoutGlobalScope('workspace')
+        ->with('course')
+        ->findOrFail($cert->id);
+
+    expect($loaded->course)->not->toBeNull()
+        ->and($loaded->course->id)->toBe($course->id);
+
+    $this->get(route('certificate.public', ['uuid' => $cert->uuid]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('valid', true)
+            ->where('certificate.signatory_name', 'Registrar Name')
+            ->where('certificate.course_name', 'Cross Context Course'));
+
+    $png = app(CertificateImageRenderer::class)->renderPng($loaded, 'Ada Lovelace');
+    $image = imagecreatefromstring($png);
+
+    expect(imagesx($image))->toBe(800)
+        ->and(imagesy($image))->toBe(560);
 });

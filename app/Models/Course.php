@@ -104,32 +104,33 @@ class Course extends Model
     /**
      * Default certificate text/signature/QR overlay configuration.
      *
-     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, title_x: int, title_y: int, title_color: string, title_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_qr: bool, qr_x: int, qr_y: int, qr_size: int, show_code: bool, code_size: string, code_x: int, code_y: int, verify_x: int, verify_y: int}
+     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, title_x: int, title_y: int, title_color: string, title_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_qr: bool, qr_x: int, qr_y: int, qr_size: int, show_code: bool, show_verify: bool, code_size: string, code_x: int, code_y: int, verify_x: int, verify_y: int}
      */
     public static function defaultCertificateConfig(): array
     {
         return [
             'name_x' => 50,
             'name_y' => 48,
-            'name_color' => '#FFFFFF',
+            'name_color' => '#252A2E',
             'name_size' => 'md',
             'title_x' => 50,
             'title_y' => 66,
-            'title_color' => '#FFFFFF',
+            'title_color' => '#252A2E',
             'title_size' => 'md',
             'show_date' => true,
-            'date_x' => 16,
-            'date_y' => 84,
+            'date_x' => 35,
+            'date_y' => 79,
             'signature_x' => 34,
             'signature_y' => 84,
             'show_qr' => true,
             'qr_x' => 50,
-            'qr_y' => 83,
-            'qr_size' => 13,
+            'qr_y' => 81,
+            'qr_size' => 9,
             'show_code' => true,
+            'show_verify' => false,
             'code_size' => 'md',
             'code_x' => 65,
-            'code_y' => 84,
+            'code_y' => 79,
             'verify_x' => 84,
             'verify_y' => 84,
         ];
@@ -140,7 +141,7 @@ class Course extends Model
      * completion date, authorized signature, and verification QR code on the
      * certificate template.
      *
-     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, title_x: int, title_y: int, title_color: string, title_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_qr: bool, qr_x: int, qr_y: int, qr_size: int, show_code: bool, code_size: string, code_x: int, code_y: int, verify_x: int, verify_y: int}
+     * @return array{name_x: int, name_y: int, name_color: string, name_size: string, title_x: int, title_y: int, title_color: string, title_size: string, show_date: bool, date_x: int, date_y: int, signature_x: int, signature_y: int, show_qr: bool, qr_x: int, qr_y: int, qr_size: int, show_code: bool, show_verify: bool, code_size: string, code_x: int, code_y: int, verify_x: int, verify_y: int}
      */
     public function normalizedCertificateConfig(): array
     {
@@ -173,6 +174,7 @@ class Course extends Model
             'qr_y' => max(15, min(95, (int) ($config['qr_y'] ?? $defaults['qr_y']))),
             'qr_size' => max(6, min(28, (int) ($config['qr_size'] ?? $defaults['qr_size']))),
             'show_code' => (bool) ($config['show_code'] ?? $defaults['show_code']),
+            'show_verify' => (bool) ($config['show_verify'] ?? $defaults['show_verify']),
             'code_size' => $codeSize,
             'code_x' => max(10, min(90, (int) ($config['code_x'] ?? $defaults['code_x']))),
             'code_y' => max(15, min(95, (int) ($config['code_y'] ?? $defaults['code_y']))),

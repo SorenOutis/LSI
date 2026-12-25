@@ -131,8 +131,8 @@ class CourseForm
                                     ->columnSpan(1),
                                 ColorPicker::make('certificate_config.name_color')
                                     ->label('Certificate text color')
-                                    ->default('#FFFFFF')
-                                    ->helperText('Defaults to white for dark templates.')
+                                    ->default('#252A2E')
+                                    ->helperText('Defaults to dark charcoal for the cream certificate template.')
                                     ->columnSpan(1),
                                 Select::make('certificate_config.name_size')
                                     ->label('Name text size')
@@ -154,14 +154,14 @@ class CourseForm
                                     ->numeric()
                                     ->minValue(10)
                                     ->maxValue(90)
-                                    ->default(16)
+                                    ->default(35)
                                     ->columnSpan(1),
                                 TextInput::make('certificate_config.date_y')
                                     ->label('Date Y position (%)')
                                     ->numeric()
                                     ->minValue(15)
                                     ->maxValue(95)
-                                    ->default(84)
+                                    ->default(79)
                                     ->columnSpan(1),
                                 TextInput::make('certificate_config.signature_x')
                                     ->label('Signature X position (%)')
@@ -195,7 +195,7 @@ class CourseForm
                                     ->numeric()
                                     ->minValue(15)
                                     ->maxValue(95)
-                                    ->default(84)
+                                    ->default(79)
                                     ->columnSpan(1),
                                 TextInput::make('certificate_config.verify_x')
                                     ->label('Verify ID X position (%)')
@@ -250,17 +250,17 @@ class CourseForm
                                     ->numeric()
                                     ->minValue(15)
                                     ->maxValue(95)
-                                    ->default(83)
+                                    ->default(81)
                                     ->columnSpan(1),
                                 TextInput::make('certificate_config.qr_size')
                                     ->label('QR size (% of height)')
                                     ->numeric()
                                     ->minValue(6)
                                     ->maxValue(28)
-                                    ->default(13)
+                                    ->default(9)
                                     ->columnSpan(1),
                             ]),
-                        Grid::make(2)
+                        Grid::make(3)
                             ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
                             ->columnSpanFull()
                             ->schema([
@@ -269,8 +269,12 @@ class CourseForm
                                     ->default(true)
                                     ->columnSpan(1),
                                 Toggle::make('certificate_config.show_code')
-                                    ->label('Render Certificate ID & Verify ID')
+                                    ->label('Render Certificate ID')
                                     ->default(true)
+                                    ->columnSpan(1),
+                                Toggle::make('certificate_config.show_verify')
+                                    ->label('Render Verify ID on certificate')
+                                    ->default(false)
                                     ->columnSpan(1),
                             ]),
                     ]),
