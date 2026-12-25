@@ -170,6 +170,22 @@ actual grid items (not direct children) to let them shrink. */
     overflow: hidden;
 }
 
+/* Allow table filter/action dropdown popovers to extend past short tables. */
+.fi-ta-ctn,
+.fi-wi-table .fi-ta-ctn {
+    overflow: visible;
+}
+
+.fi-ta-header {
+    border-top-left-radius: 0.875rem;
+    border-top-right-radius: 0.875rem;
+}
+
+.fi-ta-pagination {
+    border-bottom-left-radius: 0.875rem;
+    border-bottom-right-radius: 0.875rem;
+}
+
 .fi-section-header,
 .fi-ta-header {
     background: linear-gradient(

@@ -22,6 +22,7 @@ use App\Http\Controllers\AssignmentInviteController;
 use App\Http\Controllers\Auth\SocialAuthController;
 use App\Http\Controllers\BlogController;
 use App\Http\Controllers\CalendarController;
+use App\Http\Controllers\CertificateReleaseCheckoutController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\ChatHistoryController;
 use App\Http\Controllers\CommunityAppManifestController;
@@ -488,6 +489,13 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
         ->name('study.certificates.render');
     Route::get('study/certificates/{certificate}/download', [StudyCertificateController::class, 'download'])
         ->name('study.certificates.download');
+    Route::post('study/certificates/{certificate}/checkout', CertificateReleaseCheckoutController::class)
+        ->middleware('throttle:10,1')
+        ->name('study.certificates.checkout');
+    Route::get('study/certificates/{certificate}/checkout/success', [CertificateReleaseCheckoutController::class, 'success'])
+        ->name('study.certificates.checkout.success');
+    Route::get('study/certificates/{certificate}/checkout/cancel', [CertificateReleaseCheckoutController::class, 'cancel'])
+        ->name('study.certificates.checkout.cancel');
     Route::redirect('study/decks', '/study');
     Route::get('study/decks/{deck}', [StudyController::class, 'show'])
         ->middleware('student.page:study')

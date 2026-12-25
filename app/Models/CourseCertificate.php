@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToWorkspace;
 use App\Models\Concerns\HasPublicUuid;
+use App\Support\PaymentPricing;
 use Database\Factories\CourseCertificateFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +24,9 @@ class CourseCertificate extends Model
         'certificate_code',
         'verification_code',
         'issued_at',
+        'paid_at',
+        'payment_reference',
+        'payment_amount_centavos',
         'meta',
     ];
 
@@ -33,8 +37,37 @@ class CourseCertificate extends Model
     {
         return [
             'issued_at' => 'immutable_datetime',
+            'paid_at' => 'immutable_datetime',
+            'payment_amount_centavos' => 'integer',
             'meta' => 'array',
         ];
+    }
+
+    public function isReleasedFor(?User $user = null): bool
+    {
+        if ($this->paid_at !== null) {
+            return true;
+        }
+
+        $actor = $user ?? $this->user;
+
+        if ($actor?->is_admin || $actor?->has_paid_course_access) {
+            return true;
+        }
+
+        if (! PaymentPricing::sectionCertificatePaymentRequired()) {
+            return true;
+        }
+
+        if (PaymentPricing::certificateReleasePricePhp($this->course) <= 0) {
+            return true;
+        }
+
+        if ($actor !== null && ! $actor->isGuestLearner()) {
+            return false;
+        }
+
+        return true;
     }
 
     public function user(): BelongsTo

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\CertificateImageRenderer;
 use App\Services\CourseCatalogService;
 use App\Services\CourseCertificateService;
+use App\Support\PaymentPricing;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -85,7 +86,13 @@ class StudyCertificateController extends Controller
     ): HttpResponse {
         $record = $this->resolveAuthorizedCertificate($request->user(), $certificate);
         $studentName = $certificateService->resolveDisplayStudentName($record);
-        $png = $renderer->renderPng($record, $studentName);
+        $isReleased = $record->isReleasedFor($request->user());
+        $png = $renderer->renderPng(
+            $record,
+            $studentName,
+            watermarked: ! $isReleased,
+            watermarkText: PaymentPricing::watermarkText(),
+        );
 
         return response($png, 200, [
             'Content-Type' => 'image/png',
@@ -103,6 +110,11 @@ class StudyCertificateController extends Controller
         CertificateImageRenderer $renderer,
     ): HttpResponse {
         $record = $this->resolveAuthorizedCertificate($request->user(), $certificate);
+
+        if (! $record->isReleasedFor($request->user())) {
+            abort(403, 'Complete payment to release and download this certificate.');
+        }
+
         $studentName = $certificateService->resolveDisplayStudentName($record);
         $png = $renderer->renderPng($record, $studentName);
         $slug = Str::slug((string) ($record->course?->name ?? 'certificate')) ?: 'certificate';
@@ -159,6 +171,7 @@ class StudyCertificateController extends Controller
         return Inertia::render('Certificates/Verify', [
             'queryCode' => $queryCode,
             'valid' => $certificate !== null,
+            'released' => $certificate !== null ? $certificate->isReleasedFor($certificate->user) : false,
             'certificate' => $certificate !== null ? [
                 'uuid' => (string) $certificate->uuid,
                 'certificate_code' => (string) $certificate->certificate_code,

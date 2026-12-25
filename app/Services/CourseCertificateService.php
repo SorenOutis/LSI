@@ -7,6 +7,7 @@ use App\Models\CourseCertificate;
 use App\Models\Lesson;
 use App\Models\LessonUserProgress;
 use App\Models\User;
+use App\Support\PaymentPricing;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -153,6 +154,9 @@ class CourseCertificateService
         $courseName = (string) ($course?->name ?? $meta['course_name'] ?? 'Course');
         $verificationCode = (string) $certificate->verification_code;
         $certificateUuid = (string) $certificate->uuid;
+        $isReleased = $certificate->isReleasedFor($user);
+        $renderUrl = route('study.certificates.render', ['certificate' => $certificateUuid])
+            .'?v='.($isReleased ? 'released' : 'preview');
 
         return [
             'id' => (int) $certificate->id,
@@ -161,8 +165,14 @@ class CourseCertificateService
             'verification_code' => $verificationCode,
             'public_url' => route('certificate.public', ['uuid' => $certificateUuid]),
             'verify_url' => route('certificate.public', ['uuid' => $certificateUuid]),
-            'render_url' => route('study.certificates.render', ['certificate' => $certificateUuid]),
+            'render_url' => $renderUrl,
             'download_url' => route('study.certificates.download', ['certificate' => $certificateUuid]),
+            'is_released' => $isReleased,
+            'requires_payment' => ! $isReleased,
+            'release_price_label' => PaymentPricing::certificateReleasePriceLabel($course),
+            'checkout_url' => route('study.certificates.checkout', ['certificate' => $certificateUuid]),
+            'stripe_enabled' => filled(config('services.stripe.secret')),
+            'watermark_text' => PaymentPricing::watermarkText(),
             'issued_at' => $certificate->issued_at->toIso8601String(),
             'issued_date_label' => $certificate->issued_at->format('F j, Y'),
             'student_name' => $studentName,

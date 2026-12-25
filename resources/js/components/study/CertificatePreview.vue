@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { router } from '@inertiajs/vue3';
 import {
     Download,
     ExternalLink,
     Loader2,
+    Lock,
     Printer,
     ShieldCheck,
 } from 'lucide-vue-next';
@@ -39,6 +41,12 @@ export interface CertificateRecord {
     verify_url?: string;
     render_url: string;
     download_url: string;
+    is_released?: boolean;
+    requires_payment?: boolean;
+    release_price_label?: string;
+    checkout_url?: string;
+    stripe_enabled?: boolean;
+    watermark_text?: string;
     issued_at: string;
     issued_date_label: string;
     student_name: string;
@@ -64,26 +72,60 @@ const props = defineProps<{
 
 const imageLoaded = ref(false);
 const imageError = ref(false);
+const releaseLoading = ref(false);
+const releaseError = ref('');
 
 watch(
     () => props.certificate.render_url,
     () => {
         imageLoaded.value = false;
         imageError.value = false;
+        releaseError.value = '';
     },
 );
 
 const printCertificate = (): void => {
+    if (props.certificate.requires_payment) {
+        return;
+    }
+
     if (typeof window !== 'undefined') {
         window.print();
     }
+};
+
+const releaseCertificate = (): void => {
+    if (!props.certificate.checkout_url || releaseLoading.value) {
+        return;
+    }
+
+    releaseError.value = '';
+    releaseLoading.value = true;
+
+    router.post(
+        props.certificate.checkout_url,
+        {},
+        {
+            preserveScroll: true,
+            onError: () => {
+                releaseError.value =
+                    'Could not start certificate checkout. Please try again.';
+            },
+            onFinish: () => {
+                releaseLoading.value = false;
+            },
+        },
+    );
 };
 </script>
 
 <template>
     <div class="flex min-h-0 flex-col gap-3">
         <!-- Server-Rendered Personalized Certificate Stage (blank templates are never exposed to the browser) -->
-        <div class="flex min-h-0 flex-1 items-center justify-center">
+        <div
+            class="flex min-h-0 flex-1 items-center justify-center"
+            :class="props.certificate.requires_payment ? 'print:hidden' : ''"
+        >
             <div
                 data-testid="certificate-rendered-preview"
                 class="relative inline-flex max-w-full overflow-hidden rounded-2xl border border-border/70 bg-zinc-950 shadow-sm select-none"
@@ -110,7 +152,7 @@ const printCertificate = (): void => {
                     :src="props.certificate.render_url"
                     :alt="`${props.certificate.course_name} certificate for ${props.certificate.student_name}`"
                     draggable="false"
-                    class="pointer-events-none block max-h-[calc(92dvh-12.5rem)] w-auto max-w-full object-contain transition-opacity duration-200 select-none"
+                    class="pointer-events-none block max-h-[calc(92dvh-13.5rem)] w-auto max-w-full object-contain transition-opacity duration-200 select-none"
                     :class="
                         imageLoaded
                             ? 'opacity-100'
@@ -127,8 +169,11 @@ const printCertificate = (): void => {
                         Could not load certificate preview.
                     </p>
                     <p class="text-xs text-zinc-400">
-                        Use Download PNG below to save your verified
-                        certificate.
+                        {{
+                            props.certificate.requires_payment
+                                ? 'Complete payment below to release your certificate.'
+                                : 'Use Download PNG below to save your verified certificate.'
+                        }}
                     </p>
                 </div>
                 <!-- Transparent interaction shield prevents right-click "Open image in new tab" or dragging -->
@@ -141,7 +186,57 @@ const printCertificate = (): void => {
             </div>
         </div>
 
+        <!-- Locked state for section students: watermarked preview only -->
         <div
+            v-if="props.certificate.requires_payment"
+            data-testid="certificate-release-bar"
+            class="flex shrink-0 flex-col gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/8 p-4 sm:flex-row sm:items-center sm:justify-between print:hidden"
+        >
+            <div class="flex items-start gap-2.5">
+                <span
+                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                >
+                    <Lock class="h-4 w-4" />
+                </span>
+                <div>
+                    <p class="text-xs font-semibold text-foreground sm:text-sm">
+                        Preview Only &middot;
+                        {{ props.certificate.watermark_text || 'KOAMISHIN' }}
+                        Watermark
+                    </p>
+                    <p
+                        class="mt-0.5 text-[11px] text-muted-foreground sm:text-xs"
+                    >
+                        One-time release removes the watermark and unlocks clean
+                        PNG download, print/PDF, and public QR verification.
+                    </p>
+                    <p
+                        v-if="releaseError"
+                        class="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400"
+                    >
+                        {{ releaseError }}
+                    </p>
+                </div>
+            </div>
+
+            <button
+                type="button"
+                :disabled="releaseLoading"
+                data-testid="certificate-release-pay-btn"
+                class="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand px-5 text-xs font-semibold text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+                @click="releaseCertificate"
+            >
+                <Loader2 v-if="releaseLoading" class="h-4 w-4 animate-spin" />
+                <span v-else>
+                    Pay {{ props.certificate.release_price_label || '₱199' }} to
+                    Release &amp; Download
+                </span>
+            </button>
+        </div>
+
+        <!-- Released state: full print, download, and public verification -->
+        <div
+            v-else
             class="flex shrink-0 flex-wrap items-center justify-between gap-2 print:hidden"
         >
             <div
