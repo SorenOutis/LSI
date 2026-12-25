@@ -7,7 +7,9 @@ use App\Models\Course;
 use App\Models\CourseCertificate;
 use App\Models\User;
 use App\Services\CourseCertificateService;
+use Carbon\CarbonImmutable;
 use Filament\Resources\Pages\CreateRecord;
+use Illuminate\Support\Str;
 
 class CreateCourseCertificate extends CreateRecord
 {
@@ -41,7 +43,11 @@ class CreateCourseCertificate extends CreateRecord
             $data['verification_code'] = $service->generateUniqueVerificationCode();
         }
 
+        $releaseFree = (bool) ($data['release_without_payment'] ?? false);
+        unset($data['release_without_payment']);
+
         $meta = is_array($data['meta'] ?? null) ? $data['meta'] : [];
+        $meta['require_payment'] = ! $releaseFree;
 
         if (blank($meta['student_name'] ?? null) && $user !== null) {
             $meta['student_name'] = $service->resolveStudentName($user);
@@ -52,6 +58,16 @@ class CreateCourseCertificate extends CreateRecord
         }
 
         $data['meta'] = $meta;
+
+        if ($releaseFree) {
+            $data['paid_at'] = CarbonImmutable::now();
+            $data['payment_reference'] = 'ADMIN-WAIVED-'.strtoupper(Str::random(6));
+            $data['payment_amount_centavos'] = 0;
+        } else {
+            $data['paid_at'] = null;
+            $data['payment_reference'] = null;
+            $data['payment_amount_centavos'] = null;
+        }
 
         return $data;
     }

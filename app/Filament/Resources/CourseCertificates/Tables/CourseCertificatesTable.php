@@ -14,6 +14,7 @@ use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TrashedFilter;
@@ -71,6 +72,11 @@ class CourseCertificatesTable
                     ->label('Completion Date')
                     ->date('M j, Y')
                     ->sortable(),
+                TextColumn::make('release_status')
+                    ->label('Release Status')
+                    ->badge()
+                    ->color(fn (CourseCertificate $record): string => $record->isReleasedFor($record->user) ? 'success' : 'warning')
+                    ->state(fn (CourseCertificate $record): string => $record->isReleasedFor($record->user) ? 'Released' : 'Pending Payment'),
             ])
             ->filters([
                 SelectFilter::make('course_id')
@@ -104,6 +110,36 @@ class CourseCertificatesTable
                     ->url(fn (CourseCertificate $record): string => route('certificate.public', ['uuid' => $record->uuid]))
                     ->openUrlInNewTab()
                     ->hidden(fn (CourseCertificate $record): bool => $record->trashed()),
+                Action::make('releaseFree')
+                    ->label('Release Free')
+                    ->icon('heroicon-o-lock-open')
+                    ->color('success')
+                    ->hidden(fn (CourseCertificate $record): bool => $record->trashed() || $record->isReleasedFor($record->user))
+                    ->requiresConfirmation()
+                    ->action(function (CourseCertificate $record): void {
+                        app(CourseCertificateService::class)->applyReleaseMode($record, requirePayment: false);
+
+                        Notification::make()
+                            ->title('Certificate released')
+                            ->body("Certificate {$record->certificate_code} is now free to download.")
+                            ->success()
+                            ->send();
+                    }),
+                Action::make('requirePayment')
+                    ->label('Require Payment')
+                    ->icon('heroicon-o-lock-closed')
+                    ->color('warning')
+                    ->hidden(fn (CourseCertificate $record): bool => $record->trashed() || ! $record->isReleasedFor($record->user))
+                    ->requiresConfirmation()
+                    ->action(function (CourseCertificate $record): void {
+                        app(CourseCertificateService::class)->applyReleaseMode($record, requirePayment: true);
+
+                        Notification::make()
+                            ->title('Payment required')
+                            ->body("Certificate {$record->certificate_code} now requires payment before download.")
+                            ->warning()
+                            ->send();
+                    }),
                 EditAction::make()
                     ->hidden(fn (CourseCertificate $record): bool => $record->trashed()),
                 DeleteAction::make()

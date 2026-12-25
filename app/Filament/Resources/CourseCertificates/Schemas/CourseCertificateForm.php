@@ -7,6 +7,7 @@ use App\Services\CourseCertificateService;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -88,6 +89,15 @@ class CourseCertificateForm
                                     ->helperText('Mixed letters & numbers used on /certificates/verify/{code}.')
                                     ->columnSpan(1),
                             ]),
+                    ]),
+                Section::make('Release & Payment')
+                    ->description('Choose whether the student must pay to remove the watermark and download, or release the certificate for free immediately.')
+                    ->columnSpanFull()
+                    ->schema([
+                        Toggle::make('release_without_payment')
+                            ->label('Release immediately without payment (waive fee)')
+                            ->default(false)
+                            ->helperText('Turn OFF to require the student to pay before removing the watermark and downloading. Turn ON to release for free immediately.'),
                     ]),
             ]);
     }

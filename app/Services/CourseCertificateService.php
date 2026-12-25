@@ -4,12 +4,14 @@ namespace App\Services;
 
 use App\Models\Course;
 use App\Models\CourseCertificate;
+use App\Models\CourseModule;
 use App\Models\Lesson;
 use App\Models\LessonUserProgress;
 use App\Models\User;
 use App\Support\PaymentPricing;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Issues and serializes Course Certificates and Course Learner Badges
@@ -60,9 +62,13 @@ class CourseCertificateService
 
         $now ??= CarbonImmutable::now();
 
-        $lessonIds = Lesson::query()
-            ->published()
-            ->whereIn('course_module_id', $course->modules()->select('id'))
+        $moduleIds = CourseModule::withoutGlobalScope('workspace')
+            ->where('course_id', $course->id)
+            ->pluck('id');
+
+        $lessonIds = Lesson::withoutGlobalScope('workspace')
+            ->where('is_published', true)
+            ->whereIn('course_module_id', $moduleIds)
             ->pluck('id');
 
         $totalLessons = $lessonIds->count();
@@ -114,6 +120,94 @@ class CourseCertificateService
                 'total_lessons' => $totalLessons,
             ],
         ]);
+    }
+
+    /**
+     * Mark every published lesson in a course completed for the given student,
+     * issue (or restore) their certificate, and apply the chosen payment mode.
+     */
+    public function completeCourseForStudent(
+        User $student,
+        Course $course,
+        bool $requirePayment = true,
+        ?CarbonImmutable $now = null,
+    ): ?CourseCertificate {
+        $now ??= CarbonImmutable::now();
+
+        $moduleIds = CourseModule::withoutGlobalScope('workspace')
+            ->where('course_id', $course->id)
+            ->pluck('id');
+
+        $lessonIds = Lesson::withoutGlobalScope('workspace')
+            ->where('is_published', true)
+            ->whereIn('course_module_id', $moduleIds)
+            ->pluck('id');
+
+        foreach ($lessonIds as $lessonId) {
+            $progress = LessonUserProgress::query()->firstOrNew([
+                'user_id' => $student->id,
+                'lesson_id' => $lessonId,
+            ]);
+
+            $progress->completed = true;
+            $progress->completed_at ??= $now;
+
+            if ($progress->quiz_score === null) {
+                $progress->quiz_score = 100;
+            }
+
+            $progress->save();
+        }
+
+        if (! $course->certificatesEnabled()) {
+            return null;
+        }
+
+        $existing = CourseCertificate::withoutGlobalScope('workspace')
+            ->withTrashed()
+            ->where('user_id', $student->id)
+            ->where('course_id', $course->id)
+            ->first();
+
+        if ($existing !== null && $existing->trashed()) {
+            $existing->restore();
+        }
+
+        $certificate = $existing ?? $this->issueIfEligible($student, $course, $now);
+
+        if ($certificate === null) {
+            return null;
+        }
+
+        return $this->applyReleaseMode($certificate, $requirePayment);
+    }
+
+    /**
+     * Explicitly set whether a certificate requires payment before download
+     * or is waived/released immediately for free.
+     */
+    public function applyReleaseMode(CourseCertificate $certificate, bool $requirePayment): CourseCertificate
+    {
+        $meta = is_array($certificate->meta) ? $certificate->meta : [];
+        $meta['require_payment'] = $requirePayment;
+
+        if (! $requirePayment) {
+            $certificate->forceFill(['meta' => $meta])->save();
+
+            if ($certificate->paid_at === null) {
+                $reference = 'ADMIN-WAIVED-'.strtoupper(Str::random(6));
+                app(StripeCourseCheckoutService::class)->grantCertificateRelease($certificate, $reference, 0);
+            }
+        } else {
+            $certificate->forceFill([
+                'paid_at' => null,
+                'payment_reference' => null,
+                'payment_amount_centavos' => null,
+                'meta' => $meta,
+            ])->save();
+        }
+
+        return $certificate->refresh();
     }
 
     /**
