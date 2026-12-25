@@ -180,7 +180,6 @@ class CourseController extends Controller
             'decks' => $decks,
             'paywall' => $this->paywallPayload($course, $user),
             'openPaywall' => (bool) session('openPaywall', false) || request()->boolean('unlock'),
-            'paymentConfirmation' => session('paymentConfirmation'),
             'paymentNotice' => session('paymentNotice'),
         ]);
     }

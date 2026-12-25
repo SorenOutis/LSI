@@ -157,6 +157,63 @@ it('unlocks course access on verified Stripe success redirect and rejects mismat
     expect($this->guest->has_paid_course_access)->toBeTrue()
         ->and($this->guest->course_access_paid_at)->not->toBeNull()
         ->and($this->guest->course_access_payment_reference)->toBe('pi_test_999');
+
+    $proNotifications = $this->guest->notifications()
+        ->where('data->type', 'course_access_unlocked')
+        ->get();
+
+    expect($proNotifications)->toHaveCount(1)
+        ->and($proNotifications->first()->data['title'])->toBe('Welcome to LSI Pro!');
+});
+
+it('unlocks Modules 2+ across other courses and exposes PRO status on profile and settings', function (): void {
+    $secondCourse = Course::factory()->forWorkspace($this->workspace)->create([
+        'name' => 'Docker Fundamentals',
+        'is_published' => true,
+        'enforce_sequence' => false,
+    ]);
+    $secondMod1 = CourseModule::factory()->forCourse($secondCourse)->create(['sort_order' => 1, 'title' => 'Module 1']);
+    $secondMod2 = CourseModule::factory()->forCourse($secondCourse)->create(['sort_order' => 2, 'title' => 'Module 2']);
+    $secondLesson1 = Lesson::factory()->forModule($secondMod1)->create(['sort_order' => 1, 'is_published' => true]);
+    $secondLesson2 = Lesson::factory()->forModule($secondMod2)->create(['sort_order' => 1, 'is_published' => true]);
+    StudyDeck::factory()->forWorkspace($this->workspace)->create([
+        'source_lesson_id' => $secondLesson1->id,
+        'status' => StudyDeckStatus::Published,
+    ]);
+
+    // Before paying: profile is not PRO and second course Module 2 is locked.
+    $this->get(route('users.show', $this->guest))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('profileUser.isPro', false)
+            ->where('auth.user.is_pro', false));
+
+    $this->get(route('courses.lesson', [$secondCourse, $secondLesson2]))
+        ->assertRedirect(route('courses.show', $secondCourse))
+        ->assertSessionHas('openPaywall', true);
+
+    // Grant access via service (same path as Stripe success & webhook).
+    app(StripeCourseCheckoutService::class)->grantCourseAccess($this->guest, 'pi_multi_course_1');
+    $this->guest->refresh();
+
+    // After paying: Module 2 is unlocked on both the first and second course.
+    $this->get(route('courses.lesson', [$this->course, $this->lesson2]))->assertOk();
+    $this->get(route('courses.lesson', [$secondCourse, $secondLesson2]))->assertOk();
+
+    // Public profile exposes isPro=true.
+    $this->get(route('users.show', $this->guest))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('profileUser.isPro', true)
+            ->where('auth.user.is_pro', true));
+
+    // Settings profile exposes PRO status and payment reference.
+    $this->get(route('profile.edit'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('auth.user.is_pro', true)
+            ->where('auth.user.has_paid_course_access', true)
+            ->where('auth.user.course_access_payment_reference', 'pi_multi_course_1'));
 });
 
 it('redirects back to course with ?unlock=1 on Stripe cancel', function (): void {
@@ -252,5 +309,6 @@ it('unlocks course access on valid Stripe webhook signature and is idempotent', 
 
     $this->guest->refresh();
 
-    expect($this->guest->course_access_paid_at->equalTo($firstPaidAt))->toBeTrue();
+    expect($this->guest->course_access_paid_at->equalTo($firstPaidAt))->toBeTrue()
+        ->and($this->guest->notifications()->where('data->type', 'course_access_unlocked')->count())->toBe(1);
 });

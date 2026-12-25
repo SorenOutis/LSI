@@ -58,19 +58,17 @@ class CourseAccessCheckoutController extends Controller
         $now = CarbonImmutable::now();
         $reference = 'PAY-'.$now->format('Y').'-'.strtoupper(Str::random(8));
 
-        $user->forceFill([
-            'has_paid_course_access' => true,
-            'course_access_paid_at' => $now,
-            'course_access_payment_reference' => $reference,
-        ])->save();
+        $stripe->grantCourseAccess($user, $reference);
+        $user->refresh();
 
         $message = 'Full course access unlocked! All modules and certificates are now available.';
         $confirmation = [
             'status' => 'succeeded',
-            'reference' => $reference,
+            'reference' => (string) ($user->course_access_payment_reference ?: $reference),
             'amountLabel' => '₱499',
-            'paidAt' => $now->toIso8601String(),
+            'paidAt' => $user->course_access_paid_at?->toIso8601String() ?? $now->toIso8601String(),
             'provider' => 'Demo Checkout',
+            'courseName' => null,
             'message' => $message,
         ];
 
@@ -142,6 +140,7 @@ class CourseAccessCheckoutController extends Controller
                 'amountLabel' => '₱499',
                 'paidAt' => $user->course_access_paid_at?->toIso8601String() ?? CarbonImmutable::now()->toIso8601String(),
                 'provider' => 'Stripe',
+                'courseName' => $course?->name,
                 'message' => $message,
             ]);
     }

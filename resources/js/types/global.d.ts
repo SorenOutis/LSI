@@ -1,3 +1,4 @@
+import type { PaymentConfirmationData } from '@/components/courses/PaymentConfirmationModal.vue';
 import type { OnboardingProps } from '@/lib/onboarding';
 import type { AdSettings } from '@/types/ads';
 import type { AiChatSettings } from '@/types/aiChat';
@@ -30,6 +31,7 @@ declare module '@inertiajs/core' {
             studentPageControls: StudentPageControls;
             ads: AdSettings;
             onboarding: OnboardingProps;
+            paymentConfirmation?: PaymentConfirmationData | null;
             sidebarOpen: boolean;
             appVersion: string;
             [key: string]: unknown;

@@ -2,6 +2,7 @@
 import { Form, Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     Camera,
+    Check,
     Crop,
     Hash,
     Loader2,
@@ -9,6 +10,8 @@ import {
     Music,
     Play,
     Plus,
+    ShieldCheck,
+    Sparkles,
     Square,
     VolumeX,
 } from 'lucide-vue-next';
@@ -32,6 +35,7 @@ import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { compressImage, setInputFile } from '@/lib/image-compression';
 import { withForm } from '@/lib/route-helpers';
 import { edit } from '@/routes/profile';
+import { index as studyIndex } from '@/routes/study';
 import { send } from '@/routes/verification';
 import type { BreadcrumbItem } from '@/types';
 
@@ -67,6 +71,24 @@ const breadcrumbItems: BreadcrumbItem[] = [
 const page = usePage();
 const user = computed(() => page.props.auth.user);
 const { getInitials } = useInitials();
+
+const proActivatedLabel = computed(() => {
+    const raw = user.value.course_access_paid_at;
+    if (!raw) {
+        return null;
+    }
+
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) {
+        return raw;
+    }
+
+    return new Intl.DateTimeFormat(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+    }).format(parsed);
+});
 
 const avatarGallery = computed(() => props.avatarGallery ?? []);
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -350,6 +372,152 @@ const leaveSection = (sectionId: number) => {
         <h1 class="sr-only">Profile settings</h1>
 
         <SettingsLayout>
+            <!-- ── Membership & Access (Apple HIG inset grouped card) ── -->
+            <div
+                data-testid="settings-membership-card"
+                class="flex flex-col space-y-3"
+            >
+                <Heading
+                    variant="small"
+                    title="Membership & Access"
+                    description="Your LSI course access plan and billing status."
+                />
+
+                <div
+                    v-if="user.is_pro"
+                    class="overflow-hidden rounded-2xl border border-brand/25 bg-card shadow-xs"
+                >
+                    <div
+                        class="flex items-center justify-between gap-3 border-b border-border/60 bg-brand/6 px-4 py-3.5"
+                    >
+                        <div class="flex items-center gap-2.5">
+                            <span
+                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/15 text-brand"
+                            >
+                                <Sparkles class="h-4.5 w-4.5" />
+                            </span>
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <p
+                                        class="text-sm font-semibold text-foreground"
+                                    >
+                                        LSI Pro
+                                    </p>
+                                    <span
+                                        data-testid="settings-pro-badge"
+                                        class="inline-flex items-center rounded-full border border-brand/30 bg-brand/12 px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] text-brand uppercase"
+                                    >
+                                        PRO
+                                    </span>
+                                </div>
+                                <p class="text-xs text-muted-foreground">
+                                    Full course access unlocked
+                                </p>
+                            </div>
+                        </div>
+                        <span
+                            class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                        >
+                            <Check class="h-3 w-3" />
+                            Active
+                        </span>
+                    </div>
+                    <dl
+                        class="divide-y divide-border/60 text-xs sm:text-[13px]"
+                    >
+                        <div
+                            class="flex items-center justify-between gap-4 px-4 py-3"
+                        >
+                            <dt class="text-muted-foreground">Plan</dt>
+                            <dd class="font-medium text-foreground">
+                                Full Course Access (One-time)
+                            </dd>
+                        </div>
+                        <div
+                            class="flex items-center justify-between gap-4 px-4 py-3"
+                        >
+                            <dt class="text-muted-foreground">Included</dt>
+                            <dd class="text-right font-medium text-foreground">
+                                All courses, Modules 2+, &amp; verified
+                                certificates
+                            </dd>
+                        </div>
+                        <div
+                            v-if="proActivatedLabel"
+                            class="flex items-center justify-between gap-4 px-4 py-3"
+                        >
+                            <dt class="text-muted-foreground">Activated</dt>
+                            <dd
+                                class="font-medium text-foreground tabular-nums"
+                            >
+                                {{ proActivatedLabel }}
+                            </dd>
+                        </div>
+                        <div
+                            v-if="user.course_access_payment_reference"
+                            class="flex items-center justify-between gap-4 px-4 py-3"
+                        >
+                            <dt class="text-muted-foreground">Reference</dt>
+                            <dd
+                                class="max-w-[14rem] truncate font-mono text-[11px] font-medium text-foreground sm:text-xs"
+                                :title="user.course_access_payment_reference"
+                            >
+                                {{ user.course_access_payment_reference }}
+                            </dd>
+                        </div>
+                    </dl>
+                </div>
+
+                <div
+                    v-else-if="props.userSections.length > 0"
+                    class="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/35 px-4 py-3.5"
+                >
+                    <div class="flex items-center gap-3">
+                        <span
+                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                        >
+                            <ShieldCheck class="h-4.5 w-4.5" />
+                        </span>
+                        <div>
+                            <p class="text-sm font-semibold text-foreground">
+                                Class Section Access
+                            </p>
+                            <p class="text-xs text-muted-foreground">
+                                Full access to all modules and certificates is
+                                included through your enrolled section.
+                            </p>
+                        </div>
+                    </div>
+                    <span
+                        class="inline-flex shrink-0 items-center rounded-full bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                    >
+                        Included Free
+                    </span>
+                </div>
+
+                <div
+                    v-else
+                    class="flex flex-col gap-3 rounded-2xl border border-border/70 bg-muted/35 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                    <div>
+                        <p class="text-sm font-semibold text-foreground">
+                            Free Guest Plan
+                        </p>
+                        <p class="text-xs text-muted-foreground">
+                            Module 1 is free in every course. Upgrade to LSI Pro
+                            to unlock Modules 2+ and certificates.
+                        </p>
+                    </div>
+                    <Link
+                        :href="studyIndex().url"
+                        class="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand px-3.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                    >
+                        <Sparkles class="h-3.5 w-3.5" />
+                        Explore courses &amp; upgrade to Pro
+                    </Link>
+                </div>
+            </div>
+
             <div class="flex flex-col space-y-6">
                 <Heading
                     variant="small"

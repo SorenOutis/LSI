@@ -35,6 +35,10 @@ final class AuthUserData
             'profile_show_sections' => (bool) $user->profile_show_sections,
             'profile_show_social' => (bool) $user->profile_show_social,
             'profile_show_achievements' => (bool) $user->profile_show_achievements,
+            'has_paid_course_access' => (bool) $user->has_paid_course_access,
+            'is_pro' => (bool) $user->has_paid_course_access,
+            'course_access_paid_at' => $user->course_access_paid_at?->toIso8601String(),
+            'course_access_payment_reference' => $user->course_access_payment_reference,
             'email_verified_at' => $user->email_verified_at?->toIso8601String(),
         ];
     }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, ShieldCheck, X } from 'lucide-vue-next';
+import { Check, ShieldCheck, Sparkles, X } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 export interface PaymentConfirmationData {
@@ -8,13 +8,14 @@ export interface PaymentConfirmationData {
     amountLabel: string;
     paidAt: string;
     provider: string;
+    courseName?: string | null;
     message: string;
 }
 
 const props = defineProps<{
     open: boolean;
     confirmation: PaymentConfirmationData | null;
-    courseName: string;
+    courseName?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -22,6 +23,10 @@ const emit = defineEmits<{
 }>();
 
 const dialogEl = ref<HTMLDialogElement | null>(null);
+
+const resolvedCourseName = computed(
+    () => props.courseName || props.confirmation?.courseName || null,
+);
 
 const formattedDate = computed(() => {
     const raw = props.confirmation?.paidAt;
@@ -108,27 +113,49 @@ const close = (): void => {
                     <Check class="h-7 w-7 stroke-[2.5]" />
                 </span>
 
+                <div class="mt-4 flex justify-center">
+                    <span
+                        class="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/10 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-brand uppercase"
+                    >
+                        <Sparkles class="h-3 w-3" />
+                        LSI PRO UNLOCKED
+                    </span>
+                </div>
+
                 <h2
                     id="payment-confirmation-title"
-                    class="mt-4 text-xl font-bold tracking-tight text-foreground"
+                    class="mt-2.5 text-xl font-bold tracking-tight text-foreground"
                 >
-                    Payment Confirmed
+                    Congratulations! Payment Confirmed
                 </h2>
                 <p
-                    class="mx-auto mt-1.5 max-w-[32ch] text-xs leading-relaxed text-muted-foreground sm:text-sm"
+                    class="mx-auto mt-1.5 max-w-[34ch] text-xs leading-relaxed text-muted-foreground sm:text-sm"
                 >
-                    You now have full access to
-                    <span class="font-medium text-foreground">{{
-                        courseName
-                    }}</span
-                    >, Modules 2+ across every course, and verified completion
-                    certificates.
+                    <template v-if="resolvedCourseName">
+                        You're now an LSI Pro learner. All modules in
+                        <span class="font-medium text-foreground">{{
+                            resolvedCourseName
+                        }}</span
+                        >, every other course, and verified certificates are
+                        unlocked.
+                    </template>
+                    <template v-else>
+                        You're now an LSI Pro learner. All modules across every
+                        course and verified completion certificates are now
+                        unlocked.
+                    </template>
                 </p>
             </div>
 
             <dl
                 class="mt-6 divide-y divide-border/60 rounded-2xl border border-border/70 bg-muted/35 text-xs sm:text-[13px]"
             >
+                <div class="flex items-center justify-between gap-4 px-4 py-3">
+                    <dt class="text-muted-foreground">Plan</dt>
+                    <dd class="font-semibold text-foreground">
+                        LSI Pro &middot; One-time
+                    </dd>
+                </div>
                 <div class="flex items-center justify-between gap-4 px-4 py-3">
                     <dt class="text-muted-foreground">Access</dt>
                     <dd class="font-medium text-foreground">
@@ -184,7 +211,7 @@ const close = (): void => {
                 class="mt-6 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-92 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                 @click="close"
             >
-                Continue to Course
+                Start Learning
             </button>
 
             <p

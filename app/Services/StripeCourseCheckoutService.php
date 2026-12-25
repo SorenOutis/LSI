@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Notifications\StudentActivityNotification;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Stripe\Event;
@@ -97,11 +98,22 @@ class StripeCourseCheckoutService
             return false;
         }
 
+        $savedReference = Str::limit($reference, 100, '');
+
         $user->forceFill([
             'has_paid_course_access' => true,
             'course_access_paid_at' => CarbonImmutable::now(),
-            'course_access_payment_reference' => Str::limit($reference, 100, ''),
+            'course_access_payment_reference' => $savedReference,
         ])->save();
+
+        $user->notify(new StudentActivityNotification([
+            'type' => 'course_access_unlocked',
+            'icon' => 'award',
+            'title' => 'Welcome to LSI Pro!',
+            'message' => 'Your payment was confirmed. All modules across every course and verified certificates are now unlocked.',
+            'meta' => 'PRO · Ref '.$savedReference,
+            'href' => route('study.index'),
+        ]));
 
         return true;
     }

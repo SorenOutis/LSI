@@ -20,6 +20,10 @@ export type User = {
     profile_show_sections: boolean;
     profile_show_social: boolean;
     profile_show_achievements: boolean;
+    has_paid_course_access?: boolean;
+    is_pro?: boolean;
+    course_access_paid_at?: string | null;
+    course_access_payment_reference?: string | null;
     email_verified_at: string | null;
 };
 

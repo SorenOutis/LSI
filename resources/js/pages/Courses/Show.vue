@@ -23,8 +23,6 @@ import type {
     CoursePaywallState,
     PaymentNoticeData,
 } from '@/components/courses/CoursePaywallModal.vue';
-import PaymentConfirmationModal from '@/components/courses/PaymentConfirmationModal.vue';
-import type { PaymentConfirmationData } from '@/components/courses/PaymentConfirmationModal.vue';
 import PathHero from '@/components/study/PathHero.vue';
 import PathRail from '@/components/study/PathRail.vue';
 import PathSteps from '@/components/study/PathSteps.vue';
@@ -99,7 +97,6 @@ const props = defineProps<{
     decks: CourseDeck[];
     paywall?: CoursePaywallState;
     openPaywall?: boolean;
-    paymentConfirmation?: PaymentConfirmationData | null;
     paymentNotice?: PaymentNoticeData | null;
 }>();
 
@@ -107,7 +104,6 @@ const paywallModalOpen = ref(
     Boolean(props.openPaywall && props.paywall?.locked),
 );
 const paywallInitialTab = ref<'checkout' | 'section'>('checkout');
-const confirmationOpen = ref(Boolean(props.paymentConfirmation));
 const noticeDismissed = ref(false);
 
 const openPaywallModal = (tab: 'checkout' | 'section' = 'checkout'): void => {
@@ -120,16 +116,6 @@ watch(
     (shouldOpen) => {
         if (shouldOpen && props.paywall?.locked) {
             openPaywallModal('checkout');
-        }
-    },
-);
-
-watch(
-    () => props.paymentConfirmation,
-    (confirmation) => {
-        if (confirmation) {
-            confirmationOpen.value = true;
-            paywallModalOpen.value = false;
         }
     },
 );
@@ -1163,13 +1149,6 @@ const nextLessonUrl = computed(() => {
             :initial-tab="paywallInitialTab"
             :notice="paymentNotice"
             @close="paywallModalOpen = false"
-        />
-
-        <PaymentConfirmationModal
-            :open="confirmationOpen"
-            :confirmation="paymentConfirmation ?? null"
-            :course-name="course.name"
-            @close="confirmationOpen = false"
         />
     </AppLayout>
 </template>
