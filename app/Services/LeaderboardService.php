@@ -302,6 +302,7 @@ class LeaderboardService
                 'users.current_streak',
                 'users.created_at',
                 'users.blur_leaderboard',
+                'users.has_paid_course_access',
             ])
             ->selectRaw('COALESCE(progress.exp, 0) as xp')
             ->selectRaw('COALESCE(progress.level, 1) as level')
@@ -363,6 +364,7 @@ class LeaderboardService
                     'trend' => $this->trendFor($thisWeek, $prevWeek),
                     'isCurrentUser' => (int) $row->user_id === (int) $user->id,
                     'blurred' => filter_var($row->blur_leaderboard, FILTER_VALIDATE_BOOL),
+                    'isPro' => filter_var($row->has_paid_course_access, FILTER_VALIDATE_BOOL),
                 ];
             })->values();
 
@@ -421,6 +423,7 @@ class LeaderboardService
                 'users.current_streak',
                 'users.created_at',
                 'users.blur_leaderboard',
+                'users.has_paid_course_access',
             ])
             ->selectRaw('COALESCE(progress.exp, 0) as xp')
             ->selectRaw('COALESCE(progress.level, 1) as level')
@@ -481,6 +484,7 @@ class LeaderboardService
                     ? filter_var($row->blur_leaderboard, FILTER_VALIDATE_BOOL)
                     : false,
                 'masked' => ! $isViewer,
+                'isPro' => filter_var($row->has_paid_course_access, FILTER_VALIDATE_BOOL),
             ];
         })->values();
 

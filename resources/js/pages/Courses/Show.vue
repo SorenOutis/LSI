@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
+    AlertCircle,
     ArrowLeft,
     Award,
     BookOpen,
@@ -9,14 +10,19 @@ import {
     ChevronRight,
     Clock,
     GraduationCap,
+    Info,
     Layers,
     Lock,
     PlayCircle,
     Sparkles,
+    X,
 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import CoursePaywallModal from '@/components/courses/CoursePaywallModal.vue';
-import type { CoursePaywallState } from '@/components/courses/CoursePaywallModal.vue';
+import type {
+    CoursePaywallState,
+    PaymentNoticeData,
+} from '@/components/courses/CoursePaywallModal.vue';
 import PathHero from '@/components/study/PathHero.vue';
 import PathRail from '@/components/study/PathRail.vue';
 import PathSteps from '@/components/study/PathSteps.vue';
@@ -91,12 +97,14 @@ const props = defineProps<{
     decks: CourseDeck[];
     paywall?: CoursePaywallState;
     openPaywall?: boolean;
+    paymentNotice?: PaymentNoticeData | null;
 }>();
 
 const paywallModalOpen = ref(
     Boolean(props.openPaywall && props.paywall?.locked),
 );
 const paywallInitialTab = ref<'checkout' | 'section'>('checkout');
+const noticeDismissed = ref(false);
 
 const openPaywallModal = (tab: 'checkout' | 'section' = 'checkout'): void => {
     paywallInitialTab.value = tab;
@@ -108,6 +116,15 @@ watch(
     (shouldOpen) => {
         if (shouldOpen && props.paywall?.locked) {
             openPaywallModal('checkout');
+        }
+    },
+);
+
+watch(
+    () => props.paymentNotice,
+    (notice) => {
+        if (notice) {
+            noticeDismissed.value = false;
         }
     },
 );
@@ -262,6 +279,45 @@ const nextLessonUrl = computed(() => {
                         <ArrowLeft class="h-4 w-4" />
                         Study hub
                     </Link>
+                </div>
+
+                <!-- Payment status notice (dismissible Apple HIG banner) -->
+                <div
+                    v-if="
+                        paymentNotice && !paywallModalOpen && !noticeDismissed
+                    "
+                    data-testid="course-payment-notice"
+                    class="flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-xs leading-relaxed sm:text-sm"
+                    :class="
+                        paymentNotice.tone === 'warning'
+                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200'
+                            : 'border-border/70 bg-muted/45 text-muted-foreground'
+                    "
+                >
+                    <div class="flex items-start gap-2.5">
+                        <AlertCircle
+                            v-if="paymentNotice.tone === 'warning'"
+                            class="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
+                        />
+                        <Info
+                            v-else
+                            class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+                        />
+                        <div>
+                            <p class="font-semibold text-foreground">
+                                {{ paymentNotice.title }}
+                            </p>
+                            <p class="mt-0.5">{{ paymentNotice.message }}</p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        aria-label="Dismiss payment notice"
+                        class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        @click="noticeDismissed = true"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
                 </div>
 
                 <!-- Hero panel -->
@@ -1091,6 +1147,7 @@ const nextLessonUrl = computed(() => {
             :paywall="paywall"
             :course-name="course.name"
             :initial-tab="paywallInitialTab"
+            :notice="paymentNotice"
             @close="paywallModalOpen = false"
         />
     </AppLayout>

@@ -134,6 +134,7 @@ const props = defineProps<{
         streak: number;
         joinedAt: string;
         isCurrentUser: boolean;
+        isPro?: boolean;
     };
     stats: {
         level: number;
@@ -1691,6 +1692,14 @@ onBeforeUnmount(() => {
                                 >
                                     {{ profileUser.name }}
                                 </h1>
+                                <span
+                                    v-if="profileUser.isPro"
+                                    data-testid="profile-pro-badge"
+                                    class="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/12 px-2.5 py-0.5 text-[11px] font-bold tracking-[0.08em] text-brand uppercase"
+                                >
+                                    <Sparkles class="h-3 w-3" />
+                                    PRO
+                                </span>
                                 <span
                                     v-if="profileUser.isCurrentUser"
                                     class="rounded-full bg-foreground px-2.5 py-0.5 text-[11px] font-medium text-background"

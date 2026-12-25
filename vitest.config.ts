@@ -34,6 +34,15 @@ export default defineConfig({
                 ),
             },
             {
+                find: '@/routes/study',
+                replacement: fileURLToPath(
+                    new URL(
+                        './tests/js/stubs/routes/study.ts',
+                        import.meta.url,
+                    ),
+                ),
+            },
+            {
                 find: '@/actions/App/Http/Controllers/Settings/ProfileController',
                 replacement: fileURLToPath(
                     new URL(

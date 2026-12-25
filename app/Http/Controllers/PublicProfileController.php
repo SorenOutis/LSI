@@ -348,6 +348,7 @@ class PublicProfileController extends Controller
                 'streak' => $user->current_streak ?? 0,
                 'joinedAt' => $user->created_at?->format('M Y') ?? 'Unknown',
                 'isCurrentUser' => $user->is($viewer),
+                'isPro' => (bool) $user->has_paid_course_access,
             ],
             'stats' => [
                 'level' => $seasonalLevel,

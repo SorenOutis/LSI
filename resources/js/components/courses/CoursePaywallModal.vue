@@ -2,8 +2,11 @@
 import { router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import {
+    AlertCircle,
+    Check,
     CheckCircle2,
     CreditCard,
+    Info,
     KeyRound,
     Loader2,
     Lock,
@@ -23,6 +26,14 @@ export interface CoursePaywallState {
     priceLabel: string;
     checkoutUrl: string;
     joinSectionUrl: string;
+    stripeEnabled?: boolean;
+    courseUuid?: string;
+}
+
+export interface PaymentNoticeData {
+    tone: 'neutral' | 'warning';
+    title: string;
+    message: string;
 }
 
 const props = defineProps<{
@@ -30,6 +41,7 @@ const props = defineProps<{
     paywall: CoursePaywallState;
     courseName: string;
     initialTab?: 'checkout' | 'section';
+    notice?: PaymentNoticeData | null;
 }>();
 
 const emit = defineEmits<{
@@ -53,6 +65,7 @@ const joinLoading = ref(false);
 const joinError = ref('');
 
 const successMessage = ref('');
+const isStripeEnabled = computed(() => Boolean(props.paywall.stripeEnabled));
 
 const methods = computed(() => [
     {
@@ -128,6 +141,30 @@ const close = (): void => {
 
 const submitCheckout = (): void => {
     checkoutError.value = '';
+
+    if (isStripeEnabled.value) {
+        checkoutLoading.value = true;
+
+        router.post(
+            props.paywall.checkoutUrl,
+            {
+                course_uuid: props.paywall.courseUuid ?? null,
+            },
+            {
+                preserveScroll: true,
+                onError: (errors) => {
+                    checkoutError.value =
+                        (errors.course_uuid as string) ||
+                        'Could not start Stripe checkout. Please try again.';
+                },
+                onFinish: () => {
+                    checkoutLoading.value = false;
+                },
+            },
+        );
+        return;
+    }
+
     const name = billingName.value.trim();
 
     if (!name) {
@@ -247,11 +284,37 @@ const submitJoinSection = async (): Promise<void> => {
                 <button
                     type="button"
                     aria-label="Close unlock dialog"
-                    class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border/70 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                     @click="close"
                 >
-                    <X class="h-4 w-4" />
+                    <X class="h-4.5 w-4.5" />
                 </button>
+            </div>
+
+            <div
+                v-if="notice"
+                data-testid="paywall-notice"
+                class="mt-4 flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-xs leading-relaxed"
+                :class="
+                    notice.tone === 'warning'
+                        ? 'border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200'
+                        : 'border-border/70 bg-muted/45 text-muted-foreground'
+                "
+            >
+                <AlertCircle
+                    v-if="notice.tone === 'warning'"
+                    class="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
+                />
+                <Info
+                    v-else
+                    class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+                />
+                <div>
+                    <p class="font-semibold text-foreground">
+                        {{ notice.title }}
+                    </p>
+                    <p class="mt-0.5">{{ notice.message }}</p>
+                </div>
             </div>
 
             <div
@@ -305,62 +368,126 @@ const submitJoinSection = async (): Promise<void> => {
                 class="mt-5 space-y-4"
                 @submit.prevent="submitCheckout"
             >
-                <div>
-                    <p class="mb-2 text-xs font-semibold text-foreground">
-                        Payment method
-                    </p>
-                    <div class="grid grid-cols-3 gap-2">
-                        <button
-                            v-for="method in methods"
-                            :key="method.id"
-                            type="button"
-                            :data-testid="`paywall-method-${method.id}`"
-                            class="flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border p-3 text-center transition-colors"
-                            :class="
-                                paymentMethod === method.id
-                                    ? 'border-brand bg-brand/10 text-foreground'
-                                    : 'border-border/70 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground'
-                            "
-                            @click="paymentMethod = method.id"
-                        >
-                            <component :is="method.icon" class="h-4 w-4" />
-                            <span class="text-xs font-semibold">{{
-                                method.label
-                            }}</span>
-                        </button>
-                    </div>
-                </div>
-
-                <div>
-                    <label
-                        for="paywall-billing-name"
-                        class="mb-1.5 block text-xs font-semibold text-foreground"
+                <template v-if="isStripeEnabled">
+                    <div
+                        class="overflow-hidden rounded-2xl border border-border/70 bg-muted/35"
                     >
-                        Billing name
-                    </label>
-                    <input
-                        id="paywall-billing-name"
-                        v-model="billingName"
-                        type="text"
-                        required
-                        placeholder="Full name"
-                        data-testid="paywall-billing-name"
-                        class="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-                    />
-                </div>
+                        <div
+                            class="flex items-center justify-between gap-3 border-b border-border/60 px-4 py-3.5"
+                        >
+                            <div>
+                                <p
+                                    class="text-sm font-semibold text-foreground"
+                                >
+                                    LSI Full Course Access
+                                </p>
+                                <p class="text-[11px] text-muted-foreground">
+                                    One-time &middot; All courses
+                                </p>
+                            </div>
+                            <span
+                                class="text-lg font-bold tracking-tight text-foreground tabular-nums"
+                            >
+                                {{ paywall.priceLabel }}
+                            </span>
+                        </div>
+                        <ul
+                            class="divide-y divide-border/50 text-xs text-foreground/90"
+                        >
+                            <li class="flex items-center gap-2.5 px-4 py-2.5">
+                                <span
+                                    class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                                >
+                                    <Check class="h-3 w-3 stroke-[2.5]" />
+                                </span>
+                                All remaining modules unlocked immediately
+                            </li>
+                            <li class="flex items-center gap-2.5 px-4 py-2.5">
+                                <span
+                                    class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                                >
+                                    <Check class="h-3 w-3 stroke-[2.5]" />
+                                </span>
+                                Interactive practice labs &amp; mastery decks
+                            </li>
+                            <li class="flex items-center gap-2.5 px-4 py-2.5">
+                                <span
+                                    class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                                >
+                                    <Check class="h-3 w-3 stroke-[2.5]" />
+                                </span>
+                                Verified QR-coded completion certificates
+                            </li>
+                        </ul>
+                    </div>
 
-                <div
-                    class="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground"
-                >
-                    <ShieldCheck
-                        class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
-                    />
-                    <span>
-                        Built-in demo checkout — no real card or wallet will be
-                        charged. Unlocks Modules 2+ across all courses
-                        immediately.
-                    </span>
-                </div>
+                    <p
+                        class="flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground"
+                    >
+                        <ShieldCheck
+                            class="h-3.5 w-3.5 shrink-0 text-emerald-600"
+                        />
+                        Secured by Stripe &middot; No recurring subscription
+                    </p>
+                </template>
+                <template v-else>
+                    <div>
+                        <p class="mb-2 text-xs font-semibold text-foreground">
+                            Payment method
+                        </p>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button
+                                v-for="method in methods"
+                                :key="method.id"
+                                type="button"
+                                :data-testid="`paywall-method-${method.id}`"
+                                class="flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border p-3 text-center transition-colors"
+                                :class="
+                                    paymentMethod === method.id
+                                        ? 'border-brand bg-brand/10 text-foreground'
+                                        : 'border-border/70 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground'
+                                "
+                                @click="paymentMethod = method.id"
+                            >
+                                <component :is="method.icon" class="h-4 w-4" />
+                                <span class="text-xs font-semibold">{{
+                                    method.label
+                                }}</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label
+                            for="paywall-billing-name"
+                            class="mb-1.5 block text-xs font-semibold text-foreground"
+                        >
+                            Billing name
+                        </label>
+                        <input
+                            id="paywall-billing-name"
+                            v-model="billingName"
+                            type="text"
+                            required
+                            placeholder="Full name"
+                            data-testid="paywall-billing-name"
+                            class="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+                        />
+                    </div>
+
+                    <div
+                        class="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground"
+                    >
+                        <ShieldCheck
+                            class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
+                        />
+                        <span>
+                            Built-in demo checkout — no real card or wallet will
+                            be charged. Unlocks Modules 2+ across all courses
+                            immediately.
+                        </span>
+                    </div>
+                </template>
 
                 <p
                     v-if="checkoutError"
@@ -373,12 +500,15 @@ const submitJoinSection = async (): Promise<void> => {
                     type="submit"
                     :disabled="checkoutLoading"
                     data-testid="paywall-submit-checkout"
-                    class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                    class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     <Loader2
                         v-if="checkoutLoading"
                         class="h-4 w-4 animate-spin"
                     />
+                    <span v-else-if="isStripeEnabled">
+                        Continue to Stripe Checkout — {{ paywall.priceLabel }}
+                    </span>
                     <span v-else>
                         Pay {{ paywall.priceLabel }} &amp; Unlock Full Access
                         (Demo)

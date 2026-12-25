@@ -6,6 +6,8 @@ import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
 import CookieConsentBanner from '@/components/CookieConsentBanner.vue';
+import PaymentConfirmationModal from '@/components/courses/PaymentConfirmationModal.vue';
+import type { PaymentConfirmationData } from '@/components/courses/PaymentConfirmationModal.vue';
 import FloatingWidget from '@/components/FloatingWidget.vue';
 import MobileNav from '@/components/MobileNav.vue';
 import ChristmasGarland from '@/components/seasonal/ChristmasGarland.vue';
@@ -83,6 +85,27 @@ onBeforeUnmount(() => {
 });
 
 const page = usePage();
+const paymentConfirmation = computed(
+    () =>
+        (page.props.paymentConfirmation as
+            | PaymentConfirmationData
+            | null
+            | undefined) ?? null,
+);
+const dismissedPaymentRef = ref<string | null>(null);
+const paymentConfirmationOpen = computed(
+    () =>
+        Boolean(paymentConfirmation.value) &&
+        paymentConfirmation.value?.reference !== dismissedPaymentRef.value,
+);
+const closePaymentConfirmation = (): void => {
+    dismissedPaymentRef.value = paymentConfirmation.value?.reference ?? null;
+};
+watch(paymentConfirmation, (next) => {
+    if (next && next.reference !== dismissedPaymentRef.value) {
+        dismissedPaymentRef.value = null;
+    }
+});
 const currentStudentPage = computed(
     () => page.props.studentPageControls?.current,
 );
@@ -164,6 +187,11 @@ const contentClass = computed(() =>
             <FloatingWidget />
             <CookieConsentBanner />
             <WhatsNewModal />
+            <PaymentConfirmationModal
+                :open="paymentConfirmationOpen"
+                :confirmation="paymentConfirmation"
+                @close="closePaymentConfirmation"
+            />
             <SnowfallOverlay v-if="isSnowActive && !isLearningRoute" />
         </AppContent>
     </AppShell>

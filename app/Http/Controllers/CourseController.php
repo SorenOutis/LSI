@@ -180,6 +180,7 @@ class CourseController extends Controller
             'decks' => $decks,
             'paywall' => $this->paywallPayload($course, $user),
             'openPaywall' => (bool) session('openPaywall', false) || request()->boolean('unlock'),
+            'paymentNotice' => session('paymentNotice'),
         ]);
     }
 
@@ -977,7 +978,7 @@ class CourseController extends Controller
     /**
      * Shared paywall state for guest learners on course pages.
      *
-     * @return array{locked: bool, isGuest: bool, hasPaidAccess: bool, freeModulesCount: int, lockedModulesCount: int, priceLabel: string, checkoutUrl: string, joinSectionUrl: string}
+     * @return array{locked: bool, isGuest: bool, hasPaidAccess: bool, freeModulesCount: int, lockedModulesCount: int, priceLabel: string, checkoutUrl: string, joinSectionUrl: string, stripeEnabled: bool, courseUuid: string}
      */
     private function paywallPayload(Course $course, $user): array
     {
@@ -992,6 +993,8 @@ class CourseController extends Controller
             'priceLabel' => '₱499',
             'checkoutUrl' => route('courses.access.checkout'),
             'joinSectionUrl' => route('sections.join-by-code'),
+            'stripeEnabled' => filled(config('services.stripe.secret')),
+            'courseUuid' => (string) $course->uuid,
         ];
     }
 
