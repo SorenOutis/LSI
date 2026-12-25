@@ -51,7 +51,17 @@ class CourseCertificate extends Model
 
         $actor = $user ?? $this->user;
 
-        if ($actor?->is_admin || $actor?->has_paid_course_access) {
+        if ($actor?->is_admin) {
+            return true;
+        }
+
+        $meta = is_array($this->meta) ? $this->meta : [];
+
+        if (array_key_exists('require_payment', $meta)) {
+            return $meta['require_payment'] === false;
+        }
+
+        if ($actor?->has_paid_course_access) {
             return true;
         }
 
