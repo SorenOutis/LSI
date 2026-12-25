@@ -25,7 +25,7 @@ it('seeds the shared certificate template and overlay positions for every course
 
         expect($fresh->certificateStatus())->toBe(Course::CERTIFICATE_ENABLED)
             ->and($fresh->certificate_template_image)->toBe(CourseCertificateSeeder::TEMPLATE_PATH)
-            ->and($fresh->certificate_signatory_name)->toBe('Soren Outis')
+            ->and($fresh->certificate_signatory_name)->toBeNull()
             ->and($fresh->certificate_signatory_title)->toBeNull()
             ->and($fresh->normalizedCertificateConfig())->toBe(Course::defaultCertificateConfig());
     }
@@ -40,19 +40,31 @@ it('seeds the shared certificate template and overlay positions for every course
     expect(substr($png, 0, 8))->toBe("\x89PNG\r\n\x1a\n");
 });
 
-it('clears the role an earlier seed printed under the signatory name', function (): void {
+it('clears the legacy signatory name and role on courses using the shared template', function (): void {
     Storage::fake('local');
 
     $workspace = Workspace::factory()->create();
     $course = Course::factory()->forWorkspace($workspace)->create([
-        'certificate_signatory_name' => 'Soren Outis',
+        'certificate_signatory_name' => CourseCertificateSeeder::SIGNATORY_NAME,
         'certificate_signatory_title' => CourseCertificateSeeder::LEGACY_SIGNATORY_TITLE,
     ]);
 
     $this->seed(CourseCertificateSeeder::class);
 
-    expect($course->fresh()->certificate_signatory_name)->toBe('Soren Outis')
+    expect($course->fresh()->certificate_signatory_name)->toBeNull()
         ->and($course->fresh()->certificate_signatory_title)->toBeNull();
+});
+
+it('replaces an outdated shared template file when re-seeded', function (): void {
+    Storage::fake('local');
+    Storage::disk('local')->put(CourseCertificateSeeder::TEMPLATE_PATH, 'outdated-template-bytes');
+
+    $this->seed(CourseCertificateSeeder::class);
+
+    $template = Storage::disk('local')->get(CourseCertificateSeeder::TEMPLATE_PATH);
+
+    expect($template)->not->toBe('outdated-template-bytes')
+        ->and(substr((string) $template, 0, 8))->toBe("\x89PNG\r\n\x1a\n");
 });
 
 it('keeps certificate positions and a custom template that already exist', function (): void {
@@ -72,8 +84,11 @@ it('keeps certificate positions and a custom template that already exist', funct
 
     expect($config['name_y'])->toBe(40)
         ->and($config['code_size'])->toBe('lg')
-        ->and($config['date_x'])->toBe(16)
+        ->and($config['date_x'])->toBe(35)
+        ->and($config['date_y'])->toBe(79)
         ->and($config['code_x'])->toBe(65)
+        ->and($config['code_y'])->toBe(79)
+        ->and($config['show_verify'])->toBeFalse()
         ->and($config['verify_x'])->toBe(84)
         ->and($course->fresh()->certificate_template_image)->toBe('course-certificates/custom.png')
         ->and($course->fresh()->certificate_signatory_name)->toBe('Jane Signer')

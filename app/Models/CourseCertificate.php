@@ -44,6 +44,6 @@ class CourseCertificate extends Model
 
     public function course(): BelongsTo
     {
-        return $this->belongsTo(Course::class);
+        return $this->belongsTo(Course::class)->withoutGlobalScope('workspace');
     }
 }
