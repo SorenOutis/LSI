@@ -41,6 +41,7 @@ import { useLoader } from '@/composables/useLoader';
 import { useMobile } from '@/composables/useMobile';
 import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { markDestinationReveal } from '@/lib/destinationReveal';
 import { resetTourStatus, setTourStatus } from '@/lib/onboarding';
 import type { TourStep } from '@/lib/onboarding';
 import { hasPageMountedBefore } from '@/lib/page-mount-state';
@@ -58,7 +59,12 @@ const { prefersReducedMotion } = useMobile();
 // doesn't shift the switch point for any device.
 const { isMdUp } = useDashboardLayoutBreakpoint();
 
-const { isVisible: isLoaderVisible } = useLoader();
+const {
+    isVisible: isLoaderVisible,
+    show: showLoader,
+    hide: hideLoader,
+    hideWhenReady: hideLoaderWhenReady,
+} = useLoader();
 const { isChristmasActive, greeting: seasonalGreeting } = useSeasonalTheme();
 
 const breadcrumbs: BreadcrumbItem[] = [];
@@ -677,15 +683,53 @@ const onStudySetupFinished = (payload: {
     showCreatorWelcomeChat.value = true;
 };
 
-const onCreatorWelcomeFinish = (payload?: { destination?: string }): void => {
+const onCreatorWelcomeFinish = (payload?: {
+    destination?: string;
+    destinationLabel?: string;
+}): void => {
     showCreatorWelcomeChat.value = false;
     creatorChatStartAtTour.value = false;
     const scope = page.props.auth.user?.public_id ?? '';
     const destination = payload?.destination;
+    const destinationLabel = payload?.destinationLabel;
+    const shouldRevealDestination = Boolean(destination && destinationLabel);
+
+    // Curtain loader covers the navigation, then wipes away to reveal the
+    // page the student picked. The destination layout consumes the flag and
+    // animates its content in as the curtain lifts.
+    if (shouldRevealDestination) {
+        markDestinationReveal();
+        showLoader(`Opening ${destinationLabel}...`);
+    }
+
     setTourStatus('creator-welcome', 'done', scope, {
         onFinish: () => {
             if (destination && destination !== '/dashboard') {
-                router.visit(destination);
+                router.visit(destination, {
+                    preserveScroll: false,
+                    onFinish: () => {
+                        if (shouldRevealDestination) {
+                            // Re-arm the loader's minDisplayMs timer so the
+                            // curtain stays visible long enough for the
+                            // destination page to mount before it lifts.
+                            // The timer is re-anchored inside GlobalLoader
+                            // when pendingHide becomes true.
+                            hideLoaderWhenReady();
+                        }
+                    },
+                    onError: () => {
+                        if (shouldRevealDestination) {
+                            hideLoader();
+                        }
+                    },
+                    onCancel: () => {
+                        if (shouldRevealDestination) {
+                            hideLoader();
+                        }
+                    },
+                });
+            } else if (shouldRevealDestination) {
+                hideLoaderWhenReady();
             }
         },
     });

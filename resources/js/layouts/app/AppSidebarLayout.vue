@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
-import { computed, useSlots } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useSlots, watch } from 'vue';
 import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
@@ -12,7 +12,9 @@ import ChristmasGarland from '@/components/seasonal/ChristmasGarland.vue';
 import SnowfallOverlay from '@/components/seasonal/SnowfallOverlay.vue';
 import SeoHead from '@/components/Seo/SeoHead.vue';
 import WhatsNewModal from '@/components/WhatsNewModal.vue';
+import { useLoader } from '@/composables/useLoader';
 import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
+import { consumeDestinationReveal } from '@/lib/destinationReveal';
 import type { BreadcrumbItem } from '@/types';
 
 type Props = {
@@ -28,6 +30,57 @@ const props = withDefaults(defineProps<Props>(), {
 const slots = useSlots();
 
 const { isChristmasActive, isSnowActive } = useSeasonalTheme();
+
+const { isVisible: isLoaderVisible } = useLoader();
+const isRevealingDestination = ref(false);
+let destinationRevealTimer: number | null = null;
+
+/**
+ * Reveal the page content once the curtain loader lifts, but only when the
+ * student picked this page from the creator chat.
+ */
+const playDestinationReveal = async (): Promise<void> => {
+    if (!consumeDestinationReveal()) {
+        return;
+    }
+
+    if (
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+        return;
+    }
+
+    if (destinationRevealTimer !== null) {
+        window.clearTimeout(destinationRevealTimer);
+        destinationRevealTimer = null;
+    }
+
+    isRevealingDestination.value = false;
+    await nextTick();
+    isRevealingDestination.value = true;
+    destinationRevealTimer = window.setTimeout(() => {
+        isRevealingDestination.value = false;
+        destinationRevealTimer = null;
+    }, 700);
+};
+
+watch(
+    isLoaderVisible,
+    (visible) => {
+        if (!visible) {
+            void playDestinationReveal();
+        }
+    },
+    { immediate: true },
+);
+
+onBeforeUnmount(() => {
+    if (destinationRevealTimer !== null) {
+        window.clearTimeout(destinationRevealTimer);
+        destinationRevealTimer = null;
+    }
+});
 
 const page = usePage();
 const currentStudentPage = computed(
@@ -80,6 +133,7 @@ const contentClass = computed(() =>
                 <div
                     :class="{
                         'pointer-events-none blur-md select-none': isBlurred,
+                        'destination-reveal': isRevealingDestination,
                     }"
                 >
                     <slot />
@@ -114,3 +168,24 @@ const contentClass = computed(() =>
         </AppContent>
     </AppShell>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+    .destination-reveal {
+        animation: destination-reveal-in 620ms cubic-bezier(0.22, 1, 0.36, 1)
+            backwards;
+    }
+}
+
+@keyframes destination-reveal-in {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.985);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+</style>

@@ -146,11 +146,21 @@ describe('CreatorWelcomeChat', () => {
         expect(
             wrapper.find('[data-testid="creator-selected-reply"]').exists(),
         ).toBe(true);
+        expect(
+            wrapper.get('[data-testid="creator-selected-reply"]').text(),
+        ).toContain('Start studying');
+        // The reply bubble holds briefly before the reveal transition starts.
+        expect(wrapper.emitted('finish')).toBeUndefined();
 
         vi.advanceTimersByTime(400);
         await wrapper.vm.$nextTick();
         expect(wrapper.emitted('finish')).toEqual([
-            [{ destination: '/study' }],
+            [
+                {
+                    destination: '/study',
+                    destinationLabel: 'Start studying',
+                },
+            ],
         ]);
     });
 
