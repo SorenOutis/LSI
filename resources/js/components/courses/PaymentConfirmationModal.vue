@@ -1,9 +1,20 @@
 <script setup lang="ts">
 import { Check, ShieldCheck, Sparkles, X } from 'lucide-vue-next';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+} from 'vue';
 
 export interface PaymentConfirmationData {
     status: 'succeeded';
+    badgeLabel?: string | null;
+    title?: string | null;
+    planLabel?: string | null;
+    accessLabel?: string | null;
     reference: string;
     amountLabel: string;
     paidAt: string;
@@ -48,32 +59,48 @@ const formattedDate = computed(() => {
     }).format(parsed);
 });
 
-watch(
-    () => props.open,
-    (isOpen) => {
-        const dialog = dialogEl.value;
-        if (!dialog) {
-            return;
-        }
+const syncDialog = (isOpen: boolean): void => {
+    const dialog = dialogEl.value;
+    if (!dialog) {
+        return;
+    }
 
-        if (isOpen && props.confirmation) {
-            if (!dialog.open) {
-                if (typeof dialog.showModal === 'function') {
-                    dialog.showModal();
-                } else {
-                    dialog.setAttribute('open', '');
-                }
-            }
-        } else if (dialog.open) {
-            if (typeof dialog.close === 'function') {
-                dialog.close();
+    if (isOpen && props.confirmation) {
+        if (!dialog.open) {
+            if (typeof dialog.showModal === 'function') {
+                dialog.showModal();
             } else {
-                dialog.removeAttribute('open');
+                dialog.setAttribute('open', '');
             }
         }
+    } else if (dialog.open) {
+        if (typeof dialog.close === 'function') {
+            dialog.close();
+        } else {
+            dialog.removeAttribute('open');
+        }
+    }
+};
+
+watch(
+    [() => props.open, () => props.confirmation],
+    ([isOpen]) => {
+        syncDialog(isOpen);
     },
-    { immediate: true },
+    { flush: 'post' },
 );
+
+onMounted(() => {
+    void nextTick(() => {
+        syncDialog(props.open);
+    });
+});
+
+const handleBackdropClick = (event: MouseEvent): void => {
+    if (event.target === dialogEl.value) {
+        close();
+    }
+};
 
 onBeforeUnmount(() => {
     const dialog = dialogEl.value;
@@ -94,6 +121,7 @@ const close = (): void => {
         class="payment-confirmation-dialog m-auto w-[min(calc(100vw-1.5rem),28rem)] overflow-hidden rounded-[28px] border border-border/70 bg-card p-0 text-foreground shadow-[0_24px_64px_-16px_rgb(0_0_0/0.28)]"
         aria-labelledby="payment-confirmation-title"
         @cancel.prevent="close"
+        @click="handleBackdropClick"
         @close="close"
     >
         <div v-if="confirmation" class="relative p-6 sm:p-7">
@@ -118,7 +146,7 @@ const close = (): void => {
                         class="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/10 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-brand uppercase"
                     >
                         <Sparkles class="h-3 w-3" />
-                        LSI PRO UNLOCKED
+                        {{ confirmation.badgeLabel || 'LSI PRO UNLOCKED' }}
                     </span>
                 </div>
 
@@ -126,12 +154,18 @@ const close = (): void => {
                     id="payment-confirmation-title"
                     class="mt-2.5 text-xl font-bold tracking-tight text-foreground"
                 >
-                    Congratulations! Payment Confirmed
+                    {{
+                        confirmation.title ||
+                        'Congratulations! Payment Confirmed'
+                    }}
                 </h2>
                 <p
                     class="mx-auto mt-1.5 max-w-[34ch] text-xs leading-relaxed text-muted-foreground sm:text-sm"
                 >
-                    <template v-if="resolvedCourseName">
+                    <template v-if="confirmation.badgeLabel">
+                        {{ confirmation.message }}
+                    </template>
+                    <template v-else-if="resolvedCourseName">
                         You're now an LSI Pro learner. All modules in
                         <span class="font-medium text-foreground">{{
                             resolvedCourseName
@@ -153,13 +187,16 @@ const close = (): void => {
                 <div class="flex items-center justify-between gap-4 px-4 py-3">
                     <dt class="text-muted-foreground">Plan</dt>
                     <dd class="font-semibold text-foreground">
-                        LSI Pro &middot; One-time
+                        {{ confirmation.planLabel || 'LSI Pro · One-time' }}
                     </dd>
                 </div>
                 <div class="flex items-center justify-between gap-4 px-4 py-3">
                     <dt class="text-muted-foreground">Access</dt>
                     <dd class="font-medium text-foreground">
-                        All Modules &amp; Certificates
+                        {{
+                            confirmation.accessLabel ||
+                            'All Modules & Certificates'
+                        }}
                     </dd>
                 </div>
                 <div class="flex items-center justify-between gap-4 px-4 py-3">
@@ -211,7 +248,11 @@ const close = (): void => {
                 class="mt-6 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-92 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                 @click="close"
             >
-                Start Learning
+                {{
+                    confirmation.badgeLabel
+                        ? 'View Certificate'
+                        : 'Start Learning'
+                }}
             </button>
 
             <p

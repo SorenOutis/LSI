@@ -17,8 +17,12 @@ use Illuminate\Support\Facades\Storage;
  */
 class CertificateImageRenderer
 {
-    public function renderPng(CourseCertificate $certificate, string $studentName): string
-    {
+    public function renderPng(
+        CourseCertificate $certificate,
+        string $studentName,
+        bool $watermarked = false,
+        ?string $watermarkText = null,
+    ): string {
         $course = $certificate->course;
         $config = $course !== null
             ? $course->normalizedCertificateConfig()
@@ -34,12 +38,81 @@ class CertificateImageRenderer
             $canvas = $this->renderBuiltInCertificate($certificate, $course, $studentName, $config);
         }
 
+        if ($watermarked) {
+            $this->applySlantedWatermark($canvas, trim((string) ($watermarkText ?? 'KOAMISHIN')) ?: 'KOAMISHIN');
+        }
+
         ob_start();
         imagepng($canvas, null, 6);
         $png = (string) ob_get_clean();
         imagedestroy($canvas);
 
         return $png;
+    }
+
+    /**
+     * Tile a semi-transparent slanted watermark across unpaid certificate previews
+     * so screenshots and crops cannot substitute for a released certificate.
+     */
+    private function applySlantedWatermark(GdImage $canvas, string $text): void
+    {
+        $width = imagesx($canvas);
+        $height = imagesy($canvas);
+        $label = strtoupper($text);
+        $angle = 28.0;
+
+        imagealphablending($canvas, true);
+
+        $dark = imagecolorallocatealpha($canvas, 37, 42, 46, 94);
+        $light = imagecolorallocatealpha($canvas, 255, 255, 255, 108);
+        $centerDark = imagecolorallocatealpha($canvas, 37, 42, 46, 84);
+        $centerLight = imagecolorallocatealpha($canvas, 255, 255, 255, 102);
+
+        $fontPath = $this->resolveFont('sans_bold');
+
+        if ($fontPath !== null && function_exists('imagettftext')) {
+            $fontSize = max(18.0, $width * 0.022);
+            $stepX = (int) max(180, round($width * 0.24));
+            $stepY = (int) max(130, round($height * 0.20));
+            $row = 0;
+
+            for ($y = (int) (-$height * 0.2); $y < (int) ($height * 1.25); $y += $stepY) {
+                $offsetX = ($row % 2 === 1) ? (int) round($stepX / 2) : 0;
+
+                for ($x = (int) (-$width * 0.2) + $offsetX; $x < (int) ($width * 1.2); $x += $stepX) {
+                    imagettftext($canvas, $fontSize, $angle, $x + 2, $y + 2, $light, $fontPath, $label);
+                    imagettftext($canvas, $fontSize, $angle, $x, $y, $dark, $fontPath, $label);
+                }
+
+                $row++;
+            }
+
+            // Prominent centered diagonal preview stamp
+            $centerLabel = "{$label} · PREVIEW";
+            $centerSize = max(28.0, $width * 0.052);
+            $bbox = @imagettfbbox($centerSize, $angle, $fontPath, $centerLabel);
+
+            if ($bbox !== false) {
+                $minX = min($bbox[0], $bbox[2], $bbox[4], $bbox[6]);
+                $maxX = max($bbox[0], $bbox[2], $bbox[4], $bbox[6]);
+                $minY = min($bbox[1], $bbox[3], $bbox[5], $bbox[7]);
+                $maxY = max($bbox[1], $bbox[3], $bbox[5], $bbox[7]);
+                $centerX = (int) round(($width - ($maxX - $minX)) / 2 - $minX);
+                $centerY = (int) round(($height - ($maxY - $minY)) / 2 - $minY);
+
+                imagettftext($canvas, $centerSize, $angle, $centerX + 3, $centerY + 3, $centerLight, $fontPath, $centerLabel);
+                imagettftext($canvas, $centerSize, $angle, $centerX, $centerY, $centerDark, $fontPath, $centerLabel);
+            }
+
+            return;
+        }
+
+        // Fallback when no TTF font is installed on the host.
+        for ($y = 24; $y < $height; $y += 96) {
+            for ($x = 16; $x < $width; $x += 220) {
+                imagestring($canvas, 5, $x, $y, $label, $dark);
+            }
+        }
     }
 
     /**

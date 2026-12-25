@@ -10,9 +10,11 @@ use App\Models\Exam;
 use App\Models\Lesson;
 use App\Models\Season;
 use App\Models\Section;
+use App\Models\Setting;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\CertificateImageRenderer;
+use App\Support\PaymentPricing;
 use App\Support\WorkspaceContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -25,6 +27,8 @@ use function Pest\Laravel\assertDatabaseHas;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
+    Setting::setGlobal(PaymentPricing::KEY_SECTION_CERTIFICATE_PAID, '0');
+
     $this->workspace = Workspace::factory()->create();
     $this->season = Season::factory()->active()->create(['workspace_id' => $this->workspace->id]);
     $this->section = Section::factory()->forSeason($this->season)->create([
@@ -127,7 +131,7 @@ it('issues a certificate with mixed alphanumeric IDs, hides blank templates, and
             ->missing('certificates.0.template_image_url')
             ->where('certificates.0.uuid', $cert->uuid)
             ->where('certificates.0.public_url', route('certificate.public', ['uuid' => $cert->uuid]))
-            ->where('certificates.0.render_url', route('study.certificates.render', ['certificate' => $cert->uuid]))
+            ->where('certificates.0.render_url', route('study.certificates.render', ['certificate' => $cert->uuid]).'?v=released')
             ->where('certificates.0.download_url', route('study.certificates.download', ['certificate' => $cert->uuid]))
             ->where('certificates.0.learner_badge.name', 'CS Foundations Graduate')
             ->where('certificates.0.learner_badge.image_url', fn ($url) => is_string($url) && str_contains($url, 'course-learner-badges/cs-badge.png'))

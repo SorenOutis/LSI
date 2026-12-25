@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CourseCertificate;
 use App\Models\User;
 use App\Services\StripeCourseCheckoutService;
 use Illuminate\Http\JsonResponse;
@@ -37,12 +38,31 @@ class StripeWebhookController extends Controller
             $session = $event->data->object;
 
             if (($session->payment_status ?? null) === 'paid') {
-                $userId = (int) ($session->metadata->user_id ?? $session->client_reference_id ?? 0);
-                $user = $userId > 0 ? User::query()->find($userId) : null;
+                $purpose = (string) ($session->metadata->purpose ?? 'course_access');
+                $reference = (string) (($session->payment_intent ?? null) ?: ($session->id ?? ''));
 
-                if ($user !== null) {
-                    $reference = (string) (($session->payment_intent ?? null) ?: ($session->id ?? ''));
-                    $stripe->grantCourseAccess($user, $reference);
+                if ($purpose === 'certificate_release') {
+                    $certificateUuid = (string) ($session->metadata->certificate_uuid ?? '');
+                    $certificate = $certificateUuid !== ''
+                        ? CourseCertificate::withoutGlobalScope('workspace')
+                            ->with(['course', 'user'])
+                            ->where('uuid', $certificateUuid)
+                            ->first()
+                        : null;
+
+                    if ($certificate !== null) {
+                        $amountCentavos = isset($session->amount_total) && is_numeric($session->amount_total)
+                            ? (int) $session->amount_total
+                            : null;
+                        $stripe->grantCertificateRelease($certificate, $reference, $amountCentavos);
+                    }
+                } else {
+                    $userId = (int) ($session->metadata->user_id ?? $session->client_reference_id ?? 0);
+                    $user = $userId > 0 ? User::query()->find($userId) : null;
+
+                    if ($user !== null) {
+                        $stripe->grantCourseAccess($user, $reference);
+                    }
                 }
             }
         }

@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\CourseCertificate;
 use App\Models\User;
 use App\Notifications\StudentActivityNotification;
+use App\Support\PaymentPricing;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Stripe\Event;
@@ -42,7 +44,7 @@ class StripeCourseCheckoutService
             : [[
                 'price_data' => [
                     'currency' => strtolower((string) config('services.stripe.currency', 'php')),
-                    'unit_amount' => (int) config('services.stripe.course_access_amount', 49900),
+                    'unit_amount' => PaymentPricing::courseAccessAmountCentavos(),
                     'product_data' => [
                         'name' => 'LSI Full Course Access',
                         'description' => 'One-time unlock for Modules 2+ across all LSI courses and verified certificates.',
@@ -60,6 +62,51 @@ class StripeCourseCheckoutService
                 'user_id' => (string) $user->id,
                 'purpose' => 'course_access',
                 'course_uuid' => (string) ($courseUuid ?? ''),
+            ],
+            'success_url' => $successUrl,
+            'cancel_url' => $cancelUrl,
+        ]);
+
+        return [
+            'id' => (string) $session->id,
+            'url' => (string) $session->url,
+        ];
+    }
+
+    /**
+     * Create a one-time Stripe Checkout session to release a section student's certificate.
+     *
+     * @return array{id: string, url: string}
+     */
+    public function createCertificateCheckoutSession(
+        User $user,
+        CourseCertificate $certificate,
+        string $successUrl,
+        string $cancelUrl,
+    ): array {
+        $client = new StripeClient((string) config('services.stripe.secret'));
+        $courseName = (string) ($certificate->course?->name ?? ($certificate->meta['course_name'] ?? 'Course'));
+
+        $session = $client->checkout->sessions->create([
+            'mode' => 'payment',
+            'line_items' => [[
+                'price_data' => [
+                    'currency' => strtolower((string) config('services.stripe.currency', 'php')),
+                    'unit_amount' => PaymentPricing::certificateReleaseAmountCentavos($certificate->course),
+                    'product_data' => [
+                        'name' => 'Verified Certificate — '.$courseName,
+                        'description' => 'One-time release for clean PNG download and public QR verification.',
+                    ],
+                ],
+                'quantity' => 1,
+            ]],
+            'client_reference_id' => (string) $user->id,
+            'customer_email' => $user->email,
+            'metadata' => [
+                'purpose' => 'certificate_release',
+                'user_id' => (string) $user->id,
+                'certificate_uuid' => (string) $certificate->uuid,
+                'course_id' => (string) $certificate->course_id,
             ],
             'success_url' => $successUrl,
             'cancel_url' => $cancelUrl,
@@ -113,6 +160,42 @@ class StripeCourseCheckoutService
             'message' => 'Your payment was confirmed. All modules across every course and verified certificates are now unlocked.',
             'meta' => 'PRO · Ref '.$savedReference,
             'href' => route('study.index'),
+        ]));
+
+        return true;
+    }
+
+    /**
+     * Idempotently release a course certificate for clean download and verification.
+     */
+    public function grantCertificateRelease(
+        CourseCertificate $certificate,
+        string $reference,
+        ?int $amountCentavos = null,
+    ): bool {
+        if ($certificate->paid_at !== null) {
+            return false;
+        }
+
+        $savedReference = Str::limit($reference, 100, '');
+        $effectiveAmount = $amountCentavos ?? PaymentPricing::certificateReleaseAmountCentavos($certificate->course);
+
+        $certificate->forceFill([
+            'paid_at' => CarbonImmutable::now(),
+            'payment_reference' => $savedReference,
+            'payment_amount_centavos' => $effectiveAmount,
+        ])->save();
+
+        $certificate->loadMissing(['user', 'course']);
+        $courseName = (string) ($certificate->course?->name ?? ($certificate->meta['course_name'] ?? 'your course'));
+
+        $certificate->user?->notify(new StudentActivityNotification([
+            'type' => 'certificate_released',
+            'icon' => 'award',
+            'title' => 'Certificate Released!',
+            'message' => "Your verified certificate for {$courseName} is ready to download and share.",
+            'meta' => 'Ref '.$savedReference,
+            'href' => route('study.certificates', ['preview' => $certificate->id]),
         ]));
 
         return true;

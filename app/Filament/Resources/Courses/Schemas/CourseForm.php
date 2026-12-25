@@ -277,6 +277,17 @@ class CourseForm
                                     ->default(false)
                                     ->columnSpan(1),
                             ]),
+                        TextInput::make('certificate_config.release_price_php')
+                            ->label('Certificate release price override (PHP)')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue(99999)
+                            ->prefix('₱')
+                            ->placeholder('Platform default')
+                            ->helperText('Leave blank to use the global price in Platform Settings. Set to 0 to release this course certificate for free.')
+                            ->visible(fn (Get $get): bool => ($get('certificate_status') ?? Course::CERTIFICATE_ENABLED) !== Course::CERTIFICATE_DISABLED)
+                            ->columnSpan(2),
                     ]),
                 Section::make('Learner Badge')
                     ->description('Upload a course learner badge unlocked upon finishing this course (separate from XP Level Badges).')

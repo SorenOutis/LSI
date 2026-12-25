@@ -310,13 +310,24 @@ onBeforeUnmount(() => {
                                     class="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-start justify-between gap-1.5"
                                 >
                                     <span
-                                        class="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[10px] font-semibold text-white shadow-xs sm:text-[11px]"
+                                        class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold text-white shadow-xs sm:text-[11px]"
+                                        :class="
+                                            cert.requires_payment
+                                                ? 'bg-amber-600'
+                                                : 'bg-emerald-600'
+                                        "
                                     >
-                                        <CheckCircle2 class="h-3 w-3" />
+                                        <LockKeyhole
+                                            v-if="cert.requires_payment"
+                                            class="h-3 w-3"
+                                        />
+                                        <CheckCircle2 v-else class="h-3 w-3" />
                                         {{
-                                            isCertificatePreviewable(cert)
-                                                ? 'Certified'
-                                                : 'Completed'
+                                            !isCertificatePreviewable(cert)
+                                                ? 'Completed'
+                                                : cert.requires_payment
+                                                  ? `Release for ${cert.release_price_label || '₱199'}`
+                                                  : 'Certified'
                                         }}
                                     </span>
                                     <span
@@ -408,7 +419,11 @@ onBeforeUnmount(() => {
                                     class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-xs font-semibold text-background transition-opacity hover:opacity-90"
                                     @click="openPreview(cert)"
                                 >
-                                    Preview certificate
+                                    {{
+                                        cert.requires_payment
+                                            ? `Preview & Release (${cert.release_price_label || '₱199'})`
+                                            : 'Preview certificate'
+                                    }}
                                     <ArrowRight class="h-3.5 w-3.5" />
                                 </button>
                             </div>

@@ -15,6 +15,7 @@ use App\Services\AiQuestionGeneratorService;
 use App\Services\CourseProgressService;
 use App\Study\StudyDeckPath;
 use App\Study\StudyPracticeService;
+use App\Support\PaymentPricing;
 use App\Support\StudentPageRegistry;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -990,7 +991,7 @@ class CourseController extends Controller
             'hasPaidAccess' => (bool) $user->has_paid_course_access,
             'freeModulesCount' => 1,
             'lockedModulesCount' => max(0, $totalModules - 1),
-            'priceLabel' => '₱499',
+            'priceLabel' => PaymentPricing::courseAccessPriceLabel(),
             'checkoutUrl' => route('courses.access.checkout'),
             'joinSectionUrl' => route('sections.join-by-code'),
             'stripeEnabled' => filled(config('services.stripe.secret')),

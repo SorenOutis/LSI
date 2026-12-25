@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Course;
 use App\Services\StripeCourseCheckoutService;
+use App\Support\PaymentPricing;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -65,7 +66,7 @@ class CourseAccessCheckoutController extends Controller
         $confirmation = [
             'status' => 'succeeded',
             'reference' => (string) ($user->course_access_payment_reference ?: $reference),
-            'amountLabel' => '₱499',
+            'amountLabel' => PaymentPricing::courseAccessPriceLabel(),
             'paidAt' => $user->course_access_paid_at?->toIso8601String() ?? $now->toIso8601String(),
             'provider' => 'Demo Checkout',
             'courseName' => null,
@@ -137,7 +138,7 @@ class CourseAccessCheckoutController extends Controller
             ->with('paymentConfirmation', [
                 'status' => 'succeeded',
                 'reference' => (string) ($user->course_access_payment_reference ?: $reference),
-                'amountLabel' => '₱499',
+                'amountLabel' => PaymentPricing::courseAccessPriceLabel(),
                 'paidAt' => $user->course_access_paid_at?->toIso8601String() ?? CarbonImmutable::now()->toIso8601String(),
                 'provider' => 'Stripe',
                 'courseName' => $course?->name,

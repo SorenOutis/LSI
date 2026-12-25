@@ -23,6 +23,7 @@ interface VerifiedCertificate {
 defineProps<{
     queryCode: string;
     valid: boolean;
+    released?: boolean;
     certificate: VerifiedCertificate | null;
 }>();
 </script>
@@ -51,6 +52,15 @@ defineProps<{
                     </span>
                     <div>
                         <span
+                            v-if="released === false"
+                            data-testid="verify-release-pending"
+                            class="inline-flex items-center gap-1 rounded-full bg-amber-600 px-2.5 py-0.5 text-[11px] font-semibold text-white"
+                        >
+                            <Award class="h-3 w-3" />
+                            Release Pending
+                        </span>
+                        <span
+                            v-else
                             class="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white"
                         >
                             <CheckCircle2 class="h-3 w-3" />
@@ -62,7 +72,11 @@ defineProps<{
                             {{ certificate.course_name }}
                         </h1>
                         <p class="mt-0.5 text-xs text-muted-foreground">
-                            Verified against official platform records.
+                            {{
+                                released === false
+                                    ? 'Course completed. Official certificate release is pending payment confirmation.'
+                                    : 'Verified against official platform records.'
+                            }}
                         </p>
                     </div>
                 </div>
