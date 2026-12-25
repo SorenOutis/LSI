@@ -65,16 +65,27 @@ class CourseAccessCheckoutController extends Controller
         ])->save();
 
         $message = 'Full course access unlocked! All modules and certificates are now available.';
+        $confirmation = [
+            'status' => 'succeeded',
+            'reference' => $reference,
+            'amountLabel' => '₱499',
+            'paidAt' => $now->toIso8601String(),
+            'provider' => 'Demo Checkout',
+            'message' => $message,
+        ];
 
         if ($request->expectsJson()) {
             return response()->json([
                 'unlocked' => true,
                 'payment_reference' => $reference,
                 'message' => $message,
+                'paymentConfirmation' => $confirmation,
             ]);
         }
 
-        return back()->with('success', $message);
+        return back()
+            ->with('success', $message)
+            ->with('paymentConfirmation', $confirmation);
     }
 
     /**
@@ -86,14 +97,24 @@ class CourseAccessCheckoutController extends Controller
         $course = $this->resolveCourse($request->query('course'));
         $target = $course !== null ? route('courses.show', $course) : route('study.index');
 
+        $unverifiedNotice = [
+            'tone' => 'warning',
+            'title' => 'Payment not verified yet',
+            'message' => 'We could not confirm this payment yet. If you were charged, refresh in a moment or contact support.',
+        ];
+
         if (! $stripe->isConfigured() || $sessionId === '') {
-            return redirect($target)->with('error', 'Could not verify Stripe checkout session.');
+            return redirect($target)
+                ->with('error', 'Could not verify Stripe checkout session.')
+                ->with('paymentNotice', $unverifiedNotice);
         }
 
         try {
             $session = $stripe->retrieveCheckoutSession($sessionId);
         } catch (Throwable) {
-            return redirect($target)->with('error', 'Could not verify Stripe checkout session.');
+            return redirect($target)
+                ->with('error', 'Could not verify Stripe checkout session.')
+                ->with('paymentNotice', $unverifiedNotice);
         }
 
         $expectedUserId = (string) ($session->client_reference_id ?? $session->metadata->user_id ?? '');
@@ -101,13 +122,28 @@ class CourseAccessCheckoutController extends Controller
         $matchesUser = $expectedUserId !== '' && $expectedUserId === (string) $request->user()->id;
 
         if (! $isPaid || ! $matchesUser) {
-            return redirect($target)->with('error', 'Payment has not been completed yet. Please try again.');
+            return redirect($target)
+                ->with('error', 'Payment has not been completed yet. Please try again.')
+                ->with('paymentNotice', $unverifiedNotice);
         }
 
         $reference = (string) (($session->payment_intent ?? null) ?: ($session->id ?? $sessionId));
-        $stripe->grantCourseAccess($request->user(), $reference);
+        $user = $request->user();
+        $stripe->grantCourseAccess($user, $reference);
+        $user->refresh();
 
-        return redirect($target)->with('success', 'Full course access unlocked! All modules and certificates are now available.');
+        $message = 'Full course access unlocked! All modules and certificates are now available.';
+
+        return redirect($target)
+            ->with('success', $message)
+            ->with('paymentConfirmation', [
+                'status' => 'succeeded',
+                'reference' => (string) ($user->course_access_payment_reference ?: $reference),
+                'amountLabel' => '₱499',
+                'paidAt' => $user->course_access_paid_at?->toIso8601String() ?? CarbonImmutable::now()->toIso8601String(),
+                'provider' => 'Stripe',
+                'message' => $message,
+            ]);
     }
 
     /**
@@ -116,14 +152,21 @@ class CourseAccessCheckoutController extends Controller
     public function cancel(Request $request): RedirectResponse
     {
         $course = $this->resolveCourse($request->query('course'));
+        $notice = [
+            'tone' => 'neutral',
+            'title' => 'Checkout canceled',
+            'message' => 'No payment was charged. You can unlock Modules 2+ anytime or join a class section for free.',
+        ];
 
         if ($course !== null) {
             return redirect(route('courses.show', ['course' => $course, 'unlock' => 1]))
-                ->with('status', 'Checkout was canceled. No payment was charged.');
+                ->with('status', 'Checkout was canceled. No payment was charged.')
+                ->with('paymentNotice', $notice);
         }
 
         return redirect()->route('study.index')
-            ->with('status', 'Checkout was canceled. No payment was charged.');
+            ->with('status', 'Checkout was canceled. No payment was charged.')
+            ->with('paymentNotice', $notice);
     }
 
     /**

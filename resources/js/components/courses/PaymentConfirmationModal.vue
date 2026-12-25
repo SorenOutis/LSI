@@ -1,0 +1,228 @@
+<script setup lang="ts">
+import { Check, ShieldCheck, X } from 'lucide-vue-next';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+
+export interface PaymentConfirmationData {
+    status: 'succeeded';
+    reference: string;
+    amountLabel: string;
+    paidAt: string;
+    provider: string;
+    message: string;
+}
+
+const props = defineProps<{
+    open: boolean;
+    confirmation: PaymentConfirmationData | null;
+    courseName: string;
+}>();
+
+const emit = defineEmits<{
+    close: [];
+}>();
+
+const dialogEl = ref<HTMLDialogElement | null>(null);
+
+const formattedDate = computed(() => {
+    const raw = props.confirmation?.paidAt;
+    if (!raw) {
+        return '';
+    }
+
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) {
+        return raw;
+    }
+
+    return new Intl.DateTimeFormat(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+    }).format(parsed);
+});
+
+watch(
+    () => props.open,
+    (isOpen) => {
+        const dialog = dialogEl.value;
+        if (!dialog) {
+            return;
+        }
+
+        if (isOpen && props.confirmation) {
+            if (!dialog.open) {
+                if (typeof dialog.showModal === 'function') {
+                    dialog.showModal();
+                } else {
+                    dialog.setAttribute('open', '');
+                }
+            }
+        } else if (dialog.open) {
+            if (typeof dialog.close === 'function') {
+                dialog.close();
+            } else {
+                dialog.removeAttribute('open');
+            }
+        }
+    },
+    { immediate: true },
+);
+
+onBeforeUnmount(() => {
+    const dialog = dialogEl.value;
+    if (dialog?.open && typeof dialog.close === 'function') {
+        dialog.close();
+    }
+});
+
+const close = (): void => {
+    emit('close');
+};
+</script>
+
+<template>
+    <dialog
+        ref="dialogEl"
+        data-testid="payment-confirmation-modal"
+        class="payment-confirmation-dialog m-auto w-[min(calc(100vw-1.5rem),28rem)] overflow-hidden rounded-[28px] border border-border/70 bg-card p-0 text-foreground shadow-[0_24px_64px_-16px_rgb(0_0_0/0.28)]"
+        aria-labelledby="payment-confirmation-title"
+        @cancel.prevent="close"
+        @close="close"
+    >
+        <div v-if="confirmation" class="relative p-6 sm:p-7">
+            <button
+                type="button"
+                aria-label="Close payment confirmation"
+                class="absolute top-4 right-4 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                @click="close"
+            >
+                <X class="h-4.5 w-4.5" />
+            </button>
+
+            <div class="pt-2 text-center">
+                <span
+                    class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 ring-8 ring-emerald-500/6 dark:text-emerald-400"
+                >
+                    <Check class="h-7 w-7 stroke-[2.5]" />
+                </span>
+
+                <h2
+                    id="payment-confirmation-title"
+                    class="mt-4 text-xl font-bold tracking-tight text-foreground"
+                >
+                    Payment Confirmed
+                </h2>
+                <p
+                    class="mx-auto mt-1.5 max-w-[32ch] text-xs leading-relaxed text-muted-foreground sm:text-sm"
+                >
+                    You now have full access to
+                    <span class="font-medium text-foreground">{{
+                        courseName
+                    }}</span
+                    >, Modules 2+ across every course, and verified completion
+                    certificates.
+                </p>
+            </div>
+
+            <dl
+                class="mt-6 divide-y divide-border/60 rounded-2xl border border-border/70 bg-muted/35 text-xs sm:text-[13px]"
+            >
+                <div class="flex items-center justify-between gap-4 px-4 py-3">
+                    <dt class="text-muted-foreground">Access</dt>
+                    <dd class="font-medium text-foreground">
+                        All Modules &amp; Certificates
+                    </dd>
+                </div>
+                <div class="flex items-center justify-between gap-4 px-4 py-3">
+                    <dt class="text-muted-foreground">Amount</dt>
+                    <dd class="font-semibold text-foreground tabular-nums">
+                        {{ confirmation.amountLabel }}
+                    </dd>
+                </div>
+                <div class="flex items-center justify-between gap-4 px-4 py-3">
+                    <dt class="text-muted-foreground">Method</dt>
+                    <dd class="font-medium text-foreground">
+                        {{ confirmation.provider }}
+                    </dd>
+                </div>
+                <div class="flex items-center justify-between gap-4 px-4 py-3">
+                    <dt class="text-muted-foreground">Status</dt>
+                    <dd>
+                        <span
+                            class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                        >
+                            <Check class="h-3 w-3" />
+                            Paid
+                        </span>
+                    </dd>
+                </div>
+                <div class="flex items-center justify-between gap-4 px-4 py-3">
+                    <dt class="text-muted-foreground">Reference</dt>
+                    <dd
+                        class="max-w-[13rem] truncate font-mono text-[11px] font-medium text-foreground sm:text-xs"
+                        :title="confirmation.reference"
+                    >
+                        {{ confirmation.reference }}
+                    </dd>
+                </div>
+                <div
+                    v-if="formattedDate"
+                    class="flex items-center justify-between gap-4 px-4 py-3"
+                >
+                    <dt class="text-muted-foreground">Date</dt>
+                    <dd class="font-medium text-foreground tabular-nums">
+                        {{ formattedDate }}
+                    </dd>
+                </div>
+            </dl>
+
+            <button
+                type="button"
+                data-testid="payment-confirmation-continue"
+                class="mt-6 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-92 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                @click="close"
+            >
+                Continue to Course
+            </button>
+
+            <p
+                class="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground"
+            >
+                <ShieldCheck class="h-3.5 w-3.5 text-emerald-600" />
+                One-time payment &middot; No recurring charges
+            </p>
+        </div>
+    </dialog>
+</template>
+
+<style>
+.payment-confirmation-dialog:modal {
+    overscroll-behavior: contain;
+}
+
+.payment-confirmation-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgb(0 0 0 / 0.45);
+    backdrop-filter: blur(12px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .payment-confirmation-dialog[open] {
+        animation: payment-sheet-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes payment-sheet-in {
+        from {
+            opacity: 0;
+            transform: translateY(10px) scale(0.97);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+}
+</style>

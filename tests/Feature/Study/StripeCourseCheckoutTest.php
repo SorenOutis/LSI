@@ -126,7 +126,8 @@ it('unlocks course access on verified Stripe success redirect and rejects mismat
         'session_id' => 'cs_test_unpaid',
     ]))
         ->assertRedirect(route('courses.show', $this->course))
-        ->assertSessionHas('error');
+        ->assertSessionHas('error')
+        ->assertSessionHas('paymentNotice', fn (array $notice): bool => $notice['tone'] === 'warning');
 
     expect($this->guest->fresh()->has_paid_course_access)->toBeFalse();
 
@@ -135,7 +136,8 @@ it('unlocks course access on verified Stripe success redirect and rejects mismat
         'session_id' => 'cs_test_other_user',
     ]))
         ->assertRedirect(route('courses.show', $this->course))
-        ->assertSessionHas('error');
+        ->assertSessionHas('error')
+        ->assertSessionHas('paymentNotice', fn (array $notice): bool => $notice['tone'] === 'warning');
 
     expect($this->guest->fresh()->has_paid_course_access)->toBeFalse();
 
@@ -144,7 +146,11 @@ it('unlocks course access on verified Stripe success redirect and rejects mismat
         'session_id' => 'cs_test_paid',
     ]))
         ->assertRedirect(route('courses.show', $this->course))
-        ->assertSessionHas('success');
+        ->assertSessionHas('success')
+        ->assertSessionHas('paymentConfirmation', fn (array $confirmation): bool => $confirmation['status'] === 'succeeded'
+            && $confirmation['provider'] === 'Stripe'
+            && $confirmation['amountLabel'] === '₱499'
+            && $confirmation['reference'] === 'pi_test_999');
 
     $this->guest->refresh();
 
@@ -158,7 +164,8 @@ it('redirects back to course with ?unlock=1 on Stripe cancel', function (): void
         'course' => $this->course->uuid,
     ]))
         ->assertRedirect(route('courses.show', ['course' => $this->course, 'unlock' => 1]))
-        ->assertSessionHas('status');
+        ->assertSessionHas('status')
+        ->assertSessionHas('paymentNotice', fn (array $notice): bool => $notice['tone'] === 'neutral');
 });
 
 it('unlocks course access on valid Stripe webhook signature and is idempotent', function (): void {

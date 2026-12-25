@@ -2,8 +2,11 @@
 import { router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import {
+    AlertCircle,
+    Check,
     CheckCircle2,
     CreditCard,
+    Info,
     KeyRound,
     Loader2,
     Lock,
@@ -27,11 +30,18 @@ export interface CoursePaywallState {
     courseUuid?: string;
 }
 
+export interface PaymentNoticeData {
+    tone: 'neutral' | 'warning';
+    title: string;
+    message: string;
+}
+
 const props = defineProps<{
     open: boolean;
     paywall: CoursePaywallState;
     courseName: string;
     initialTab?: 'checkout' | 'section';
+    notice?: PaymentNoticeData | null;
 }>();
 
 const emit = defineEmits<{
@@ -274,11 +284,37 @@ const submitJoinSection = async (): Promise<void> => {
                 <button
                     type="button"
                     aria-label="Close unlock dialog"
-                    class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border/70 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                     @click="close"
                 >
-                    <X class="h-4 w-4" />
+                    <X class="h-4.5 w-4.5" />
                 </button>
+            </div>
+
+            <div
+                v-if="notice"
+                data-testid="paywall-notice"
+                class="mt-4 flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-xs leading-relaxed"
+                :class="
+                    notice.tone === 'warning'
+                        ? 'border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200'
+                        : 'border-border/70 bg-muted/45 text-muted-foreground'
+                "
+            >
+                <AlertCircle
+                    v-if="notice.tone === 'warning'"
+                    class="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
+                />
+                <Info
+                    v-else
+                    class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+                />
+                <div>
+                    <p class="font-semibold text-foreground">
+                        {{ notice.title }}
+                    </p>
+                    <p class="mt-0.5">{{ notice.message }}</p>
+                </div>
             </div>
 
             <div
@@ -334,22 +370,65 @@ const submitJoinSection = async (): Promise<void> => {
             >
                 <template v-if="isStripeEnabled">
                     <div
-                        class="flex items-start gap-2.5 rounded-2xl border border-border/70 bg-muted/40 p-3.5 text-xs leading-relaxed text-muted-foreground"
+                        class="overflow-hidden rounded-2xl border border-border/70 bg-muted/35"
+                    >
+                        <div
+                            class="flex items-center justify-between gap-3 border-b border-border/60 px-4 py-3.5"
+                        >
+                            <div>
+                                <p
+                                    class="text-sm font-semibold text-foreground"
+                                >
+                                    LSI Full Course Access
+                                </p>
+                                <p class="text-[11px] text-muted-foreground">
+                                    One-time &middot; All courses
+                                </p>
+                            </div>
+                            <span
+                                class="text-lg font-bold tracking-tight text-foreground tabular-nums"
+                            >
+                                {{ paywall.priceLabel }}
+                            </span>
+                        </div>
+                        <ul
+                            class="divide-y divide-border/50 text-xs text-foreground/90"
+                        >
+                            <li class="flex items-center gap-2.5 px-4 py-2.5">
+                                <span
+                                    class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                                >
+                                    <Check class="h-3 w-3 stroke-[2.5]" />
+                                </span>
+                                All remaining modules unlocked immediately
+                            </li>
+                            <li class="flex items-center gap-2.5 px-4 py-2.5">
+                                <span
+                                    class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                                >
+                                    <Check class="h-3 w-3 stroke-[2.5]" />
+                                </span>
+                                Interactive practice labs &amp; mastery decks
+                            </li>
+                            <li class="flex items-center gap-2.5 px-4 py-2.5">
+                                <span
+                                    class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                                >
+                                    <Check class="h-3 w-3 stroke-[2.5]" />
+                                </span>
+                                Verified QR-coded completion certificates
+                            </li>
+                        </ul>
+                    </div>
+
+                    <p
+                        class="flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground"
                     >
                         <ShieldCheck
-                            class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
+                            class="h-3.5 w-3.5 shrink-0 text-emerald-600"
                         />
-                        <div>
-                            <p class="font-semibold text-foreground">
-                                One-time payment via Stripe Checkout
-                            </p>
-                            <p class="mt-0.5">
-                                Pay securely with card or supported wallets.
-                                Unlocks Modules 2+ across all LSI courses and
-                                verified certificates right after confirmation.
-                            </p>
-                        </div>
-                    </div>
+                        Secured by Stripe &middot; No recurring subscription
+                    </p>
                 </template>
                 <template v-else>
                     <div>
@@ -421,7 +500,7 @@ const submitJoinSection = async (): Promise<void> => {
                     type="submit"
                     :disabled="checkoutLoading"
                     data-testid="paywall-submit-checkout"
-                    class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                    class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     <Loader2
                         v-if="checkoutLoading"
