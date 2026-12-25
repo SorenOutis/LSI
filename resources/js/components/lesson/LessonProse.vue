@@ -495,6 +495,34 @@ watch(
     @apply m-0 mt-1 text-sm leading-relaxed text-foreground/85;
 }
 
+/* ── Interactive self-check disclosures ───────────────────────── */
+:deep(details.lesson-self-check) {
+    @apply my-3 overflow-hidden rounded-2xl border border-border/70 bg-card transition-colors;
+}
+:deep(details.lesson-self-check[open]) {
+    @apply border-brand/40;
+}
+:deep(details.lesson-self-check > summary) {
+    @apply flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-foreground select-none hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand;
+}
+:deep(details.lesson-self-check > summary::-webkit-details-marker) {
+    display: none;
+}
+:deep(details.lesson-self-check > summary::after) {
+    content: '+';
+    @apply inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-sm font-bold text-muted-foreground transition-transform;
+}
+:deep(details.lesson-self-check[open] > summary::after) {
+    content: '−';
+    @apply bg-brand-soft text-brand-strong;
+}
+:deep(.lesson-self-check__body) {
+    @apply border-t border-border/60 bg-muted/25 px-4 py-3.5 text-sm leading-relaxed text-foreground/85;
+}
+:deep(.lesson-self-check__body p) {
+    @apply mb-0 text-sm text-inherit;
+}
+
 /* ── Topic stepping ───────────────────────────────────────────── */
 :deep(.lesson-topic) {
     @apply scroll-mt-24;

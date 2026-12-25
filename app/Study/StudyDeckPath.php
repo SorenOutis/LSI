@@ -145,6 +145,14 @@ final class StudyDeckPath
             : null;
 
         if ($courseUrl !== null && $context === 'practice' && $course !== null) {
+            if (! $user->hasFullCourseAccess() && $this->nextModuleIsPaywalled($course, $user)) {
+                return [
+                    'kind' => 'continue_course',
+                    'label' => 'Unlock Module 2+',
+                    'url' => $courseUrl.'?unlock=1',
+                ];
+            }
+
             $finish = $this->courseFinish($course, $user);
 
             if ($finish !== null) {
@@ -165,6 +173,35 @@ final class StudyDeckPath
         }
 
         return ['kind' => 'continue_course', 'label' => 'Back to Study', 'url' => route('study.index')];
+    }
+
+    /**
+     * Whether a guest learner has finished Module 1 and the next module is locked.
+     */
+    private function nextModuleIsPaywalled(Course $course, User $user): bool
+    {
+        $modules = $course->modules()
+            ->orderBy('sort_order')
+            ->with(['lessons' => fn ($query) => $query->when(! $user->is_admin, fn ($q) => $q->published())])
+            ->get();
+
+        if ($modules->count() <= 1) {
+            return false;
+        }
+
+        $firstModuleLessonIds = $modules->first()->lessons->pluck('id');
+
+        if ($firstModuleLessonIds->isEmpty()) {
+            return false;
+        }
+
+        $completedInFirstModule = LessonUserProgress::query()
+            ->where('user_id', $user->id)
+            ->whereIn('lesson_id', $firstModuleLessonIds)
+            ->where('completed', true)
+            ->count();
+
+        return $completedInFirstModule >= $firstModuleLessonIds->count();
     }
 
     /**

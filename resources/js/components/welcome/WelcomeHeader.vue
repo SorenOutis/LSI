@@ -225,7 +225,7 @@ const handleNavClick = (e: MouseEvent, targetId: string) => {
         >
             <button
                 @click="toggleTheme"
-                class="relative rounded-lg p-2 text-muted-foreground transition-all hover:bg-muted/40 hover:text-foreground"
+                class="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-muted-foreground transition-all hover:bg-muted/40 hover:text-foreground"
                 aria-label="Toggle Theme"
             >
                 <Sun v-if="appearance === 'dark'" class="h-4 w-4" />
@@ -236,7 +236,7 @@ const handleNavClick = (e: MouseEvent, targetId: string) => {
                 <!-- Mobile menu trigger -->
                 <SheetTrigger as-child>
                     <button
-                        class="rounded-lg p-2 text-muted-foreground transition-all hover:bg-muted/40 hover:text-foreground lg:hidden"
+                        class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-muted-foreground transition-all hover:bg-muted/40 hover:text-foreground lg:hidden"
                         aria-label="Open Menu"
                     >
                         <Menu class="h-5 w-5" />

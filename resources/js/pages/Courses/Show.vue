@@ -14,7 +14,9 @@ import {
     PlayCircle,
     Sparkles,
 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import CoursePaywallModal from '@/components/courses/CoursePaywallModal.vue';
+import type { CoursePaywallState } from '@/components/courses/CoursePaywallModal.vue';
 import PathHero from '@/components/study/PathHero.vue';
 import PathRail from '@/components/study/PathRail.vue';
 import PathSteps from '@/components/study/PathSteps.vue';
@@ -36,6 +38,7 @@ interface Lesson {
     sortOrder: number;
     completed: boolean;
     locked?: boolean;
+    paywallLocked?: boolean;
     quizScore: number | null;
     hasQuiz: boolean;
     estimatedMinutes?: number | null;
@@ -53,6 +56,7 @@ interface CourseNextLesson {
     id: number;
     uuid?: string;
     title: string;
+    paywalled?: boolean;
     url: string;
 }
 
@@ -85,7 +89,36 @@ const props = defineProps<{
     course: CourseData;
     modules: Module[];
     decks: CourseDeck[];
+    paywall?: CoursePaywallState;
+    openPaywall?: boolean;
 }>();
+
+const paywallModalOpen = ref(
+    Boolean(props.openPaywall && props.paywall?.locked),
+);
+const paywallInitialTab = ref<'checkout' | 'section'>('checkout');
+
+const openPaywallModal = (tab: 'checkout' | 'section' = 'checkout'): void => {
+    paywallInitialTab.value = tab;
+    paywallModalOpen.value = true;
+};
+
+watch(
+    () => props.openPaywall,
+    (shouldOpen) => {
+        if (shouldOpen && props.paywall?.locked) {
+            openPaywallModal('checkout');
+        }
+    },
+);
+
+const nextLessonIsPaywalled = computed(
+    () =>
+        Boolean(props.paywall?.locked) &&
+        Boolean(
+            (props.course.nextLesson as CourseNextLesson | null)?.paywalled,
+        ),
+);
 
 const courseRouteKey = computed(() => props.course.uuid ?? props.course.id);
 
@@ -358,8 +391,19 @@ const nextLessonUrl = computed(() => {
                             <div
                                 class="flex flex-col gap-3 sm:flex-row sm:items-center"
                             >
+                                <button
+                                    v-if="nextLessonIsPaywalled && paywall"
+                                    type="button"
+                                    data-testid="course-unlock-cta"
+                                    class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 text-sm font-semibold text-zinc-950 transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]"
+                                    @click="openPaywallModal('checkout')"
+                                >
+                                    <Lock class="h-4 w-4" />
+                                    Unlock Module 2+ ({{ paywall.priceLabel }})
+                                    <ChevronRight class="h-4 w-4" />
+                                </button>
                                 <Link
-                                    v-if="nextLessonUrl"
+                                    v-else-if="nextLessonUrl"
                                     :href="nextLessonUrl"
                                     data-testid="course-continue"
                                     class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]"
@@ -484,6 +528,54 @@ const nextLessonUrl = computed(() => {
                                 </p>
                             </div>
 
+                            <!-- Guest Paywall Banner -->
+                            <div
+                                v-if="paywall?.locked"
+                                data-testid="course-paywall-banner"
+                                class="flex flex-col gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                                <div class="flex items-start gap-3">
+                                    <span
+                                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                                    >
+                                        <Lock class="h-4 w-4" />
+                                    </span>
+                                    <div>
+                                        <p
+                                            class="text-sm font-semibold text-foreground"
+                                        >
+                                            Module 1 is free — unlock Modules 2+
+                                        </p>
+                                        <p
+                                            class="mt-0.5 text-xs text-muted-foreground"
+                                        >
+                                            Upgrade for {{ paywall.priceLabel }}
+                                            (demo checkout) or join a class
+                                            section with your instructor's code
+                                            to unlock everything free.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="flex shrink-0 flex-wrap gap-2">
+                                    <button
+                                        type="button"
+                                        data-testid="paywall-banner-unlock"
+                                        class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-3.5 text-xs font-semibold text-background transition-opacity hover:opacity-90"
+                                        @click="openPaywallModal('checkout')"
+                                    >
+                                        Unlock full access
+                                    </button>
+                                    <button
+                                        type="button"
+                                        data-testid="paywall-banner-join"
+                                        class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+                                        @click="openPaywallModal('section')"
+                                    >
+                                        Join section (Free)
+                                    </button>
+                                </div>
+                            </div>
+
                             <PathSteps>
                                 <div
                                     v-for="(mod, mIdx) in modules"
@@ -511,6 +603,17 @@ const nextLessonUrl = computed(() => {
                                                     class="text-xs font-semibold text-muted-foreground tabular-nums"
                                                 >
                                                     STEP {{ mIdx + 1 }}
+                                                </span>
+                                                <span
+                                                    v-if="
+                                                        mIdx > 0 &&
+                                                        paywall?.locked
+                                                    "
+                                                    data-testid="module-paywall-badge"
+                                                    class="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300"
+                                                >
+                                                    <Lock class="h-3 w-3" />
+                                                    Locked
                                                 </span>
                                                 <span
                                                     class="text-xs font-semibold text-muted-foreground tabular-nums"
@@ -600,14 +703,24 @@ const nextLessonUrl = computed(() => {
                                         <div class="relative space-y-1">
                                             <component
                                                 :is="
-                                                    lesson.locked ? 'div' : Link
+                                                    lesson.paywallLocked
+                                                        ? 'button'
+                                                        : lesson.locked
+                                                          ? 'div'
+                                                          : Link
                                                 "
                                                 v-for="(
                                                     lesson, lIdx
                                                 ) in mod.lessons"
                                                 :key="lesson.id"
+                                                :type="
+                                                    lesson.paywallLocked
+                                                        ? 'button'
+                                                        : undefined
+                                                "
                                                 :href="
-                                                    lesson.locked
+                                                    lesson.locked ||
+                                                    lesson.paywallLocked
                                                         ? undefined
                                                         : lessonHref(lesson.id)
                                                 "
@@ -617,24 +730,41 @@ const nextLessonUrl = computed(() => {
                                                         ? 'true'
                                                         : undefined
                                                 "
+                                                :data-paywall-locked="
+                                                    lesson.paywallLocked
+                                                        ? 'true'
+                                                        : undefined
+                                                "
                                                 :aria-disabled="
-                                                    lesson.locked
+                                                    lesson.locked &&
+                                                    !lesson.paywallLocked
                                                         ? 'true'
                                                         : undefined
                                                 "
                                                 :title="
-                                                    lesson.locked
-                                                        ? 'Complete the previous lesson to unlock'
-                                                        : undefined
+                                                    lesson.paywallLocked
+                                                        ? 'Unlock full course access or join a section'
+                                                        : lesson.locked
+                                                          ? 'Complete the previous lesson to unlock'
+                                                          : undefined
                                                 "
-                                                class="group relative flex items-center gap-3.5 rounded-xl px-3 py-3 transition-[background-color,border-color] duration-150"
+                                                class="group relative flex w-full items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-[background-color,border-color] duration-150"
                                                 :class="
-                                                    lesson.locked
-                                                        ? 'cursor-not-allowed opacity-60'
-                                                        : nextLesson?.id ===
-                                                            lesson.id
-                                                          ? 'bg-brand/[0.06] ring-1 ring-brand/25 hover:bg-muted/55'
-                                                          : 'hover:bg-muted/55'
+                                                    lesson.paywallLocked
+                                                        ? 'cursor-pointer opacity-80 hover:bg-amber-500/10'
+                                                        : lesson.locked
+                                                          ? 'cursor-not-allowed opacity-60'
+                                                          : nextLesson?.id ===
+                                                              lesson.id
+                                                            ? 'bg-brand/[0.06] ring-1 ring-brand/25 hover:bg-muted/55'
+                                                            : 'hover:bg-muted/55'
+                                                "
+                                                @click="
+                                                    lesson.paywallLocked
+                                                        ? openPaywallModal(
+                                                              'checkout',
+                                                          )
+                                                        : undefined
                                                 "
                                             >
                                                 <span
@@ -743,7 +873,14 @@ const nextLessonUrl = computed(() => {
                                                 </div>
 
                                                 <span
-                                                    v-if="lesson.locked"
+                                                    v-if="lesson.paywallLocked"
+                                                    class="hidden shrink-0 items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 sm:inline-flex dark:text-amber-300"
+                                                >
+                                                    <Lock class="h-3 w-3" />
+                                                    Unlock
+                                                </span>
+                                                <span
+                                                    v-else-if="lesson.locked"
                                                     class="hidden shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex"
                                                 >
                                                     <Lock class="h-3 w-3" />
@@ -947,6 +1084,15 @@ const nextLessonUrl = computed(() => {
                 </div>
             </div>
         </div>
+
+        <CoursePaywallModal
+            v-if="paywall"
+            :open="paywallModalOpen"
+            :paywall="paywall"
+            :course-name="course.name"
+            :initial-tab="paywallInitialTab"
+            @close="paywallModalOpen = false"
+        />
     </AppLayout>
 </template>
 

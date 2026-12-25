@@ -42,7 +42,11 @@ import { useMobile } from '@/composables/useMobile';
 import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { markDestinationReveal } from '@/lib/destinationReveal';
-import { resetTourStatus, setTourStatus } from '@/lib/onboarding';
+import {
+    getTourStatus,
+    resetTourStatus,
+    setTourStatus,
+} from '@/lib/onboarding';
 import type { TourStep } from '@/lib/onboarding';
 import { hasPageMountedBefore } from '@/lib/page-mount-state';
 import { logout } from '@/routes';
@@ -480,6 +484,7 @@ const props = defineProps<{
             new: number;
         }[];
     };
+    isCollegeStudent?: boolean;
     studySetup?: {
         needed: boolean;
         subjects: string[];
@@ -594,6 +599,7 @@ const showCreatorWelcomeChat = ref(false);
 const creatorChatStartAtTour = ref(false);
 const unlockedSectionName = ref<string | null>(null);
 const studySetupFinishedInSession = ref(false);
+const creatorChatFinishedInSession = ref(false);
 const creatorChatDailyMinutes = ref<number>(
     props.studySetup?.prefs?.daily_minutes ?? 10,
 );
@@ -604,25 +610,42 @@ const studySetupNeeded = computed(
     () =>
         Boolean(props.studySetup?.needed) && !studySetupFinishedInSession.value,
 );
+const creatorChatPending = computed(() => {
+    if (
+        !props.isCollegeStudent ||
+        studySetupNeeded.value ||
+        creatorChatFinishedInSession.value
+    ) {
+        return false;
+    }
+
+    const scope = page.props.auth.user?.public_id ?? '';
+    const status = getTourStatus('creator-welcome', scope);
+
+    return status !== 'done' && status !== 'skipped';
+});
 const onboardingOverlayActive = computed(
     () =>
         showSectionModal.value ||
         showStudySetupModal.value ||
         showCreatorWelcomeChat.value ||
-        studySetupNeeded.value,
+        studySetupNeeded.value ||
+        creatorChatPending.value,
 );
 const showOnboardingBlankCanvas = computed(
     () =>
         !isBanned.value &&
         (showStudySetupModal.value ||
             showCreatorWelcomeChat.value ||
-            studySetupNeeded.value),
+            studySetupNeeded.value ||
+            creatorChatPending.value),
 );
 
 const reloadSectionDashboardProps = (): void => {
     router.reload({
         only: [
             'sectionName',
+            'isCollegeStudent',
             'studySetup',
             'dailyStudyReminder',
             'studyToday',
@@ -643,6 +666,10 @@ const reloadSectionDashboardProps = (): void => {
 const onSectionJoined = (section?: { id: number; name: string }): void => {
     const wasSectionless = !props.sectionName;
     showSectionModal.value = false;
+    if (wasSectionless) {
+        claimPromptReady.value = false;
+        isClaimModalOpen.value = false;
+    }
     if (wasSectionless && section?.name) {
         unlockedSectionName.value = section.name;
     }
@@ -657,6 +684,7 @@ const openUnlockedPagesTour = (): void => {
 
 const onReplayCreatorTourEvent = (): void => {
     if (isBanned.value) return;
+    creatorChatFinishedInSession.value = false;
     creatorChatStartAtTour.value = false;
     showCreatorWelcomeChat.value = true;
 };
@@ -687,6 +715,7 @@ const onCreatorWelcomeFinish = (payload?: {
     destination?: string;
     destinationLabel?: string;
 }): void => {
+    creatorChatFinishedInSession.value = true;
     showCreatorWelcomeChat.value = false;
     creatorChatStartAtTour.value = false;
     const scope = page.props.auth.user?.public_id ?? '';
@@ -1221,6 +1250,34 @@ watch(
             !showCreatorWelcomeChat.value
         ) {
             showStudySetupModal.value = true;
+        }
+    },
+    { immediate: true },
+);
+
+watch(
+    [
+        isBooted,
+        isBanned,
+        sectionFlowResolved,
+        showSectionModal,
+        studySetupNeeded,
+        creatorChatPending,
+        showStudySetupModal,
+        showCreatorWelcomeChat,
+    ],
+    () => {
+        if (
+            isBooted.value &&
+            !isBanned.value &&
+            sectionFlowResolved.value &&
+            !showSectionModal.value &&
+            !studySetupNeeded.value &&
+            creatorChatPending.value &&
+            !showStudySetupModal.value &&
+            !showCreatorWelcomeChat.value
+        ) {
+            showCreatorWelcomeChat.value = true;
         }
     },
     { immediate: true },

@@ -45,7 +45,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
-            ->brandName('LuaV6 Admin')
+            ->brandName('LSI Admin')
             ->favicon(fn (): string => FaviconUrl::url())
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
@@ -71,8 +71,8 @@ class AdminPanelProvider extends PanelProvider
             ->spa()
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->colors([
-                'primary' => Color::Amber,
-                'gray' => Color::Zinc,
+                'primary' => Color::hex('#d97757'),
+                'gray' => Color::Stone,
                 'info' => Color::Sky,
                 'success' => Color::Emerald,
                 'warning' => Color::Amber,

@@ -31,6 +31,24 @@ class StudyPracticeController extends Controller
         $user = $request->user();
         $this->ensureDeckIsVisible($deck, $user);
 
+        if ($deck->source_lesson_id !== null && ! $user->hasFullCourseAccess()) {
+            $deck->loadMissing('sourceLesson.module.course.modules');
+            $course = $deck->sourceLesson?->module?->course;
+
+            if ($course !== null) {
+                $moduleIndex = $course->modules
+                    ->values()
+                    ->search(fn ($module): bool => (int) $module->id === (int) $deck->sourceLesson->course_module_id);
+
+                if ($moduleIndex !== false && $moduleIndex > 0) {
+                    return redirect()
+                        ->route('courses.show', $course)
+                        ->with('warning', 'Unlock full course access or join a class section to continue to Module 2 and beyond.')
+                        ->with('openPaywall', true);
+                }
+            }
+        }
+
         $now = CarbonImmutable::now();
 
         if ($this->isCourseTest($deck)) {

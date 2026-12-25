@@ -98,6 +98,9 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
         'is_banned',
         'banned_at',
         'ban_reason',
+        'has_paid_course_access',
+        'course_access_paid_at',
+        'course_access_payment_reference',
         'current_streak',
         'longest_streak',
         'last_login_at',
@@ -120,6 +123,33 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
     public function isSuperAdmin(): bool
     {
         return $this->is_admin && $this->is_super_admin;
+    }
+
+    /**
+     * A registered guest learner is a non-admin student not enrolled in any class section.
+     */
+    public function isGuestLearner(): bool
+    {
+        return ! $this->is_admin && ! $this->is_super_admin && ! $this->sections()->exists();
+    }
+
+    /**
+     * Full course access is granted to admins, students enrolled in any section,
+     * and guest learners who have unlocked paid course access.
+     */
+    public function hasFullCourseAccess(): bool
+    {
+        return (bool) ($this->is_admin || $this->is_super_admin || $this->has_paid_course_access || $this->sections()->exists());
+    }
+
+    /**
+     * Whether this non-admin student belongs to at least one College-level section.
+     */
+    public function isCollegeStudent(): bool
+    {
+        return ! $this->is_admin
+            && ! $this->is_super_admin
+            && $this->sections()->where('sections.school_level', Section::SCHOOL_LEVEL_COLLEGE)->exists();
     }
 
     protected function splitName(?string $value): array
@@ -282,6 +312,8 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
             'is_admin' => 'boolean',
             'is_super_admin' => 'boolean',
             'is_banned' => 'boolean',
+            'has_paid_course_access' => 'boolean',
+            'course_access_paid_at' => 'immutable_datetime',
             'blur_leaderboard' => 'boolean',
             'profile_show_activity' => 'boolean',
             'profile_show_sections' => 'boolean',

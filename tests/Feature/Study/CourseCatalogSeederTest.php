@@ -86,7 +86,22 @@ it('seeds the full catalog with decks, cards, and lesson diagrams and is safe to
                 ->toContain('class="lesson-avoid"')
                 ->toContain('class="lesson-prefer"')
                 ->toContain('callout callout--tip')
-                ->toContain('class="lesson-glossary"');
+                ->toContain('class="lesson-glossary"')
+                ->toContain('<h2>Worked example</h2>')
+                ->toContain('<pre><code>')
+                ->toContain('<h2>Common pitfalls and how to fix them</h2>')
+                ->toContain('<table>')
+                ->toContain('<h2>Check your understanding</h2>')
+                ->toContain('class="lesson-self-check"')
+                ->toContain('<h2>Try it yourself</h2>');
+
+            $plain = trim((string) preg_replace('/\s+/', ' ', strip_tags($topic['content'])));
+            $wordCount = $plain === '' ? 0 : count(explode(' ', $plain));
+
+            expect($wordCount)->toBeGreaterThanOrEqual(
+                550,
+                "Topic {$topic['slug']} in {$curriculumClass} only has {$wordCount} words.",
+            );
         }
     }
 
