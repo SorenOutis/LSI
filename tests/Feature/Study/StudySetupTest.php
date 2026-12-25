@@ -17,6 +17,7 @@ beforeEach(function (): void {
     $this->section = Section::factory()->forSeason($this->season)->create([
         'workspace_id' => $this->workspace->id,
         'name' => 'Alpha',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
     ]);
     $this->student = User::factory()->create();
     $this->student->sections()->attach($this->section->id, ['season_id' => $this->season->id]);
@@ -221,4 +222,51 @@ it('keeps a visible course whose decks carry no subject when the picked subjects
         ->assertInertia(fn (Assert $page) => $page
             ->has('courses', 1)
             ->where('courses.0.name', 'Open Course'));
+});
+
+it('only requires onboarding setup for college section students and skips SHS and guests', function () {
+    // College student sees studySetup.needed = true on /dashboard until completed.
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('isCollegeStudent', true)
+            ->where('studySetup.needed', true));
+
+    // Senior High student does not see onboarding on /dashboard or /study.
+    $shsSection = Section::factory()->forSeason($this->season)->create([
+        'workspace_id' => $this->workspace->id,
+        'name' => 'STEM-11',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+    ]);
+    $shsStudent = User::factory()->create(['current_workspace_id' => $this->workspace->id]);
+    $shsStudent->sections()->attach($shsSection->id, ['season_id' => $this->season->id]);
+
+    $this->actingAs($shsStudent)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('isCollegeStudent', false)
+            ->where('studySetup.needed', false));
+
+    $this->actingAs($shsStudent)
+        ->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('setup.needed', false));
+
+    // Registered guest (no section) does not see onboarding on /dashboard or /study.
+    $guest = User::factory()->create(['current_workspace_id' => $this->workspace->id]);
+
+    $this->actingAs($guest)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('isCollegeStudent', false)
+            ->where('studySetup.needed', false));
+
+    $this->actingAs($guest)
+        ->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('setup.needed', false));
 });

@@ -25,13 +25,25 @@
     --color-secondary-foreground: #1a1a1e;
 
     --color-muted: #ebe5dc;
-    --color-muted-foreground: #7a756e;
+    --color-muted-foreground: #635e57;
 
     --color-accent: #ebe5dc;
     --color-accent-foreground: #1a1a1e;
 
+    --color-surface-elevated: #ffffff;
+    --color-success: #15803d;
+    --color-warning: #b45309;
+    --color-info: #0369a1;
+
     --color-destructive: #ef4444;
     --color-destructive-foreground: #faf7f2;
+
+    --shadow-subtle: 0 1px 2px rgb(26 20 16 / 0.05);
+    --shadow-card: 0 4px 16px -8px rgb(26 20 16 / 0.1);
+    --shadow-modal: 0 24px 64px -20px rgb(26 20 16 / 0.28);
+    --duration-fast: 150ms;
+    --duration-base: 220ms;
+    --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
 
     --color-border: #e0dbd3;
     --color-input: #e0dbd3;
@@ -47,7 +59,7 @@
 
     /* Soft/accent stops for the Study path hero. Peach in light mode. */
     --color-brand-soft: #fbeee7;
-    --color-brand-strong: #c05a38;
+    --color-brand-strong: #a94626;
 
     --color-sidebar: #faf7f2;
     --color-sidebar-foreground: #1a1a1e;
@@ -112,6 +124,22 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@layer base {
+    :is(
+        a,
+        button,
+        summary,
+        input:not([type='hidden']),
+        select,
+        textarea,
+        [role='button'],
+        [tabindex]:not([tabindex='-1'])
+    ):focus-visible {
+        outline: 2px solid var(--color-brand);
+        outline-offset: 2px;
+    }
+}
+
 /* ════════════════════════════════════════════════════
    Default Theme — Dark Mode (Warm Brown — Claude-inspired)
    ════════════════════════════════════════════════════ */
@@ -134,6 +162,15 @@
 
     --color-muted: #2a2420;
     --color-muted-foreground: #a09890;
+
+    --color-surface-elevated: #2a231e;
+    --color-success: #34d399;
+    --color-warning: #fbbf24;
+    --color-info: #38bdf8;
+
+    --shadow-subtle: 0 1px 2px rgb(0 0 0 / 0.28);
+    --shadow-card: 0 8px 24px -12px rgb(0 0 0 / 0.45);
+    --shadow-modal: 0 28px 72px -20px rgb(0 0 0 / 0.65);
 
     --color-accent: #2a2420;
     --color-accent-foreground: #f5f0eb;
@@ -199,6 +236,15 @@
     --color-secondary-foreground: #f5f0eb;
     --color-muted: #2a2420;
     --color-muted-foreground: #a09890;
+
+    --color-surface-elevated: #2a231e;
+    --color-success: #34d399;
+    --color-warning: #fbbf24;
+    --color-info: #38bdf8;
+
+    --shadow-subtle: 0 1px 2px rgb(0 0 0 / 0.28);
+    --shadow-card: 0 8px 24px -12px rgb(0 0 0 / 0.45);
+    --shadow-modal: 0 28px 72px -20px rgb(0 0 0 / 0.65);
     --color-accent: #2a2420;
     --color-accent-foreground: #f5f0eb;
     --color-border: #3a322c;
@@ -451,6 +497,15 @@
     --color-secondary-foreground: #f5f0eb;
     --color-muted: #2a2420;
     --color-muted-foreground: #a09890;
+
+    --color-surface-elevated: #2a231e;
+    --color-success: #34d399;
+    --color-warning: #fbbf24;
+    --color-info: #38bdf8;
+
+    --shadow-subtle: 0 1px 2px rgb(0 0 0 / 0.28);
+    --shadow-card: 0 8px 24px -12px rgb(0 0 0 / 0.45);
+    --shadow-modal: 0 28px 72px -20px rgb(0 0 0 / 0.65);
     --color-accent: #2a2420;
     --color-accent-foreground: #f5f0eb;
     --color-border: #3a322c;
@@ -1066,7 +1121,7 @@ html.dark.theme-christmas {
 /* — Question type pill — */
 .exam-theme-page
     .question-card
-    span.bg-primary\\/10.border.border-primary\\/20.italic {
+    span.bg-primary\/10.border.border-primary\/20.italic {
     border-radius: 999px !important;
     font-style: normal !important;
     text-transform: capitalize !important;
@@ -1189,7 +1244,7 @@ html.dark.theme-christmas {
 }
 
 /* Hide "SECURE DATA ENTRY" caption on essay */
-.exam-theme-page div.group\\/textarea > div.absolute.bottom-4.right-6 {
+.exam-theme-page div.group\/textarea > div.absolute.bottom-4.right-6 {
     display: none !important;
 }
 
@@ -1213,7 +1268,7 @@ html.dark.theme-christmas {
 }
 
 /* Hide decorative rotated arrow box inside submit */
-.exam-theme-page .sticky.bottom-6 > button > div.p-1\\.5 {
+.exam-theme-page .sticky.bottom-6 > button > div.p-1\.5 {
     background: rgb(255 255 255 / 0.15) !important;
     border-radius: 0.625rem !important;
 }
@@ -1229,7 +1284,7 @@ html.dark.theme-christmas {
 }
 
 /* Numbers next to friendly labels stay prominent */
-.exam-theme-page .exam-friendly-label.bg-amber-500\\/5 {
+.exam-theme-page .exam-friendly-label.bg-amber-500\/5 {
     color: rgb(180 83 9) !important;
 }
 
@@ -1273,7 +1328,7 @@ html.dark.theme-christmas {
 }
 
 /* Score panel: rounded */
-.exam-review-modal [class*='border-border/50'].bg-muted\\/30 {
+.exam-review-modal [class*='border-border/50'].bg-muted\/30 {
     border-radius: 0.875rem !important;
 }
 
@@ -1297,13 +1352,13 @@ html.dark.theme-christmas {
 }
 
 /* Question cards in modal */
-.exam-review-modal .group\\/question {
+.exam-review-modal .group\/question {
     border-radius: var(--radius-2xl) !important;
     border-width: 1px !important;
 }
 
 /* Question text in modal */
-.exam-review-modal .group\\/question p.italic {
+.exam-review-modal .group\/question p.italic {
     font-style: normal !important;
     font-weight: 600 !important;
     letter-spacing: 0 !important;
@@ -1345,10 +1400,10 @@ html.dark.theme-christmas {
 }
 
 /* Identification / essay panels rounded */
-.exam-review-modal .p-5.bg-muted\\/30.border,
-.exam-review-modal .p-5.bg-emerald-500\\/5.border,
-.exam-review-modal .p-5.bg-primary\\/5.border,
-.exam-review-modal .p-5.bg-muted\\/20.border {
+.exam-review-modal .p-5.bg-muted\/30.border,
+.exam-review-modal .p-5.bg-emerald-500\/5.border,
+.exam-review-modal .p-5.bg-primary\/5.border,
+.exam-review-modal .p-5.bg-muted\/20.border {
     border-radius: 0.875rem !important;
 }
 
@@ -1376,7 +1431,7 @@ html.dark.theme-christmas {
 }
 
 /* Hide AI panel's rotated decorative square */
-.exam-review-modal .group\\/ai > div.absolute.-rotate-45 {
+.exam-review-modal .group\/ai > div.absolute.-rotate-45 {
     display: none !important;
 }
 
@@ -2063,7 +2118,7 @@ html.theme-fade {
 }
 
 /* Progress navigator — simpler */
-.exam-theme-page.paper-layout [class*='grid-cols-'].gap-1\\.5 {
+.exam-theme-page.paper-layout [class*='grid-cols-'].gap-1\.5 {
     gap: 0.25rem !important;
 }
 
@@ -2177,7 +2232,7 @@ html.theme-fade {
     border-radius: 9999px !important;
 }
 
-.dyslexia-friendly .bg-primary\\/40 {
+.dyslexia-friendly .bg-primary\/40 {
     border-radius: 9999px !important;
 }
 

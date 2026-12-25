@@ -69,6 +69,7 @@ class CourseController extends Controller
             ->keyBy('lesson_id');
 
         $lockedLessonIds = $this->lockedLessonIds($course, $user, $allProgress);
+        $paywalledLessonIds = $this->paywalledLessonIds($course, $user);
 
         // Real, ordered lesson list for the course page: next lesson and
         // total minutes are derived from it (no invented data).
@@ -77,14 +78,15 @@ class CourseController extends Controller
         $nextLessonModel = $allLessons->first(fn ($lesson) => ! (bool) ($allProgress->get($lesson->id)?->completed ?? false));
 
         // Build progress for each lesson
-        $modules = $course->modules->map(function ($module) use ($allProgress, $lockedLessonIds) {
+        $modules = $course->modules->map(function ($module) use ($allProgress, $lockedLessonIds, $paywalledLessonIds) {
             return [
                 'id' => $module->id,
                 'title' => $module->title,
                 'description' => $module->description,
                 'sortOrder' => $module->sort_order,
-                'lessons' => $module->lessons->map(function ($lesson) use ($allProgress, $lockedLessonIds) {
+                'lessons' => $module->lessons->map(function ($lesson) use ($allProgress, $lockedLessonIds, $paywalledLessonIds) {
                     $progress = $allProgress->get($lesson->id);
+                    $paywallLocked = isset($paywalledLessonIds[$lesson->id]);
 
                     return [
                         'id' => $lesson->id,
@@ -92,7 +94,8 @@ class CourseController extends Controller
                         'title' => $lesson->title,
                         'sortOrder' => $lesson->sort_order,
                         'completed' => $progress?->completed ?? false,
-                        'locked' => isset($lockedLessonIds[$lesson->id]),
+                        'locked' => isset($lockedLessonIds[$lesson->id]) || $paywallLocked,
+                        'paywallLocked' => $paywallLocked,
                         'quizScore' => $progress?->quiz_score,
                         'hasQuiz' => $lesson->relationLoaded('quiz') && $lesson->quiz !== null,
                         'estimatedMinutes' => $lesson->estimated_minutes,
@@ -166,6 +169,7 @@ class CourseController extends Controller
                     'id' => (int) $nextLessonModel->id,
                     'uuid' => (string) $nextLessonModel->uuid,
                     'title' => (string) $nextLessonModel->title,
+                    'paywalled' => isset($paywalledLessonIds[$nextLessonModel->id]),
                     'url' => route('courses.lesson', [
                         'course' => $course,
                         'lesson' => $nextLessonModel,
@@ -174,6 +178,8 @@ class CourseController extends Controller
             ],
             'modules' => $modules,
             'decks' => $decks,
+            'paywall' => $this->paywallPayload($course, $user),
+            'openPaywall' => (bool) session('openPaywall', false) || request()->boolean('unlock'),
         ]);
     }
 
@@ -220,6 +226,15 @@ class CourseController extends Controller
             ->keyBy('lesson_id');
 
         $completedLessons = $allProgress->where('completed', true)->count();
+        $paywalledLessonIds = $this->paywalledLessonIds($course, $user);
+
+        if (isset($paywalledLessonIds[$lesson->id])) {
+            return redirect()
+                ->route('courses.show', $course)
+                ->with('warning', 'Unlock full course access or join a class section to continue to Module 2 and beyond.')
+                ->with('openPaywall', true);
+        }
+
         $lockedLessonIds = $this->lockedLessonIds($course, $user, $allProgress);
 
         if (isset($lockedLessonIds[$lesson->id])) {
@@ -229,14 +244,15 @@ class CourseController extends Controller
         }
 
         // Build modules for sidebar
-        $modules = $course->modules->map(function ($module) use ($allProgress, $lockedLessonIds) {
+        $modules = $course->modules->map(function ($module) use ($allProgress, $lockedLessonIds, $paywalledLessonIds) {
             return [
                 'id' => $module->id,
                 'title' => $module->title,
                 'description' => $module->description,
                 'sortOrder' => $module->sort_order,
-                'lessons' => $module->lessons->map(function ($l) use ($allProgress, $lockedLessonIds) {
+                'lessons' => $module->lessons->map(function ($l) use ($allProgress, $lockedLessonIds, $paywalledLessonIds) {
                     $progress = $allProgress->get($l->id);
+                    $paywallLocked = isset($paywalledLessonIds[$l->id]);
 
                     return [
                         'id' => $l->id,
@@ -244,7 +260,8 @@ class CourseController extends Controller
                         'title' => $l->title,
                         'sortOrder' => $l->sort_order,
                         'completed' => $progress?->completed ?? false,
-                        'locked' => isset($lockedLessonIds[$l->id]),
+                        'locked' => isset($lockedLessonIds[$l->id]) || $paywallLocked,
+                        'paywallLocked' => $paywallLocked,
                         'quizScore' => $progress?->quiz_score,
                         'hasQuiz' => $l->relationLoaded('quiz') && $l->quiz !== null,
                         'estimatedMinutes' => $l->estimated_minutes,
@@ -365,8 +382,10 @@ class CourseController extends Controller
             'nextLessonId' => $nextLessonId,
             'prevLessonUuid' => $prevLesson?->uuid,
             'nextLessonUuid' => $nextLesson?->uuid,
-            'nextLessonLocked' => $nextLesson !== null && isset($lockedLessonIds[$nextLesson->id]),
+            'nextLessonPaywalled' => $nextLesson !== null && isset($paywalledLessonIds[$nextLesson->id]),
+            'nextLessonLocked' => $nextLesson !== null && (isset($lockedLessonIds[$nextLesson->id]) || isset($paywalledLessonIds[$nextLesson->id])),
             'modules' => $modules,
+            'paywall' => $this->paywallPayload($course, $user),
             'courseProgress' => [
                 'totalLessons' => $totalLessons,
                 'completedLessons' => $completedLessons,
@@ -495,6 +514,10 @@ class CourseController extends Controller
         $user = auth()->user();
         $this->ensureLessonInCourse($lesson, $course);
         $this->ensureEnrolled($user, $course);
+
+        if ($this->isLessonPaywalledFor($user, $course, $lesson)) {
+            abort(403, 'Unlock full course access or join a class section to continue to Module 2 and beyond.');
+        }
 
         if ($this->isLessonLockedFor($user, $course, $lesson)) {
             abort(403, 'Complete the previous lesson to unlock this topic.');
@@ -650,6 +673,10 @@ class CourseController extends Controller
         $this->ensureLessonInCourse($lesson, $course);
         $this->ensureEnrolled($user, $course);
 
+        if ($this->isLessonPaywalledFor($user, $course, $lesson)) {
+            abort(403, 'Unlock full course access or join a class section to continue to Module 2 and beyond.');
+        }
+
         if ($this->isLessonLockedFor($user, $course, $lesson)) {
             abort(403, 'Complete the previous lesson to unlock this topic.');
         }
@@ -730,6 +757,10 @@ class CourseController extends Controller
             abort(403, 'You are not enrolled in this course.');
         }
 
+        if ($this->isLessonPaywalledFor($user, $course, $lesson)) {
+            abort(403, 'Unlock full course access or join a class section to continue to Module 2 and beyond.');
+        }
+
         if ($this->isLessonLockedFor($user, $course, $lesson)) {
             abort(403, 'Complete the previous lesson to unlock this topic.');
         }
@@ -777,6 +808,10 @@ class CourseController extends Controller
         // Check enrollment (direct or via section-shared study decks)
         if (! $course->isVisibleTo($user)) {
             abort(403, 'You are not enrolled in this course.');
+        }
+
+        if ($this->isLessonPaywalledFor($user, $course, $lesson)) {
+            abort(403, 'Unlock full course access or join a class section to continue to Module 2 and beyond.');
         }
 
         if ($this->isLessonLockedFor($user, $course, $lesson)) {
@@ -889,6 +924,75 @@ class CourseController extends Controller
         }
 
         return $locked;
+    }
+
+    /**
+     * Map of lesson IDs in Modules 2+ locked behind the guest paywall.
+     *
+     * @return array<int, true>
+     */
+    private function paywalledLessonIds(Course $course, $user): array
+    {
+        if ($user === null || $user->hasFullCourseAccess()) {
+            return [];
+        }
+
+        $locked = [];
+
+        foreach ($course->modules->values() as $index => $module) {
+            if ($index === 0) {
+                continue;
+            }
+
+            foreach ($module->lessons as $lesson) {
+                $locked[(int) $lesson->id] = true;
+            }
+        }
+
+        return $locked;
+    }
+
+    /**
+     * Check whether a single lesson is paywalled for the given student.
+     */
+    private function isLessonPaywalledFor($user, Course $course, Lesson $lesson): bool
+    {
+        if ($user === null || $user->hasFullCourseAccess()) {
+            return false;
+        }
+
+        $course->loadMissing(['modules' => function ($query) use ($user) {
+            $query->orderBy('sort_order')->with(['lessons' => function ($lessonQuery) use ($user) {
+                $lessonQuery
+                    ->when(! $user->is_admin, fn ($q) => $q->published())
+                    ->orderBy('sort_order');
+            }]);
+        }]);
+
+        $paywalled = $this->paywalledLessonIds($course, $user);
+
+        return isset($paywalled[(int) $lesson->id]);
+    }
+
+    /**
+     * Shared paywall state for guest learners on course pages.
+     *
+     * @return array{locked: bool, isGuest: bool, hasPaidAccess: bool, freeModulesCount: int, lockedModulesCount: int, priceLabel: string, checkoutUrl: string, joinSectionUrl: string}
+     */
+    private function paywallPayload(Course $course, $user): array
+    {
+        $totalModules = $course->modules->count();
+
+        return [
+            'locked' => ! $user->hasFullCourseAccess() && $totalModules > 1,
+            'isGuest' => $user->isGuestLearner(),
+            'hasPaidAccess' => (bool) $user->has_paid_course_access,
+            'freeModulesCount' => 1,
+            'lockedModulesCount' => max(0, $totalModules - 1),
+            'priceLabel' => '₱499',
+            'checkoutUrl' => route('courses.access.checkout'),
+            'joinSectionUrl' => route('sections.join-by-code'),
+        ];
     }
 
     /**

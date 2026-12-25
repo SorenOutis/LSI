@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\Season;
+use App\Models\Section;
 use App\Models\User;
+use App\Models\Workspace;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -138,11 +141,20 @@ it('records and resets LSI v2 welcome-v2, study-welcome, study, and study-deck t
     ]);
 });
 
-it('shares studySetup payload on dashboard for new student onboarding', function () {
+it('shares studySetup payload on dashboard for new college student onboarding', function () {
+    $workspace = Workspace::factory()->create();
+    $season = Season::factory()->active()->create(['workspace_id' => $workspace->id]);
+    $collegeSection = Section::factory()->forSeason($season)->create([
+        'workspace_id' => $workspace->id,
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+    ]);
+    $this->student->sections()->attach($collegeSection->id, ['season_id' => $season->id]);
+
     $this->actingAs($this->student)
         ->get('/dashboard')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
+            ->where('isCollegeStudent', true)
             ->where('studySetup.needed', true)
             ->has('studySetup.subjects')
             ->has('studySetup.prefs')

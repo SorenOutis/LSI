@@ -73,6 +73,18 @@ abstract class CourseCurriculum
         array $mcq,
         string $extraHtml = '',
     ): array {
+        $enrichment = CurriculumEnrichments::forTopic($slug);
+        $enrichmentHtml = $enrichment !== null
+            ? CurriculumEnrichments::renderHtml($enrichment)
+            : '';
+        $selfChecksHtml = CurriculumEnrichments::renderSelfChecks($basicPairs);
+
+        $combinedExtraHtml = implode("\n\n", array_filter([
+            $extraHtml,
+            $enrichmentHtml,
+            $selfChecksHtml,
+        ], static fn (string $part): bool => trim($part) !== ''));
+
         return [
             'slug' => $slug,
             'title' => $title,
@@ -91,7 +103,7 @@ abstract class CourseCurriculum
                 $sections,
                 $callout,
                 $takeaways,
-                $extraHtml,
+                $combinedExtraHtml,
             ),
             'objectives' => $objectives,
             'key_takeaways' => $takeaways,

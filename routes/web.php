@@ -32,6 +32,7 @@ use App\Http\Controllers\CommunityPostController;
 use App\Http\Controllers\CommunityProfileFeaturedController;
 use App\Http\Controllers\CommunityStoryController;
 use App\Http\Controllers\CookiePolicyController;
+use App\Http\Controllers\CourseAccessCheckoutController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CspReportController;
 use App\Http\Controllers\DashboardController;
@@ -427,6 +428,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     // ─────────────────────────────────────────────
     // The catalog lives in the study hub now; keep the old URL working.
     Route::redirect('courses', '/study', 301)->name('courses.index');
+    Route::post('courses/access/checkout', CourseAccessCheckoutController::class)
+        ->middleware('throttle:10,1')
+        ->name('courses.access.checkout');
     Route::get('courses/{course}', [CourseController::class, 'show'])
         ->middleware('student.page:courses')
         ->name('courses.show');

@@ -73,6 +73,10 @@ class UserForm
                                             ->label('Administrator Access')
                                             ->helperText('Grant full access to the admin panel')
                                             ->columnSpanFull(),
+                                        Toggle::make('has_paid_course_access')
+                                            ->label('Paid Course Access')
+                                            ->helperText('Unlock Modules 2+ and certificates for guest/self-study students without a class section.')
+                                            ->columnSpanFull(),
                                         Toggle::make('is_banned')
                                             ->label('Banned')
                                             ->helperText('Blocked students will be shown a banned modal on the dashboard.')

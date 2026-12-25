@@ -333,6 +333,7 @@ class DashboardController extends Controller
             ],
             'studyToday' => $this->studyOverview->forUser($user, CarbonImmutable::now()),
             'studySetup' => $this->studySetupPayload($user, $allSectionIds->all()),
+            'isCollegeStudent' => $user->isCollegeStudent(),
             'resumeLearning' => app(CourseResumeService::class)->forUser($user),
             'dailyStudyReminder' => $this->dailyStudyReminder($user),
             'announcements' => $announcements,
@@ -423,7 +424,8 @@ class DashboardController extends Controller
             ->values()
             ->all();
 
-        $needed = ! $preferences->isComplete();
+        $isCollegeStudent = $user->isCollegeStudent();
+        $needed = $isCollegeStudent && ! $preferences->isComplete();
 
         return [
             'needed' => $needed,

@@ -64,7 +64,7 @@ class StudyController extends Controller
 
         $preferences = StudyPreferences::for($user);
         $preferredSubjects = $preferences->subjects();
-        $setupNeeded = ! $preferences->isComplete();
+        $setupNeeded = $user->isCollegeStudent() && ! $preferences->isComplete();
 
         $base = StudyDeck::query()
             ->published()

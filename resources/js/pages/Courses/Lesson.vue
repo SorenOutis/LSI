@@ -18,6 +18,8 @@ import {
     ArrowLeft,
 } from 'lucide-vue-next';
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import CoursePaywallModal from '@/components/courses/CoursePaywallModal.vue';
+import type { CoursePaywallState } from '@/components/courses/CoursePaywallModal.vue';
 import LessonCourseSidebar from '@/components/lesson/LessonCourseSidebar.vue';
 import LessonHeroVisual from '@/components/lesson/LessonHeroVisual.vue';
 import LessonIntroModal from '@/components/lesson/LessonIntroModal.vue';
@@ -165,8 +167,10 @@ const props = defineProps<{
     nextLessonId: number | null;
     prevLessonUuid?: string | null;
     nextLessonUuid?: string | null;
+    nextLessonPaywalled?: boolean;
     nextLessonLocked?: boolean;
     modules: ModuleData[];
+    paywall?: CoursePaywallState;
     courseProgress: {
         totalLessons: number;
         completedLessons: number;
@@ -180,6 +184,7 @@ const courseRouteKey = computed(() =>
 const lessonRouteKey = computed(() =>
     String(props.lesson.uuid ?? props.lesson.id),
 );
+const paywallModalOpen = ref(false);
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
@@ -2602,7 +2607,21 @@ watch(showResult, (val) => {
                                         <ChevronRight class="h-4 w-4" />
                                     </button>
                                     <button
-                                        v-if="nextLessonId"
+                                        v-if="
+                                            nextLessonId &&
+                                            nextLessonPaywalled &&
+                                            paywall
+                                        "
+                                        type="button"
+                                        data-testid="lesson-unlock-next"
+                                        class="flex cursor-pointer items-center gap-2 rounded-xl bg-amber-500 px-5 py-3 text-sm font-semibold text-zinc-950 transition-all hover:opacity-90 active:scale-[0.98]"
+                                        @click="paywallModalOpen = true"
+                                    >
+                                        Unlock Module 2+
+                                        <LockKeyhole class="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                        v-else-if="nextLessonId"
                                         type="button"
                                         :disabled="nextLessonLocked"
                                         :title="
@@ -2694,6 +2713,14 @@ watch(showResult, (val) => {
                 :has-deck="Boolean(lessonDeckItem?.deck)"
                 :completed="userProgress.completed"
                 @continue="dismissLessonIntro"
+            />
+
+            <CoursePaywallModal
+                v-if="paywall"
+                :open="paywallModalOpen"
+                :paywall="paywall"
+                :course-name="course.name"
+                @close="paywallModalOpen = false"
             />
         </div>
     </AppLayout>
