@@ -35,7 +35,10 @@ import FoxCompanion from '@/components/FoxCompanion.vue';
 import ImprovedLeaderboard from '@/components/ImprovedLeaderboard.vue';
 import CreatorWelcomeChat from '@/components/onboarding/CreatorWelcomeChat.vue';
 import ShsCourseOptInChat from '@/components/onboarding/ShsCourseOptInChat.vue';
-import type { ShsOptInCourse } from '@/components/onboarding/ShsCourseOptInChat.vue';
+import type {
+    ShsOptInCourse,
+    ShsOptInFinishPayload,
+} from '@/components/onboarding/ShsCourseOptInChat.vue';
 import StudentV2WelcomeModal from '@/components/onboarding/StudentV2WelcomeModal.vue';
 import OnboardingTour from '@/components/OnboardingTour.vue';
 import ResponsiveModal from '@/components/ResponsiveModal.vue';
@@ -731,9 +734,25 @@ const onReplayCreatorTourEvent = (): void => {
     showCreatorWelcomeChat.value = true;
 };
 
-const onShsOptInDone = (): void => {
+const onShsOptInFinish = (payload?: ShsOptInFinishPayload): void => {
     shsOptInDismissedInSession.value = true;
     showShsCourseOptIn.value = false;
+
+    const destination = payload?.destination;
+    const destinationLabel = payload?.destinationLabel;
+
+    if (destination && destination !== '/dashboard') {
+        markDestinationReveal();
+        showLoader(`Opening ${destinationLabel || 'page'}...`);
+        router.visit(destination, {
+            preserveScroll: false,
+            onFinish: () => hideLoaderWhenReady(),
+            onError: () => hideLoader(),
+            onCancel: () => hideLoader(),
+        });
+        return;
+    }
+
     router.reload({
         only: [
             'courseCatalog',
@@ -1892,8 +1911,8 @@ const handleLogout = () => {
             :open="showShsCourseOptIn"
             :user-name="userName"
             :courses="props.shsCourseOptIn?.courses ?? []"
-            @enrolled="onShsOptInDone"
-            @close="onShsOptInDone"
+            @finish="onShsOptInFinish"
+            @close="onShsOptInFinish"
         />
 
         <ResponsiveModal
