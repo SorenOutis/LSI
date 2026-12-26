@@ -66,8 +66,10 @@ use App\Http\Controllers\StudySetupController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\TermsController;
 use App\Http\Controllers\UserFollowController;
+use App\Http\Controllers\VoucherPreviewController;
 use App\Http\Controllers\WelcomeController;
 use App\Http\Controllers\WorkspaceController;
+use App\Http\Controllers\WorkspaceSeatCheckoutController;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
@@ -438,6 +440,16 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     // ─────────────────────────────────────────────
     // The catalog lives in the study hub now; keep the old URL working.
     Route::redirect('courses', '/study', 301)->name('courses.index');
+    Route::post('vouchers/preview', VoucherPreviewController::class)
+        ->middleware('throttle:30,1')
+        ->name('vouchers.preview');
+    Route::post('admin/workspace-seats/checkout', WorkspaceSeatCheckoutController::class)
+        ->middleware('throttle:10,1')
+        ->name('admin.workspace-seats.checkout');
+    Route::get('admin/workspace-seats/checkout/success', [WorkspaceSeatCheckoutController::class, 'success'])
+        ->name('admin.workspace-seats.checkout.success');
+    Route::get('admin/workspace-seats/checkout/cancel', [WorkspaceSeatCheckoutController::class, 'cancel'])
+        ->name('admin.workspace-seats.checkout.cancel');
     Route::post('courses/access/checkout', CourseAccessCheckoutController::class)
         ->middleware('throttle:10,1')
         ->name('courses.access.checkout');

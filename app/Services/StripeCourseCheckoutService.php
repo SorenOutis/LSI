@@ -8,6 +8,8 @@ use App\Models\CourseCertificate;
 use App\Models\PaymentTransaction;
 use App\Models\StudyDeck;
 use App\Models\User;
+use App\Models\Voucher;
+use App\Models\Workspace;
 use App\Notifications\StudentActivityNotification;
 use App\Support\PaymentPricing;
 use App\Support\StudyPreferences;
@@ -41,11 +43,16 @@ class StripeCourseCheckoutService
         string $successUrl,
         string $cancelUrl,
         ?string $courseUuid = null,
+        ?int $overrideAmountCentavos = null,
+        ?Voucher $voucher = null,
     ): array {
         $client = new StripeClient((string) config('services.stripe.secret'));
         $priceId = config('services.stripe.course_access_price_id');
+        $originalAmountCentavos = PaymentPricing::courseAccessAmountCentavos();
+        $useDynamicPriceData = $overrideAmountCentavos !== null || $voucher !== null || ! filled($priceId);
+        $unitAmount = $overrideAmountCentavos ?? $originalAmountCentavos;
 
-        $lineItems = filled($priceId)
+        $lineItems = ! $useDynamicPriceData
             ? [[
                 'price' => (string) $priceId,
                 'quantity' => 1,
@@ -53,14 +60,28 @@ class StripeCourseCheckoutService
             : [[
                 'price_data' => [
                     'currency' => strtolower((string) config('services.stripe.currency', 'php')),
-                    'unit_amount' => PaymentPricing::courseAccessAmountCentavos(),
+                    'unit_amount' => max(100, $unitAmount),
                     'product_data' => [
-                        'name' => 'LSI Full Course Access',
+                        'name' => $voucher
+                            ? "LSI Full Course Access ({$voucher->code})"
+                            : 'LSI Full Course Access',
                         'description' => 'One-time unlock for Modules 2+ across all LSI courses and verified certificates.',
                     ],
                 ],
                 'quantity' => 1,
             ]];
+
+        $metadata = [
+            'user_id' => (string) $user->id,
+            'purpose' => 'course_access',
+            'course_uuid' => (string) ($courseUuid ?? ''),
+        ];
+
+        if ($voucher !== null) {
+            $metadata['voucher_id'] = (string) $voucher->id;
+            $metadata['voucher_code'] = $voucher->code;
+            $metadata['original_amount_centavos'] = (string) $originalAmountCentavos;
+        }
 
         $session = $client->checkout->sessions->create([
             'mode' => 'payment',
@@ -68,11 +89,7 @@ class StripeCourseCheckoutService
             'invoice_creation' => ['enabled' => true],
             'client_reference_id' => (string) $user->id,
             'customer_email' => $user->email,
-            'metadata' => [
-                'user_id' => (string) $user->id,
-                'purpose' => 'course_access',
-                'course_uuid' => (string) ($courseUuid ?? ''),
-            ],
+            'metadata' => $metadata,
             'success_url' => $successUrl,
             'cancel_url' => $cancelUrl,
         ]);
@@ -93,18 +110,37 @@ class StripeCourseCheckoutService
         CourseCertificate $certificate,
         string $successUrl,
         string $cancelUrl,
+        ?int $overrideAmountCentavos = null,
+        ?Voucher $voucher = null,
     ): array {
         $client = new StripeClient((string) config('services.stripe.secret'));
         $courseName = (string) ($certificate->course?->name ?? ($certificate->meta['course_name'] ?? 'Course'));
+        $originalAmountCentavos = PaymentPricing::certificateReleaseAmountCentavos($certificate->course);
+        $unitAmount = $overrideAmountCentavos ?? $originalAmountCentavos;
+
+        $metadata = [
+            'purpose' => 'certificate_release',
+            'user_id' => (string) $user->id,
+            'certificate_uuid' => (string) $certificate->uuid,
+            'course_id' => (string) $certificate->course_id,
+        ];
+
+        if ($voucher !== null) {
+            $metadata['voucher_id'] = (string) $voucher->id;
+            $metadata['voucher_code'] = $voucher->code;
+            $metadata['original_amount_centavos'] = (string) $originalAmountCentavos;
+        }
 
         $session = $client->checkout->sessions->create([
             'mode' => 'payment',
             'line_items' => [[
                 'price_data' => [
                     'currency' => strtolower((string) config('services.stripe.currency', 'php')),
-                    'unit_amount' => PaymentPricing::certificateReleaseAmountCentavos($certificate->course),
+                    'unit_amount' => max(100, $unitAmount),
                     'product_data' => [
-                        'name' => 'Verified Certificate — '.$courseName,
+                        'name' => $voucher
+                            ? "Verified Certificate — {$courseName} ({$voucher->code})"
+                            : 'Verified Certificate — '.$courseName,
                         'description' => 'One-time release for clean PNG download and public QR verification.',
                     ],
                 ],
@@ -113,11 +149,58 @@ class StripeCourseCheckoutService
             'invoice_creation' => ['enabled' => true],
             'client_reference_id' => (string) $user->id,
             'customer_email' => $user->email,
+            'metadata' => $metadata,
+            'success_url' => $successUrl,
+            'cancel_url' => $cancelUrl,
+        ]);
+
+        return [
+            'id' => (string) $session->id,
+            'url' => (string) $session->url,
+        ];
+    }
+
+    /**
+     * Create a one-time Stripe Checkout session for workspace seats.
+     *
+     * @return array{id: string, url: string}
+     */
+    public function createWorkspaceSeatCheckoutSession(
+        User $user,
+        Workspace $workspace,
+        int $seatCount,
+        string $billingCycle,
+        string $successUrl,
+        string $cancelUrl,
+    ): array {
+        $client = new StripeClient((string) config('services.stripe.secret'));
+        $normalizedSeats = max(1, $seatCount);
+        $isSemester = $billingCycle === 'semester';
+        $totalPhp = PaymentPricing::workspaceSeatTotalPhp($normalizedSeats, $billingCycle);
+        $cycleLabel = $isSemester ? 'Per Semester' : 'Monthly';
+
+        $session = $client->checkout->sessions->create([
+            'mode' => 'payment',
+            'line_items' => [[
+                'price_data' => [
+                    'currency' => strtolower((string) config('services.stripe.currency', 'php')),
+                    'unit_amount' => max(100, $totalPhp * 100),
+                    'product_data' => [
+                        'name' => "Workspace Seat Plan — {$workspace->name} ({$cycleLabel})",
+                        'description' => "{$normalizedSeats} ".Str::plural('seat', $normalizedSeats)." · {$cycleLabel} workspace access",
+                    ],
+                ],
+                'quantity' => 1,
+            ]],
+            'invoice_creation' => ['enabled' => true],
+            'client_reference_id' => (string) $user->id,
+            'customer_email' => $user->email,
             'metadata' => [
-                'purpose' => 'certificate_release',
+                'purpose' => 'workspace_seats',
                 'user_id' => (string) $user->id,
-                'certificate_uuid' => (string) $certificate->uuid,
-                'course_id' => (string) $certificate->course_id,
+                'workspace_id' => (string) $workspace->id,
+                'seats' => (string) $normalizedSeats,
+                'cycle' => $isSemester ? 'semester' : 'monthly',
             ],
             'success_url' => $successUrl,
             'cancel_url' => $cancelUrl,
@@ -149,12 +232,15 @@ class StripeCourseCheckoutService
 
     /**
      * Idempotently unlock full course access for the given learner.
+     *
+     * @param  array<string, mixed>  $extraMeta
      */
     public function grantCourseAccess(
         User $user,
         string $reference,
         ?int $amountCentavos = null,
         ?string $provider = null,
+        array $extraMeta = [],
     ): bool {
         if ($user->has_paid_course_access) {
             return false;
@@ -182,6 +268,7 @@ class StripeCourseCheckoutService
                 'currency' => 'PHP',
                 'provider' => $effectiveProvider,
                 'description' => 'LSI Pro · Lifetime Access',
+                'meta' => $extraMeta !== [] ? $extraMeta : null,
                 'paid_at' => $paidAt,
             ],
         );
@@ -204,12 +291,15 @@ class StripeCourseCheckoutService
 
     /**
      * Idempotently release a course certificate for clean download and verification.
+     *
+     * @param  array<string, mixed>  $extraMeta
      */
     public function grantCertificateRelease(
         CourseCertificate $certificate,
         string $reference,
         ?int $amountCentavos = null,
         ?string $provider = null,
+        array $extraMeta = [],
     ): bool {
         if ($certificate->paid_at !== null) {
             return false;
@@ -242,6 +332,7 @@ class StripeCourseCheckoutService
                 'currency' => 'PHP',
                 'provider' => $effectiveProvider,
                 'description' => 'Verified Certificate — '.$courseName,
+                'meta' => $extraMeta !== [] ? $extraMeta : null,
                 'paid_at' => $paidAt,
             ],
         );
@@ -258,6 +349,63 @@ class StripeCourseCheckoutService
         ]));
 
         return true;
+    }
+
+    /**
+     * Idempotently activate or renew a workspace seat plan and record its transaction.
+     */
+    public function grantWorkspaceSeatPlan(
+        Workspace $workspace,
+        ?User $payer,
+        string $reference,
+        int $seatCount,
+        string $billingCycle,
+        int $amountCentavos,
+        string $provider = 'Stripe',
+    ): PaymentTransaction {
+        $savedReference = Str::limit($reference, 100, '');
+        $existing = PaymentTransaction::query()->where('reference', $savedReference)->first();
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $isSemester = $billingCycle === 'semester';
+        $now = CarbonImmutable::now();
+        $expiresAt = $isSemester ? $now->addMonths(6) : $now->addMonth();
+        $normalizedSeats = max(1, $seatCount);
+        $planLabel = $isSemester ? 'Workspace Seats · Per Semester' : 'Workspace Seats · Monthly';
+
+        $workspace->forceFill([
+            'paid_seats' => $normalizedSeats,
+            'billing_cycle' => $isSemester ? 'semester' : 'monthly',
+            'plan_paid_at' => $now,
+            'plan_expires_at' => $expiresAt,
+            'last_payment_reference' => $savedReference,
+        ])->save();
+
+        $transaction = PaymentTransaction::query()->firstOrCreate(
+            ['reference' => $savedReference],
+            [
+                'user_id' => $payer?->id,
+                'workspace_id' => $workspace->id,
+                'type' => PaymentTransaction::TYPE_WORKSPACE_SEATS,
+                'status' => 'paid',
+                'amount_centavos' => max(0, $amountCentavos),
+                'currency' => 'PHP',
+                'provider' => $provider,
+                'description' => $planLabel.' — '.$workspace->name,
+                'meta' => [
+                    'seats' => $normalizedSeats,
+                    'cycle' => $isSemester ? 'semester' : 'monthly',
+                    'expires_at' => $expiresAt->toIso8601String(),
+                ],
+                'paid_at' => $now,
+            ],
+        );
+
+        $this->sendInvoiceEmail($transaction, $payer?->email);
+
+        return $transaction;
     }
 
     /**

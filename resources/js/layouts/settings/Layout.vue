@@ -29,6 +29,10 @@ const sidebarNavItems: NavItem[] = [
         href: '/settings/connected-accounts',
     },
     {
+        title: 'Billing & receipts',
+        href: '/settings/billing',
+    },
+    {
         title: 'Appearance',
         href: editAppearance(),
     },

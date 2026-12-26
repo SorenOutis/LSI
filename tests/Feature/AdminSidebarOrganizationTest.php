@@ -11,6 +11,7 @@ use App\Filament\Pages\GradingSheetWorkspace;
 use App\Filament\Pages\Leaderboards;
 use App\Filament\Pages\LoungeSettings;
 use App\Filament\Pages\MaintenanceSettings;
+use App\Filament\Pages\PaymentsSales;
 use App\Filament\Pages\PlatformGraph;
 use App\Filament\Pages\SeasonalThemeSettings;
 use App\Filament\Pages\StudentPageControls;
@@ -41,6 +42,7 @@ use App\Filament\Resources\Sections\SectionResource;
 use App\Filament\Resources\StudyDecks\StudyDeckResource;
 use App\Filament\Resources\SupportTickets\SupportTicketResource;
 use App\Filament\Resources\Users\UserResource;
+use App\Filament\Resources\Vouchers\VoucherResource;
 use App\Filament\Resources\Workspaces\WorkspaceResource;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -120,6 +122,10 @@ it('assigns non-colliding groups and sort positions across every admin sidebar i
             RewardResource::class => 4,
             MerchResource::class => 5,
             ProfileMusicTrackResource::class => 6,
+        ],
+        'Billing & Revenue' => [
+            PaymentsSales::class => 1,
+            VoucherResource::class => 2,
         ],
         'Administration' => [
             SectionResource::class => 1,

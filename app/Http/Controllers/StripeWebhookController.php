@@ -3,8 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\CourseCertificate;
+use App\Models\PaymentTransaction;
 use App\Models\User;
+use App\Models\Voucher;
+use App\Models\Workspace;
 use App\Services\StripeCourseCheckoutService;
+use App\Services\VoucherService;
+use App\Support\PaymentPricing;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Stripe\Exception\SignatureVerificationException;
@@ -13,10 +18,13 @@ use UnexpectedValueException;
 class StripeWebhookController extends Controller
 {
     /**
-     * Handle incoming Stripe webhook events and unlock course access idempotently.
+     * Handle incoming Stripe webhook events and unlock access idempotently.
      */
-    public function __invoke(Request $request, StripeCourseCheckoutService $stripe): JsonResponse
-    {
+    public function __invoke(
+        Request $request,
+        StripeCourseCheckoutService $stripe,
+        VoucherService $vouchers,
+    ): JsonResponse {
         $webhookSecret = (string) config('services.stripe.webhook_secret', '');
         $signature = (string) $request->header('Stripe-Signature', '');
 
@@ -40,8 +48,37 @@ class StripeWebhookController extends Controller
             if (($session->payment_status ?? null) === 'paid') {
                 $purpose = (string) ($session->metadata->purpose ?? 'course_access');
                 $reference = (string) (($session->payment_intent ?? null) ?: ($session->id ?? ''));
+                $amountCentavos = isset($session->amount_total) && is_numeric($session->amount_total)
+                    ? (int) $session->amount_total
+                    : null;
+                $voucherId = (int) ($session->metadata->voucher_id ?? 0);
+                $voucherCode = (string) ($session->metadata->voucher_code ?? '');
+                $provider = $voucherCode !== '' ? 'Stripe · '.$voucherCode : 'Stripe';
 
-                if ($purpose === 'certificate_release') {
+                if ($purpose === 'workspace_seats') {
+                    $workspaceId = (int) ($session->metadata->workspace_id ?? 0);
+                    $userId = (int) ($session->metadata->user_id ?? $session->client_reference_id ?? 0);
+                    $workspace = $workspaceId > 0 ? Workspace::query()->find($workspaceId) : null;
+                    $payer = $userId > 0 ? User::query()->find($userId) : null;
+
+                    if ($workspace !== null) {
+                        $seatCount = max(1, (int) ($session->metadata->seats ?? $workspace->users()->count()));
+                        $billingCycle = in_array((string) ($session->metadata->cycle ?? 'semester'), ['monthly', 'semester'], true)
+                            ? (string) $session->metadata->cycle
+                            : 'semester';
+                        $effectiveAmount = $amountCentavos ?? (PaymentPricing::workspaceSeatTotalPhp($seatCount, $billingCycle) * 100);
+
+                        $stripe->grantWorkspaceSeatPlan(
+                            $workspace,
+                            $payer,
+                            $reference,
+                            $seatCount,
+                            $billingCycle,
+                            $effectiveAmount,
+                            'Stripe',
+                        );
+                    }
+                } elseif ($purpose === 'certificate_release') {
                     $certificateUuid = (string) ($session->metadata->certificate_uuid ?? '');
                     $certificate = $certificateUuid !== ''
                         ? CourseCertificate::withoutGlobalScope('workspace')
@@ -51,17 +88,74 @@ class StripeWebhookController extends Controller
                         : null;
 
                     if ($certificate !== null) {
-                        $amountCentavos = isset($session->amount_total) && is_numeric($session->amount_total)
-                            ? (int) $session->amount_total
-                            : null;
-                        $stripe->grantCertificateRelease($certificate, $reference, $amountCentavos);
+                        $originalCentavos = isset($session->metadata->original_amount_centavos) && is_numeric($session->metadata->original_amount_centavos)
+                            ? (int) $session->metadata->original_amount_centavos
+                            : PaymentPricing::certificateReleaseAmountCentavos($certificate->course);
+                        $effectiveAmount = $amountCentavos ?? $originalCentavos;
+
+                        $stripe->grantCertificateRelease(
+                            $certificate,
+                            $reference,
+                            $effectiveAmount,
+                            $provider,
+                            $voucherId > 0 ? [
+                                'voucher_id' => $voucherId,
+                                'voucher_code' => $voucherCode,
+                                'original_amount_centavos' => $originalCentavos,
+                            ] : [],
+                        );
+
+                        if ($voucherId > 0 && $certificate->user !== null) {
+                            $voucher = Voucher::query()->find($voucherId);
+                            $transaction = PaymentTransaction::query()->where('reference', $reference)->first();
+                            if ($voucher !== null) {
+                                $vouchers->recordRedemption(
+                                    $voucher,
+                                    $certificate->user,
+                                    Voucher::APPLIES_CERTIFICATE_RELEASE,
+                                    $originalCentavos,
+                                    $effectiveAmount,
+                                    $transaction,
+                                );
+                            }
+                        }
                     }
                 } else {
                     $userId = (int) ($session->metadata->user_id ?? $session->client_reference_id ?? 0);
                     $user = $userId > 0 ? User::query()->find($userId) : null;
 
                     if ($user !== null) {
-                        $stripe->grantCourseAccess($user, $reference);
+                        $originalCentavos = isset($session->metadata->original_amount_centavos) && is_numeric($session->metadata->original_amount_centavos)
+                            ? (int) $session->metadata->original_amount_centavos
+                            : PaymentPricing::courseAccessAmountCentavos();
+                        $effectiveAmount = $amountCentavos ?? $originalCentavos;
+
+                        $stripe->grantCourseAccess(
+                            $user,
+                            $reference,
+                            $effectiveAmount,
+                            $provider,
+                            $voucherId > 0 ? [
+                                'voucher_id' => $voucherId,
+                                'voucher_code' => $voucherCode,
+                                'original_amount_centavos' => $originalCentavos,
+                            ] : [],
+                        );
+
+                        if ($voucherId > 0) {
+                            $voucher = Voucher::query()->find($voucherId);
+                            $transaction = PaymentTransaction::query()->where('reference', $reference)->first();
+                            if ($voucher !== null) {
+                                $vouchers->recordRedemption(
+                                    $voucher,
+                                    $user,
+                                    Voucher::APPLIES_COURSE_ACCESS,
+                                    $originalCentavos,
+                                    $effectiveAmount,
+                                    $transaction,
+                                );
+                            }
+                        }
                     }
                 }
             }

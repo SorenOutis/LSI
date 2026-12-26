@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\BillingController;
 use App\Http\Controllers\Settings\ConnectedAccountsController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\ProfileController;
@@ -21,6 +22,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('settings/password', [PasswordController::class, 'update'])
         ->middleware(['student.page:profile', 'throttle:6,1'])
         ->name('user-password.update');
+
+    Route::get('settings/billing', [BillingController::class, 'index'])
+        ->middleware('student.page:profile')
+        ->name('billing.index');
 
     Route::get('settings/connected-accounts', [ConnectedAccountsController::class, 'edit'])
         ->middleware('student.page:profile')

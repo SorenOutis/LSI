@@ -171,3 +171,47 @@ it('allows super admin to resend an invoice email from PaymentsSales', function 
         && $mail->transaction->id === $tx->id
         && str_starts_with($mail->invoiceNumber(), 'INV-'));
 });
+
+it('computes the 30-day revenue trend and exports transactions as CSV', function (): void {
+    $superAdmin = User::factory()->superAdmin()->create();
+    $student = User::factory()->create(['name' => 'Ana Santos', 'email' => 'ana@example.com']);
+
+    PaymentTransaction::query()->create([
+        'user_id' => $student->id,
+        'type' => PaymentTransaction::TYPE_COURSE_ACCESS,
+        'status' => 'paid',
+        'amount_centavos' => 49900,
+        'currency' => 'PHP',
+        'provider' => 'Stripe',
+        'reference' => 'pi_trend_csv_001',
+        'description' => 'LSI Pro · Lifetime Access',
+        'paid_at' => now(),
+    ]);
+
+    $this->actingAs($superAdmin);
+
+    $page = new PaymentsSales;
+    $trend = $page->getDailyRevenueTrend(30);
+
+    expect($trend['days'])->toHaveCount(30)
+        ->and($trend['periodTotalPhp'])->toBe(499)
+        ->and($trend['periodCount'])->toBe(1)
+        ->and($trend['maxDailyPhp'])->toBe(499);
+
+    Livewire::test(PaymentsSales::class)
+        ->assertOk()
+        ->assertSee('30-Day Revenue Trend')
+        ->assertSee('Export CSV');
+
+    $response = $page->exportCsv();
+    expect($response->headers->get('content-type'))->toContain('text/csv');
+
+    ob_start();
+    $response->sendContent();
+    $csv = (string) ob_get_clean();
+
+    expect($csv)->toContain('Invoice,"Date (PHT)",Type')
+        ->and($csv)->toContain('pi_trend_csv_001')
+        ->and($csv)->toContain('Ana Santos')
+        ->and($csv)->toContain('499.00');
+});
