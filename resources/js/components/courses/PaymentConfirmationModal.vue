@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { Check, ShieldCheck, Sparkles, X } from 'lucide-vue-next';
+import { usePage } from '@inertiajs/vue3';
+import {
+    Check,
+    Copy,
+    Download,
+    Loader2,
+    ShieldCheck,
+    Sparkles,
+    X,
+} from 'lucide-vue-next';
 import {
     computed,
     nextTick,
@@ -8,6 +17,7 @@ import {
     ref,
     watch,
 } from 'vue';
+import { downloadReceiptPdf } from '@/lib/receiptPdf';
 
 export interface PaymentConfirmationData {
     status: 'succeeded';
@@ -15,10 +25,12 @@ export interface PaymentConfirmationData {
     title?: string | null;
     planLabel?: string | null;
     accessLabel?: string | null;
+    invoiceNumber?: string | null;
     reference: string;
     amountLabel: string;
     paidAt: string;
     provider: string;
+    receiptEmail?: string | null;
     courseName?: string | null;
     message: string;
 }
@@ -33,7 +45,79 @@ const emit = defineEmits<{
     close: [];
 }>();
 
+const page = usePage();
 const dialogEl = ref<HTMLDialogElement | null>(null);
+const copiedReference = ref(false);
+const downloadingPdf = ref(false);
+let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+
+const resolvedReceiptEmail = computed(() => {
+    const email =
+        props.confirmation?.receiptEmail ||
+        (page?.props?.auth as { user?: { email?: string } } | undefined)?.user
+            ?.email ||
+        null;
+    return typeof email === 'string' && email.trim() !== ''
+        ? email.trim()
+        : null;
+});
+
+const downloadPdf = async (): Promise<void> => {
+    const c = props.confirmation;
+    if (!c || downloadingPdf.value) {
+        return;
+    }
+
+    downloadingPdf.value = true;
+
+    try {
+        const schoolName =
+            (page?.props?.schoolBranding as { name?: string } | undefined)
+                ?.name || 'LSI Engine';
+        const customerName =
+            (page?.props?.auth as { user?: { name?: string } } | undefined)
+                ?.user?.name || null;
+
+        await downloadReceiptPdf({
+            schoolName,
+            badgeLabel: c.badgeLabel || null,
+            planLabel: c.planLabel || 'LSI Pro · Lifetime',
+            accessLabel: c.accessLabel || 'All Modules & Certificates',
+            amountLabel: c.amountLabel,
+            provider: c.provider,
+            invoiceNumber: c.invoiceNumber || null,
+            reference: c.reference,
+            paidAtLabel: formattedDate.value,
+            customerName,
+            receiptEmail: resolvedReceiptEmail.value,
+            courseName: resolvedCourseName.value,
+        });
+    } catch (error) {
+        console.error('Receipt PDF generation failed:', error);
+    } finally {
+        downloadingPdf.value = false;
+    }
+};
+
+const copyReference = async (): Promise<void> => {
+    const reference = props.confirmation?.reference;
+    if (!reference) {
+        return;
+    }
+
+    try {
+        await navigator.clipboard.writeText(reference);
+        copiedReference.value = true;
+        if (copyResetTimer) {
+            clearTimeout(copyResetTimer);
+        }
+        copyResetTimer = setTimeout(() => {
+            copiedReference.value = false;
+        }, 2000);
+    } catch {
+        // Ignore clipboard errors in restricted contexts.
+    }
+};
 
 const resolvedCourseName = computed(
     () => props.courseName || props.confirmation?.courseName || null,
@@ -103,6 +187,9 @@ const handleBackdropClick = (event: MouseEvent): void => {
 };
 
 onBeforeUnmount(() => {
+    if (copyResetTimer) {
+        clearTimeout(copyResetTimer);
+    }
     const dialog = dialogEl.value;
     if (dialog?.open && typeof dialog.close === 'function') {
         dialog.close();
@@ -187,7 +274,7 @@ const close = (): void => {
                 <div class="flex items-center justify-between gap-4 px-4 py-3">
                     <dt class="text-muted-foreground">Plan</dt>
                     <dd class="font-semibold text-foreground">
-                        {{ confirmation.planLabel || 'LSI Pro · One-time' }}
+                        {{ confirmation.planLabel || 'LSI Pro · Lifetime' }}
                     </dd>
                 </div>
                 <div class="flex items-center justify-between gap-4 px-4 py-3">
@@ -222,13 +309,46 @@ const close = (): void => {
                         </span>
                     </dd>
                 </div>
+                <div
+                    v-if="confirmation.invoiceNumber"
+                    class="flex items-center justify-between gap-4 px-4 py-3"
+                >
+                    <dt class="text-muted-foreground">Invoice</dt>
+                    <dd
+                        class="font-mono text-[11px] font-medium text-foreground sm:text-xs"
+                    >
+                        {{ confirmation.invoiceNumber }}
+                    </dd>
+                </div>
                 <div class="flex items-center justify-between gap-4 px-4 py-3">
                     <dt class="text-muted-foreground">Reference</dt>
-                    <dd
-                        class="max-w-[13rem] truncate font-mono text-[11px] font-medium text-foreground sm:text-xs"
-                        :title="confirmation.reference"
-                    >
-                        {{ confirmation.reference }}
+                    <dd class="flex min-w-0 items-center gap-1.5">
+                        <span
+                            class="max-w-[11rem] truncate font-mono text-[11px] font-medium text-foreground sm:text-xs"
+                            :title="confirmation.reference"
+                        >
+                            {{ confirmation.reference }}
+                        </span>
+                        <button
+                            type="button"
+                            data-testid="payment-confirmation-copy-ref"
+                            class="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/70 bg-background px-2 text-[10px] font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                            :aria-label="
+                                copiedReference
+                                    ? 'Reference copied'
+                                    : 'Copy reference'
+                            "
+                            @click="copyReference"
+                        >
+                            <Check
+                                v-if="copiedReference"
+                                class="h-3 w-3 text-emerald-600 dark:text-emerald-400"
+                            />
+                            <Copy v-else class="h-3 w-3" />
+                            <span>{{
+                                copiedReference ? 'Copied' : 'Copy'
+                            }}</span>
+                        </button>
                     </dd>
                 </div>
                 <div
@@ -242,24 +362,53 @@ const close = (): void => {
                 </div>
             </dl>
 
-            <button
-                type="button"
-                data-testid="payment-confirmation-continue"
-                class="mt-6 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-92 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-                @click="close"
-            >
-                {{
-                    confirmation.badgeLabel
-                        ? 'View Certificate'
-                        : 'Start Learning'
-                }}
-            </button>
+            <div class="mt-6 flex flex-col gap-2.5">
+                <button
+                    type="button"
+                    data-testid="payment-confirmation-continue"
+                    class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-92 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                    @click="close"
+                >
+                    {{
+                        confirmation.badgeLabel
+                            ? 'View Certificate'
+                            : 'Start Learning'
+                    }}
+                </button>
+
+                <button
+                    type="button"
+                    data-testid="payment-confirmation-download-pdf"
+                    :disabled="downloadingPdf"
+                    class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-border/80 bg-muted/40 px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    @click="downloadPdf"
+                >
+                    <Loader2
+                        v-if="downloadingPdf"
+                        class="h-4 w-4 animate-spin"
+                    />
+                    <Download v-else class="h-4 w-4" />
+                    {{
+                        downloadingPdf
+                            ? 'Preparing PDF…'
+                            : 'Download Receipt (PDF)'
+                    }}
+                </button>
+            </div>
 
             <p
-                class="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground"
+                data-testid="payment-confirmation-email-footer"
+                class="mt-3 flex flex-wrap items-center justify-center gap-1.5 text-center text-[11px] text-muted-foreground"
             >
-                <ShieldCheck class="h-3.5 w-3.5 text-emerald-600" />
-                One-time payment &middot; No recurring charges
+                <ShieldCheck class="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <span>
+                    {{
+                        resolvedReceiptEmail
+                            ? `Receipt sent to ${resolvedReceiptEmail}`
+                            : 'Receipt sent to your email'
+                    }}
+                    &middot; One-time payment &middot; No recurring charges
+                </span>
             </p>
         </div>
     </dialog>

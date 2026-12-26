@@ -11,13 +11,25 @@ class PaymentPricing
 
     public const KEY_CERTIFICATE_RELEASE_PRICE_PHP = 'payment_certificate_release_price_php';
 
+    public const KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP = 'payment_workspace_seat_monthly_price_php';
+
+    public const KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP = 'payment_workspace_seat_semester_price_php';
+
     public const KEY_SECTION_CERTIFICATE_PAID = 'payment_section_certificate_paid';
 
     public const KEY_CERTIFICATE_WATERMARK_TEXT = 'payment_certificate_watermark_text';
 
+    public const DEFAULT_COURSE_ACCESS_PRICE_PHP = 499;
+
+    public const DEFAULT_CERTIFICATE_RELEASE_PRICE_PHP = 199;
+
+    public const DEFAULT_WORKSPACE_SEAT_MONTHLY_PRICE_PHP = 49;
+
+    public const DEFAULT_WORKSPACE_SEAT_SEMESTER_PRICE_PHP = 199;
+
     public static function courseAccessPricePhp(): int
     {
-        $fallback = max(1, (int) round(((int) config('services.stripe.course_access_amount', 49900)) / 100));
+        $fallback = max(1, (int) round(((int) config('services.stripe.course_access_amount', self::DEFAULT_COURSE_ACCESS_PRICE_PHP * 100)) / 100));
         $stored = Setting::getGlobal(self::KEY_COURSE_ACCESS_PRICE_PHP);
 
         if ($stored !== null && $stored !== '' && is_numeric($stored)) {
@@ -46,13 +58,13 @@ class PaymentPricing
             return max(0, (int) $override);
         }
 
-        $stored = Setting::getGlobal(self::KEY_CERTIFICATE_RELEASE_PRICE_PHP, 199);
+        $stored = Setting::getGlobal(self::KEY_CERTIFICATE_RELEASE_PRICE_PHP, self::DEFAULT_CERTIFICATE_RELEASE_PRICE_PHP);
 
         if ($stored !== null && $stored !== '' && is_numeric($stored)) {
             return max(0, (int) $stored);
         }
 
-        return 199;
+        return self::DEFAULT_CERTIFICATE_RELEASE_PRICE_PHP;
     }
 
     public static function certificateReleaseAmountCentavos(?Course $course = null): int
@@ -63,6 +75,68 @@ class PaymentPricing
     public static function certificateReleasePriceLabel(?Course $course = null): string
     {
         return '₱'.number_format(self::certificateReleasePricePhp($course));
+    }
+
+    public static function workspaceSeatMonthlyPricePhp(): int
+    {
+        $stored = Setting::getGlobal(self::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP, self::DEFAULT_WORKSPACE_SEAT_MONTHLY_PRICE_PHP);
+
+        if ($stored !== null && $stored !== '' && is_numeric($stored)) {
+            return max(1, (int) $stored);
+        }
+
+        return self::DEFAULT_WORKSPACE_SEAT_MONTHLY_PRICE_PHP;
+    }
+
+    public static function workspaceSeatMonthlyAmountCentavos(): int
+    {
+        return self::workspaceSeatMonthlyPricePhp() * 100;
+    }
+
+    public static function workspaceSeatMonthlyPriceLabel(): string
+    {
+        return '₱'.number_format(self::workspaceSeatMonthlyPricePhp());
+    }
+
+    public static function workspaceSeatSemesterPricePhp(): int
+    {
+        $stored = Setting::getGlobal(self::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP, self::DEFAULT_WORKSPACE_SEAT_SEMESTER_PRICE_PHP);
+
+        if ($stored !== null && $stored !== '' && is_numeric($stored)) {
+            return max(1, (int) $stored);
+        }
+
+        return self::DEFAULT_WORKSPACE_SEAT_SEMESTER_PRICE_PHP;
+    }
+
+    public static function workspaceSeatSemesterAmountCentavos(): int
+    {
+        return self::workspaceSeatSemesterPricePhp() * 100;
+    }
+
+    public static function workspaceSeatSemesterPriceLabel(): string
+    {
+        return '₱'.number_format(self::workspaceSeatSemesterPricePhp());
+    }
+
+    public static function workspaceSeatTotalPhp(int $seats, string $cycle = 'monthly'): int
+    {
+        $unitPrice = $cycle === 'semester'
+            ? self::workspaceSeatSemesterPricePhp()
+            : self::workspaceSeatMonthlyPricePhp();
+
+        return max(1, $seats) * $unitPrice;
+    }
+
+    public static function workspaceSeatSemesterSavingsPercent(): int
+    {
+        $fiveMonths = self::workspaceSeatMonthlyPricePhp() * 5;
+
+        if ($fiveMonths <= 0) {
+            return 0;
+        }
+
+        return max(0, (int) round((1 - (self::workspaceSeatSemesterPricePhp() / $fiveMonths)) * 100));
     }
 
     public static function sectionCertificatePaymentRequired(): bool

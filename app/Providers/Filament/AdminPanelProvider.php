@@ -16,6 +16,7 @@ use App\Filament\Widgets\SeasonProgressWidget;
 use App\Filament\Widgets\SectionComparisonWidget;
 use App\Filament\Widgets\StudentRiskWidget;
 use App\Filament\Widgets\TopStudentsWidget;
+use App\Filament\Widgets\WorkspacePricingWidget;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\FaviconUrl;
 use Croustibat\FilamentJobsMonitor\FilamentJobsMonitorPlugin;
@@ -84,9 +85,10 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('AI Studio'),
                 NavigationGroup::make('Community'),
                 NavigationGroup::make('Gamification & Shop'),
-                NavigationGroup::make('Games')->collapsed(),
+                NavigationGroup::make('Billing & Revenue'),
                 NavigationGroup::make('Administration'),
                 NavigationGroup::make('System')->collapsed(),
+                NavigationGroup::make('Games')->collapsed(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
@@ -101,6 +103,7 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
                 AdminCommandCenterWidget::class,
+                WorkspacePricingWidget::class,
                 AdminAnalyticsOverview::class,
                 NeuronUsageWidget::class,
                 SeasonProgressWidget::class,

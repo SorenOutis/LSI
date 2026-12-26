@@ -62,9 +62,11 @@ class ShsCourseOptInController extends Controller
 
         $user->courses()->syncWithoutDetaching($validCourseIds);
 
-        $tours = $user->onboardingTours();
-        $tours[self::TOUR_ID] = 'done';
-        $user->forceFill(['onboarding_tours' => $tours])->save();
+        if ($user->isSeniorHighStudent()) {
+            $tours = $user->onboardingTours();
+            $tours[self::TOUR_ID] = 'done';
+            $user->forceFill(['onboarding_tours' => $tours])->save();
+        }
 
         return back()->with('status', 'Courses added to your dashboard!');
     }

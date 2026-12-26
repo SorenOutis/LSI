@@ -22,6 +22,8 @@ import type {
 } from '@/components/dashboard/CoursesShelfCard.vue';
 import DailyGoalCard from '@/components/dashboard/DailyGoalCard.vue';
 import type { DailyGoalData } from '@/components/dashboard/DailyGoalCard.vue';
+import DashboardPricingCard from '@/components/dashboard/DashboardPricingCard.vue';
+import type { DashboardPricingData } from '@/components/dashboard/DashboardPricingCard.vue';
 import LevelProgressCard from '@/components/dashboard/LevelProgressCard.vue';
 import ResumeLearningCard from '@/components/dashboard/ResumeLearningCard.vue';
 import StreakCard from '@/components/dashboard/StreakCard.vue';
@@ -127,6 +129,7 @@ const props = withDefaults(
         dailyGoal?: DailyGoalData | null;
         courseCatalog?: DashboardCourseItem[];
         certificateSummary?: CertificateSummaryData | null;
+        pricing?: DashboardPricingData | null;
         canAddShsCourses?: boolean;
         resumeLearning?: {
             course: { id: number; name: string };
@@ -180,6 +183,7 @@ const props = withDefaults(
         dailyGoal: null,
         courseCatalog: () => [],
         certificateSummary: null,
+        pricing: null,
         canAddShsCourses: false,
         resumeLearning: undefined,
         statsBreakdown: undefined,
@@ -203,6 +207,8 @@ const emit = defineEmits<{
     'update:leaderboardSectionId': [id: number];
     'open-community': [];
     'open-shs-optin': [];
+    'open-paywall': [];
+    'view-receipt': [];
 }>();
 
 const page = usePage();
@@ -542,6 +548,14 @@ const seasonDateLabel = computed(() => {
             @add-courses="emit('open-shs-optin')"
         />
 
+        <DashboardPricingCard
+            v-if="props.pricing"
+            :pricing="props.pricing"
+            compact
+            @open-paywall="emit('open-paywall')"
+            @view-receipt="emit('view-receipt')"
+        />
+
         <section
             v-if="canAddShsCourses && (courseCatalog?.length ?? 0) === 0"
             class="surface-card relative flex flex-col gap-3 overflow-hidden border border-border/80 bg-card p-4 shadow-sm dark:border-white/[0.11] dark:bg-[#111111]"
@@ -555,16 +569,27 @@ const seasonDateLabel = computed(() => {
                     class="inline-flex items-center gap-1.5 rounded-full bg-brand/12 px-2.5 py-0.5 text-[10.5px] font-semibold tracking-[0.06em] text-brand uppercase"
                 >
                     <Sparkles class="h-3 w-3" />
-                    IT &amp; tech courses
+                    {{
+                        props.pricing?.hasPaidCourseAccess
+                            ? 'LSI Pro catalog'
+                            : 'IT & tech courses'
+                    }}
                 </span>
                 <p class="mt-2 text-[15px] font-semibold text-foreground">
-                    Explore IT &amp; tech courses
+                    {{
+                        props.pricing?.hasPaidCourseAccess
+                            ? 'Explore courses'
+                            : 'Explore IT & tech courses'
+                    }}
                 </p>
                 <p
                     class="mt-0.5 text-[12.5px] leading-snug text-muted-foreground"
                 >
-                    Want to learn real-world IT skills alongside your Senior
-                    High classes?
+                    {{
+                        props.pricing?.hasPaidCourseAccess
+                            ? 'Pick courses to add to your dashboard and earn verified certificates.'
+                            : 'Want to learn real-world IT skills alongside your Senior High classes?'
+                    }}
                 </p>
             </div>
             <button

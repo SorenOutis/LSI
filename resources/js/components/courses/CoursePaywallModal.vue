@@ -24,10 +24,13 @@ export interface CoursePaywallState {
     freeModulesCount: number;
     lockedModulesCount: number;
     priceLabel: string;
+    certificateReleasePriceLabel?: string;
+    sectionCertificatePaymentRequired?: boolean;
     checkoutUrl: string;
     joinSectionUrl: string;
     stripeEnabled?: boolean;
     courseUuid?: string;
+    returnTo?: 'dashboard' | 'study';
 }
 
 export interface PaymentNoticeData {
@@ -149,6 +152,7 @@ const submitCheckout = (): void => {
             props.paywall.checkoutUrl,
             {
                 course_uuid: props.paywall.courseUuid ?? null,
+                return_to: props.paywall.returnTo ?? null,
             },
             {
                 preserveScroll: true,
@@ -266,18 +270,30 @@ const submitJoinSection = async (): Promise<void> => {
                         <p
                             class="mt-1 text-xs leading-relaxed text-muted-foreground"
                         >
-                            You have free access to Module 1 of
-                            <span class="font-medium text-foreground">{{
-                                courseName
-                            }}</span
-                            >. Upgrade or join a class section to unlock all
-                            {{ paywall.lockedModulesCount }} remaining
-                            {{
-                                paywall.lockedModulesCount === 1
-                                    ? 'module'
-                                    : 'modules'
-                            }}
-                            and your verified certificate.
+                            <template v-if="paywall.lockedModulesCount > 0">
+                                You have free access to Module 1 of
+                                <span class="font-medium text-foreground">{{
+                                    courseName
+                                }}</span
+                                >. Upgrade to LSI Pro to unlock all
+                                {{ paywall.lockedModulesCount }} remaining
+                                {{
+                                    paywall.lockedModulesCount === 1
+                                        ? 'module'
+                                        : 'modules'
+                                }}
+                                and verified certificates — or join a class
+                                section to unlock course modules for free.
+                            </template>
+                            <template v-else>
+                                You have free access to Module 1 across
+                                <span class="font-medium text-foreground">{{
+                                    courseName
+                                }}</span
+                                >. Upgrade to LSI Pro to unlock every module and
+                                verified certificates — or join a class section
+                                to unlock course modules for free.
+                            </template>
                         </p>
                     </div>
                 </div>
@@ -522,8 +538,24 @@ const submitJoinSection = async (): Promise<void> => {
                 @submit.prevent="submitJoinSection"
             >
                 <p class="text-xs leading-relaxed text-muted-foreground">
-                    Enrolled in a class? Enter the join code from your
-                    instructor to unlock every module and certificate for free.
+                    <template
+                        v-if="
+                            paywall.sectionCertificatePaymentRequired !== false
+                        "
+                    >
+                        Enrolled in a class? Enter your instructor’s join code
+                        to unlock all course modules for free. Verified
+                        certificate release is
+                        <span class="font-medium text-foreground">{{
+                            paywall.certificateReleasePriceLabel ?? '₱199'
+                        }}</span>
+                        per certificate (or included free with LSI Pro).
+                    </template>
+                    <template v-else>
+                        Enrolled in a class? Enter your instructor’s join code
+                        to unlock every module and verified certificate for
+                        free.
+                    </template>
                 </p>
                 <div>
                     <label
@@ -557,7 +589,11 @@ const submitJoinSection = async (): Promise<void> => {
                     class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-foreground px-4 text-sm font-semibold text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     <Loader2 v-if="joinLoading" class="h-4 w-4 animate-spin" />
-                    <span v-else>Join section &amp; unlock free</span>
+                    <span v-else>{{
+                        paywall.sectionCertificatePaymentRequired !== false
+                            ? 'Join section & unlock modules'
+                            : 'Join section & unlock free'
+                    }}</span>
                 </button>
             </form>
         </div>

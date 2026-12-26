@@ -2,15 +2,24 @@
 
 namespace App\Services;
 
+use App\Mail\PaymentInvoiceMail;
+use App\Models\Course;
 use App\Models\CourseCertificate;
+use App\Models\PaymentTransaction;
+use App\Models\StudyDeck;
 use App\Models\User;
 use App\Notifications\StudentActivityNotification;
 use App\Support\PaymentPricing;
+use App\Support\StudyPreferences;
+use App\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Stripe\Event;
 use Stripe\StripeClient;
 use Stripe\Webhook;
+use Throwable;
 
 class StripeCourseCheckoutService
 {
@@ -56,6 +65,7 @@ class StripeCourseCheckoutService
         $session = $client->checkout->sessions->create([
             'mode' => 'payment',
             'line_items' => $lineItems,
+            'invoice_creation' => ['enabled' => true],
             'client_reference_id' => (string) $user->id,
             'customer_email' => $user->email,
             'metadata' => [
@@ -100,6 +110,7 @@ class StripeCourseCheckoutService
                 ],
                 'quantity' => 1,
             ]],
+            'invoice_creation' => ['enabled' => true],
             'client_reference_id' => (string) $user->id,
             'customer_email' => $user->email,
             'metadata' => [
@@ -139,19 +150,45 @@ class StripeCourseCheckoutService
     /**
      * Idempotently unlock full course access for the given learner.
      */
-    public function grantCourseAccess(User $user, string $reference): bool
-    {
+    public function grantCourseAccess(
+        User $user,
+        string $reference,
+        ?int $amountCentavos = null,
+        ?string $provider = null,
+    ): bool {
         if ($user->has_paid_course_access) {
             return false;
         }
 
         $savedReference = Str::limit($reference, 100, '');
+        $paidAt = CarbonImmutable::now();
+        $effectiveAmount = $amountCentavos ?? PaymentPricing::courseAccessAmountCentavos();
+        $effectiveProvider = $provider ?? ((str_starts_with($savedReference, 'pi_') || str_starts_with($savedReference, 'cs_')) ? 'Stripe' : 'Demo Checkout');
 
         $user->forceFill([
             'has_paid_course_access' => true,
-            'course_access_paid_at' => CarbonImmutable::now(),
+            'course_access_paid_at' => $paidAt,
             'course_access_payment_reference' => $savedReference,
         ])->save();
+
+        $transaction = PaymentTransaction::query()->firstOrCreate(
+            ['reference' => $savedReference],
+            [
+                'user_id' => $user->id,
+                'workspace_id' => $user->current_workspace_id,
+                'type' => PaymentTransaction::TYPE_COURSE_ACCESS,
+                'status' => 'paid',
+                'amount_centavos' => max(0, $effectiveAmount),
+                'currency' => 'PHP',
+                'provider' => $effectiveProvider,
+                'description' => 'LSI Pro · Lifetime Access',
+                'paid_at' => $paidAt,
+            ],
+        );
+
+        $this->sendInvoiceEmail($transaction, $user->email);
+
+        $this->attachOnboardingSubjectCourses($user);
 
         $user->notify(new StudentActivityNotification([
             'type' => 'course_access_unlocked',
@@ -172,22 +209,44 @@ class StripeCourseCheckoutService
         CourseCertificate $certificate,
         string $reference,
         ?int $amountCentavos = null,
+        ?string $provider = null,
     ): bool {
         if ($certificate->paid_at !== null) {
             return false;
         }
 
         $savedReference = Str::limit($reference, 100, '');
+        $paidAt = CarbonImmutable::now();
         $effectiveAmount = $amountCentavos ?? PaymentPricing::certificateReleaseAmountCentavos($certificate->course);
+        $effectiveProvider = $provider ?? ((str_starts_with($savedReference, 'pi_') || str_starts_with($savedReference, 'cs_')) ? 'Stripe' : 'Demo Checkout');
 
         $certificate->forceFill([
-            'paid_at' => CarbonImmutable::now(),
+            'paid_at' => $paidAt,
             'payment_reference' => $savedReference,
             'payment_amount_centavos' => $effectiveAmount,
         ])->save();
 
         $certificate->loadMissing(['user', 'course']);
         $courseName = (string) ($certificate->course?->name ?? ($certificate->meta['course_name'] ?? 'your course'));
+
+        $transaction = PaymentTransaction::query()->firstOrCreate(
+            ['reference' => $savedReference],
+            [
+                'user_id' => $certificate->user_id,
+                'workspace_id' => $certificate->workspace_id,
+                'course_id' => $certificate->course_id,
+                'course_certificate_id' => $certificate->id,
+                'type' => PaymentTransaction::TYPE_CERTIFICATE_RELEASE,
+                'status' => 'paid',
+                'amount_centavos' => max(0, $effectiveAmount),
+                'currency' => 'PHP',
+                'provider' => $effectiveProvider,
+                'description' => 'Verified Certificate — '.$courseName,
+                'paid_at' => $paidAt,
+            ],
+        );
+
+        $this->sendInvoiceEmail($transaction, $certificate->user?->email);
 
         $certificate->user?->notify(new StudentActivityNotification([
             'type' => 'certificate_released',
@@ -199,5 +258,74 @@ class StripeCourseCheckoutService
         ]));
 
         return true;
+    }
+
+    /**
+     * Ensure any published course matching the student's onboarding subject
+     * picks is permanently attached to their enrollments after unlocking Pro.
+     */
+    private function attachOnboardingSubjectCourses(User $user): void
+    {
+        $subjects = StudyPreferences::for($user)->subjects();
+
+        if ($subjects === []) {
+            return;
+        }
+
+        $workspaceIds = $user->workspaces()
+            ->pluck('workspaces.id')
+            ->merge($user->sections()->pluck('sections.workspace_id'))
+            ->when($user->current_workspace_id !== null, fn (Collection $ids) => $ids->push($user->current_workspace_id))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($workspaceIds === []) {
+            return;
+        }
+
+        $matchingCourseIds = Course::withoutGlobalScope('workspace')
+            ->whereIn('workspace_id', $workspaceIds)
+            ->where('is_published', true)
+            ->whereHas('modules.lessons', function ($lessonQuery) use ($subjects, $workspaceIds): void {
+                $lessonQuery->whereIn('id', StudyDeck::query()
+                    ->whereIn('workspace_id', $workspaceIds)
+                    ->published()
+                    ->whereIn('subject', $subjects)
+                    ->whereNotNull('source_lesson_id')
+                    ->select('source_lesson_id'));
+            })
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        if ($matchingCourseIds !== []) {
+            $user->courses()->syncWithoutDetaching($matchingCourseIds);
+        }
+    }
+
+    /**
+     * Queue the receipt email without ever letting mail transport errors break
+     * checkout or sync-queue events clear the caller's WorkspaceContext.
+     */
+    private function sendInvoiceEmail(PaymentTransaction $transaction, ?string $email): void
+    {
+        if (! filled($email)) {
+            return;
+        }
+
+        $context = app(WorkspaceContext::class);
+        $previousWorkspaceId = $context->id();
+
+        try {
+            Mail::to($email)->queue(new PaymentInvoiceMail($transaction));
+        } catch (Throwable) {
+            // Never interrupt a confirmed payment flow if mail fails to queue.
+        } finally {
+            if ($previousWorkspaceId !== null && $context->id() !== $previousWorkspaceId) {
+                $context->set($previousWorkspaceId);
+            }
+        }
     }
 }

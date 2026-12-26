@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Course;
+use App\Models\PaymentTransaction;
 use App\Services\StripeCourseCheckoutService;
 use App\Support\PaymentPricing;
 use Carbon\CarbonImmutable;
@@ -27,10 +28,15 @@ class CourseAccessCheckoutController extends Controller
         if ($stripe->isConfigured()) {
             $validated = $request->validate([
                 'course_uuid' => ['nullable', 'string', 'max:64'],
+                'return_to' => ['nullable', 'string', 'in:dashboard,study'],
             ]);
 
             $courseUuid = $validated['course_uuid'] ?? null;
-            $routeParams = array_filter(['course' => $courseUuid], fn ($value): bool => filled($value));
+            $returnTo = $validated['return_to'] ?? null;
+            $routeParams = array_filter([
+                'course' => $courseUuid,
+                'return_to' => $courseUuid ? null : $returnTo,
+            ], fn ($value): bool => filled($value));
             $baseSuccessUrl = route('courses.access.checkout.success', $routeParams);
             $successUrl = $baseSuccessUrl.(str_contains($baseSuccessUrl, '?') ? '&' : '?').'session_id={CHECKOUT_SESSION_ID}';
             $cancelUrl = route('courses.access.checkout.cancel', $routeParams);
@@ -63,12 +69,16 @@ class CourseAccessCheckoutController extends Controller
         $user->refresh();
 
         $message = 'Full course access unlocked! All modules and certificates are now available.';
+        $savedReference = (string) ($user->course_access_payment_reference ?: $reference);
+        $invoiceNumber = PaymentTransaction::query()->where('reference', $savedReference)->first()?->invoiceNumber();
         $confirmation = [
             'status' => 'succeeded',
-            'reference' => (string) ($user->course_access_payment_reference ?: $reference),
+            'invoiceNumber' => $invoiceNumber,
+            'reference' => $savedReference,
             'amountLabel' => PaymentPricing::courseAccessPriceLabel(),
             'paidAt' => $user->course_access_paid_at?->toIso8601String() ?? $now->toIso8601String(),
             'provider' => 'Demo Checkout',
+            'receiptEmail' => $user->email,
             'courseName' => null,
             'message' => $message,
         ];
@@ -94,7 +104,11 @@ class CourseAccessCheckoutController extends Controller
     {
         $sessionId = (string) $request->query('session_id', '');
         $course = $this->resolveCourse($request->query('course'));
-        $target = $course !== null ? route('courses.show', $course) : route('study.index');
+        $target = match (true) {
+            $course !== null => route('courses.show', $course),
+            $request->query('return_to') === 'dashboard' => route('dashboard'),
+            default => route('study.index'),
+        };
 
         $unverifiedNotice = [
             'tone' => 'warning',
@@ -132,15 +146,19 @@ class CourseAccessCheckoutController extends Controller
         $user->refresh();
 
         $message = 'Full course access unlocked! All modules and certificates are now available.';
+        $savedReference = (string) ($user->course_access_payment_reference ?: $reference);
+        $invoiceNumber = PaymentTransaction::query()->where('reference', $savedReference)->first()?->invoiceNumber();
 
         return redirect($target)
             ->with('success', $message)
             ->with('paymentConfirmation', [
                 'status' => 'succeeded',
-                'reference' => (string) ($user->course_access_payment_reference ?: $reference),
+                'invoiceNumber' => $invoiceNumber,
+                'reference' => $savedReference,
                 'amountLabel' => PaymentPricing::courseAccessPriceLabel(),
                 'paidAt' => $user->course_access_paid_at?->toIso8601String() ?? CarbonImmutable::now()->toIso8601String(),
                 'provider' => 'Stripe',
+                'receiptEmail' => $user->email,
                 'courseName' => $course?->name,
                 'message' => $message,
             ]);

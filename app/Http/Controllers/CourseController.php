@@ -979,7 +979,7 @@ class CourseController extends Controller
     /**
      * Shared paywall state for guest learners on course pages.
      *
-     * @return array{locked: bool, isGuest: bool, hasPaidAccess: bool, freeModulesCount: int, lockedModulesCount: int, priceLabel: string, checkoutUrl: string, joinSectionUrl: string, stripeEnabled: bool, courseUuid: string}
+     * @return array{locked: bool, isGuest: bool, hasPaidAccess: bool, freeModulesCount: int, lockedModulesCount: int, priceLabel: string, certificateReleasePriceLabel: string, sectionCertificatePaymentRequired: bool, checkoutUrl: string, joinSectionUrl: string, stripeEnabled: bool, courseUuid: string}
      */
     private function paywallPayload(Course $course, $user): array
     {
@@ -992,6 +992,8 @@ class CourseController extends Controller
             'freeModulesCount' => 1,
             'lockedModulesCount' => max(0, $totalModules - 1),
             'priceLabel' => PaymentPricing::courseAccessPriceLabel(),
+            'certificateReleasePriceLabel' => PaymentPricing::certificateReleasePriceLabel($course),
+            'sectionCertificatePaymentRequired' => PaymentPricing::sectionCertificatePaymentRequired(),
             'checkoutUrl' => route('courses.access.checkout'),
             'joinSectionUrl' => route('sections.join-by-code'),
             'stripeEnabled' => filled(config('services.stripe.secret')),

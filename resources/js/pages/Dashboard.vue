@@ -16,6 +16,10 @@ import {
     watch,
 } from 'vue';
 
+import CoursePaywallModal from '@/components/courses/CoursePaywallModal.vue';
+import type { CoursePaywallState } from '@/components/courses/CoursePaywallModal.vue';
+import PaymentConfirmationModal from '@/components/courses/PaymentConfirmationModal.vue';
+import type { PaymentConfirmationData } from '@/components/courses/PaymentConfirmationModal.vue';
 import CommandBar from '@/components/dashboard/CommandBar.vue';
 import CoursesShelfCard from '@/components/dashboard/CoursesShelfCard.vue';
 import type {
@@ -24,6 +28,8 @@ import type {
 } from '@/components/dashboard/CoursesShelfCard.vue';
 import DailyGoalCard from '@/components/dashboard/DailyGoalCard.vue';
 import type { DailyGoalData } from '@/components/dashboard/DailyGoalCard.vue';
+import DashboardPricingCard from '@/components/dashboard/DashboardPricingCard.vue';
+import type { DashboardPricingData } from '@/components/dashboard/DashboardPricingCard.vue';
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue';
 import MobileDashboard from '@/components/dashboard/MobileDashboard.vue';
 import ProgressCard from '@/components/dashboard/ProgressCard.vue';
@@ -496,6 +502,7 @@ const props = defineProps<{
     dailyGoal?: DailyGoalData | null;
     courseCatalog?: DashboardCourseItem[];
     certificateSummary?: CertificateSummaryData | null;
+    pricing?: DashboardPricingData | null;
     shsCourseOptIn?: {
         needed: boolean;
         canOptIn?: boolean;
@@ -616,6 +623,66 @@ const showStudySetupModal = ref(false);
 const showCreatorWelcomeChat = ref(false);
 const creatorChatStartAtTour = ref(false);
 const unlockedSectionName = ref<string | null>(null);
+const showPaywallModal = ref(false);
+const activePaymentConfirmation = ref<PaymentConfirmationData | null>(null);
+const showPaymentConfirmation = ref(false);
+
+const dashboardPaywallState = computed<CoursePaywallState>(() => ({
+    locked: !(props.pricing?.hasPaidCourseAccess ?? false),
+    isGuest: !(props.pricing?.isSectionStudent ?? false),
+    hasPaidAccess: props.pricing?.hasPaidCourseAccess ?? false,
+    freeModulesCount: 1,
+    lockedModulesCount: 0,
+    priceLabel: props.pricing?.courseAccessPriceLabel ?? '₱499',
+    certificateReleasePriceLabel:
+        props.pricing?.certificateReleasePriceLabel ?? '₱199',
+    sectionCertificatePaymentRequired:
+        props.pricing?.sectionCertificatePaymentRequired ?? true,
+    checkoutUrl: props.pricing?.checkoutUrl ?? '/courses/access/checkout',
+    joinSectionUrl: props.pricing?.joinSectionUrl ?? '/sections/join-by-code',
+    stripeEnabled: props.pricing?.stripeEnabled ?? false,
+    returnTo: 'dashboard',
+}));
+
+const openDashboardPaywall = (): void => {
+    showPaywallModal.value = true;
+};
+
+const openLatestReceipt = (): void => {
+    const receipt = props.pricing?.latestReceipt;
+    if (!receipt) {
+        return;
+    }
+    activePaymentConfirmation.value = receipt;
+    showPaymentConfirmation.value = true;
+};
+
+const closePaymentConfirmation = (): void => {
+    showPaymentConfirmation.value = false;
+    activePaymentConfirmation.value = null;
+    router.reload({
+        only: ['auth', 'pricing', 'certificateSummary'],
+    });
+};
+
+const handlePaywallUnlocked = (): void => {
+    router.reload({
+        only: ['auth', 'pricing', 'certificateSummary'],
+    });
+};
+
+watch(
+    () =>
+        (page.props as { paymentConfirmation?: PaymentConfirmationData | null })
+            .paymentConfirmation ?? null,
+    (confirmation) => {
+        if (confirmation) {
+            activePaymentConfirmation.value = confirmation;
+            showPaymentConfirmation.value = true;
+        }
+    },
+    { immediate: true },
+);
 const studySetupFinishedInSession = ref(false);
 const creatorChatFinishedInSession = ref(false);
 const creatorChatDailyMinutes = ref<number>(
@@ -1587,9 +1654,12 @@ const handleLogout = () => {
                 :daily-goal="props.dailyGoal ?? null"
                 :course-catalog="props.courseCatalog ?? []"
                 :certificate-summary="props.certificateSummary ?? null"
+                :pricing="props.pricing ?? null"
                 :can-add-shs-courses="Boolean(props.shsCourseOptIn?.canOptIn)"
                 :resume-learning="props.resumeLearning ?? undefined"
                 @open-shs-optin="openShsCoursePicker"
+                @open-paywall="openDashboardPaywall"
+                @view-receipt="openLatestReceipt"
                 :claim-xp="claimXpForPrompt"
                 :bonus-xp="props.bonusXp"
                 :stats-breakdown="props.statsBreakdown"
@@ -1723,7 +1793,9 @@ const handleLogout = () => {
                                 >
                                     {{
                                         props.shsCourseOptIn?.canOptIn
-                                            ? 'Explore IT & tech courses'
+                                            ? props.pricing?.hasPaidCourseAccess
+                                                ? 'Explore courses'
+                                                : 'Explore IT & tech courses'
                                             : 'Ready for your next session'
                                     }}
                                 </h2>
@@ -1732,7 +1804,9 @@ const handleLogout = () => {
                                 >
                                     {{
                                         props.shsCourseOptIn?.canOptIn
-                                            ? 'Want to learn real-world IT skills alongside your Senior High classes? Pick courses anytime and earn verified certificates.'
+                                            ? props.pricing?.hasPaidCourseAccess
+                                                ? 'Pick courses to add to your dashboard and earn verified certificates.'
+                                                : 'Want to learn real-world IT skills alongside your Senior High classes? Pick courses anytime and earn verified certificates.'
                                             : 'Explore guided courses, daily flashcard recall, and earn verified certificates as you finish each track.'
                                     }}
                                 </p>
@@ -1748,7 +1822,11 @@ const handleLogout = () => {
                                     @click="openShsCoursePicker"
                                 >
                                     <Sparkles class="h-4 w-4" />
-                                    Explore IT courses
+                                    {{
+                                        props.pricing?.hasPaidCourseAccess
+                                            ? 'Add courses'
+                                            : 'Explore IT courses'
+                                    }}
                                     <ArrowRight class="h-4 w-4" />
                                 </button>
                                 <Link
@@ -1858,6 +1936,13 @@ const handleLogout = () => {
                     </div>
 
                     <div class="flex min-w-0 flex-col gap-3 sm:gap-4">
+                        <DashboardPricingCard
+                            v-if="props.pricing"
+                            :pricing="props.pricing"
+                            @open-paywall="openDashboardPaywall"
+                            @view-receipt="openLatestReceipt"
+                        />
+
                         <ProgressCard
                             ref="progressCardRef"
                             class="dashboard-progress"
@@ -2044,6 +2129,23 @@ const handleLogout = () => {
             @step="onDashboardTourStep"
             @finish="onTourResolved"
             @skip="onTourResolved"
+        />
+
+        <!-- LSI Pro Lifetime Checkout Modal -->
+        <CoursePaywallModal
+            v-if="props.pricing"
+            :open="showPaywallModal"
+            :paywall="dashboardPaywallState"
+            course-name="all LSI courses"
+            @close="showPaywallModal = false"
+            @unlocked="handlePaywallUnlocked"
+        />
+
+        <!-- Apple HIG Payment Confirmation Sheet -->
+        <PaymentConfirmationModal
+            :open="showPaymentConfirmation"
+            :confirmation="activePaymentConfirmation"
+            @close="closePaymentConfirmation"
         />
 
         <div

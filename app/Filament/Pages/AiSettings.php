@@ -165,6 +165,8 @@ class AiSettings extends Page implements HasSchemas
             PaymentPricing::KEY_COURSE_ACCESS_PRICE_PHP => PaymentPricing::courseAccessPricePhp(),
             PaymentPricing::KEY_SECTION_CERTIFICATE_PAID => PaymentPricing::sectionCertificatePaymentRequired(),
             PaymentPricing::KEY_CERTIFICATE_RELEASE_PRICE_PHP => PaymentPricing::certificateReleasePricePhp(),
+            PaymentPricing::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP => PaymentPricing::workspaceSeatMonthlyPricePhp(),
+            PaymentPricing::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP => PaymentPricing::workspaceSeatSemesterPricePhp(),
             PaymentPricing::KEY_CERTIFICATE_WATERMARK_TEXT => PaymentPricing::watermarkText(),
         ], collect($this->defaultableProviders())
             ->keys()
@@ -465,7 +467,8 @@ class AiSettings extends Page implements HasSchemas
                     ]),
 
                 Section::make('Payments & Pricing')
-                    ->description('Configure guest full-course access pricing, section certificate release fees, and unpaid preview watermarks. Prices apply platform-wide immediately.')
+                    ->description('Configure Student Lifetime Pro access pricing, section certificate release fees, workspace per-seat monthly and semester rates, and unpaid preview watermarks. Changes apply dynamically across student and workspace dashboards.')
+                    ->visible(fn (): bool => (bool) auth()->user()?->isSuperAdmin())
                     ->schema([
                         Toggle::make(PaymentPricing::KEY_SECTION_CERTIFICATE_PAID)
                             ->label('Require payment to release section student certificates')
@@ -500,6 +503,29 @@ class AiSettings extends Page implements HasSchemas
                                     ->required()
                                     ->placeholder('KOAMISHIN')
                                     ->helperText('Tiled diagonally across unpaid certificate previews.'),
+                            ]),
+
+                        Grid::make(2)
+                            ->schema([
+                                TextInput::make(PaymentPricing::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP)
+                                    ->label('Workspace Seat — Monthly (PHP)')
+                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(1)
+                                    ->maxValue(99999)
+                                    ->prefix('₱')
+                                    ->required()
+                                    ->helperText('Monthly rate per seat shown dynamically on non-super-admin workspace dashboards.'),
+
+                                TextInput::make(PaymentPricing::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP)
+                                    ->label('Workspace Seat — Semester (PHP)')
+                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(1)
+                                    ->maxValue(99999)
+                                    ->prefix('₱')
+                                    ->required()
+                                    ->helperText('Semester rate per seat shown dynamically on non-super-admin workspace dashboards.'),
                             ]),
                     ]),
 
@@ -1349,23 +1375,33 @@ class AiSettings extends Page implements HasSchemas
             Setting::setGlobal('echo_ai_max_exam_duration', (string) min(2880, max(30, (int) ($data['echo_ai_max_exam_duration'] ?? 1440))));
             Setting::setGlobal('echo_ai_require_double_confirmation_for_deletions', ($data['echo_ai_require_double_confirmation_for_deletions'] ?? true) ? '1' : '0');
 
-            Setting::setGlobal(
-                PaymentPricing::KEY_COURSE_ACCESS_PRICE_PHP,
-                (string) max(1, (int) ($data[PaymentPricing::KEY_COURSE_ACCESS_PRICE_PHP] ?? 499)),
-            );
-            Setting::setGlobal(
-                PaymentPricing::KEY_SECTION_CERTIFICATE_PAID,
-                ($data[PaymentPricing::KEY_SECTION_CERTIFICATE_PAID] ?? true) ? '1' : '0',
-            );
-            Setting::setGlobal(
-                PaymentPricing::KEY_CERTIFICATE_RELEASE_PRICE_PHP,
-                (string) max(0, (int) ($data[PaymentPricing::KEY_CERTIFICATE_RELEASE_PRICE_PHP] ?? 199)),
-            );
-            $watermarkText = trim((string) ($data[PaymentPricing::KEY_CERTIFICATE_WATERMARK_TEXT] ?? 'KOAMISHIN'));
-            Setting::setGlobal(
-                PaymentPricing::KEY_CERTIFICATE_WATERMARK_TEXT,
-                $watermarkText !== '' ? mb_substr($watermarkText, 0, 40) : 'KOAMISHIN',
-            );
+            if (auth()->user()?->isSuperAdmin()) {
+                Setting::setGlobal(
+                    PaymentPricing::KEY_COURSE_ACCESS_PRICE_PHP,
+                    (string) max(1, (int) ($data[PaymentPricing::KEY_COURSE_ACCESS_PRICE_PHP] ?? PaymentPricing::DEFAULT_COURSE_ACCESS_PRICE_PHP)),
+                );
+                Setting::setGlobal(
+                    PaymentPricing::KEY_SECTION_CERTIFICATE_PAID,
+                    ($data[PaymentPricing::KEY_SECTION_CERTIFICATE_PAID] ?? true) ? '1' : '0',
+                );
+                Setting::setGlobal(
+                    PaymentPricing::KEY_CERTIFICATE_RELEASE_PRICE_PHP,
+                    (string) max(0, (int) ($data[PaymentPricing::KEY_CERTIFICATE_RELEASE_PRICE_PHP] ?? PaymentPricing::DEFAULT_CERTIFICATE_RELEASE_PRICE_PHP)),
+                );
+                Setting::setGlobal(
+                    PaymentPricing::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP,
+                    (string) max(1, (int) ($data[PaymentPricing::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP] ?? PaymentPricing::DEFAULT_WORKSPACE_SEAT_MONTHLY_PRICE_PHP)),
+                );
+                Setting::setGlobal(
+                    PaymentPricing::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP,
+                    (string) max(1, (int) ($data[PaymentPricing::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP] ?? PaymentPricing::DEFAULT_WORKSPACE_SEAT_SEMESTER_PRICE_PHP)),
+                );
+                $watermarkText = trim((string) ($data[PaymentPricing::KEY_CERTIFICATE_WATERMARK_TEXT] ?? 'KOAMISHIN'));
+                Setting::setGlobal(
+                    PaymentPricing::KEY_CERTIFICATE_WATERMARK_TEXT,
+                    $watermarkText !== '' ? mb_substr($watermarkText, 0, 40) : 'KOAMISHIN',
+                );
+            }
 
             Notification::make()
                 ->title('Settings saved successfully!')
