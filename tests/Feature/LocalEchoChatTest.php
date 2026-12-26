@@ -231,7 +231,7 @@ test('local echo reports masked self-study leaderboard for guests without sectio
 
 test('local echo answers courses, certificates, assignments, exams, grades, announcements, and fallback', function () {
     $workspace = Workspace::factory()->create();
-    $admin = User::factory()->admin()->create(['current_workspace_id' => $workspace->id]);
+    $admin = User::factory()->superAdmin()->create(['current_workspace_id' => $workspace->id]);
     $season = createActiveSeasonForEcho($workspace);
     $section = Section::factory()->create(['workspace_id' => $workspace->id, 'name' => 'CS-2A']);
     $student = User::factory()->create(['name' => 'Nina Santos', 'current_workspace_id' => $workspace->id]);
@@ -476,7 +476,7 @@ test('local echo handles direct help, join section, settings, support, and featu
 
 test('unmatched prompts are recorded for admins, deduplicated with hit_count, and answered live once published in Filament', function () {
     $workspace = Workspace::factory()->create();
-    $admin = User::factory()->admin()->create(['current_workspace_id' => $workspace->id]);
+    $admin = User::factory()->superAdmin()->create(['current_workspace_id' => $workspace->id]);
     $student = User::factory()->create(['name' => 'Marco Villanueva', 'current_workspace_id' => $workspace->id]);
 
     $this->actingAs($student)->postJson(route('chat'), ['message' => 'When is the school intramurals?'])->assertSuccessful();

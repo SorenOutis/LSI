@@ -24,7 +24,7 @@ beforeEach(function (): void {
     $this->student = User::factory()->create();
     $this->student->sections()->attach($this->section->id, ['season_id' => $this->season->id]);
 
-    $this->admin = User::factory()->admin()->create();
+    $this->admin = User::factory()->superAdmin()->create();
     $this->admin->forceFill(['current_workspace_id' => $this->workspace->id])->save();
 
     $this->actingAs($this->student);

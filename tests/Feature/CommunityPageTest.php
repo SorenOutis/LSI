@@ -146,7 +146,7 @@ it('allows admins to access community even when disabled', function () {
         ],
     ]);
 
-    $admin = User::factory()->admin()->create();
+    $admin = User::factory()->superAdmin()->create();
 
     $this->actingAs($admin)
         ->get(route('community.index'))
@@ -1732,7 +1732,7 @@ it('allows admin to update another student comment', function () {
         'content' => 'Student comment to moderate',
     ]);
 
-    $admin = User::factory()->admin()->create([
+    $admin = User::factory()->superAdmin()->create([
         'current_workspace_id' => $this->workspace->id,
     ]);
 
@@ -1861,7 +1861,7 @@ it('allows admin to delete any comment or reply', function () {
         'content' => 'Inappropriate comment',
     ]);
 
-    $admin = User::factory()->admin()->create([
+    $admin = User::factory()->superAdmin()->create([
         'current_workspace_id' => $this->workspace->id,
     ]);
 

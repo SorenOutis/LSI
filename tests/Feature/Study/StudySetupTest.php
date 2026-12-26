@@ -274,7 +274,7 @@ it('requires onboarding setup for college students and newly registered guests, 
             ->where('setup.needed', true));
 
     // Admin user does not see onboarding on /dashboard.
-    $admin = User::factory()->admin()->create(['current_workspace_id' => $this->workspace->id]);
+    $admin = User::factory()->superAdmin()->create(['current_workspace_id' => $this->workspace->id]);
 
     $this->actingAs($admin)
         ->get(route('dashboard'))

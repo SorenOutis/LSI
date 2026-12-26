@@ -1,5 +1,7 @@
 <?php
 
+use App\Filament\Pages\WorkspaceBilling;
+use App\Filament\Pages\WorkspaceLocked;
 use App\Filament\Resources\Admins\AdminResource;
 use App\Filament\Resources\Assignments\AssignmentResource;
 use App\Filament\Resources\Courses\CourseResource;
@@ -53,6 +55,13 @@ it('allows a superadmin to open every Filament admin resource index, create page
 
     foreach ($panel->getPages() as $pageClass) {
         $pagePath = parse_url($pageClass::getUrl(), PHP_URL_PATH);
+
+        if (in_array($pageClass, [WorkspaceBilling::class, WorkspaceLocked::class], true)) {
+            $this->get($pagePath)->assertForbidden();
+
+            continue;
+        }
+
         $this->get($pagePath)->assertOk();
     }
 });

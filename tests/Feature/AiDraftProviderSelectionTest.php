@@ -64,7 +64,7 @@ it('stores the chosen provider on the draft when generating from pasted text', f
     Queue::fake();
     Setting::set('openai_api_key', 'db-key');
 
-    $this->actingAs(User::factory()->admin()->create());
+    $this->actingAs(User::factory()->superAdmin()->create());
 
     $component = Livewire::test(ListAiQuestionDrafts::class)
         ->mountAction('generate');
@@ -173,7 +173,7 @@ it('stores the chosen provider when regenerating from the edit page', function (
     Queue::fake();
     Setting::set('openai_api_key', 'db-key');
 
-    $admin = User::factory()->admin()->create();
+    $admin = User::factory()->superAdmin()->create();
     $this->actingAs($admin);
 
     $draft = AiQuestionDraft::create([

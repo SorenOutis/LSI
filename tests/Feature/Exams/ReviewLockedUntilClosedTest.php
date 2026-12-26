@@ -65,7 +65,7 @@ it('unlocks review once the exam is closed', function () {
 it('still lets an admin review an open exam', function () {
     // Act as the admin *before* creating records so the exam is created in
     // their workspace (records are workspace-scoped on read).
-    $admin = User::factory()->admin()->create();
+    $admin = User::factory()->superAdmin()->create();
     actingAs($admin);
 
     $season = Season::factory()->active()->create();

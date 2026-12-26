@@ -6,6 +6,7 @@ use App\Models\Season;
 use App\Models\Section;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Support\WorkspaceContext;
 use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
@@ -185,7 +186,7 @@ it('still shows exams to students who joined through the normal section flow', f
             ->where('examsBySeason.0.exams.0.id', $this->exam->id));
 });
 
-it('keeps the admin hub view scoped to their own workspace', function () {
+it('keeps the admin hub view scoped to their own workspace and blocks regular workspace admins from student listing', function () {
     $otherWorkspace = Workspace::factory()->create();
     $otherSection = Section::factory()
         ->create(['workspace_id' => $otherWorkspace->id]);
@@ -193,12 +194,17 @@ it('keeps the admin hub view scoped to their own workspace', function () {
         ->forSection($otherSection)
         ->create(['workspace_id' => $otherWorkspace->id]);
 
-    // Workspace admin: factory auto-creates and activates their own tenant.
+    // Regular workspace admin is blocked from student Activity Hub API,
+    // and their Eloquent scope hides other tenants' exams.
     $admin = User::factory()->create(['is_admin' => true]);
     expect((int) $admin->current_workspace_id)->not->toBe((int) $otherWorkspace->id);
 
     actingAs($admin)
         ->getJson(route('activities.listing'))
-        ->assertOk()
-        ->assertJsonPath('data', []);
+        ->assertForbidden();
+
+    expect(app(WorkspaceContext::class)->run(
+        $admin->currentWorkspace,
+        fn (): int => Exam::query()->count(),
+    ))->toBe(0);
 });

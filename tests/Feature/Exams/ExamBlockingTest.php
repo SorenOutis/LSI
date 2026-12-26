@@ -208,7 +208,7 @@ it('hides the exam in every state of its lifecycle', function (array $examAttrib
 ]);
 
 it('keeps the exam visible to an admin even when students are blocked', function () {
-    $admin = User::factory()->admin()->create();
+    $admin = User::factory()->superAdmin()->create();
     actingAs($admin);
 
     [$exam, , $blocked] = blockingContext();

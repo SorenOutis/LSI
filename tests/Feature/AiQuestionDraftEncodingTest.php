@@ -88,7 +88,7 @@ test('re-saving a legacy corrupted draft repairs it', function () {
 });
 
 test('the edit page renders even for a legacy row with malformed UTF-8', function () {
-    $admin = User::factory()->admin()->create();
+    $admin = User::factory()->superAdmin()->create();
     $id = insertRawDraft($admin);
 
     $this->actingAs($admin)

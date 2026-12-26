@@ -30,7 +30,7 @@ class EnsureStudentPageIsAvailable
     {
         $user = $request->user();
 
-        if ($user && $user->is_admin && ! $user->isSuperAdmin()) {
+        if ($user && $user->is_admin && ! $user->isSuperAdmin() && ! $request->is('api/chats*')) {
             if (! $request->isMethod('get') || $request->expectsJson()) {
                 abort(403, 'Admin accounts must use the Admin Portal.');
             }
