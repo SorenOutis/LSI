@@ -740,7 +740,7 @@ const changeSeason = async (seasonId: number) => {
             <button
                 v-if="showJoinButton"
                 type="button"
-                class="dash-btn ml-auto hidden shrink-0 items-center gap-2 self-center rounded-full border border-border/60 bg-card px-4 py-2 text-[13px] font-semibold text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-colors hover:bg-muted active:scale-95 lg:inline-flex lg:text-[15px]"
+                class="dash-btn ml-auto hidden shrink-0 items-center gap-2 self-center rounded-full border border-border/60 bg-card px-4 py-2 text-[13px] font-semibold text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-colors hover:bg-muted active:scale-95 md:inline-flex lg:text-[15px]"
                 @click="emit('open-section-modal')"
             >
                 <Plus class="h-4 w-4 shrink-0" />

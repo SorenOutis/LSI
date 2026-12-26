@@ -21,6 +21,7 @@ class OnboardingController extends Controller
         'welcome-v2',
         'study-welcome',
         'study-setup',
+        'shs-it-courses-optin',
         'dashboard',
         'study',
         'study-deck',

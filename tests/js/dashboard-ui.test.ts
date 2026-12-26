@@ -359,7 +359,7 @@ describe('dashboard student shell', () => {
         // Profile column first, fox column second.
         const body = ruleBody(String.raw`\.mobile-dashboard-greeting__body`);
         expect(body).toMatch(
-            /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+clamp/,
+            /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+(?:4\.5rem|clamp)/,
         );
         const identity = ruleBody(
             String.raw`\.mobile-dashboard-greeting__identity`,

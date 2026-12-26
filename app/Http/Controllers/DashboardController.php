@@ -4,11 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Announcement;
 use App\Models\Assignment;
+use App\Models\Course;
+use App\Models\CourseCertificate;
 use App\Models\Season;
 use App\Models\StudyDeck;
+use App\Models\User;
 use App\Services\BadgeAwardService;
 use App\Services\BonusXpService;
 use App\Services\ClaimXpService;
+use App\Services\CourseCatalogService;
 use App\Services\CourseResumeService;
 use App\Services\LeaderboardService;
 use App\Services\StreakRestoreService;
@@ -272,6 +276,75 @@ class DashboardController extends Controller
         $restoreLimit = $this->streakRestoreService->monthlyLimit();
         $restoredDates = $this->streakRestoreService->restoredDates($user);
 
+        $studyToday = $this->studyOverview->forUser($user, CarbonImmutable::now());
+        $studyPrefs = StudyPreferences::for($user);
+        $targetMinutes = (int) ($studyPrefs->dailyMinutes() ?? 10);
+        $targetCards = max(5, $targetMinutes);
+        $completedCards = (int) ($studyToday['reviews_today'] ?? 0);
+        $dailyGoal = [
+            'targetMinutes' => $targetMinutes,
+            'targetCards' => $targetCards,
+            'completedCards' => $completedCards,
+            'progressPercent' => (int) min(100, round(($completedCards / $targetCards) * 100)),
+            'met' => $completedCards >= $targetCards,
+        ];
+
+        $courseCatalog = app(CourseCatalogService::class)
+            ->forUser($user)
+            ->take(4)
+            ->map(function (array $course): array {
+                $totalLessons = (int) $course['totalLessons'];
+                $completedLessons = (int) $course['completedLessons'];
+                $isCompleted = $totalLessons > 0 && $completedLessons >= $totalLessons;
+                $url = $course['nextLesson']['url'] ?? route('courses.show', $course['uuid']);
+
+                return [
+                    'id' => (int) $course['id'],
+                    'uuid' => (string) $course['uuid'],
+                    'name' => (string) $course['name'],
+                    'totalLessons' => $totalLessons,
+                    'completedLessons' => $completedLessons,
+                    'progress' => (int) $course['progress'],
+                    'url' => (string) $url,
+                    'isCompleted' => $isCompleted,
+                ];
+            })
+            ->values()
+            ->all();
+
+        $earnedCertificates = CourseCertificate::query()
+            ->where('user_id', $user->id)
+            ->with('course:id,name,certificate_config')
+            ->latest('issued_at')
+            ->get();
+
+        $releasedCertCount = 0;
+        $pendingPaymentCount = 0;
+        $firstPendingCert = null;
+
+        foreach ($earnedCertificates as $certificate) {
+            if ($certificate->isReleasedFor($user)) {
+                $releasedCertCount++;
+            } else {
+                $pendingPaymentCount++;
+
+                if ($firstPendingCert === null) {
+                    $firstPendingCert = [
+                        'id' => (int) $certificate->id,
+                        'courseName' => (string) ($certificate->course?->name ?? ($certificate->meta['course_name'] ?? 'Course')),
+                        'url' => route('study.certificates', ['preview' => $certificate->id]),
+                    ];
+                }
+            }
+        }
+
+        $certificateSummary = [
+            'total' => $earnedCertificates->count(),
+            'released' => $releasedCertCount,
+            'pendingPaymentCount' => $pendingPaymentCount,
+            'pendingCert' => $firstPendingCert,
+        ];
+
         return inertia('Dashboard', [
             'claimXp' => [
                 'enabled' => $this->claimXpService->isEnabled(),
@@ -331,7 +404,11 @@ class DashboardController extends Controller
                 'restoredDates' => $restoredDates,
                 'resetsAt' => now()->addMonthNoOverflow()->startOfMonth()->format('M j'),
             ],
-            'studyToday' => $this->studyOverview->forUser($user, CarbonImmutable::now()),
+            'studyToday' => $studyToday,
+            'dailyGoal' => $dailyGoal,
+            'courseCatalog' => $courseCatalog,
+            'certificateSummary' => $certificateSummary,
+            'shsCourseOptIn' => $this->shsCourseOptInPayload($user),
             'studySetup' => $this->studySetupPayload($user, $allSectionIds->all()),
             'isCollegeStudent' => $user->isCollegeStudent(),
             'requiresOnboarding' => $user->requiresStudyOnboarding(),
@@ -431,6 +508,65 @@ class DashboardController extends Controller
             'needed' => $needed,
             'subjects' => $subjects,
             'prefs' => $preferences->toArray(),
+        ];
+    }
+
+    /**
+     * One-time chat-like opt-in (and on-demand re-opt-in catalog) inviting
+     * Senior High School students to add real-world IT courses alongside their
+     * class subjects.
+     *
+     * @return array{needed: bool, canOptIn: bool, courses: array<int, array{id: int, name: string, description: string|null, modulesCount: int, lessonsCount: int}>}
+     */
+    private function shsCourseOptInPayload(User $user): array
+    {
+        if (! $user->isSeniorHighStudent()) {
+            return ['needed' => false, 'canOptIn' => false, 'courses' => []];
+        }
+
+        $alreadyResponded = isset($user->onboardingTours()[ShsCourseOptInController::TOUR_ID]);
+
+        $workspaceIds = $user->workspaces()
+            ->pluck('workspaces.id')
+            ->merge($user->sections()->pluck('sections.workspace_id'))
+            ->when($user->current_workspace_id !== null, fn ($ids) => $ids->push($user->current_workspace_id))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($workspaceIds === []) {
+            return ['needed' => false, 'canOptIn' => false, 'courses' => []];
+        }
+
+        $enrolledCourseIds = $user->courses()
+            ->pluck('courses.id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        $courses = Course::withoutGlobalScope('workspace')
+            ->whereIn('workspace_id', $workspaceIds)
+            ->where('is_published', true)
+            ->when($enrolledCourseIds !== [], fn ($q) => $q->whereNotIn('id', $enrolledCourseIds))
+            ->withCount('modules')
+            ->with(['modules' => fn ($q) => $q->withCount(['lessons' => fn ($lq) => $lq->published()])])
+            ->orderBy('name')
+            ->limit(12)
+            ->get()
+            ->map(fn (Course $course): array => [
+                'id' => (int) $course->id,
+                'name' => (string) $course->name,
+                'description' => $course->description !== null ? trim(strip_tags((string) $course->description)) : null,
+                'modulesCount' => (int) $course->modules_count,
+                'lessonsCount' => (int) $course->modules->sum('lessons_count'),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'needed' => ! $alreadyResponded && $courses !== [],
+            'canOptIn' => $courses !== [],
+            'courses' => $courses,
         ];
     }
 }

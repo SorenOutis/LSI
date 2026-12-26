@@ -56,6 +56,7 @@ use App\Http\Controllers\PublicProfileController;
 use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\ShopController;
+use App\Http\Controllers\ShsCourseOptInController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\StudyCertificateController;
@@ -251,6 +252,9 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
 
     // Onboarding tours: recorded on the account so a finished/skipped tour
     // never replays, on any device.
+    Route::post('dashboard/shs-courses', ShsCourseOptInController::class)
+        ->middleware('throttle:20,1')
+        ->name('dashboard.shs-courses.store');
     Route::post('onboarding/{tour}', [OnboardingController::class, 'store'])
         ->middleware('throttle:30,1')
         ->name('onboarding.store');

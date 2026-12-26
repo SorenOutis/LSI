@@ -17,9 +17,9 @@ const resume = {
     total_lessons: 4,
 };
 
-const mountCard = () =>
+const mountCard = (extraProps: Record<string, unknown> = {}) =>
     mount(ResumeLearningCard, {
-        props: { resume },
+        props: { resume, ...extraProps },
         global: {
             stubs: {
                 Link: {
@@ -31,10 +31,23 @@ const mountCard = () =>
     });
 
 describe('ResumeLearningCard', () => {
-    it('offers a dismiss control that hides the card', async () => {
+    it('renders the hero continue learning state without a dismiss button by default', () => {
         const wrapper = mountCard();
 
-        expect(wrapper.text()).toContain('Resume learning');
+        expect(wrapper.text()).toContain('Continue learning');
+        expect(wrapper.text()).toContain('Next step');
+        expect(wrapper.text()).toContain('25% complete');
+        expect(
+            wrapper
+                .find('button[aria-label="Dismiss resume learning"]')
+                .exists(),
+        ).toBe(false);
+    });
+
+    it('offers a dismiss control that hides the card when dismissible', async () => {
+        const wrapper = mountCard({ dismissible: true });
+
+        expect(wrapper.text()).toContain('Continue learning');
         expect(wrapper.text()).toContain('Next step');
 
         const dismiss = wrapper.get(

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { router, usePage } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     ArrowRight,
     ChevronDown,
     Megaphone,
     Plus,
     RefreshCw,
+    Sparkles,
     Trophy,
     Users,
     X,
@@ -14,10 +15,16 @@ import { computed, ref } from 'vue';
 
 import CurtainWipeOverlay from '@/components/common/CurtainWipeOverlay.vue';
 import ClaimXpButton from '@/components/dashboard/ClaimXpButton.vue';
+import CoursesShelfCard from '@/components/dashboard/CoursesShelfCard.vue';
+import type {
+    CertificateSummaryData,
+    DashboardCourseItem,
+} from '@/components/dashboard/CoursesShelfCard.vue';
+import DailyGoalCard from '@/components/dashboard/DailyGoalCard.vue';
+import type { DailyGoalData } from '@/components/dashboard/DailyGoalCard.vue';
 import LevelProgressCard from '@/components/dashboard/LevelProgressCard.vue';
 import ResumeLearningCard from '@/components/dashboard/ResumeLearningCard.vue';
 import StreakCard from '@/components/dashboard/StreakCard.vue';
-import StudyTodayCard from '@/components/dashboard/StudyTodayCard.vue';
 import TodayPanel from '@/components/dashboard/TodayPanel.vue';
 import type { TodayTask } from '@/components/dashboard/TodayPanel.vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
@@ -117,6 +124,10 @@ const props = withDefaults(
                 new: number;
             }[];
         };
+        dailyGoal?: DailyGoalData | null;
+        courseCatalog?: DashboardCourseItem[];
+        certificateSummary?: CertificateSummaryData | null;
+        canAddShsCourses?: boolean;
         resumeLearning?: {
             course: { id: number; name: string };
             lesson: { id: number; title: string; url: string };
@@ -166,6 +177,10 @@ const props = withDefaults(
         profileHref: undefined,
         bonusXp: undefined,
         studyToday: undefined,
+        dailyGoal: null,
+        courseCatalog: () => [],
+        certificateSummary: null,
+        canAddShsCourses: false,
         resumeLearning: undefined,
         statsBreakdown: undefined,
         xpHistory: undefined,
@@ -187,10 +202,12 @@ const emit = defineEmits<{
     toggleLeaderboard: [];
     'update:leaderboardSectionId': [id: number];
     'open-community': [];
+    'open-shs-optin': [];
 }>();
 
 const page = usePage();
 const curtainRef = ref<InstanceType<typeof CurtainWipeOverlay> | null>(null);
+const isPro = computed(() => Boolean(page.props.auth?.user?.is_pro));
 
 const isCommunityDisabled = computed(() => {
     const controls = (page.props as any).studentPageControls?.pages;
@@ -318,8 +335,15 @@ const seasonDateLabel = computed(() => {
                 </div>
             </div>
             <div class="mobile-dashboard-greeting__body">
-                <div class="mobile-dashboard-greeting__identity">
-                    <Avatar class="h-11 w-11 shrink-0 sm:h-12 sm:w-12">
+                <component
+                    :is="profileHref ? Link : 'div'"
+                    :href="profileHref"
+                    class="mobile-dashboard-greeting__identity rounded-2xl transition-colors"
+                    :class="profileHref && 'active:bg-muted/40'"
+                >
+                    <Avatar
+                        class="h-11 w-11 shrink-0 ring-1 ring-border/60 dark:ring-white/10"
+                    >
                         <AvatarImage
                             v-if="userAvatar"
                             :src="userAvatar"
@@ -332,7 +356,7 @@ const seasonDateLabel = computed(() => {
                         </AvatarFallback>
                     </Avatar>
                     <div class="min-w-0 flex-1">
-                        <p class="mobile-dashboard-eyebrow">
+                        <p class="mobile-dashboard-eyebrow truncate">
                             {{ timeBasedGreeting }}
                         </p>
                         <h1
@@ -340,26 +364,36 @@ const seasonDateLabel = computed(() => {
                         >
                             {{ userName }}
                         </h1>
-                        <span
-                            class="mobile-dashboard-level-pill mt-1 inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap text-brand"
-                            :title="`Level ${userStats.level} · ${userStats.currentXP.toLocaleString()} / ${userStats.maxXPForLevel.toLocaleString()} XP`"
-                        >
-                            Lv {{ userStats.level }}
+                        <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <span
-                                class="mobile-dashboard-level-track h-1 w-12 shrink-0 overflow-hidden rounded-full bg-brand/20"
+                                class="mobile-dashboard-level-pill inline-flex items-center gap-1.5 rounded-full bg-brand/12 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-brand"
+                                :title="`Level ${userStats.level} · ${userStats.currentXP.toLocaleString()} / ${userStats.maxXPForLevel.toLocaleString()} XP`"
                             >
+                                Lv {{ userStats.level }}
                                 <span
-                                    class="block h-full rounded-full bg-brand"
-                                    :style="{ width: `${xpProgress}%` }"
-                                ></span>
+                                    class="mobile-dashboard-level-track h-1 w-10 shrink-0 overflow-hidden rounded-full bg-brand/20"
+                                >
+                                    <span
+                                        class="block h-full rounded-full bg-brand"
+                                        :style="{ width: `${xpProgress}%` }"
+                                    ></span>
+                                </span>
                             </span>
-                        </span>
+                            <span
+                                v-if="isPro"
+                                data-testid="mobile-dashboard-pro-badge"
+                                class="inline-flex items-center gap-1 rounded-full bg-foreground px-2 py-0.5 text-[10px] font-bold tracking-[0.06em] text-background uppercase"
+                            >
+                                <Sparkles class="h-2.5 w-2.5" />
+                                PRO
+                            </span>
+                        </div>
                     </div>
-                </div>
+                </component>
                 <FoxCompanion
                     class="mobile-dashboard-greeting__fox"
                     mascot="welcome"
-                    :size="96"
+                    :size="68"
                     :show-message="false"
                     label="Dashboard fox"
                 />
@@ -409,13 +443,8 @@ const seasonDateLabel = computed(() => {
             class="mobile-dashboard-study"
             data-testid="resume-learning-card"
             :resume="resumeLearning"
-        />
-
-        <StudyTodayCard
-            v-if="studyToday"
-            data-tour="dashboard-study"
-            class="mobile-dashboard-study"
-            :study="studyToday"
+            compact
+            dismissible
         />
 
         <section
@@ -492,9 +521,66 @@ const seasonDateLabel = computed(() => {
             </div>
         </details>
 
+        <DailyGoalCard
+            v-if="dailyGoal || studyToday"
+            data-tour="dashboard-study"
+            :goal="dailyGoal ?? null"
+            :study="studyToday ?? null"
+            :streak="userStats.streak"
+            :needs-course-first="
+                Boolean(canAddShsCourses) && (courseCatalog?.length ?? 0) === 0
+            "
+            compact
+            @choose-course="emit('open-shs-optin')"
+        />
+
+        <CoursesShelfCard
+            :courses="props.courseCatalog ?? []"
+            :certificate-summary="certificateSummary ?? null"
+            :can-add-courses="canAddShsCourses"
+            compact
+            @add-courses="emit('open-shs-optin')"
+        />
+
+        <section
+            v-if="canAddShsCourses && (courseCatalog?.length ?? 0) === 0"
+            class="surface-card relative flex flex-col gap-3 overflow-hidden border border-border/80 bg-card p-4 shadow-sm dark:border-white/[0.11] dark:bg-[#111111]"
+        >
+            <div
+                class="pointer-events-none absolute -top-12 -right-12 h-32 w-32 rounded-full bg-brand/[0.08] blur-2xl dark:bg-white/[0.04]"
+                aria-hidden="true"
+            />
+            <div class="relative">
+                <span
+                    class="inline-flex items-center gap-1.5 rounded-full bg-brand/12 px-2.5 py-0.5 text-[10.5px] font-semibold tracking-[0.06em] text-brand uppercase"
+                >
+                    <Sparkles class="h-3 w-3" />
+                    IT &amp; tech courses
+                </span>
+                <p class="mt-2 text-[15px] font-semibold text-foreground">
+                    Explore IT &amp; tech courses
+                </p>
+                <p
+                    class="mt-0.5 text-[12.5px] leading-snug text-muted-foreground"
+                >
+                    Want to learn real-world IT skills alongside your Senior
+                    High classes?
+                </p>
+            </div>
+            <button
+                type="button"
+                data-testid="shs-reoptin-cta"
+                class="relative inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-[13.5px] font-semibold text-background transition-opacity hover:opacity-90"
+                @click="emit('open-shs-optin')"
+            >
+                Explore IT courses
+                <ArrowRight class="h-3.5 w-3.5" />
+            </button>
+        </section>
+
         <!-- Podium band: top 3 of the active section -->
         <section
-            class="surface-card w-full min-w-0 p-3"
+            class="surface-card w-full min-w-0 p-3 dark:border-white/[0.09] dark:bg-[#0c0c0c]"
             aria-label="Top 3 leaderboard"
             data-tour="dashboard-leaderboard-podium"
         >

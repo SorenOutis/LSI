@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Head, usePage, usePoll, router } from '@inertiajs/vue3';
+import { Head, Link, usePage, usePoll, router } from '@inertiajs/vue3';
 import {
     ArrowRight,
+    BookOpen,
     CalendarDays,
-    ChevronDown,
     Sparkles,
     X,
 } from 'lucide-vue-next';
@@ -17,17 +17,28 @@ import {
 } from 'vue';
 
 import CommandBar from '@/components/dashboard/CommandBar.vue';
+import CoursesShelfCard from '@/components/dashboard/CoursesShelfCard.vue';
+import type {
+    CertificateSummaryData,
+    DashboardCourseItem,
+} from '@/components/dashboard/CoursesShelfCard.vue';
+import DailyGoalCard from '@/components/dashboard/DailyGoalCard.vue';
+import type { DailyGoalData } from '@/components/dashboard/DailyGoalCard.vue';
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue';
 import MobileDashboard from '@/components/dashboard/MobileDashboard.vue';
 import ProgressCard from '@/components/dashboard/ProgressCard.vue';
 import ResumeLearningCard from '@/components/dashboard/ResumeLearningCard.vue';
 import StreakCalendarModal from '@/components/dashboard/StreakCalendarModal.vue';
-import StudyTodayCard from '@/components/dashboard/StudyTodayCard.vue';
 import TodayPanel from '@/components/dashboard/TodayPanel.vue';
 import type { TodayTask } from '@/components/dashboard/TodayPanel.vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
 import ImprovedLeaderboard from '@/components/ImprovedLeaderboard.vue';
 import CreatorWelcomeChat from '@/components/onboarding/CreatorWelcomeChat.vue';
+import ShsCourseOptInChat from '@/components/onboarding/ShsCourseOptInChat.vue';
+import type {
+    ShsOptInCourse,
+    ShsOptInFinishPayload,
+} from '@/components/onboarding/ShsCourseOptInChat.vue';
 import StudentV2WelcomeModal from '@/components/onboarding/StudentV2WelcomeModal.vue';
 import OnboardingTour from '@/components/OnboardingTour.vue';
 import ResponsiveModal from '@/components/ResponsiveModal.vue';
@@ -38,7 +49,6 @@ import type { DailyStudyReminder } from '@/components/study/DailyStudyReminderMo
 import StudySetupFlow from '@/components/study/StudySetupFlow.vue';
 import { useDashboardLayoutBreakpoint } from '@/composables/useBreakpoint';
 import { useLoader } from '@/composables/useLoader';
-import { useMobile } from '@/composables/useMobile';
 import { useSeasonalTheme } from '@/composables/useSeasonalTheme';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { markDestinationReveal } from '@/lib/destinationReveal';
@@ -54,7 +64,6 @@ import { logout } from '@/routes';
 import type { BreadcrumbItem } from '@/types';
 
 const dashboardContainer = ref<HTMLElement | null>(null);
-const { prefersReducedMotion } = useMobile();
 // Drives which composition below mounts (see the MobileDashboard / desktop
 // composition blocks). Mirrors the exact CSS rules the old `hidden md:block`
 // / `md:hidden` toggle relied on — Tailwind's `md:` breakpoint (768px) plus
@@ -484,6 +493,14 @@ const props = defineProps<{
             new: number;
         }[];
     };
+    dailyGoal?: DailyGoalData | null;
+    courseCatalog?: DashboardCourseItem[];
+    certificateSummary?: CertificateSummaryData | null;
+    shsCourseOptIn?: {
+        needed: boolean;
+        canOptIn?: boolean;
+        courses: ShsOptInCourse[];
+    } | null;
     isCollegeStudent?: boolean;
     requiresOnboarding?: boolean;
     studySetup?: {
@@ -626,21 +643,53 @@ const creatorChatPending = computed(() => {
 
     return status !== 'done' && status !== 'skipped';
 });
+const showShsCourseOptIn = ref(false);
+const shsOptInStartAtPick = ref(false);
+const shsOptInDismissedInSession = ref(false);
+const shsNeedsCourseFirst = computed(
+    () =>
+        Boolean(props.shsCourseOptIn?.canOptIn) &&
+        (props.courseCatalog?.length ?? 0) === 0,
+);
+const openShsCoursePicker = (): void => {
+    shsOptInStartAtPick.value = true;
+    showShsCourseOptIn.value = true;
+};
+const shsOptInPending = computed(() => {
+    if (
+        !props.shsCourseOptIn?.needed ||
+        props.shsCourseOptIn.courses.length === 0 ||
+        shsOptInDismissedInSession.value
+    ) {
+        return false;
+    }
+
+    const scope = page.props.auth.user?.public_id ?? '';
+    const onboarding =
+        (page.props as { onboarding?: { tours?: Record<string, string> } })
+            .onboarding ?? null;
+
+    return getTourStatus('shs-it-courses-optin', scope, onboarding) === null;
+});
 const onboardingOverlayActive = computed(
     () =>
         showSectionModal.value ||
         showStudySetupModal.value ||
         showCreatorWelcomeChat.value ||
+        showShsCourseOptIn.value ||
         studySetupNeeded.value ||
-        creatorChatPending.value,
+        creatorChatPending.value ||
+        shsOptInPending.value,
 );
 const showOnboardingBlankCanvas = computed(
     () =>
         !isBanned.value &&
         (showStudySetupModal.value ||
             showCreatorWelcomeChat.value ||
+            showShsCourseOptIn.value ||
             studySetupNeeded.value ||
-            creatorChatPending.value),
+            creatorChatPending.value ||
+            shsOptInPending.value),
 );
 
 const reloadSectionDashboardProps = (): void => {
@@ -652,6 +701,10 @@ const reloadSectionDashboardProps = (): void => {
             'studySetup',
             'dailyStudyReminder',
             'studyToday',
+            'dailyGoal',
+            'courseCatalog',
+            'certificateSummary',
+            'shsCourseOptIn',
             'resumeLearning',
             'sectionLeaderboards',
             'upcomingExams',
@@ -690,6 +743,38 @@ const onReplayCreatorTourEvent = (): void => {
     creatorChatFinishedInSession.value = false;
     creatorChatStartAtTour.value = false;
     showCreatorWelcomeChat.value = true;
+};
+
+const onShsOptInFinish = (payload?: ShsOptInFinishPayload): void => {
+    shsOptInDismissedInSession.value = true;
+    shsOptInStartAtPick.value = false;
+    showShsCourseOptIn.value = false;
+
+    const destination = payload?.destination;
+    const destinationLabel = payload?.destinationLabel;
+
+    if (destination && destination !== '/dashboard') {
+        markDestinationReveal();
+        showLoader(`Opening ${destinationLabel || 'page'}...`);
+        router.visit(destination, {
+            preserveScroll: false,
+            onFinish: () => hideLoaderWhenReady(),
+            onError: () => hideLoader(),
+            onCancel: () => hideLoader(),
+        });
+        return;
+    }
+
+    router.reload({
+        only: [
+            'courseCatalog',
+            'resumeLearning',
+            'dailyGoal',
+            'studyToday',
+            'shsCourseOptIn',
+            'onboarding',
+        ],
+    });
 };
 
 const onSectionJoinedFromChat = (): void => {
@@ -1209,14 +1294,9 @@ const todayTasks = computed<TodayTask[]>(() =>
     })),
 );
 
-// "Full rankings" link on the podium band scrolls to the full card.
-const scrollToLeaderboard = (): void => {
-    const el = document.getElementById('dashboard-leaderboard-card');
-    el?.scrollIntoView({
-        behavior: prefersReducedMotion.value ? 'auto' : 'smooth',
-        block: 'start',
-    });
-};
+const showTodayAboveLeaderboard = computed(
+    () => Boolean(props.sectionName) || todayTasks.value.length > 0,
+);
 
 const isLeaderboardExpanded = ref(false);
 const showStreakCalendar = ref(false);
@@ -1281,6 +1361,37 @@ watch(
             !showCreatorWelcomeChat.value
         ) {
             showCreatorWelcomeChat.value = true;
+        }
+    },
+    { immediate: true },
+);
+
+watch(
+    [
+        isBooted,
+        isBanned,
+        sectionFlowResolved,
+        showSectionModal,
+        showStudySetupModal,
+        showCreatorWelcomeChat,
+        studySetupNeeded,
+        creatorChatPending,
+        shsOptInPending,
+    ],
+    () => {
+        if (
+            isBooted.value &&
+            !isBanned.value &&
+            sectionFlowResolved.value &&
+            !showSectionModal.value &&
+            !showStudySetupModal.value &&
+            !showCreatorWelcomeChat.value &&
+            !studySetupNeeded.value &&
+            !creatorChatPending.value &&
+            shsOptInPending.value &&
+            !showShsCourseOptIn.value
+        ) {
+            showShsCourseOptIn.value = true;
         }
     },
     { immediate: true },
@@ -1473,7 +1584,12 @@ const handleLogout = () => {
                 :is-refreshing="isRefreshing"
                 :today-tasks="todayTasks"
                 :study-today="props.studyToday"
+                :daily-goal="props.dailyGoal ?? null"
+                :course-catalog="props.courseCatalog ?? []"
+                :certificate-summary="props.certificateSummary ?? null"
+                :can-add-shs-courses="Boolean(props.shsCourseOptIn?.canOptIn)"
                 :resume-learning="props.resumeLearning ?? undefined"
+                @open-shs-optin="openShsCoursePicker"
                 :claim-xp="claimXpForPrompt"
                 :bonus-xp="props.bonusXp"
                 :stats-breakdown="props.statsBreakdown"
@@ -1572,44 +1688,109 @@ const handleLogout = () => {
                     @prompt-close="handleClaimPromptClose"
                 />
 
-                <ResumeLearningCard
-                    v-if="props.resumeLearning"
-                    data-testid="resume-learning-card"
-                    :resume="props.resumeLearning"
-                />
-
-                <StudyTodayCard
-                    v-if="props.studyToday"
-                    data-tour="dashboard-study"
-                    :study="props.studyToday"
-                />
-
-                <!-- Podium band: the top 3 of the active section, above the fold -->
+                <!-- Hero Bento Row: Continue Learning focal card + live Daily Goal Ring -->
                 <div
-                    class="surface-card w-full min-w-0 p-3 sm:p-4"
-                    data-tour="dashboard-leaderboard-podium"
+                    class="grid min-w-0 grid-cols-1 items-stretch gap-3 sm:gap-4 lg:grid-cols-12"
                 >
-                    <ImprovedLeaderboard
-                        podium-only
-                        :section-leaderboards="sectionLeaderboards"
-                        :active-season-name="activeSeason?.name"
-                        :available-seasons="props.availableSeasons ?? []"
-                        :active-section-id="leaderboardSectionId"
-                        @update:active-section-id="
-                            leaderboardSectionId = $event
-                        "
-                    >
-                        <template #band-action>
-                            <button
-                                type="button"
-                                class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-semibold text-brand transition-colors hover:bg-brand/10"
-                                @click="scrollToLeaderboard"
+                    <div class="min-w-0 lg:col-span-8">
+                        <ResumeLearningCard
+                            v-if="props.resumeLearning"
+                            data-testid="resume-learning-card"
+                            :resume="props.resumeLearning"
+                        />
+                        <section
+                            v-else
+                            data-testid="resume-learning-empty"
+                            class="surface-card relative flex h-full w-full min-w-0 flex-col justify-between gap-4 overflow-hidden border border-border/80 bg-card p-5 shadow-sm sm:p-6 dark:border-white/[0.11] dark:bg-[#111111]"
+                        >
+                            <div
+                                class="pointer-events-none absolute -top-20 -right-16 h-52 w-52 rounded-full bg-brand/[0.08] blur-3xl dark:bg-white/[0.04]"
+                                aria-hidden="true"
+                            />
+                            <div class="relative space-y-1.5">
+                                <span
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.04em] text-brand uppercase"
+                                >
+                                    <BookOpen class="h-3 w-3" />
+                                    {{
+                                        props.shsCourseOptIn?.canOptIn
+                                            ? 'IT & tech courses'
+                                            : 'Learning hub'
+                                    }}
+                                </span>
+                                <h2
+                                    class="text-[20px] font-semibold tracking-tight text-foreground sm:text-[22px]"
+                                >
+                                    {{
+                                        props.shsCourseOptIn?.canOptIn
+                                            ? 'Explore IT & tech courses'
+                                            : 'Ready for your next session'
+                                    }}
+                                </h2>
+                                <p
+                                    class="max-w-xl text-[13.5px] leading-relaxed text-muted-foreground"
+                                >
+                                    {{
+                                        props.shsCourseOptIn?.canOptIn
+                                            ? 'Want to learn real-world IT skills alongside your Senior High classes? Pick courses anytime and earn verified certificates.'
+                                            : 'Explore guided courses, daily flashcard recall, and earn verified certificates as you finish each track.'
+                                    }}
+                                </p>
+                            </div>
+                            <div
+                                class="relative flex flex-wrap items-center gap-2.5"
                             >
-                                Full rankings
-                                <ChevronDown class="h-3.5 w-3.5" />
-                            </button>
-                        </template>
-                    </ImprovedLeaderboard>
+                                <button
+                                    v-if="props.shsCourseOptIn?.canOptIn"
+                                    type="button"
+                                    data-testid="shs-reoptin-cta"
+                                    class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 py-2 text-[13.5px] font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90"
+                                    @click="openShsCoursePicker"
+                                >
+                                    <Sparkles class="h-4 w-4" />
+                                    Explore IT courses
+                                    <ArrowRight class="h-4 w-4" />
+                                </button>
+                                <Link
+                                    v-else
+                                    :href="
+                                        props.courseCatalog?.[0]?.url ??
+                                        '/study'
+                                    "
+                                    class="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-primary px-5 py-2 text-[13.5px] font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90"
+                                >
+                                    <BookOpen class="h-4 w-4" />
+                                    {{
+                                        props.courseCatalog?.[0]
+                                            ? 'Open course'
+                                            : 'Browse study hub'
+                                    }}
+                                    <ArrowRight class="h-4 w-4" />
+                                </Link>
+                                <button
+                                    v-if="!props.sectionName"
+                                    type="button"
+                                    class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-full border border-border/70 bg-background/60 px-4 py-2 text-[13px] font-medium text-foreground transition-colors hover:bg-muted dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/10"
+                                    @click="showSectionModal = true"
+                                >
+                                    Join class section
+                                </button>
+                            </div>
+                        </section>
+                    </div>
+
+                    <div
+                        class="min-w-0 lg:col-span-4"
+                        data-tour="dashboard-study"
+                    >
+                        <DailyGoalCard
+                            :goal="props.dailyGoal ?? null"
+                            :study="props.studyToday ?? null"
+                            :streak="userStats.streak"
+                            :needs-course-first="shsNeedsCourseFirst"
+                            @choose-course="openShsCoursePicker"
+                        />
+                    </div>
                 </div>
 
                 <!-- Lower workspace: two independent vertical columns so short cards never create blank row gaps -->
@@ -1619,30 +1800,60 @@ const handleLogout = () => {
                     <div
                         class="flex min-w-0 flex-col gap-3 sm:gap-4 lg:col-span-2"
                     >
-                        <div class="min-w-0" data-tour="dashboard-today">
+                        <CoursesShelfCard
+                            :courses="props.courseCatalog ?? []"
+                            :certificate-summary="
+                                props.certificateSummary ?? null
+                            "
+                            :can-add-courses="
+                                Boolean(props.shsCourseOptIn?.canOptIn)
+                            "
+                            @add-courses="openShsCoursePicker"
+                        />
+
+                        <div
+                            v-if="showTodayAboveLeaderboard"
+                            class="min-w-0"
+                            data-tour="dashboard-today"
+                        >
                             <TodayPanel :tasks="todayTasks" />
                         </div>
 
+                        <!-- Single consolidated Leaderboard (podium + full rankings in one card) -->
                         <div
                             id="dashboard-leaderboard-card"
-                            class="surface-card min-w-0 p-3 sm:p-4"
+                            class="surface-card min-w-0 p-3 sm:p-4 dark:border-white/[0.09] dark:bg-[#0c0c0c]"
                             data-tour="dashboard-leaderboard"
                         >
-                            <ImprovedLeaderboard
-                                hide-podium
-                                :section-leaderboards="sectionLeaderboards"
-                                :active-season-name="activeSeason?.name"
-                                :available-seasons="
-                                    props.availableSeasons ?? []
-                                "
-                                :active-section-id="leaderboardSectionId"
-                                @update:active-section-id="
-                                    leaderboardSectionId = $event
-                                "
-                                show-view-button
-                                show-join-button
-                                @open-section-modal="showSectionModal = true"
-                            />
+                            <div
+                                class="min-w-0"
+                                data-tour="dashboard-leaderboard-podium"
+                            >
+                                <ImprovedLeaderboard
+                                    :section-leaderboards="sectionLeaderboards"
+                                    :active-season-name="activeSeason?.name"
+                                    :available-seasons="
+                                        props.availableSeasons ?? []
+                                    "
+                                    :active-section-id="leaderboardSectionId"
+                                    @update:active-section-id="
+                                        leaderboardSectionId = $event
+                                    "
+                                    show-view-button
+                                    show-join-button
+                                    @open-section-modal="
+                                        showSectionModal = true
+                                    "
+                                />
+                            </div>
+                        </div>
+
+                        <div
+                            v-if="!showTodayAboveLeaderboard"
+                            class="min-w-0"
+                            data-tour="dashboard-today"
+                        >
+                            <TodayPanel :tasks="todayTasks" />
                         </div>
                     </div>
 
@@ -1736,6 +1947,15 @@ const handleLogout = () => {
             :start-at-tour="creatorChatStartAtTour"
             @section-joined="onSectionJoinedFromChat"
             @finish="onCreatorWelcomeFinish"
+        />
+
+        <ShsCourseOptInChat
+            :open="showShsCourseOptIn"
+            :user-name="userName"
+            :courses="props.shsCourseOptIn?.courses ?? []"
+            :start-at-pick="shsOptInStartAtPick"
+            @finish="onShsOptInFinish"
+            @close="onShsOptInFinish"
         />
 
         <ResponsiveModal
