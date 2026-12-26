@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Ai\Agents\AdminAssistantAgent;
+use App\Ai\Agents\AssistantAgent;
 use App\Ai\Tools\StudentLeaderboardTool;
+use App\Filament\Pages\AiSettings;
 use App\Filament\Resources\EchoUnmatchedPrompts\Pages\ListEchoUnmatchedPrompts;
 use App\Models\Announcement;
 use App\Models\Assignment;
@@ -521,4 +524,45 @@ test('unmatched prompts are recorded for admins, deduplicated with hit_count, an
         ->assertNotified();
 
     expect($ignored->fresh()->status)->toBe(EchoUnmatchedPrompt::STATUS_IGNORED);
+});
+
+test('ai_student_built_in_only forces built-in Echo for students even when an API key is configured while admins keep using the API', function () {
+    config(['ai.providers.openai' => [
+        'driver' => 'openai',
+        'key' => null,
+        'env_key' => null,
+        'url' => 'https://api.openai.com/v1',
+        'env_url' => 'https://api.openai.com/v1',
+    ]]);
+
+    Setting::set('ai_provider', 'openai');
+    Setting::set('openai_api_key', 'sk-test-configured');
+    Setting::set('ai_student_built_in_only', '1');
+
+    AssistantAgent::fake(['Should never be called']);
+    AdminAssistantAgent::fake(['Admin API reply']);
+
+    $student = User::factory()->create(['name' => 'Marco Villanueva']);
+    $admin = User::factory()->superAdmin()->create(['name' => 'Admin User']);
+
+    $studentResponse = $this->actingAs($student)->postJson(route('chat'), ['message' => 'Hello Echo!']);
+    $studentResponse->assertSuccessful();
+    expect($studentResponse->json('response'))->toContain('Marco');
+    AssistantAgent::assertNeverPrompted();
+
+    $adminResponse = $this->actingAs($admin)->postJson(route('chat'), ['message' => 'Summarize workspace']);
+    $adminResponse->assertSuccessful();
+    expect($adminResponse->json('response'))->toBe('Admin API reply');
+    AdminAssistantAgent::assertPrompted('Summarize workspace');
+
+    // Verify toggle persists through Filament AiSettings page
+    $this->actingAs($admin);
+    Setting::set('ai_student_built_in_only', '0');
+
+    Livewire::test(AiSettings::class)
+        ->set('data.ai_student_built_in_only', true)
+        ->call('save')
+        ->assertNotified();
+
+    expect((bool) Setting::get('ai_student_built_in_only', false))->toBeTrue();
 });

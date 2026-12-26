@@ -618,7 +618,7 @@ class ChatService
             ? trim($modelOverride)
             : null;
 
-        if ($primary === 'local' && $user && ! $user->is_admin && ! $session?->isBotSession()) {
+        if ($this->shouldUseLocalEchoDirectly($primary, $user, $session)) {
             return $this->replyWithLocalEcho($message, $historyData, $user, $loggingContext);
         }
 
@@ -701,7 +701,7 @@ class ChatService
             ? trim($modelOverride)
             : null;
 
-        if ($primary === 'local' && $user && ! $user->is_admin && ! $session?->isBotSession()) {
+        if ($this->shouldUseLocalEchoDirectly($primary, $user, $session)) {
             $payload = $this->replyWithLocalEchoPayload($message, $historyData, $user, $loggingContext);
 
             return $this->streamLocalEcho($payload['reply'], $payload['reasoning']);
@@ -769,6 +769,15 @@ class ChatService
                 throw $primaryFailure;
             }
         }
+    }
+
+    private function shouldUseLocalEchoDirectly(string $primary, ?User $user, ?ChatSession $session): bool
+    {
+        if (! $user || $user->is_admin || $session?->isBotSession()) {
+            return false;
+        }
+
+        return $primary === 'local' || (bool) Setting::get('ai_student_built_in_only', false);
     }
 
     private function shouldUseLocalEchoFallback(Throwable $failure, ?User $user, ?ChatSession $session): bool
