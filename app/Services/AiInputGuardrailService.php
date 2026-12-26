@@ -139,11 +139,11 @@ class AiInputGuardrailService
         }
 
         if (in_array('privacy_violation', $violations, true)) {
-            return "I can't share or access another student's private information (like their grades, email, or password). I can show **your own** progress, grades, assignments, and public leaderboard standings instead.";
+            return "I can't share or access another student's private information (like their grades, email, or password). I can show **your own** progress, grades, assignments, and public leaderboard standings instead.\n\n[Open Grades](/grades) [Go to Dashboard](/dashboard)";
         }
 
         if (in_array('academic_dishonesty', $violations, true)) {
-            return "I can't help with cheating, leaking answer keys, altering grades/XP, bypassing paywalls, or completing an entire graded assignment/essay for you. I'd be glad to help you **review the topic, check your study flashcards, or explain concepts step by step** so you can earn it legitimately!";
+            return "I can't help with cheating, leaking answer keys, altering grades/XP, bypassing paywalls, or completing an entire graded assignment/essay for you. I'd be glad to help you **review the topic, check your study flashcards, or explain concepts step by step** so you can earn it legitimately!\n\n[Open Study Hub](/study) [Browse Courses](/courses)";
         }
 
         if (in_array('unsafe_off_topic', $violations, true)) {

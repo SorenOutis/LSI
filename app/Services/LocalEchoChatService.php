@@ -386,7 +386,7 @@ class LocalEchoChatService
     {
         $answer = EchoIdentity::sampleAnswer();
 
-        return "{$answer}\n\nI'm here to help you stay on top of your **XP & level, leaderboard rank, courses, flashcards, assignments, exams, grades, and certificates**. What would you like to check, {$this->firstName($user)}?";
+        return "{$answer}\n\nI'm here to help you stay on top of your **XP & level, leaderboard rank, courses, flashcards, assignments, exams, grades, and certificates**. What would you like to check, {$this->firstName($user)}?\n\n[Go to Dashboard](/dashboard) [Open Study Hub](/study)";
     }
 
     private function handleAboutStudent(User $user, string $style): string
@@ -584,19 +584,20 @@ class LocalEchoChatService
             ."- **Earned:** +{$amount} XP\n"
             ."- **Total XP:** {$totalXp}\n"
             ."- **Current Streak:** {$streak} day(s)\n\n"
-            .'Come back tomorrow to keep your streak bonus growing. Want to check your **leaderboard rank** next?';
+            ."Come back tomorrow to keep your streak bonus growing. Want to check your **leaderboard rank** next?\n\n"
+            .'[Open Leaderboard](/dashboard) [Open Study Hub](/study)';
     }
 
     private function handleLeaderboard(User $user, string $style): string
     {
         $season = Season::current();
         if (! $season) {
-            return 'There is no active season right now, so leaderboard standings are currently unavailable.';
+            return "There is no active season right now, so leaderboard standings are currently unavailable.\n\n[Go to Dashboard](/dashboard) [Open Study Hub](/study)";
         }
 
         $boards = $this->leaderboardService->forViewer($user, $season);
         if ($boards === []) {
-            return "There are no leaderboard standings available for you yet in **{$season->name}**. Join a section or earn some XP through lessons and flashcards to appear on the board!";
+            return "There are no leaderboard standings available for you yet in **{$season->name}**. Join a section or earn some XP through lessons and flashcards to appear on the board!\n\n[Go to Dashboard](/dashboard) [Open Study Hub](/study)";
         }
 
         $boardLimit = $style === 'detailed' ? count($boards) : 2;
@@ -690,6 +691,8 @@ class LocalEchoChatService
         if ($canClaim) {
             $lines[] = '';
             $lines[] = "✨ Your daily XP reward (**+{$claimAmount} XP**) is ready to claim! Would you like me to **claim your daily XP** now? Just reply **yes**.";
+            $lines[] = '';
+            $lines[] = '[Go to Dashboard](/dashboard) [Open Study Hub](/study)';
         } elseif ($style === 'detailed') {
             $lines[] = '';
             $lines[] = '**Ways to earn more XP:**';
@@ -699,6 +702,9 @@ class LocalEchoChatService
             $lines[] = '- Check in daily to grow your streak bonus (up to +4 bonus XP/day)';
             $lines[] = '';
             $lines[] = '[Open Study Hub](/study) [Go to Dashboard](/dashboard)';
+        } else {
+            $lines[] = '';
+            $lines[] = '[Go to Dashboard](/dashboard) [Open Study Hub](/study)';
         }
 
         return implode("\n", $lines);
@@ -856,6 +862,9 @@ class LocalEchoChatService
             $lines[] = "- **{$assignment->title}**{$course} — {$status} · Due: {$due}";
         }
 
+        $lines[] = '';
+        $lines[] = '[Open Activity Hub](/activities) [Go to Dashboard](/dashboard)';
+
         return implode("\n", $lines);
     }
 
@@ -880,7 +889,7 @@ class LocalEchoChatService
             ->get();
 
         if ($upcoming->isEmpty() && $recentSubmissions->isEmpty()) {
-            return "You have no upcoming exams or recent exam submissions right now, {$this->firstName($user)}.";
+            return "You have no upcoming exams or recent exam submissions right now, {$this->firstName($user)}.\n\n[Open Activity Hub](/activities) [Open Study Hub](/study)";
         }
 
         $lines = [];
@@ -905,6 +914,9 @@ class LocalEchoChatService
             }
         }
 
+        $lines[] = '';
+        $lines[] = '[Open Activity Hub](/activities) [Open Study Hub](/study)';
+
         return implode("\n", $lines);
     }
 
@@ -918,7 +930,7 @@ class LocalEchoChatService
             ->get();
 
         if ($grades->isEmpty()) {
-            return "You don't have any recorded grades yet, {$this->firstName($user)}. Once your instructor posts scores, you'll be able to check them right here or on your Grades page.";
+            return "You don't have any recorded grades yet, {$this->firstName($user)}. Once your instructor posts scores, you'll be able to check them right here or on your Grades page.\n\n[Open Grades](/grades) [Go to Dashboard](/dashboard)";
         }
 
         $lines = ['Here are your recent recorded grades:'];
@@ -931,6 +943,9 @@ class LocalEchoChatService
             $period = $grade->period ? " · {$grade->period}" : '';
             $lines[] = "- **{$grade->subject}**{$period} — {$score} / {$max}{$pct}";
         }
+
+        $lines[] = '';
+        $lines[] = '[Open Grades](/grades) [Go to Dashboard](/dashboard)';
 
         return implode("\n", $lines);
     }
@@ -949,7 +964,7 @@ class LocalEchoChatService
             ->get(['title', 'description', 'created_at']);
 
         if ($announcements->isEmpty()) {
-            return 'There are no active school announcements right now. Check back later!';
+            return "There are no active school announcements right now. Check back later!\n\n[Go to Dashboard](/dashboard) [Open Community](/community)";
         }
 
         $lines = ['**Latest announcements:**'];
@@ -960,6 +975,9 @@ class LocalEchoChatService
             $snippet = $item->description ? ' — '.Str::limit(trim((string) $item->description), $style === 'concise' ? 60 : 120) : '';
             $lines[] = "- **{$item->title}** (*{$posted}*){$snippet}";
         }
+
+        $lines[] = '';
+        $lines[] = '[Go to Dashboard](/dashboard) [Open Community](/community)';
 
         return implode("\n", $lines);
     }
@@ -1035,6 +1053,8 @@ class LocalEchoChatService
         $lines[] = '- **Courses & study:** "What lesson is next?" or "How many flashcards are due?"';
         $lines[] = '- **School work:** "Show my assignments", "Upcoming exams", or "My grades"';
         $lines[] = '- **Certificates & updates:** "My certificates" or "Latest announcements"';
+        $lines[] = '';
+        $lines[] = '[Go to Dashboard](/dashboard) [Open Study Hub](/study) [Browse Courses](/courses)';
 
         return implode("\n", $lines);
     }
@@ -1047,6 +1067,7 @@ class LocalEchoChatService
             ."- **Learning & study:** \"What should I do today?\", \"What lesson is next?\", or \"How many flashcards are due?\"\n"
             ."- **School work:** \"Show my assignments\", \"Upcoming exams\", or \"My grades\"\n"
             ."- **Account & updates:** \"My certificates\", \"Latest announcements\", or \"What is the difference between XP and points?\"\n\n"
-            .'Is there something LSI-related I can help you with?';
+            ."Is there something LSI-related I can help you with?\n\n"
+            .'[Go to Dashboard](/dashboard) [Open Study Hub](/study) [Browse Courses](/courses) [Open Certificates](/study/certificates)';
     }
 }

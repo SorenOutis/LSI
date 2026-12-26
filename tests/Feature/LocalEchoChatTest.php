@@ -298,20 +298,27 @@ test('local echo answers courses, certificates, assignments, exams, grades, anno
         ->not->toContain('`/study/certificates`');
 
     expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'Any assignments due?'])->json('response'))
-        ->toContain('ER Diagram Task');
+        ->toContain('ER Diagram Task')
+        ->toContain('[Open Activity Hub](/activities)');
 
     expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'Upcoming exams?'])->json('response'))
-        ->toContain('Midterm SQL Exam');
+        ->toContain('Midterm SQL Exam')
+        ->toContain('[Open Study Hub](/study)');
 
     expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'What are my grades?'])->json('response'))
-        ->toContain('Database Systems')->toContain('92');
+        ->toContain('Database Systems')
+        ->toContain('92')
+        ->toContain('[Open Grades](/grades)');
 
     expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'Latest announcements'])->json('response'))
-        ->toContain('Lab Room Change');
+        ->toContain('Lab Room Change')
+        ->toContain('[Open Community](/community)');
 
     $fallback = $this->actingAs($student)->postJson(route('chat'), ['message' => 'Explain the plot of Inception'])->json('response');
     expect($fallback)
         ->toContain('learning journey on **LSI**')
+        ->toContain('[Go to Dashboard](/dashboard)')
+        ->toContain('[Open Certificates](/study/certificates)')
         ->not->toContain('built-in')
         ->not->toContain('external AI')
         ->not->toContain('provider')
