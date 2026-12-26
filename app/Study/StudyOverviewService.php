@@ -6,6 +6,7 @@ use App\Models\Course;
 use App\Models\StudyDailyAward;
 use App\Models\StudyDeck;
 use App\Models\User;
+use App\Services\CourseCatalogService;
 use App\Support\StudyPreferences;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -84,6 +85,15 @@ final class StudyOverviewService
                 'course_title' => $deck->sourceLesson?->module?->course?->name,
             ];
         })->values();
+
+        // Only keep decks from courses an SHS student explicitly opted into
+        // (or courses assigned to their section).
+        if ($user->isSeniorHighStudent()) {
+            $visibleCourseIds = app(CourseCatalogService::class)->visibleCourseIds($user);
+            $rows = $rows
+                ->filter(fn (array $deck): bool => $deck['course_id'] !== null && $visibleCourseIds->contains($deck['course_id']))
+                ->values();
+        }
 
         // Only keep decks from subjects the student picked in Study setup.
         // Enrolled courses are exempt — a teacher enrolment stays visible.

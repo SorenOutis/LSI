@@ -70,6 +70,20 @@ class StudyController extends Controller
             ->published()
             ->visibleToSections($sectionIds);
 
+        if ($user->isSeniorHighStudent()) {
+            $visibleCourseIds = $courses->visibleCourseIds($user)->all();
+            $base->where(function (Builder $query) use ($visibleCourseIds): void {
+                $query->whereNull('source_lesson_id');
+
+                if ($visibleCourseIds !== []) {
+                    $query->orWhereHas(
+                        'sourceLesson.module',
+                        fn (Builder $moduleQuery) => $moduleQuery->whereIn('course_id', $visibleCourseIds),
+                    );
+                }
+            });
+        }
+
         $subjects = (clone $base)
             ->whereNotNull('subject')
             ->distinct()

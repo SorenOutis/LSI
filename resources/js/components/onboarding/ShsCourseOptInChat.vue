@@ -125,6 +125,12 @@ const creatorInitials = computed(() => {
         .join('');
 });
 
+const activeDestinationOptions = computed(() =>
+    enrolledCount.value > 0
+        ? DESTINATION_OPTIONS
+        : DESTINATION_OPTIONS.filter((option) => option.id !== 'study'),
+);
+
 const scope = computed(() => page.props.auth?.user?.public_id ?? '');
 const introRevealed = computed(
     () => visibleCount.value >= 2 && !isTyping.value,
@@ -801,7 +807,7 @@ const selectDestination = (option: ShsDestinationOption): void => {
                     class="mt-6 flex flex-wrap justify-end gap-2 pl-4 sm:pl-8"
                 >
                     <button
-                        v-for="option in DESTINATION_OPTIONS"
+                        v-for="option in activeDestinationOptions"
                         :key="option.id"
                         type="button"
                         :data-testid="`shs-dest-${option.id}`"

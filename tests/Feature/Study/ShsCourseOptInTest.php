@@ -147,7 +147,16 @@ it('skips the SHS IT courses opt-in, hides unchosen global-deck courses, and all
             ->where('shsCourseOptIn.canOptIn', true)
             ->has('shsCourseOptIn.courses', 2)
             ->has('courseCatalog', 0)
+            ->where('studyToday.new', 0)
+            ->where('studyToday.due', 0)
             ->where('resumeLearning', null));
+
+    $this->actingAs($this->shsStudent)
+        ->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('courses', 0)
+            ->has('decks', 0));
 
     // Re-opt in later for only 1 course: upgrades status to done and shows only that course.
     $this->actingAs($this->shsStudent)
@@ -172,5 +181,7 @@ it('skips the SHS IT courses opt-in, hides unchosen global-deck courses, and all
             ->where('shsCourseOptIn.canOptIn', true)
             ->has('shsCourseOptIn.courses', 1)
             ->has('courseCatalog', 1)
-            ->where('courseCatalog.0.name', 'SQL Engineering'));
+            ->where('courseCatalog.0.name', 'SQL Engineering')
+            ->has('studyToday.courses', 1)
+            ->where('studyToday.courses.0.title', 'SQL Engineering'));
 });

@@ -646,6 +646,11 @@ const creatorChatPending = computed(() => {
 const showShsCourseOptIn = ref(false);
 const shsOptInStartAtPick = ref(false);
 const shsOptInDismissedInSession = ref(false);
+const shsNeedsCourseFirst = computed(
+    () =>
+        Boolean(props.shsCourseOptIn?.canOptIn) &&
+        (props.courseCatalog?.length ?? 0) === 0,
+);
 const openShsCoursePicker = (): void => {
     shsOptInStartAtPick.value = true;
     showShsCourseOptIn.value = true;
@@ -1782,6 +1787,8 @@ const handleLogout = () => {
                             :goal="props.dailyGoal ?? null"
                             :study="props.studyToday ?? null"
                             :streak="userStats.streak"
+                            :needs-course-first="shsNeedsCourseFirst"
+                            @choose-course="openShsCoursePicker"
                         />
                     </div>
                 </div>

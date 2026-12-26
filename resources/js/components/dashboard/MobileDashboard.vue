@@ -508,7 +508,11 @@ const seasonDateLabel = computed(() => {
             :goal="dailyGoal ?? null"
             :study="studyToday ?? null"
             :streak="userStats.streak"
+            :needs-course-first="
+                Boolean(canAddShsCourses) && (courseCatalog?.length ?? 0) === 0
+            "
             compact
+            @choose-course="emit('open-shs-optin')"
         />
 
         <CoursesShelfCard
