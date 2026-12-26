@@ -87,7 +87,9 @@ Route::get('/educator/onboarding', [EducatorOnboardingController::class, 'show']
 Route::post('/educator/onboarding', [EducatorOnboardingController::class, 'store'])
     ->middleware('throttle:10,1')
     ->name('educator.onboarding.store');
+Route::get('/blog', [BlogController::class, 'index'])->name('blog.index');
 Route::get('/blog/assessment-to-next-lesson', [BlogController::class, 'pillar'])->name('blog.pillar');
+Route::get('/blog/{slug}', [BlogController::class, 'show'])->name('blog.show');
 Route::get('/certificate/{uuid}', [StudyCertificateController::class, 'publicShow'])
     ->middleware('throttle:60,1')
     ->name('certificate.public');

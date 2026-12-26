@@ -78,6 +78,12 @@ const scrollTop = () => {
                         Company
                     </p>
                     <Link
+                        href="/blog"
+                        class="w-fit text-sm text-muted-foreground transition-colors hover:text-brand focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    >
+                        Guides
+                    </Link>
+                    <Link
                         href="/about"
                         class="w-fit text-sm text-muted-foreground transition-colors hover:text-brand focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     >
