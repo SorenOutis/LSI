@@ -14,10 +14,16 @@ import { computed, ref } from 'vue';
 
 import CurtainWipeOverlay from '@/components/common/CurtainWipeOverlay.vue';
 import ClaimXpButton from '@/components/dashboard/ClaimXpButton.vue';
+import CoursesShelfCard from '@/components/dashboard/CoursesShelfCard.vue';
+import type {
+    CertificateSummaryData,
+    DashboardCourseItem,
+} from '@/components/dashboard/CoursesShelfCard.vue';
+import DailyGoalCard from '@/components/dashboard/DailyGoalCard.vue';
+import type { DailyGoalData } from '@/components/dashboard/DailyGoalCard.vue';
 import LevelProgressCard from '@/components/dashboard/LevelProgressCard.vue';
 import ResumeLearningCard from '@/components/dashboard/ResumeLearningCard.vue';
 import StreakCard from '@/components/dashboard/StreakCard.vue';
-import StudyTodayCard from '@/components/dashboard/StudyTodayCard.vue';
 import TodayPanel from '@/components/dashboard/TodayPanel.vue';
 import type { TodayTask } from '@/components/dashboard/TodayPanel.vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
@@ -117,6 +123,9 @@ const props = withDefaults(
                 new: number;
             }[];
         };
+        dailyGoal?: DailyGoalData | null;
+        courseCatalog?: DashboardCourseItem[];
+        certificateSummary?: CertificateSummaryData | null;
         resumeLearning?: {
             course: { id: number; name: string };
             lesson: { id: number; title: string; url: string };
@@ -166,6 +175,9 @@ const props = withDefaults(
         profileHref: undefined,
         bonusXp: undefined,
         studyToday: undefined,
+        dailyGoal: null,
+        courseCatalog: () => [],
+        certificateSummary: null,
         resumeLearning: undefined,
         statsBreakdown: undefined,
         xpHistory: undefined,
@@ -409,13 +421,8 @@ const seasonDateLabel = computed(() => {
             class="mobile-dashboard-study"
             data-testid="resume-learning-card"
             :resume="resumeLearning"
-        />
-
-        <StudyTodayCard
-            v-if="studyToday"
-            data-tour="dashboard-study"
-            class="mobile-dashboard-study"
-            :study="studyToday"
+            compact
+            dismissible
         />
 
         <section
@@ -491,6 +498,21 @@ const seasonDateLabel = computed(() => {
                 />
             </div>
         </details>
+
+        <DailyGoalCard
+            v-if="dailyGoal || studyToday"
+            data-tour="dashboard-study"
+            :goal="dailyGoal ?? null"
+            :study="studyToday ?? null"
+            :streak="userStats.streak"
+            compact
+        />
+
+        <CoursesShelfCard
+            :courses="courseCatalog ?? []"
+            :certificate-summary="certificateSummary ?? null"
+            compact
+        />
 
         <!-- Podium band: top 3 of the active section -->
         <section

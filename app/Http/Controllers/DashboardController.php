@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Announcement;
 use App\Models\Assignment;
+use App\Models\CourseCertificate;
 use App\Models\Season;
 use App\Models\StudyDeck;
 use App\Services\BadgeAwardService;
 use App\Services\BonusXpService;
 use App\Services\ClaimXpService;
+use App\Services\CourseCatalogService;
 use App\Services\CourseResumeService;
 use App\Services\LeaderboardService;
 use App\Services\StreakRestoreService;
@@ -272,6 +274,75 @@ class DashboardController extends Controller
         $restoreLimit = $this->streakRestoreService->monthlyLimit();
         $restoredDates = $this->streakRestoreService->restoredDates($user);
 
+        $studyToday = $this->studyOverview->forUser($user, CarbonImmutable::now());
+        $studyPrefs = StudyPreferences::for($user);
+        $targetMinutes = (int) ($studyPrefs->dailyMinutes() ?? 10);
+        $targetCards = max(5, $targetMinutes);
+        $completedCards = (int) ($studyToday['reviews_today'] ?? 0);
+        $dailyGoal = [
+            'targetMinutes' => $targetMinutes,
+            'targetCards' => $targetCards,
+            'completedCards' => $completedCards,
+            'progressPercent' => (int) min(100, round(($completedCards / $targetCards) * 100)),
+            'met' => $completedCards >= $targetCards,
+        ];
+
+        $courseCatalog = app(CourseCatalogService::class)
+            ->forUser($user)
+            ->take(4)
+            ->map(function (array $course): array {
+                $totalLessons = (int) $course['totalLessons'];
+                $completedLessons = (int) $course['completedLessons'];
+                $isCompleted = $totalLessons > 0 && $completedLessons >= $totalLessons;
+                $url = $course['nextLesson']['url'] ?? route('courses.show', $course['uuid']);
+
+                return [
+                    'id' => (int) $course['id'],
+                    'uuid' => (string) $course['uuid'],
+                    'name' => (string) $course['name'],
+                    'totalLessons' => $totalLessons,
+                    'completedLessons' => $completedLessons,
+                    'progress' => (int) $course['progress'],
+                    'url' => (string) $url,
+                    'isCompleted' => $isCompleted,
+                ];
+            })
+            ->values()
+            ->all();
+
+        $earnedCertificates = CourseCertificate::query()
+            ->where('user_id', $user->id)
+            ->with('course:id,name,certificate_config')
+            ->latest('issued_at')
+            ->get();
+
+        $releasedCertCount = 0;
+        $pendingPaymentCount = 0;
+        $firstPendingCert = null;
+
+        foreach ($earnedCertificates as $certificate) {
+            if ($certificate->isReleasedFor($user)) {
+                $releasedCertCount++;
+            } else {
+                $pendingPaymentCount++;
+
+                if ($firstPendingCert === null) {
+                    $firstPendingCert = [
+                        'id' => (int) $certificate->id,
+                        'courseName' => (string) ($certificate->course?->name ?? ($certificate->meta['course_name'] ?? 'Course')),
+                        'url' => route('study.certificates', ['preview' => $certificate->id]),
+                    ];
+                }
+            }
+        }
+
+        $certificateSummary = [
+            'total' => $earnedCertificates->count(),
+            'released' => $releasedCertCount,
+            'pendingPaymentCount' => $pendingPaymentCount,
+            'pendingCert' => $firstPendingCert,
+        ];
+
         return inertia('Dashboard', [
             'claimXp' => [
                 'enabled' => $this->claimXpService->isEnabled(),
@@ -331,7 +402,10 @@ class DashboardController extends Controller
                 'restoredDates' => $restoredDates,
                 'resetsAt' => now()->addMonthNoOverflow()->startOfMonth()->format('M j'),
             ],
-            'studyToday' => $this->studyOverview->forUser($user, CarbonImmutable::now()),
+            'studyToday' => $studyToday,
+            'dailyGoal' => $dailyGoal,
+            'courseCatalog' => $courseCatalog,
+            'certificateSummary' => $certificateSummary,
             'studySetup' => $this->studySetupPayload($user, $allSectionIds->all()),
             'isCollegeStudent' => $user->isCollegeStudent(),
             'requiresOnboarding' => $user->requiresStudyOnboarding(),

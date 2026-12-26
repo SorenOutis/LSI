@@ -2987,7 +2987,7 @@ html[data-low-end] .rv-group.is-revealing .rv {
         flex-direction: column;
         gap: 0.75rem;
         width: 100%;
-        padding: 0.15rem 0.05rem 1.25rem;
+        padding: 0.15rem 0.05rem 7rem;
     }
 
     .mobile-dashboard-composition
