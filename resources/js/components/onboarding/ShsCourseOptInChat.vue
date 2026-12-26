@@ -7,9 +7,15 @@ import {
     Check,
     Loader2,
     Sparkles,
-    X,
+    Volume2,
+    VolumeX,
 } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import {
+    playIncomingMessagePop,
+    playStartChime,
+    unlockCreatorChatAudio,
+} from '@/lib/creatorChatSound';
 import { setTourStatus } from '@/lib/onboarding';
 
 export interface ShsOptInCourse {
@@ -25,10 +31,16 @@ const props = withDefaults(
         open: boolean;
         userName?: string;
         courses?: ShsOptInCourse[];
+        creatorName?: string;
+        creatorRole?: string;
+        creatorAvatarUrl?: string | null;
     }>(),
     {
         userName: '',
         courses: () => [],
+        creatorName: 'Soren',
+        creatorRole: 'Creator',
+        creatorAvatarUrl: null,
     },
 );
 
@@ -37,25 +49,105 @@ const emit = defineEmits<{
     close: [];
 }>();
 
+const BUBBLE_SURFACE_CLASS =
+    'bg-white text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.045)] dark:bg-zinc-900/95 dark:text-zinc-100 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.08)]';
+
 const page = usePage();
 const stage = ref<'ask' | 'pick'>('ask');
 const selectedIds = ref<number[]>([]);
 const submitting = ref(false);
 const error = ref<string | null>(null);
+const visibleCount = ref(0);
+const isTyping = ref(false);
+const soundEnabled = ref(true);
+const courseListRef = ref<HTMLElement | null>(null);
+let revealTimers: number[] = [];
 
 const firstName = computed(() => {
     const trimmed = props.userName.trim();
-    if (!trimmed) return 'there';
-    return trimmed.split(/\s+/)[0] || 'there';
+    if (!trimmed) return '';
+    return trimmed.split(/\s+/)[0] || '';
+});
+
+const creatorInitials = computed(() => {
+    const parts = props.creatorName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'S';
+    return parts
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase() ?? '')
+        .join('');
 });
 
 const scope = computed(() => page.props.auth?.user?.public_id ?? '');
+const introRevealed = computed(
+    () => visibleCount.value >= 2 && !isTyping.value,
+);
+
+const clearTimers = (): void => {
+    for (const timer of revealTimers) {
+        window.clearTimeout(timer);
+    }
+    revealTimers = [];
+};
+
+const prefersReducedMotion = (): boolean => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+};
+
+const startRevealSequence = (): void => {
+    clearTimers();
+    visibleCount.value = 0;
+    isTyping.value = false;
+
+    if (typeof window === 'undefined' || prefersReducedMotion()) {
+        visibleCount.value = 2;
+        isTyping.value = false;
+        return;
+    }
+
+    isTyping.value = true;
+    revealTimers.push(
+        window.setTimeout(() => {
+            visibleCount.value = 1;
+            if (soundEnabled.value) playIncomingMessagePop(0);
+
+            revealTimers.push(
+                window.setTimeout(() => {
+                    visibleCount.value = 2;
+                    isTyping.value = false;
+                    if (soundEnabled.value) playIncomingMessagePop(1);
+                }, 680),
+            );
+        }, 420),
+    );
+};
+
+const revealAllImmediately = (): void => {
+    if (stage.value === 'ask' && !introRevealed.value) {
+        clearTimers();
+        visibleCount.value = 2;
+        isTyping.value = false;
+    }
+};
+
+const handleSurfaceTap = (): void => {
+    unlockCreatorChatAudio();
+    revealAllImmediately();
+};
+
+const toggleSound = (): void => {
+    unlockCreatorChatAudio();
+    soundEnabled.value = !soundEnabled.value;
+};
 
 const reset = (): void => {
+    clearTimers();
     stage.value = 'ask';
     selectedIds.value = [];
     submitting.value = false;
     error.value = null;
+    startRevealSequence();
 };
 
 watch(
@@ -63,10 +155,32 @@ watch(
     (open) => {
         if (open) {
             reset();
+        } else {
+            clearTimers();
         }
     },
     { immediate: true },
 );
+
+onBeforeUnmount(() => {
+    clearTimers();
+});
+
+const bubbleRadiusClass = (index: number, total: number): string => {
+    if (total <= 1) return 'rounded-[20px]';
+    if (index === 1) return 'rounded-[20px] rounded-bl-[7px]';
+    if (index === total) return 'rounded-[20px] rounded-tl-[7px]';
+    return 'rounded-[20px] rounded-l-[7px]';
+};
+
+const goToPick = async (): Promise<void> => {
+    unlockCreatorChatAudio();
+    if (soundEnabled.value) playStartChime();
+    revealAllImmediately();
+    stage.value = 'pick';
+    await nextTick();
+    courseListRef.value?.scrollTo({ top: 0, behavior: 'auto' });
+};
 
 const toggleCourse = (id: number): void => {
     if (selectedIds.value.includes(id)) {
@@ -133,97 +247,216 @@ const handleEnroll = (): void => {
 </script>
 
 <template>
-    <Teleport to="body">
+    <Transition
+        enter-active-class="transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        enter-from-class="opacity-0"
+        enter-to-class="opacity-100"
+        leave-active-class="transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+        leave-from-class="opacity-100"
+        leave-to-class="opacity-0"
+    >
         <div
             v-if="open"
-            data-testid="shs-course-optin-chat"
             role="dialog"
             aria-modal="true"
             aria-label="Learn IT courses on LSI"
-            class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm sm:p-6 dark:bg-black/80"
+            data-testid="shs-course-optin-chat"
+            class="fixed inset-0 z-[150] flex items-center justify-center overflow-y-auto px-4 pt-16 pb-6 text-zinc-900 select-none sm:px-6 sm:py-10 dark:text-zinc-100"
+            :class="stage === 'ask' && !introRevealed ? 'cursor-pointer' : ''"
+            @click="handleSurfaceTap"
         >
+            <!-- Calm atmospheric canvas (matches CreatorWelcomeChat) -->
             <div
-                class="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-border/70 bg-background shadow-2xl dark:border-white/[0.12] dark:bg-[#0c0c0c]"
+                class="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.85),rgba(247,246,243,1)_65%)] dark:bg-[radial-gradient(ellipse_at_top,rgba(39,39,42,0.28),rgba(0,0,0,1)_65%)]"
+                aria-hidden="true"
+            />
+
+            <!-- Top-right floating pill controls (Skip + Sound toggle) -->
+            <div
+                class="fixed top-4 right-4 z-20 flex items-center gap-2"
+                @pointerdown.stop
+                @click.stop
             >
-                <!-- Header -->
-                <header
-                    class="flex shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-card/80 px-4 py-3.5 sm:px-5 dark:border-white/[0.08] dark:bg-[#111111]"
+                <button
+                    type="button"
+                    data-testid="shs-optin-top-skip"
+                    :disabled="submitting"
+                    class="inline-flex h-9 cursor-pointer items-center rounded-full bg-white/80 px-3.5 text-[12.5px] font-medium text-zinc-500 shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06] backdrop-blur-md transition-[color,background-color] duration-150 hover:text-zinc-900 disabled:opacity-50 dark:bg-zinc-900/80 dark:text-zinc-400 dark:ring-white/[0.08] dark:hover:text-zinc-100"
+                    @click="handleSkip"
                 >
-                    <div class="flex min-w-0 items-center gap-3">
-                        <div
-                            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-bold text-white shadow-sm"
+                    Skip
+                </button>
+                <button
+                    type="button"
+                    data-testid="shs-sound-toggle"
+                    :aria-label="
+                        soundEnabled
+                            ? 'Mute message sounds'
+                            : 'Unmute message sounds'
+                    "
+                    :aria-pressed="soundEnabled"
+                    class="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/80 text-zinc-500 shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06] backdrop-blur-md transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:text-zinc-900 active:scale-[0.94] dark:bg-zinc-900/80 dark:text-zinc-400 dark:ring-white/[0.08] dark:hover:text-zinc-100"
+                    @click="toggleSound"
+                >
+                    <Volume2 v-if="soundEnabled" class="h-4 w-4" />
+                    <VolumeX v-else class="h-4 w-4" />
+                </button>
+            </div>
+
+            <!-- Centered open conversational column (no boxed modal border) -->
+            <div
+                class="relative z-10 my-auto w-full transition-[max-width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                :class="stage === 'pick' ? 'max-w-[520px]' : 'max-w-[448px]'"
+                @click.stop
+            >
+                <!-- Minimal sender header -->
+                <div
+                    class="mb-2.5 flex items-center justify-between pr-1 pl-11 text-[12.5px] tracking-[-0.005em]"
+                >
+                    <div class="flex items-center gap-1.5">
+                        <span
+                            class="font-semibold text-zinc-600 dark:text-zinc-300"
                         >
-                            S
-                        </div>
-                        <div class="min-w-0">
-                            <p
-                                class="truncate text-[14px] font-semibold text-foreground"
-                            >
-                                Soren
-                            </p>
-                            <p
-                                class="truncate text-[12px] text-muted-foreground"
-                            >
-                                Creator · Learning Systems Intelligence
-                            </p>
+                            {{ creatorName }}
+                        </span>
+                        <span class="text-zinc-300 dark:text-zinc-700">·</span>
+                        <span class="text-zinc-400 dark:text-zinc-500">
+                            {{ creatorRole }}
+                        </span>
+                    </div>
+                    <span
+                        v-if="isTyping"
+                        class="text-[12px] font-medium text-zinc-400 dark:text-zinc-500"
+                    >
+                        is typing…
+                    </span>
+                    <span
+                        v-else-if="introRevealed"
+                        class="hidden text-[11.5px] text-zinc-400/90 sm:inline dark:text-zinc-500"
+                    >
+                        Just now
+                    </span>
+                </div>
+
+                <!-- Floating thread -->
+                <div class="flex flex-col items-start gap-[7px]">
+                    <!-- Bubble 1 -->
+                    <div
+                        v-if="visibleCount >= 1"
+                        class="flex items-end gap-2.5"
+                    >
+                        <div
+                            class="ml-10.5 max-w-[388px] px-4 py-2.5 text-[15px] leading-[1.48] tracking-[-0.011em]"
+                            :class="[
+                                BUBBLE_SURFACE_CLASS,
+                                bubbleRadiusClass(1, visibleCount),
+                            ]"
+                        >
+                            <template v-if="firstName">
+                                hey {{ firstName }}, welcome back to LSIv2
+                            </template>
+                            <template v-else> welcome back to LSIv2 </template>
                         </div>
                     </div>
 
-                    <button
-                        type="button"
-                        :disabled="submitting"
-                        aria-label="Not right now"
-                        class="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-background/70 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.05] dark:hover:bg-white/10"
-                        @click="handleSkip"
+                    <!-- Bubble 2 (with Soren avatar beside it) -->
+                    <div
+                        v-if="visibleCount >= 2"
+                        class="flex items-end gap-2.5"
                     >
-                        <X class="h-4 w-4" />
-                    </button>
-                </header>
-
-                <!-- Chat body -->
-                <div
-                    class="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-5 sm:px-5"
-                >
-                    <!-- Soren bubble 1 -->
-                    <div class="flex max-w-[92%] flex-col items-start gap-2">
                         <div
-                            class="rounded-2xl rounded-tl-md border border-border/50 bg-card px-4 py-3 text-[14px] leading-relaxed text-foreground shadow-xs dark:border-white/[0.08] dark:bg-[#171717]"
+                            class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-zinc-700 to-zinc-950 text-[11px] font-semibold tracking-tight text-white shadow-[0_2px_6px_rgba(0,0,0,0.16)] ring-2 ring-[#F7F6F3] dark:from-zinc-100 dark:to-zinc-300 dark:text-zinc-950 dark:ring-black"
+                            aria-hidden="true"
                         >
-                            Hey {{ firstName }}! Welcome back to LSI.
+                            <img
+                                v-if="creatorAvatarUrl"
+                                :src="creatorAvatarUrl"
+                                :alt="creatorName"
+                                class="h-full w-full rounded-full object-cover"
+                            />
+                            <span v-else>{{ creatorInitials }}</span>
+                            <span
+                                class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#F7F6F3] dark:ring-black"
+                            />
                         </div>
-
                         <div
-                            class="rounded-2xl rounded-tl-md border border-border/50 bg-card px-4 py-3 text-[14px] leading-relaxed text-foreground shadow-xs dark:border-white/[0.08] dark:bg-[#171717]"
+                            class="max-w-[400px] px-4 py-2.5 text-[15px] leading-[1.48] tracking-[-0.011em]"
+                            :class="[
+                                BUBBLE_SURFACE_CLASS,
+                                bubbleRadiusClass(2, 2),
+                            ]"
                         >
-                            On top of your Senior High classes, would you like
+                            on top of your Senior High classes, would you like
                             to also learn real-world IT &amp; tech courses (like
                             SQL, Git, Web Dev, and AI) and earn verified
                             certificates?
                         </div>
                     </div>
 
-                    <!-- Stage 2: user reply + course picker -->
+                    <!-- Typing dots indicator -->
+                    <div
+                        v-if="isTyping"
+                        class="flex items-end gap-2.5"
+                        aria-hidden="true"
+                    >
+                        <div
+                            class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-zinc-700 to-zinc-950 text-[11px] font-semibold tracking-tight text-white shadow-[0_2px_6px_rgba(0,0,0,0.16)] ring-2 ring-[#F7F6F3] dark:from-zinc-100 dark:to-zinc-300 dark:text-zinc-950 dark:ring-black"
+                        >
+                            <span>{{ creatorInitials }}</span>
+                            <span
+                                class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#F7F6F3] dark:ring-black"
+                            />
+                        </div>
+                        <div
+                            class="flex items-center gap-1 rounded-[20px] px-4 py-3"
+                            :class="BUBBLE_SURFACE_CLASS"
+                        >
+                            <span
+                                class="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:0ms] dark:bg-zinc-500"
+                            />
+                            <span
+                                class="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:140ms] dark:bg-zinc-500"
+                            />
+                            <span
+                                class="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:280ms] dark:bg-zinc-500"
+                            />
+                        </div>
+                    </div>
+
+                    <!-- Stage 2: user reply + follow-up bubble -->
                     <template v-if="stage === 'pick'">
-                        <div class="flex justify-end">
+                        <div class="mt-2 flex w-full justify-end">
                             <div
-                                class="max-w-[85%] rounded-2xl rounded-tr-md bg-brand px-4 py-2.5 text-[13.5px] font-medium text-white shadow-xs"
+                                class="max-w-[85%] rounded-[20px] rounded-br-[7px] bg-brand px-4 py-2.5 text-[14.5px] leading-[1.45] font-medium text-white shadow-xs"
                             >
                                 Yes, let&apos;s pick courses!
                             </div>
                         </div>
 
-                        <div class="flex max-w-[92%] flex-col items-start">
+                        <div class="mt-1 flex items-end gap-2.5">
                             <div
-                                class="rounded-2xl rounded-tl-md border border-border/50 bg-card px-4 py-3 text-[14px] leading-relaxed text-foreground shadow-xs dark:border-white/[0.08] dark:bg-[#171717]"
+                                class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-zinc-700 to-zinc-950 text-[11px] font-semibold tracking-tight text-white shadow-[0_2px_6px_rgba(0,0,0,0.16)] ring-2 ring-[#F7F6F3] dark:from-zinc-100 dark:to-zinc-300 dark:text-zinc-950 dark:ring-black"
+                                aria-hidden="true"
                             >
-                                Awesome! Pick the IT courses you want to add to
-                                your dashboard. You can learn at your own pace
+                                <span>{{ creatorInitials }}</span>
+                                <span
+                                    class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#F7F6F3] dark:ring-black"
+                                />
+                            </div>
+                            <div
+                                class="max-w-[420px] rounded-[20px] rounded-bl-[7px] px-4 py-2.5 text-[15px] leading-[1.48] tracking-[-0.011em]"
+                                :class="BUBBLE_SURFACE_CLASS"
+                            >
+                                awesome! pick the IT courses you want to add to
+                                your dashboard — you can learn at your own pace
                                 anytime.
                             </div>
                         </div>
 
+                        <!-- Scrollable floating course options -->
                         <div
-                            class="mt-1 grid grid-cols-1 gap-2.5"
+                            ref="courseListRef"
+                            class="mt-3 max-h-[44vh] w-full space-y-2 overflow-y-auto pr-1"
                             role="group"
                             aria-label="Available IT courses"
                         >
@@ -233,11 +466,11 @@ const handleEnroll = (): void => {
                                 type="button"
                                 data-testid="shs-course-option"
                                 :aria-pressed="selectedIds.includes(course.id)"
-                                class="flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-left transition-all active:scale-[0.99]"
+                                class="flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-2xl p-3.5 text-left transition-all active:scale-[0.99]"
                                 :class="
                                     selectedIds.includes(course.id)
-                                        ? 'border-brand bg-brand/[0.08] dark:border-brand dark:bg-brand/[0.12]'
-                                        : 'border-border/60 bg-card hover:border-border dark:border-white/[0.08] dark:bg-[#141414] dark:hover:border-white/20'
+                                        ? 'bg-brand/[0.08] ring-2 ring-brand dark:bg-brand/[0.14]'
+                                        : `${BUBBLE_SURFACE_CLASS} hover:bg-zinc-50 dark:hover:bg-zinc-800/90`
                                 "
                                 @click="toggleCourse(course.id)"
                             >
@@ -246,7 +479,7 @@ const handleEnroll = (): void => {
                                     :class="
                                         selectedIds.includes(course.id)
                                             ? 'border-brand bg-brand text-white'
-                                            : 'border-muted-foreground/40 bg-transparent'
+                                            : 'border-zinc-400/60 bg-transparent dark:border-zinc-500/60'
                                     "
                                 >
                                     <Check
@@ -256,23 +489,19 @@ const handleEnroll = (): void => {
                                 </span>
 
                                 <div class="min-w-0 flex-1">
-                                    <div
-                                        class="flex items-start justify-between gap-2"
+                                    <h3
+                                        class="line-clamp-2 text-[14px] leading-snug font-semibold text-zinc-900 dark:text-zinc-100"
                                     >
-                                        <h3
-                                            class="line-clamp-2 text-[14px] leading-snug font-semibold text-foreground"
-                                        >
-                                            {{ course.name }}
-                                        </h3>
-                                    </div>
+                                        {{ course.name }}
+                                    </h3>
                                     <p
                                         v-if="course.description"
-                                        class="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground"
+                                        class="mt-0.5 line-clamp-2 text-[12.5px] leading-relaxed text-zinc-500 dark:text-zinc-400"
                                     >
                                         {{ course.description }}
                                     </p>
                                     <div
-                                        class="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-medium text-muted-foreground tabular-nums"
+                                        class="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] font-medium text-zinc-500 tabular-nums dark:text-zinc-400"
                                     >
                                         <span
                                             class="inline-flex items-center gap-1"
@@ -301,84 +530,80 @@ const handleEnroll = (): void => {
 
                         <p
                             v-if="error"
-                            class="text-[12.5px] font-medium text-destructive"
+                            class="pl-1 text-[12.5px] font-medium text-destructive"
                         >
                             {{ error }}
                         </p>
                     </template>
                 </div>
 
-                <!-- Action footer -->
-                <footer
-                    class="flex shrink-0 flex-col gap-2 border-t border-border/60 bg-card/80 px-4 py-3.5 sm:px-5 dark:border-white/[0.08] dark:bg-[#111111]"
+                <!-- Floating pill actions -->
+                <div
+                    v-if="stage === 'ask' && introRevealed"
+                    class="mt-6 flex flex-col gap-2.5 pl-0 sm:pl-10.5"
                 >
-                    <template v-if="stage === 'ask'">
-                        <button
-                            type="button"
-                            data-testid="shs-optin-yes"
-                            class="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-foreground px-5 py-2.5 text-[14px] font-semibold text-background transition-opacity hover:opacity-90"
-                            @click="stage = 'pick'"
-                        >
-                            <Sparkles class="h-4 w-4" />
-                            Yes, let&apos;s pick courses
-                            <ArrowRight class="h-4 w-4" />
-                        </button>
-                        <button
-                            type="button"
-                            data-testid="shs-optin-skip"
-                            :disabled="submitting"
-                            class="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-full border border-border/70 bg-transparent px-5 py-2.5 text-[13.5px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 dark:border-white/10 dark:hover:bg-white/[0.06]"
-                            @click="handleSkip"
-                        >
-                            <Loader2
-                                v-if="submitting"
-                                class="mr-2 h-4 w-4 animate-spin"
-                            />
-                            Not right now, just my classes
-                        </button>
-                    </template>
+                    <button
+                        type="button"
+                        data-testid="shs-optin-yes"
+                        class="inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-zinc-900 px-5 py-2.5 text-[14.5px] font-semibold text-white shadow-sm transition-[opacity,transform] hover:opacity-90 active:scale-[0.985] dark:bg-zinc-100 dark:text-zinc-950"
+                        @click="goToPick"
+                    >
+                        <Sparkles class="h-4 w-4" />
+                        Yes, let&apos;s pick courses
+                        <ArrowRight class="h-4 w-4" />
+                    </button>
+                    <button
+                        type="button"
+                        data-testid="shs-optin-skip"
+                        :disabled="submitting"
+                        class="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-full bg-white/80 px-5 py-2.5 text-[13.5px] font-medium text-zinc-600 ring-1 ring-black/[0.06] backdrop-blur-md transition-colors hover:bg-white hover:text-zinc-900 disabled:opacity-50 dark:bg-zinc-900/80 dark:text-zinc-300 dark:ring-white/[0.08] dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                        @click="handleSkip"
+                    >
+                        <Loader2
+                            v-if="submitting"
+                            class="mr-2 h-4 w-4 animate-spin"
+                        />
+                        Not right now, just my classes
+                    </button>
+                </div>
 
-                    <template v-else>
-                        <div class="flex items-center gap-2.5">
-                            <button
-                                type="button"
-                                :disabled="submitting"
-                                class="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border/70 bg-transparent px-4 py-2 text-[13.5px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 dark:border-white/10 dark:hover:bg-white/[0.06]"
-                                @click="stage = 'ask'"
-                            >
-                                <ArrowLeft class="h-4 w-4" />
-                                Back
-                            </button>
-                            <button
-                                type="button"
-                                data-testid="shs-optin-submit"
-                                :disabled="
-                                    submitting || selectedIds.length === 0
-                                "
-                                class="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
-                                @click="handleEnroll"
-                            >
-                                <Loader2
-                                    v-if="submitting"
-                                    class="h-4 w-4 animate-spin"
-                                />
-                                <template v-else-if="selectedIds.length === 0">
-                                    Select at least 1 course
-                                </template>
-                                <template v-else>
-                                    Add {{ selectedIds.length }}
-                                    {{
-                                        selectedIds.length === 1
-                                            ? 'course'
-                                            : 'courses'
-                                    }}
-                                    <ArrowRight class="h-4 w-4" />
-                                </template>
-                            </button>
-                        </div>
-                    </template>
-                </footer>
+                <div
+                    v-else-if="stage === 'pick'"
+                    class="mt-4 flex items-center gap-2.5"
+                >
+                    <button
+                        type="button"
+                        :disabled="submitting"
+                        class="inline-flex min-h-[46px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-white/80 px-4 py-2 text-[13.5px] font-medium text-zinc-600 ring-1 ring-black/[0.06] backdrop-blur-md transition-colors hover:bg-white hover:text-zinc-900 disabled:opacity-50 dark:bg-zinc-900/80 dark:text-zinc-300 dark:ring-white/[0.08] dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                        @click="stage = 'ask'"
+                    >
+                        <ArrowLeft class="h-4 w-4" />
+                        Back
+                    </button>
+                    <button
+                        type="button"
+                        data-testid="shs-optin-submit"
+                        :disabled="submitting || selectedIds.length === 0"
+                        class="inline-flex min-h-[46px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-[14.5px] font-semibold text-white shadow-sm transition-[opacity,transform] hover:opacity-90 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-45"
+                        @click="handleEnroll"
+                    >
+                        <Loader2
+                            v-if="submitting"
+                            class="h-4 w-4 animate-spin"
+                        />
+                        <template v-else-if="selectedIds.length === 0">
+                            Select at least 1 course
+                        </template>
+                        <template v-else>
+                            Add {{ selectedIds.length }}
+                            {{
+                                selectedIds.length === 1 ? 'course' : 'courses'
+                            }}
+                            <ArrowRight class="h-4 w-4" />
+                        </template>
+                    </button>
+                </div>
             </div>
         </div>
-    </Teleport>
+    </Transition>
 </template>

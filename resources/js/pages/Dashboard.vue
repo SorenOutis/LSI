@@ -672,8 +672,10 @@ const showOnboardingBlankCanvas = computed(
         !isBanned.value &&
         (showStudySetupModal.value ||
             showCreatorWelcomeChat.value ||
+            showShsCourseOptIn.value ||
             studySetupNeeded.value ||
-            creatorChatPending.value),
+            creatorChatPending.value ||
+            shsOptInPending.value),
 );
 
 const reloadSectionDashboardProps = (): void => {
