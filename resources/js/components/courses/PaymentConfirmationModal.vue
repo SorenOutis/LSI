@@ -17,6 +17,7 @@ import {
     ref,
     watch,
 } from 'vue';
+import { downloadReceiptPdf } from '@/lib/receiptPdf';
 
 export interface PaymentConfirmationData {
     status: 'succeeded';
@@ -61,14 +62,6 @@ const resolvedReceiptEmail = computed(() => {
         : null;
 });
 
-const escapeHtml = (value: string): string =>
-    value
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-
 const downloadPdf = async (): Promise<void> => {
     const c = props.confirmation;
     if (!c || downloadingPdf.value) {
@@ -76,88 +69,32 @@ const downloadPdf = async (): Promise<void> => {
     }
 
     downloadingPdf.value = true;
-    let container: HTMLDivElement | null = null;
 
     try {
         const schoolName =
             (page?.props?.schoolBranding as { name?: string } | undefined)
                 ?.name || 'LSI Engine';
-        const planLabel = c.planLabel || 'LSI Pro · Lifetime';
-        const accessLabel = c.accessLabel || 'All Modules & Certificates';
-        const invoiceRow = c.invoiceNumber
-            ? `<tr><td style="padding:10px 14px;color:#71717a;border-bottom:1px solid #f4f4f5;">Invoice</td><td style="padding:10px 14px;text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#09090b;border-bottom:1px solid #f4f4f5;">${escapeHtml(c.invoiceNumber)}</td></tr>`
-            : '';
-        const emailRow = resolvedReceiptEmail.value
-            ? `<tr><td style="padding:10px 14px;color:#71717a;border-bottom:1px solid #f4f4f5;">Sent To</td><td style="padding:10px 14px;text-align:right;font-weight:500;color:#09090b;border-bottom:1px solid #f4f4f5;">${escapeHtml(resolvedReceiptEmail.value)}</td></tr>`
-            : '';
+        const customerName =
+            (page?.props?.auth as { user?: { name?: string } } | undefined)
+                ?.user?.name || null;
 
-        container = document.createElement('div');
-        container.style.position = 'fixed';
-        container.style.left = '-99999px';
-        container.style.top = '0';
-        container.style.width = '640px';
-        container.style.background = '#ffffff';
-        container.style.color = '#09090b';
-        container.style.padding = '36px';
-        container.style.fontFamily =
-            '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
-        container.innerHTML = `
-            <div style="border:1px solid #e4e4e7;border-radius:20px;overflow:hidden;">
-                <div style="padding:24px 28px;border-bottom:1px solid #f4f4f5;display:flex;justify-content:space-between;align-items:flex-start;">
-                    <div>
-                        <p style="margin:0;font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#71717a;">${escapeHtml(schoolName)}</p>
-                        <h1 style="margin:6px 0 0;font-size:22px;font-weight:700;color:#09090b;">Payment Receipt</h1>
-                        ${c.invoiceNumber ? `<p style="margin:4px 0 0;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#71717a;">${escapeHtml(c.invoiceNumber)}</p>` : ''}
-                    </div>
-                    <span style="padding:5px 12px;border-radius:999px;background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;font-size:11px;font-weight:700;letter-spacing:0.06em;">PAID</span>
-                </div>
-                <div style="padding:24px 28px;text-align:center;background:#fafafa;border-bottom:1px solid #f4f4f5;">
-                    <p style="margin:0;font-size:12px;color:#71717a;">Amount Paid</p>
-                    <p style="margin:6px 0 4px;font-size:34px;font-weight:700;color:#09090b;">${escapeHtml(c.amountLabel)}</p>
-                    <p style="margin:0;font-size:12px;color:#52525b;">${escapeHtml(planLabel)}</p>
-                </div>
-                <div style="padding:20px 28px 28px;">
-                    <table style="width:100%;border-collapse:separate;border-spacing:0;border:1px solid #e4e4e7;border-radius:14px;overflow:hidden;font-size:13px;">
-                        <tr><td style="padding:10px 14px;color:#71717a;border-bottom:1px solid #f4f4f5;">Plan</td><td style="padding:10px 14px;text-align:right;font-weight:600;color:#09090b;border-bottom:1px solid #f4f4f5;">${escapeHtml(planLabel)}</td></tr>
-                        <tr><td style="padding:10px 14px;color:#71717a;border-bottom:1px solid #f4f4f5;">Access</td><td style="padding:10px 14px;text-align:right;font-weight:500;color:#09090b;border-bottom:1px solid #f4f4f5;">${escapeHtml(accessLabel)}</td></tr>
-                        <tr><td style="padding:10px 14px;color:#71717a;border-bottom:1px solid #f4f4f5;">Method</td><td style="padding:10px 14px;text-align:right;font-weight:500;color:#09090b;border-bottom:1px solid #f4f4f5;">${escapeHtml(c.provider)}</td></tr>
-                        ${invoiceRow}
-                        <tr><td style="padding:10px 14px;color:#71717a;border-bottom:1px solid #f4f4f5;">Reference</td><td style="padding:10px 14px;text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#09090b;border-bottom:1px solid #f4f4f5;">${escapeHtml(c.reference)}</td></tr>
-                        ${emailRow}
-                        <tr><td style="padding:10px 14px;color:#71717a;">Date</td><td style="padding:10px 14px;text-align:right;font-weight:500;color:#09090b;">${escapeHtml(formattedDate.value)}</td></tr>
-                    </table>
-                    <p style="margin:20px 0 0;font-size:11px;color:#71717a;text-align:center;">One-time payment &middot; No recurring charges &middot; Keep this receipt for your records.</p>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(container);
-
-        const safeName = (
-            c.invoiceNumber ||
-            c.reference ||
-            'LSI-Receipt'
-        ).replace(/[^a-zA-Z0-9_-]/g, '');
-        const html2pdf = (await import('html2pdf.js')).default;
-        await html2pdf()
-            .set({
-                margin: [0.4, 0.4, 0.4, 0.4],
-                filename: `${safeName}.pdf`,
-                image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: { scale: 2, useCORS: true, logging: false },
-                jsPDF: {
-                    unit: 'in',
-                    format: 'letter',
-                    orientation: 'portrait',
-                },
-            })
-            .from(container)
-            .save();
-    } catch {
-        // Ignore PDF generation failures gracefully.
+        await downloadReceiptPdf({
+            schoolName,
+            badgeLabel: c.badgeLabel || null,
+            planLabel: c.planLabel || 'LSI Pro · Lifetime',
+            accessLabel: c.accessLabel || 'All Modules & Certificates',
+            amountLabel: c.amountLabel,
+            provider: c.provider,
+            invoiceNumber: c.invoiceNumber || null,
+            reference: c.reference,
+            paidAtLabel: formattedDate.value,
+            customerName,
+            receiptEmail: resolvedReceiptEmail.value,
+            courseName: resolvedCourseName.value,
+        });
+    } catch (error) {
+        console.error('Receipt PDF generation failed:', error);
     } finally {
-        if (container && container.parentNode) {
-            container.parentNode.removeChild(container);
-        }
         downloadingPdf.value = false;
     }
 };
