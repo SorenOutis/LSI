@@ -83,7 +83,8 @@ const pillarJsonLd = [
         <main class="mx-auto max-w-[820px] px-6 py-12 lg:px-8 lg:py-16">
             <nav aria-label="Breadcrumb" class="text-xs text-muted-foreground">
                 <Link href="/" class="hover:text-foreground">Home</Link>
-                <span class="mx-2">/</span> <span>Blog</span>
+                <span class="mx-2">/</span>
+                <Link href="/blog" class="hover:text-foreground">Guides</Link>
                 <span class="mx-2">/</span>
                 <span class="text-foreground">Assessment to Next Lesson</span>
             </nav>

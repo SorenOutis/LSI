@@ -230,7 +230,12 @@
         --}}
         @php
             $adsense = \App\Support\AdPolicy::forPath(request()->path());
+            $adsenseClient = \App\Support\AdPolicy::client();
         @endphp
+
+        @if (\App\Support\AdPolicy::allows(request()->path()) && $adsenseClient !== '')
+            <meta name="google-adsense-account" content="{{ $adsenseClient }}">
+        @endif
 
         @if ($adsense !== null)
             <meta name="ads-eligible" content="yes">

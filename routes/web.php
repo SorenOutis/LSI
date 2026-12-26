@@ -80,7 +80,9 @@ Route::get('/how-it-works', HowItWorksController::class)->name('how-it-works');
 Route::get('/privacy', PrivacyPolicyController::class)->name('privacy');
 Route::get('/terms', TermsController::class)->name('terms');
 Route::get('/cookies', CookiePolicyController::class)->name('cookies');
+Route::get('/blog', [BlogController::class, 'index'])->name('blog.index');
 Route::get('/blog/assessment-to-next-lesson', [BlogController::class, 'pillar'])->name('blog.pillar');
+Route::get('/blog/{slug}', [BlogController::class, 'show'])->name('blog.show');
 Route::get('/certificate/{uuid}', [StudyCertificateController::class, 'publicShow'])
     ->middleware('throttle:60,1')
     ->name('certificate.public');

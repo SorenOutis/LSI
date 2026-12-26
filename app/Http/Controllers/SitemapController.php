@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\BlogCatalog;
 use Illuminate\Http\Request;
 
 class SitemapController extends Controller
@@ -14,11 +15,25 @@ class SitemapController extends Controller
             '/' => ['1.0', 'weekly', $this->lastmodFor('js/pages/Welcome.vue')],
             '/about' => ['0.6', 'monthly', $this->lastmodFor('js/pages/About.vue')],
             '/how-it-works' => ['0.7', 'monthly', $this->lastmodFor('js/pages/HowItWorks.vue')],
+            '/blog' => ['0.8', 'weekly', $this->lastmodFor('js/pages/Blog/Index.vue')],
             '/blog/assessment-to-next-lesson' => ['0.8', 'monthly', $this->lastmodFor('js/pages/Blog/AssessmentToNextLesson.vue')],
             '/privacy' => ['0.3', 'yearly', $this->lastmodFor('js/pages/Privacy.vue')],
             '/terms' => ['0.3', 'yearly', $this->lastmodFor('js/pages/Terms.vue')],
             '/cookies' => ['0.3', 'yearly', $this->lastmodFor('js/pages/Cookies.vue')],
         ];
+
+        $catalogLastmod = $this->lastmodFor('app/Support/BlogCatalog.php');
+        foreach (BlogCatalog::all() as $article) {
+            if ($article['isPillar'] ?? false) {
+                continue;
+            }
+
+            $pages['/blog/'.$article['slug']] = [
+                '0.7',
+                'monthly',
+                (string) ($article['updatedAt'] ?? $catalogLastmod),
+            ];
+        }
 
         $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n";
         $xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'."\n";
