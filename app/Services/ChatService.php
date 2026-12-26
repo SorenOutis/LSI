@@ -11,6 +11,7 @@ use App\Ai\Support\AdminAssistantIntent;
 use App\Ai\Support\ChatActivityPresenter;
 use App\Ai\Support\ExamDraftPresenter;
 use App\Ai\Support\StudyDeckDraftPresenter;
+use App\Exceptions\AiBudgetExceededException;
 use App\Models\AiBot;
 use App\Models\AiBudgetReservation;
 use App\Models\ChatSession;
@@ -195,6 +196,97 @@ class ChatService
             },
             new Meta,
         );
+    }
+
+    /**
+     * Stream a local Echo response with a realistic reasoning phase followed
+     * by smoothly paced text deltas (instant in unit tests so suites stay fast).
+     */
+    public function streamLocalEcho(string $text, string $reasoning = ''): StreamableAgentResponse
+    {
+        $text = (string) $text;
+        $reasoning = trim($reasoning);
+        $shouldPace = ! app()->runningUnitTests();
+
+        return new StreamableAgentResponse(
+            (string) Str::uuid7(),
+            function () use ($text, $reasoning, $shouldPace) {
+                if ($reasoning !== '') {
+                    $reasoningId = (string) Str::uuid7();
+                    $reasoningChunks = $this->chunkForStream($reasoning, 4);
+
+                    foreach ($reasoningChunks as $chunk) {
+                        yield new ReasoningDelta(
+                            id: (string) Str::uuid7(),
+                            reasoningId: $reasoningId,
+                            delta: $chunk,
+                            timestamp: now()->getTimestampMs(),
+                        );
+
+                        if ($shouldPace) {
+                            usleep(220_000);
+                        }
+                    }
+
+                    if ($shouldPace) {
+                        usleep(180_000);
+                    }
+                }
+
+                $messageId = (string) Str::uuid7();
+                $textChunks = $this->chunkForStream($text, 3);
+
+                foreach ($textChunks as $chunk) {
+                    yield new TextDelta(
+                        id: (string) Str::uuid7(),
+                        messageId: $messageId,
+                        delta: $chunk,
+                        timestamp: now()->getTimestampMs(),
+                    );
+
+                    if ($shouldPace) {
+                        usleep(18_000);
+                    }
+                }
+            },
+            new Meta,
+        );
+    }
+
+    /**
+     * Split text into small whitespace-preserving chunks for smooth SSE streaming.
+     *
+     * @return list<string>
+     */
+    private function chunkForStream(string $text, int $wordsPerChunk): array
+    {
+        $tokens = preg_split('/(\s+)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        if (! is_array($tokens) || $tokens === []) {
+            return [$text];
+        }
+
+        $chunks = [];
+        $buffer = '';
+        $wordCount = 0;
+
+        foreach ($tokens as $token) {
+            $buffer .= $token;
+            if (! preg_match('/^\s+$/u', $token)) {
+                $wordCount++;
+            }
+
+            if ($wordCount >= $wordsPerChunk && preg_match('/^\s+$/u', $token)) {
+                $chunks[] = $buffer;
+                $buffer = '';
+                $wordCount = 0;
+            }
+        }
+
+        if ($buffer !== '') {
+            $chunks[] = $buffer;
+        }
+
+        return $chunks;
     }
 
     /**
@@ -526,6 +618,10 @@ class ChatService
             ? trim($modelOverride)
             : null;
 
+        if ($primary === 'local' && $user && ! $user->is_admin && ! $session?->isBotSession()) {
+            return $this->replyWithLocalEcho($message, $historyData, $user, $loggingContext);
+        }
+
         try {
             return $this->promptWithProvider(
                 $primary,
@@ -544,6 +640,10 @@ class ChatService
             $fallback = $fallbackPolicy->fallbackFor($primary, $primaryFailure);
 
             if (! $fallback) {
+                if ($this->shouldUseLocalEchoFallback($primaryFailure, $user, $session)) {
+                    return $this->replyWithLocalEcho($message, $historyData, $user, $loggingContext, $primary);
+                }
+
                 throw $primaryFailure;
             }
 
@@ -573,6 +673,10 @@ class ChatService
                     'fallback_from' => $primary,
                 ]);
 
+                if ($this->shouldUseLocalEchoFallback($primaryFailure, $user, $session)) {
+                    return $this->replyWithLocalEcho($message, $historyData, $user, $loggingContext, $primary);
+                }
+
                 throw $primaryFailure;
             }
         }
@@ -597,6 +701,12 @@ class ChatService
             ? trim($modelOverride)
             : null;
 
+        if ($primary === 'local' && $user && ! $user->is_admin && ! $session?->isBotSession()) {
+            $payload = $this->replyWithLocalEchoPayload($message, $historyData, $user, $loggingContext);
+
+            return $this->streamLocalEcho($payload['reply'], $payload['reasoning']);
+        }
+
         try {
             return $this->streamWithProvider(
                 $primary,
@@ -615,6 +725,12 @@ class ChatService
             $fallback = $fallbackPolicy->fallbackFor($primary, $primaryFailure);
 
             if (! $fallback) {
+                if ($this->shouldUseLocalEchoFallback($primaryFailure, $user, $session)) {
+                    $payload = $this->replyWithLocalEchoPayload($message, $historyData, $user, $loggingContext, $primary);
+
+                    return $this->streamLocalEcho($payload['reply'], $payload['reasoning']);
+                }
+
                 throw $primaryFailure;
             }
 
@@ -644,9 +760,70 @@ class ChatService
                     'fallback_from' => $primary,
                 ]);
 
+                if ($this->shouldUseLocalEchoFallback($primaryFailure, $user, $session)) {
+                    $payload = $this->replyWithLocalEchoPayload($message, $historyData, $user, $loggingContext, $primary);
+
+                    return $this->streamLocalEcho($payload['reply'], $payload['reasoning']);
+                }
+
                 throw $primaryFailure;
             }
         }
+    }
+
+    private function shouldUseLocalEchoFallback(Throwable $failure, ?User $user, ?ChatSession $session): bool
+    {
+        if ($failure instanceof AiBudgetExceededException) {
+            return false;
+        }
+
+        if (! $user || $user->is_admin || $session?->isBotSession()) {
+            return false;
+        }
+
+        return (bool) Setting::get('ai_local_fallback_enabled', true);
+    }
+
+    /**
+     * @param  array<int, array{role: string, content: string}>  $historyData
+     * @param  array<string, mixed>  $loggingContext
+     */
+    private function replyWithLocalEcho(
+        string $message,
+        array $historyData,
+        User $user,
+        array $loggingContext = [],
+        ?string $fallbackFrom = null,
+    ): string {
+        return $this->replyWithLocalEchoPayload($message, $historyData, $user, $loggingContext, $fallbackFrom)['reply'];
+    }
+
+    /**
+     * @param  array<int, array{role: string, content: string}>  $historyData
+     * @param  array<string, mixed>  $loggingContext
+     * @return array{reply: string, reasoning: string}
+     */
+    private function replyWithLocalEchoPayload(
+        string $message,
+        array $historyData,
+        User $user,
+        array $loggingContext = [],
+        ?string $fallbackFrom = null,
+    ): array {
+        $result = app(LocalEchoChatService::class)->replyWithReasoning($message, $historyData, $user);
+        $reply = $this->sanitizeOutput($result['reply']);
+        $reasoning = $this->sanitizeOutput($result['reasoning']);
+
+        $this->aiChatLogger->info('ai_chat.provider.local_fallback_completed', array_merge($loggingContext, [
+            'provider' => 'local',
+            'fallback_from' => $fallbackFrom,
+            'response' => $this->aiChatLogger->textMetadata($reply),
+        ]));
+
+        return [
+            'reply' => $reply,
+            'reasoning' => $reasoning,
+        ];
     }
 
     /**

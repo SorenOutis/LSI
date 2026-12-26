@@ -141,6 +141,7 @@ it('records the provider and request failure with the same structured context', 
     Setting::set('ai_provider', 'gemini');
     Setting::set('gemini_api_key', '');
     Setting::set('ollama_enabled', '0');
+    Setting::set('ai_local_fallback_enabled', '0');
     Log::spy();
 
     $this->actingAs(User::factory()->create())

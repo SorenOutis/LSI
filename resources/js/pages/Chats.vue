@@ -3,6 +3,7 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { useFileDialog } from '@vueuse/core';
 import axios from 'axios';
 import {
+    ArrowDown,
     ArrowUpRight,
     BookOpen,
     Bot,
@@ -129,7 +130,13 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
-const { isCoarsePointer } = useMobile();
+const { isCoarsePointer, isMobile } = useMobile();
+
+const composerPlaceholder = computed(() =>
+    isMobile.value
+        ? 'Message Echo...'
+        : 'Continue the conversation, or type / for commands, @ to mention...',
+);
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: dashboard() },
@@ -829,23 +836,73 @@ const activeSubtitle = computed(() => {
 
 /* ──────────────── Chat actions ──────────────── */
 
-const scrollToBottom = async () => {
-    await nextTick();
+const isNearBottom = ref(true);
+
+const getScrollElement = (): HTMLElement | null => {
     const container = scrollContainer.value as
         | (HTMLElement & { $el?: HTMLElement })
         | null;
-    const el = container?.$el || container;
-    if (el) {
-        el.scrollTop = el.scrollHeight;
+
+    return container?.$el || container || null;
+};
+
+const handleScroll = () => {
+    const el = getScrollElement();
+    if (!el) return;
+    isNearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 96;
+};
+
+const scrollToBottom = async (options: { smooth?: boolean } = {}) => {
+    await nextTick();
+    const el = getScrollElement();
+    if (!el) return;
+
+    const applyScroll = () => {
+        if (options.smooth && typeof el.scrollTo === 'function') {
+            el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+        } else {
+            el.scrollTop = el.scrollHeight;
+        }
+        isNearBottom.value = true;
+    };
+
+    applyScroll();
+
+    if (!options.smooth && typeof window !== 'undefined') {
+        window.requestAnimationFrame(() => {
+            el.scrollTop = el.scrollHeight;
+            isNearBottom.value = true;
+        });
     }
 };
 
 watch(
-    messages,
+    [() => messages.value.length, () => messages.value.at(-1)?.content],
     () => {
-        if (!isPrependingHistory.value) scrollToBottom();
+        if (!isPrependingHistory.value) {
+            void scrollToBottom();
+        }
     },
-    { deep: true },
+);
+
+watch(
+    () => props.activeSession,
+    (nextSession) => {
+        activeSession.value = nextSession ? { ...nextSession } : null;
+        messages.value = nextSession?.messages
+            ? [...nextSession.messages]
+            : [];
+        hasOlderMessages.value =
+            nextSession?.messagePagination?.hasMore ?? false;
+        nextBeforeMessageId.value =
+            nextSession?.messagePagination?.nextBeforeId ?? null;
+        isMobileHistoryOpen.value = false;
+        isNearBottom.value = true;
+
+        if (messages.value.length > 0) {
+            void scrollToBottom();
+        }
+    },
 );
 
 // Focus the centered input whenever a brand-new chat opens so the user can
@@ -1868,8 +1925,8 @@ onMounted(() => {
         }
     }
 
-    if (messages.value.length === 0) {
-        scrollToBottom();
+    if (messages.value.length > 0) {
+        void scrollToBottom();
     }
     loadAiActions();
 });
@@ -1906,11 +1963,12 @@ onBeforeUnmount(() => {
         </template>
 
         <div
-            class="mobile-ui-page flex h-[calc(100dvh-7.25rem)] min-h-0 w-full md:h-[calc(100dvh-4.5rem)]"
+            class="mobile-ui-page flex h-[calc(100dvh-9.25rem-env(safe-area-inset-bottom,0px))] min-h-0 w-full md:h-[calc(100dvh-6.5rem)]"
         >
             <!-- ─── Chat Pane ─── -->
             <Card
                 data-testid="chat-workspace"
+                data-lenis-prevent
                 class="relative min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-hidden rounded-none border-0 bg-[#fafafa] py-0 shadow-none md:rounded-xl md:border md:border-border/40 dark:bg-background"
                 :style="{ '--school-accent': brandAccentColor }"
                 @dragenter="onDragEnter"
@@ -1972,7 +2030,7 @@ onBeforeUnmount(() => {
                                 {{ currentTitle }}
                             </h1>
                             <p
-                                class="truncate text-[11px] text-muted-foreground"
+                                class="hidden truncate text-[11px] text-muted-foreground sm:block"
                             >
                                 {{ activeSubtitle }}
                             </p>
@@ -2146,7 +2204,9 @@ onBeforeUnmount(() => {
 
                 <CardContent
                     ref="scrollContainer"
-                    class="min-h-0 flex-1 scrollbar-thin space-y-3 overflow-y-auto p-3 sm:p-4"
+                    data-lenis-prevent
+                    class="min-h-0 flex-1 scrollbar-thin space-y-3 overflow-y-auto overscroll-contain p-3 sm:p-4"
+                    @scroll="handleScroll"
                 >
                     <div
                         v-if="!isNewChat && hasOlderMessages"
@@ -2691,6 +2751,7 @@ onBeforeUnmount(() => {
                                         >
                                             <button
                                                 type="button"
+                                                data-chat-action
                                                 class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                                 @click="
                                                     copyAssistantReply(
@@ -2720,6 +2781,7 @@ onBeforeUnmount(() => {
                                                     messages.length - 1
                                                 "
                                                 type="button"
+                                                data-chat-action
                                                 class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                                                 :disabled="isLoading"
                                                 @click="regenerateReply(index)"
@@ -2731,6 +2793,7 @@ onBeforeUnmount(() => {
                                             <template v-if="msg.id">
                                                 <button
                                                     type="button"
+                                                    data-chat-action
                                                     data-testid="chats-feedback-up"
                                                     class="inline-flex cursor-pointer items-center rounded-md p-1 transition-colors"
                                                     :class="
@@ -2754,6 +2817,7 @@ onBeforeUnmount(() => {
                                                 </button>
                                                 <button
                                                     type="button"
+                                                    data-chat-action
                                                     data-testid="chats-feedback-down"
                                                     class="inline-flex cursor-pointer items-center rounded-md p-1 transition-colors"
                                                     :class="
@@ -2850,8 +2914,28 @@ onBeforeUnmount(() => {
 
                 <CardFooter
                     v-if="!isNewChat"
-                    class="border-t border-border/40 bg-background px-2 py-2 pt-2 sm:p-3 sm:pt-3"
+                    class="relative border-t border-border/40 bg-background px-2 py-2 pt-2 sm:p-3 sm:pt-3"
                 >
+                    <transition
+                        enter-active-class="transition duration-150 ease-out"
+                        enter-from-class="translate-y-2 opacity-0"
+                        enter-to-class="translate-y-0 opacity-100"
+                        leave-active-class="transition duration-150 ease-in"
+                        leave-from-class="translate-y-0 opacity-100"
+                        leave-to-class="translate-y-2 opacity-0"
+                    >
+                        <button
+                            v-if="messages.length > 0 && !isNearBottom"
+                            type="button"
+                            data-testid="chat-scroll-to-bottom"
+                            aria-label="Scroll to latest message"
+                            class="absolute bottom-full left-1/2 z-20 mb-3 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-border/70 bg-background/95 px-3 py-1.5 text-xs font-medium text-foreground shadow-md backdrop-blur-sm transition hover:bg-muted"
+                            @click="scrollToBottom({ smooth: true })"
+                        >
+                            <ArrowDown class="h-3.5 w-3.5" />
+                            <span>Latest</span>
+                        </button>
+                    </transition>
                     <!-- Attachment validation error -->
                     <transition
                         enter-active-class="transition duration-300 ease-out"
@@ -2974,7 +3058,8 @@ onBeforeUnmount(() => {
                             </Button>
                             <Textarea
                                 v-model="inputMessage"
-                                placeholder="Continue the conversation, or type / for commands, @ to mention..."
+                                rows="1"
+                                :placeholder="composerPlaceholder"
                                 :maxlength="MAX_MESSAGE_CHARACTERS"
                                 class="max-h-[120px] min-h-[40px] flex-1 resize-none rounded-xl border-border/40 bg-background/60 px-3.5 py-2.5 text-[13px] placeholder:text-muted-foreground/50 focus-visible:ring-1 focus-visible:ring-[var(--school-accent,#f59e0b)]/40"
                                 @input="handleComposerInput"
@@ -3076,7 +3161,10 @@ onBeforeUnmount(() => {
                         </button>
                     </div>
                 </div>
-                <div class="min-h-0 flex-1 overflow-y-auto p-4">
+                <div
+                    data-lenis-prevent
+                    class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
+                >
                     <div
                         v-if="artifactPreviewTab === 'preview'"
                         class="chat-markdown text-[13.5px] leading-relaxed text-foreground"

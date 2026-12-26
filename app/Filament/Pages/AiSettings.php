@@ -94,6 +94,7 @@ class AiSettings extends Page implements HasSchemas
                 (string) Setting::get('ollama_enabled', '0') === '1' ? 'provider_failure' : 'disabled',
             ),
             'ai_fallback_provider' => Setting::get('ai_fallback_provider', 'ollama'),
+            'ai_local_fallback_enabled' => (bool) Setting::get('ai_local_fallback_enabled', true),
             'ai_budget_cost_rates' => $this->storedCostRates(),
             'ai_provider' => $provider,
             'gemini_api_key' => Setting::get('gemini_api_key'),
@@ -664,6 +665,11 @@ class AiSettings extends Page implements HasSchemas
                         ->helperText('Must be configured and different from the default provider.'),
                 ]),
 
+                Toggle::make('ai_local_fallback_enabled')
+                    ->label('Built-in Echo Assistant fallback (no API key)')
+                    ->default(true)
+                    ->helperText('When no external AI API key is configured, students can still chat with Echo about XP, level, daily XP claims, leaderboard rank, courses, study flashcards, assignments, exams, grades, certificates, and announcements.'),
+
                 Repeater::make('ai_budget_cost_rates')
                     ->label('Custom estimated provider rates')
                     ->helperText('Optional USD per million-token overrides. The first matching provider/model pattern wins; leave empty to use conservative built-in estimates.')
@@ -1199,6 +1205,7 @@ class AiSettings extends Page implements HasSchemas
             $fallbackProvider = (string) ($data['ai_fallback_provider'] ?? 'ollama');
             Setting::set('ai_fallback_mode', $fallbackMode);
             Setting::set('ai_fallback_provider', $fallbackProvider);
+            Setting::set('ai_local_fallback_enabled', ($data['ai_local_fallback_enabled'] ?? true) ? '1' : '0');
             // Preserve compatibility with older code/config while every AI
             // call site migrates to the explicit fallback policy.
             Setting::set(

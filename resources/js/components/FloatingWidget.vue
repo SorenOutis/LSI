@@ -1084,7 +1084,8 @@ watch(inputMessage, () => {
                 <!-- Messages -->
                 <CardContent
                     ref="scrollContainer"
-                    class="flex-1 scrollbar-thin space-y-3 overflow-y-auto scroll-smooth p-3"
+                    data-lenis-prevent
+                    class="flex-1 scrollbar-thin space-y-3 overflow-y-auto overscroll-contain scroll-smooth p-3"
                 >
                     <template v-for="(msg, index) in messages" :key="index">
                         <div
@@ -1199,6 +1200,7 @@ watch(inputMessage, () => {
                                              pinned to the newest reasoning
                                              lines while they stream in. -->
                                         <div
+                                            data-lenis-prevent
                                             class="flex max-h-36 scrollbar-thin flex-col-reverse overflow-y-auto border-l-2 border-border/60 pl-2"
                                         >
                                             <div

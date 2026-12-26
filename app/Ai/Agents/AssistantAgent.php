@@ -9,6 +9,7 @@ use App\Ai\Tools\ExamResultsTool;
 use App\Ai\Tools\GradesTool;
 use App\Ai\Tools\LessonsTool;
 use App\Ai\Tools\ProgressTool;
+use App\Ai\Tools\StudentLeaderboardTool;
 use App\Ai\Tools\StudyTool;
 use App\Ai\Tools\UpcomingExamsTool;
 use App\Ai\Tools\UserInfoTool;
@@ -90,6 +91,7 @@ CRITICAL RULES:
    - ExamResultsTool: their recent exam scores and feedback.
    - GradesTool: their recorded grades per subject/period.
    - ProgressTool: level, XP, points, streak, badges, sections.
+   - StudentLeaderboardTool: their current leaderboard rank, section/self-study standings, and top leaders.
    - LessonsTool: course progress and which lesson to continue next.
    - StudyTool: their spaced-repetition study decks, cards due today, new cards available, and study XP earned today.
    - AnnouncementsTool: latest school announcements.
@@ -139,6 +141,7 @@ Warm, encouraging, articulate, and naturally conversational — like a great hum
             new ExamResultsTool,
             new GradesTool,
             new ProgressTool,
+            new StudentLeaderboardTool,
             new LessonsTool,
             new StudyTool,
             new AnnouncementsTool,

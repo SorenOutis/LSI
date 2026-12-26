@@ -2722,7 +2722,7 @@ html[data-low-end] .rv-group.is-revealing .rv {
         border-radius: 0.875rem;
     }
 
-    .mobile-ui-page [data-testid='chat-workspace'] button {
+    .mobile-ui-page [data-testid='chat-workspace'] button:not([data-chat-action]) {
         min-height: 44px;
         min-width: 44px;
     }
