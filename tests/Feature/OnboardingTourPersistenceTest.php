@@ -155,6 +155,20 @@ it('shares studySetup payload on dashboard for new college student onboarding', 
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('isCollegeStudent', true)
+            ->where('requiresOnboarding', true)
+            ->where('studySetup.needed', true)
+            ->has('studySetup.subjects')
+            ->has('studySetup.prefs')
+        );
+});
+
+it('shares studySetup payload and requiresOnboarding on dashboard for newly registered guests', function () {
+    $this->actingAs($this->student)
+        ->get('/dashboard')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('isCollegeStudent', false)
+            ->where('requiresOnboarding', true)
             ->where('studySetup.needed', true)
             ->has('studySetup.subjects')
             ->has('studySetup.prefs')

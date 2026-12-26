@@ -152,6 +152,27 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
             && $this->sections()->where('sections.school_level', Section::SCHOOL_LEVEL_COLLEGE)->exists();
     }
 
+    /**
+     * Whether this non-admin learner must complete the initial Study Setup
+     * and Creator Welcome Chat onboarding (newly registered guests with no
+     * section yet, plus College-level section students; excludes SHS/JHS
+     * section students and admins).
+     */
+    public function requiresStudyOnboarding(): bool
+    {
+        if ($this->is_admin || $this->is_super_admin) {
+            return false;
+        }
+
+        if ($this->sections()->doesntExist()) {
+            return true;
+        }
+
+        return $this->sections()
+            ->where('sections.school_level', Section::SCHOOL_LEVEL_COLLEGE)
+            ->exists();
+    }
+
     protected function splitName(?string $value): array
     {
         $parts = array_values(array_filter(

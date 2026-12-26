@@ -224,12 +224,13 @@ it('keeps a visible course whose decks carry no subject when the picked subjects
             ->where('courses.0.name', 'Open Course'));
 });
 
-it('only requires onboarding setup for college section students and skips SHS and guests', function () {
+it('requires onboarding setup for college students and newly registered guests, and skips SHS and admins', function () {
     // College student sees studySetup.needed = true on /dashboard until completed.
     $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('isCollegeStudent', true)
+            ->where('requiresOnboarding', true)
             ->where('studySetup.needed', true));
 
     // Senior High student does not see onboarding on /dashboard or /study.
@@ -246,6 +247,7 @@ it('only requires onboarding setup for college section students and skips SHS an
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('isCollegeStudent', false)
+            ->where('requiresOnboarding', false)
             ->where('studySetup.needed', false));
 
     $this->actingAs($shsStudent)
@@ -254,7 +256,7 @@ it('only requires onboarding setup for college section students and skips SHS an
         ->assertInertia(fn (Assert $page) => $page
             ->where('setup.needed', false));
 
-    // Registered guest (no section) does not see onboarding on /dashboard or /study.
+    // Newly registered guest (no section) sees onboarding on /dashboard and /study until completed.
     $guest = User::factory()->create(['current_workspace_id' => $this->workspace->id]);
 
     $this->actingAs($guest)
@@ -262,11 +264,22 @@ it('only requires onboarding setup for college section students and skips SHS an
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('isCollegeStudent', false)
-            ->where('studySetup.needed', false));
+            ->where('requiresOnboarding', true)
+            ->where('studySetup.needed', true));
 
     $this->actingAs($guest)
         ->get(route('study.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('setup.needed', false));
+            ->where('setup.needed', true));
+
+    // Admin user does not see onboarding on /dashboard.
+    $admin = User::factory()->admin()->create(['current_workspace_id' => $this->workspace->id]);
+
+    $this->actingAs($admin)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('requiresOnboarding', false)
+            ->where('studySetup.needed', false));
 });
