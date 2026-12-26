@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { renderMarkdown } from '@/lib/markdown';
 
 const chatsVue = readFileSync(
     resolve(process.cwd(), 'resources/js/pages/Chats.vue'),
@@ -62,5 +63,14 @@ describe('chat scroll containment', () => {
             'hidden truncate text-[11px] text-muted-foreground sm:block',
         );
         expect(chatsVue).toContain('data-chat-action');
+    });
+
+    it('renders internal chat links as new-tab action pill buttons', () => {
+        const html = renderMarkdown('[Open Certificates](/study/certificates)');
+        expect(html).toContain('class="chat-action-link"');
+        expect(html).toContain('href="/study/certificates"');
+        expect(html).toContain('target="_blank"');
+        expect(html).toContain('rel="noopener noreferrer"');
+        expect(html).toContain('>Open Certificates</a>');
     });
 });

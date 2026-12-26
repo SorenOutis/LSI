@@ -292,7 +292,10 @@ test('local echo answers courses, certificates, assignments, exams, grades, anno
         ->toContain('SQL Mastery')->toContain('1/2')->toContain('Joins Deep Dive');
 
     expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'Show my certificates'])->json('response'))
-        ->toContain('LSI-TEST-9999')->toContain('SQL Mastery');
+        ->toContain('LSI-TEST-9999')
+        ->toContain('SQL Mastery')
+        ->toContain('[Open Certificates](/study/certificates)')
+        ->not->toContain('`/study/certificates`');
 
     expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'Any assignments due?'])->json('response'))
         ->toContain('ER Diagram Task');
@@ -363,7 +366,8 @@ test('local echo handles identity, disclosure limits, student info, FAQs, daily 
         ->toContain('recommended plan for today');
 
     expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'where is the shop?'])->json('response'))
-        ->toContain('/shop');
+        ->toContain('[Open Rewards Shop](/shop)')
+        ->not->toContain('`/shop`');
 
     expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'nice!'])->json('response'))
         ->toContain('Sounds good, Marco');

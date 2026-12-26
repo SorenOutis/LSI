@@ -889,9 +889,7 @@ watch(
     () => props.activeSession,
     (nextSession) => {
         activeSession.value = nextSession ? { ...nextSession } : null;
-        messages.value = nextSession?.messages
-            ? [...nextSession.messages]
-            : [];
+        messages.value = nextSession?.messages ? [...nextSession.messages] : [];
         hasOlderMessages.value =
             nextSession?.messagePagination?.hasMore ?? false;
         nextBeforeMessageId.value =

@@ -409,7 +409,7 @@ class LocalEchoChatService
             ."- **Section:** {$sectionLabel}\n"
             ."- **Plan:** {$planLabel}\n"
             ."- **Progress:** Level {$level} · {$xp} XP · {$streak}-day streak\n\n"
-            .'You can update your profile and preferences anytime at `/settings/profile`.';
+            .'[Open Profile & Settings](/settings/profile)';
     }
 
     private function handleDailyActionPlan(User $user, string $style): string
@@ -424,7 +424,7 @@ class LocalEchoChatService
         $overview = $this->studyOverviewService->forUser($user, CarbonImmutable::now());
         $due = (int) ($overview['due'] ?? 0);
         if ($due > 0) {
-            $steps[] = "**Review {$due} due flashcard(s)** at `/study` to keep your memory sharp.";
+            $steps[] = "**Review {$due} due flashcard(s)** to keep your memory sharp. [Open Study Hub](/study)";
         }
 
         $nextLesson = null;
@@ -451,7 +451,7 @@ class LocalEchoChatService
         }
 
         if ($nextLesson) {
-            $steps[] = "Continue your next lesson: {$nextLesson} (`/dashboard`).";
+            $steps[] = "Continue your next lesson: {$nextLesson}. [Go to Dashboard](/dashboard)";
         }
 
         $sectionIds = $user->sections()->pluck('sections.id');
@@ -468,7 +468,7 @@ class LocalEchoChatService
         }
 
         if ($steps === []) {
-            return "You're all caught up today, {$this->firstName($user)}! 🎉\n\nFeel free to practice extra flashcards at `/study`, explore a new course on `/dashboard`, or check your **leaderboard rank**.";
+            return "You're all caught up today, {$this->firstName($user)}! 🎉\n\nPractice extra flashcards, explore a new course, or check your **leaderboard rank**.\n\n[Open Study Hub](/study) [Go to Dashboard](/dashboard)";
         }
 
         $numbered = collect($steps)
@@ -483,7 +483,7 @@ class LocalEchoChatService
 
     private function handleWhatIsLsi(): string
     {
-        return '**Learning Systems Intelligence (LSI)** is an interactive academic and gamified learning platform. You can take structured courses and lessons, practice spaced-repetition flashcards at `/study`, complete exams and assignments, track your grades, earn XP, badges, and certificates, and climb section leaderboards!';
+        return "**Learning Systems Intelligence (LSI)** is an interactive academic and gamified learning platform. You can take structured courses and lessons, practice spaced-repetition flashcards, complete exams and assignments, track your grades, earn XP, badges, and certificates, and climb section leaderboards!\n\n[Go to Dashboard](/dashboard) [Open Study Hub](/study)";
     }
 
     private function handleXpFaq(User $user, string $style): string
@@ -496,37 +496,38 @@ class LocalEchoChatService
         $body = "**How XP, Points, Levels & Streaks work on LSI:**\n\n"
             ."- **XP (Experience Points):** Measures your learning progress and raises your **LSI System Level** (currently Level {$level}, {$xp} XP). XP **never** decreases when you redeem rewards.\n"
             ."- **Points:** Spendable currency you can use in the Rewards Shop (currently {$points} pts). Spending points never lowers your XP or level.\n"
-            ."- **Ways to earn XP:** Complete course lessons, review flashcards at `/study` (1 XP/card, up to 40/day), run practice drills (10 XP each, up to 2/day), finish exams/assignments, and claim your **daily XP** every day.\n"
-            .'- **Streaks:** Consecutive days of active learning add up to **+4 bonus XP** on your daily claim.';
+            ."- **Ways to earn XP:** Complete course lessons, review flashcards (1 XP/card, up to 40/day), run practice drills (10 XP each, up to 2/day), finish exams/assignments, and claim your **daily XP** every day.\n"
+            ."- **Streaks:** Consecutive days of active learning add up to **+4 bonus XP** on your daily claim.\n\n"
+            .'[Open Study Hub](/study) [Open Rewards Shop](/shop)';
 
         return $style === 'concise'
-            ? '**XP** raises your Level (never spent); **Points** are spent in the Shop. Earn XP via daily claim, `/study` flashcards, lessons, assignments, and exams.'
+            ? "**XP** raises your Level (never spent); **Points** are spent in the Shop. Earn XP via daily claim, flashcards, lessons, assignments, and exams.\n\n[Open Study Hub](/study)"
             : $body;
     }
 
     private function handleProOrWatermarkFaq(User $user): string
     {
         if ($user->has_paid_course_access) {
-            return 'You already have **LSI Pro** ✨ — all courses, modules, and clean certificate downloads are unlocked for your account! View your certificates anytime at `/study/certificates`.';
+            return "You already have **LSI Pro** ✨ — all courses, modules, and clean certificate downloads are unlocked for your account!\n\n[Open Certificates](/study/certificates)";
         }
 
         return "**Courses, LSI Pro & Certificates:**\n\n"
             ."- **Self-study guests:** Upgrade to **LSI Pro** from any locked course module to unlock all courses, modules, the **PRO** badge, and clean certificate downloads.\n"
-            ."- **Section students:** You have full access to your assigned courses. When you finish a course, your certificate preview displays a protective watermark until the certificate release fee is completed.\n"
-            .'- View or manage your certificates anytime at `/study/certificates`.';
+            ."- **Section students:** You have full access to your assigned courses. When you finish a course, your certificate preview displays a protective watermark until the certificate release fee is completed.\n\n"
+            .'[Open Certificates](/study/certificates)';
     }
 
     private function handleNavigationQuestion(string $normalized): string
     {
         $map = [
-            'leaderboard' => ['Leaderboard', '/dashboard (scroll to the Leaderboard card) or your section board'],
+            'leaderboard' => ['Leaderboard', '/dashboard'],
             'shop' => ['Rewards Shop', '/shop'],
             'reward' => ['Rewards Shop', '/shop'],
             'merch' => ['Rewards Shop', '/shop'],
             'game' => ['Games', '/games'],
             'community' => ['Community', '/community'],
             'calendar' => ['Calendar', '/calendar'],
-            'setting' => ['Settings', '/settings/profile'],
+            'setting' => ['Profile & Settings', '/settings/profile'],
             'profile' => ['Profile & Settings', '/settings/profile'],
             'library' => ['Library Hub', '/library'],
             'activity' => ['Activity Hub', '/activities'],
@@ -536,13 +537,17 @@ class LocalEchoChatService
             'course' => ['Courses', '/courses'],
         ];
 
-        foreach ($map as $keyword => [$label, $location]) {
+        foreach ($map as $keyword => [$label, $path]) {
             if (str_contains($normalized, $keyword)) {
-                return "You can find **{$label}** at `{$location}`!";
+                $note = $keyword === 'leaderboard'
+                    ? ' (scroll to the Leaderboard card)'
+                    : '';
+
+                return "Right this way — open **{$label}**{$note}:\n\n[Open {$label}]({$path})";
             }
         }
 
-        return 'You can navigate to all your pages from the sidebar or bottom navigation bar (`/dashboard`, `/study`, `/courses`, `/grades`, `/community`, `/shop`, `/settings/profile`).';
+        return "Jump straight to any page below:\n\n[Go to Dashboard](/dashboard) [Open Study Hub](/study) [Browse Courses](/courses) [Open Grades](/grades) [Open Community](/community) [Open Rewards Shop](/shop) [Open Profile & Settings](/settings/profile)";
     }
 
     private function handleShortAcknowledgement(User $user): string
@@ -553,7 +558,7 @@ class LocalEchoChatService
     private function handleClaimDailyXp(User $user, string $style): string
     {
         if (! $this->claimXpService->isEnabled()) {
-            return 'The **daily XP claim** feature is currently turned off by your administrators. You can still earn XP by completing lessons, reviewing flashcards at `/study`, and finishing assignments or exams!';
+            return "The **daily XP claim** feature is currently turned off by your administrators. You can still earn XP by completing lessons, reviewing flashcards, and finishing assignments or exams!\n\n[Open Study Hub](/study)";
         }
 
         if (! $this->claimXpService->canClaim($user)) {
@@ -563,7 +568,7 @@ class LocalEchoChatService
 
             return $style === 'concise'
                 ? "You've already claimed today's daily XP! Next claim: **{$nextClaim}** (Total XP: **{$totalXp}**)."
-                : "You've already claimed today's daily XP reward, {$this->firstName($user)}! 🎉\n\n- **Total XP:** {$totalXp}\n- **Current Streak:** ".((int) ($user->current_streak ?? 0))." day(s)\n- **Next claim available:** {$nextClaim}\n\nWant more XP today? Try reviewing your flashcards at `/study` or completing your next lesson.";
+                : "You've already claimed today's daily XP reward, {$this->firstName($user)}! 🎉\n\n- **Total XP:** {$totalXp}\n- **Current Streak:** ".((int) ($user->current_streak ?? 0))." day(s)\n- **Next claim available:** {$nextClaim}\n\nWant more XP today? Review your flashcards or continue your next lesson.\n\n[Open Study Hub](/study) [Go to Dashboard](/dashboard)";
         }
 
         $result = $this->claimXpService->claim($user);
@@ -644,7 +649,7 @@ class LocalEchoChatService
 
         return $style === 'concise'
             ? $body
-            : "Here are your live leaderboard standings:\n\n{$body}\n\nKeep climbing by claiming your daily XP, reviewing flashcards at `/study`, or finishing lessons!";
+            : "Here are your live leaderboard standings:\n\n{$body}\n\nKeep climbing by claiming your daily XP, reviewing flashcards, or finishing lessons!\n\n[Open Study Hub](/study) [Open Leaderboard](/dashboard)";
     }
 
     private function handleXpAndProgress(User $user, string $style): string
@@ -688,10 +693,12 @@ class LocalEchoChatService
         } elseif ($style === 'detailed') {
             $lines[] = '';
             $lines[] = '**Ways to earn more XP:**';
-            $lines[] = '- Review flashcards and complete daily goals at `/study`';
-            $lines[] = '- Finish course lessons and modules on `/dashboard`';
+            $lines[] = '- Review flashcards and complete daily goals in Study Hub';
+            $lines[] = '- Finish course lessons and modules from your Dashboard';
             $lines[] = '- Submit assignments and complete exams on time';
             $lines[] = '- Check in daily to grow your streak bonus (up to +4 bonus XP/day)';
+            $lines[] = '';
+            $lines[] = '[Open Study Hub](/study) [Go to Dashboard](/dashboard)';
         }
 
         return implode("\n", $lines);
@@ -708,7 +715,7 @@ class LocalEchoChatService
             ->get();
 
         if ($certificates->isEmpty()) {
-            return "You haven't earned any course certificates yet, {$this->firstName($user)}.\n\nComplete all lessons in a course to unlock your official **Certificate of Completion**, then view and manage it at `/study/certificates`.";
+            return "You haven't earned any course certificates yet, {$this->firstName($user)}.\n\nComplete all lessons in a course to unlock your official **Certificate of Completion**.\n\n[Open Certificates](/study/certificates) [Browse Courses](/courses)";
         }
 
         $lines = ["You have **{$certificates->count()}** certificate(s):"];
@@ -725,7 +732,7 @@ class LocalEchoChatService
         }
 
         $lines[] = '';
-        $lines[] = 'View, verify, or download your certificates at `/study/certificates`.';
+        $lines[] = '[Open Certificates](/study/certificates)';
 
         return implode("\n", $lines);
     }
@@ -740,7 +747,7 @@ class LocalEchoChatService
         $practiceToday = (int) ($overview['practice_today'] ?? 0);
 
         if ($style === 'concise') {
-            return "**Study Hub:** {$due} due · {$new} new · {$reviewsToday} reviewed today · +{$xpToday} study XP. Open `/study` to review.";
+            return "**Study Hub:** {$due} due · {$new} new · {$reviewsToday} reviewed today · +{$xpToday} study XP.\n\n[Open Study Hub](/study)";
         }
 
         $lines = [
@@ -766,7 +773,7 @@ class LocalEchoChatService
         }
 
         $lines[] = '';
-        $lines[] = 'Head to `/study` to start your next spaced-repetition session!';
+        $lines[] = '[Open Study Hub](/study)';
 
         return implode("\n", $lines);
     }
@@ -783,7 +790,7 @@ class LocalEchoChatService
             ->values();
 
         if ($courses->isEmpty()) {
-            return "You aren't enrolled in any courses yet, {$this->firstName($user)}. Visit `/dashboard` or `/courses` to explore available courses and start learning!";
+            return "You aren't enrolled in any courses yet, {$this->firstName($user)}. Explore available courses to start learning!\n\n[Browse Courses](/courses) [Go to Dashboard](/dashboard)";
         }
 
         $lines = ["Here's your course progress:"];
@@ -812,7 +819,7 @@ class LocalEchoChatService
         }
 
         $lines[] = '';
-        $lines[] = 'Open `/dashboard` to continue right where you left off.';
+        $lines[] = '[Go to Dashboard](/dashboard) [Browse Courses](/courses)';
 
         return implode("\n", $lines);
     }
@@ -834,7 +841,7 @@ class LocalEchoChatService
             ->get();
 
         if ($assignments->isEmpty()) {
-            return "You don't have any assignments right now, {$this->firstName($user)}! Good time to review flashcards at `/study` or work ahead on your courses.";
+            return "You don't have any assignments right now, {$this->firstName($user)}! Good time to review flashcards or work ahead on your courses.\n\n[Open Study Hub](/study) [Go to Dashboard](/dashboard)";
         }
 
         $lines = ["Here are your assignments ({$assignments->count()}):"];
@@ -968,7 +975,7 @@ class LocalEchoChatService
             : "You've got this, {$this->firstName($user)}! Small focused sessions beat long stressful cramming every time.";
 
         if ($style === 'concise') {
-            return "{$opening} Try **25 min focus / 5 min break (Pomodoro)**, active recall at `/study` ({$due} cards due), and pick just **one lesson** to finish today.";
+            return "{$opening} Try **25 min focus / 5 min break (Pomodoro)**, active recall ({$due} cards due), and pick just **one lesson** to finish today.\n\n[Open Study Hub](/study)";
         }
 
         $lines = [
@@ -976,9 +983,11 @@ class LocalEchoChatService
             '',
             '**3 practical tips for today:**',
             '1. **Active recall first** — '
-                .($due > 0 ? "Knock out your **{$due} due flashcard(s)** at `/study` before rereading notes." : 'Test yourself with a quick practice session at `/study`.'),
+                .($due > 0 ? "Knock out your **{$due} due flashcard(s)** before rereading notes." : 'Test yourself with a quick practice session.'),
             '2. **25 / 5 Pomodoro blocks** — Study for 25 minutes with notifications muted, then take a 5-minute stretch break.',
             '3. **Explain it simply** — Summarize a concept in your own words; gaps show you exactly what to review next.',
+            '',
+            '[Open Study Hub](/study) [Go to Dashboard](/dashboard)',
         ];
 
         return implode("\n", $lines);
