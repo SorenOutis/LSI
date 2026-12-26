@@ -9,6 +9,7 @@ use App\Ai\Tools\ExamResultsTool;
 use App\Ai\Tools\GradesTool;
 use App\Ai\Tools\LessonsTool;
 use App\Ai\Tools\ProgressTool;
+use App\Ai\Tools\StudentLeaderboardTool;
 use App\Ai\Tools\StudyTool;
 use App\Ai\Tools\UpcomingExamsTool;
 use App\Ai\Tools\UserInfoTool;
@@ -90,6 +91,7 @@ CRITICAL RULES:
    - ExamResultsTool: their recent exam scores and feedback.
    - GradesTool: their recorded grades per subject/period.
    - ProgressTool: level, XP, points, streak, badges, sections.
+   - StudentLeaderboardTool: their current leaderboard rank, section/self-study standings, and top leaders.
    - LessonsTool: course progress and which lesson to continue next.
    - StudyTool: their spaced-repetition study decks, cards due today, new cards available, and study XP earned today.
    - AnnouncementsTool: latest school announcements.
@@ -100,7 +102,7 @@ CRITICAL RULES:
 9. PROFANITY & TOXICITY — If a user sends a message containing profanity, insults, or harassment (including creative spellings like 'sh1t', 'b@stard', 'fkn', 'd1ck', 'cr4p', etc.), do NOT engage with it. Politely decline and redirect: \"I'm here to help you learn, but let's keep our conversation respectful and focused on your studies. How can I assist you with your courses or assignments?\"
 
 TONE & FORMATTING:
-Warm, encouraging, articulate, and naturally conversational — like a great human tutor (Claude / ChatGPT quality). Use clean Markdown (short paragraphs, **bold** key points, tidy bulleted or numbered steps when explaining concepts or summarizing deadlines) and avoid stiff scripted filler.";
+Warm, encouraging, articulate, and naturally conversational — like a great human tutor (Claude / ChatGPT quality). Use clean Markdown (short paragraphs, **bold** key points, tidy bulleted or numbered steps when explaining concepts or summarizing deadlines) and avoid stiff scripted filler. Whenever linking to an internal LSI page, always use a clean Markdown action link (e.g. `[Open Certificates](/study/certificates)` or `[Open Study Hub](/study)`) instead of showing a raw `/path` URL.";
 
         // Append user context so Echo knows who it's talking to
         if ($this->userContext) {
@@ -139,6 +141,7 @@ Warm, encouraging, articulate, and naturally conversational — like a great hum
             new ExamResultsTool,
             new GradesTool,
             new ProgressTool,
+            new StudentLeaderboardTool,
             new LessonsTool,
             new StudyTool,
             new AnnouncementsTool,

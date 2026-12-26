@@ -2722,7 +2722,9 @@ html[data-low-end] .rv-group.is-revealing .rv {
         border-radius: 0.875rem;
     }
 
-    .mobile-ui-page [data-testid='chat-workspace'] button {
+    .mobile-ui-page
+        [data-testid='chat-workspace']
+        button:not([data-chat-action]) {
         min-height: 44px;
         min-width: 44px;
     }
@@ -5649,4 +5651,72 @@ select.appearance-none {
 
 select.appearance-none::picker-icon {
     display: none !important;
+}
+
+.chat-markdown a.chat-action-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin: 0.25rem 0.35rem 0.15rem 0;
+    padding: 0.375rem 0.75rem;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in srgb, var(--color-border) 90%, transparent);
+    background-color: var(--color-card);
+    color: var(--color-foreground) !important;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.1;
+    text-decoration: none !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    transition:
+        background-color 150ms ease,
+        border-color 150ms ease,
+        transform 150ms ease,
+        box-shadow 150ms ease;
+    vertical-align: middle;
+    cursor: pointer;
+}
+
+.chat-markdown a.chat-action-link::after {
+    content: '↗';
+    font-size: 0.72rem;
+    line-height: 1;
+    opacity: 0.65;
+    transition:
+        transform 150ms ease,
+        opacity 150ms ease;
+}
+
+.chat-markdown a.chat-action-link:hover {
+    background-color: var(--color-muted);
+    border-color: color-mix(
+        in srgb,
+        var(--color-primary) 45%,
+        var(--color-border)
+    );
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
+    text-decoration: none !important;
+}
+
+.chat-markdown a.chat-action-link:hover::after {
+    opacity: 1;
+    transform: translate(1px, -1px);
+}
+
+.chat-markdown a.chat-action-link:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.dark .chat-markdown a.chat-action-link {
+    background-color: #141414;
+    border-color: #262626;
+    color: #f5f5f5 !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.dark .chat-markdown a.chat-action-link:hover {
+    background-color: #1f1f1f;
+    border-color: #3f3f46;
 }

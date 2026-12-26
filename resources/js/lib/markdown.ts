@@ -14,17 +14,23 @@ marked.setOptions({
     gfm: true,
 });
 
-// Open external links in a new tab instead of navigating away from the app,
-// while letting internal app links (/assignments, /activities, etc.) navigate directly.
+// Open links in a new tab instead of navigating away from an active chat.
+// Internal LSI routes (/study/certificates, /dashboard, etc.) render as
+// compact clickable action pills so raw paths stay out of the copy.
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     if (node.tagName === 'A') {
         const href = node.getAttribute('href') || '';
-        if (href.startsWith('/')) {
-            node.removeAttribute('target');
-            node.removeAttribute('rel');
-        } else {
-            node.setAttribute('target', '_blank');
-            node.setAttribute('rel', 'noopener noreferrer');
+        node.setAttribute('target', '_blank');
+        node.setAttribute('rel', 'noopener noreferrer');
+
+        if (href.startsWith('/') && !href.startsWith('//')) {
+            const existing = node.getAttribute('class') || '';
+            if (!existing.split(/\s+/).includes('chat-action-link')) {
+                node.setAttribute(
+                    'class',
+                    `${existing} chat-action-link`.trim(),
+                );
+            }
         }
     }
 });
