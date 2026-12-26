@@ -1,0 +1,209 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Mail\PaymentInvoiceMail;
+use App\Models\PaymentTransaction;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Mail;
+use UnitEnum;
+
+class PaymentsSales extends Page implements HasTable
+{
+    use InteractsWithTable;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Billing & Revenue';
+
+    protected static ?int $navigationSort = 1;
+
+    protected static ?string $navigationLabel = 'Payments & Sales';
+
+    protected static ?string $title = 'Payments & Sales';
+
+    protected string $view = 'filament.pages.payments-sales';
+
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->isSuperAdmin();
+    }
+
+    /**
+     * @return array{
+     *     totalSalesPhp: int,
+     *     thisMonthSalesPhp: int,
+     *     totalCount: int,
+     *     courseAccessCount: int,
+     *     courseAccessPhp: int,
+     *     certificateCount: int,
+     *     certificatePhp: int,
+     *     workspaceSeatsCount: int,
+     *     workspaceSeatsPhp: int
+     * }
+     */
+    public function getSalesSummary(): array
+    {
+        $base = PaymentTransaction::query()->where('status', 'paid');
+
+        $totalCentavos = (int) (clone $base)->sum('amount_centavos');
+        $thisMonthCentavos = (int) (clone $base)
+            ->where('paid_at', '>=', now()->startOfMonth())
+            ->sum('amount_centavos');
+        $totalCount = (clone $base)->count();
+
+        $byType = (clone $base)
+            ->selectRaw('type, COUNT(*) as cnt, COALESCE(SUM(amount_centavos), 0) as sum_centavos')
+            ->groupBy('type')
+            ->get()
+            ->keyBy('type');
+
+        $courseRow = $byType->get(PaymentTransaction::TYPE_COURSE_ACCESS);
+        $certRow = $byType->get(PaymentTransaction::TYPE_CERTIFICATE_RELEASE);
+        $seatRow = $byType->get(PaymentTransaction::TYPE_WORKSPACE_SEATS);
+
+        return [
+            'totalSalesPhp' => (int) round($totalCentavos / 100),
+            'thisMonthSalesPhp' => (int) round($thisMonthCentavos / 100),
+            'totalCount' => $totalCount,
+            'courseAccessCount' => (int) ($courseRow->cnt ?? 0),
+            'courseAccessPhp' => (int) round(((int) ($courseRow->sum_centavos ?? 0)) / 100),
+            'certificateCount' => (int) ($certRow->cnt ?? 0),
+            'certificatePhp' => (int) round(((int) ($certRow->sum_centavos ?? 0)) / 100),
+            'workspaceSeatsCount' => (int) ($seatRow->cnt ?? 0),
+            'workspaceSeatsPhp' => (int) round(((int) ($seatRow->sum_centavos ?? 0)) / 100),
+        ];
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->query(
+                PaymentTransaction::query()
+                    ->with(['user:id,name,email', 'workspace:id,name', 'course:id,name'])
+                    ->latest('paid_at')
+            )
+            ->columns([
+                TextColumn::make('paid_at')
+                    ->label('Date (PHT)')
+                    ->timezone('Asia/Manila')
+                    ->dateTime('M j, Y g:i A')
+                    ->sortable(),
+
+                TextColumn::make('type')
+                    ->label('Type')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state): string => PaymentTransaction::typeLabel($state))
+                    ->color(fn (string $state): string => match ($state) {
+                        PaymentTransaction::TYPE_COURSE_ACCESS => 'warning',
+                        PaymentTransaction::TYPE_CERTIFICATE_RELEASE => 'info',
+                        PaymentTransaction::TYPE_WORKSPACE_SEATS => 'success',
+                        default => 'gray',
+                    }),
+
+                TextColumn::make('customer')
+                    ->label('Customer / Workspace')
+                    ->state(function (PaymentTransaction $record): string {
+                        if ($record->type === PaymentTransaction::TYPE_WORKSPACE_SEATS) {
+                            return $record->workspace?->name ?? $record->user?->name ?? 'Workspace';
+                        }
+
+                        if ($record->user) {
+                            return $record->user->name.' ('.$record->user->email.')';
+                        }
+
+                        return $record->workspace?->name ?? '—';
+                    })
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->where(function (Builder $q) use ($search): void {
+                            $q->whereHas('user', fn (Builder $uq) => $uq
+                                ->where('name', 'like', "%{$search}%")
+                                ->orWhere('email', 'like', "%{$search}%"))
+                                ->orWhereHas('workspace', fn (Builder $wq) => $wq
+                                    ->where('name', 'like', "%{$search}%"));
+                        });
+                    })
+                    ->wrap(),
+
+                TextColumn::make('amount_centavos')
+                    ->label('Amount')
+                    ->formatStateUsing(fn ($state): string => '₱'.number_format((int) round(((int) $state) / 100)))
+                    ->sortable(),
+
+                TextColumn::make('provider')
+                    ->label('Provider')
+                    ->badge()
+                    ->color(fn (string $state): string => str_contains(strtolower($state), 'stripe') ? 'primary' : 'gray'),
+
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state): string => ucfirst($state))
+                    ->color(fn (string $state): string => $state === 'paid' ? 'success' : 'warning'),
+
+                TextColumn::make('invoice_number')
+                    ->label('Invoice')
+                    ->state(fn (PaymentTransaction $record): string => $record->invoiceNumber())
+                    ->fontFamily('mono')
+                    ->copyable()
+                    ->copyMessage('Invoice number copied'),
+
+                TextColumn::make('reference')
+                    ->label('Reference')
+                    ->fontFamily('mono')
+                    ->copyable()
+                    ->copyMessage('Reference copied')
+                    ->searchable(),
+            ])
+            ->filters([
+                SelectFilter::make('type')
+                    ->options([
+                        PaymentTransaction::TYPE_COURSE_ACCESS => 'LSI Pro',
+                        PaymentTransaction::TYPE_CERTIFICATE_RELEASE => 'Certificate Release',
+                        PaymentTransaction::TYPE_WORKSPACE_SEATS => 'Workspace Seats',
+                    ]),
+
+                SelectFilter::make('provider')
+                    ->options(fn (): array => PaymentTransaction::query()
+                        ->distinct()
+                        ->orderBy('provider')
+                        ->pluck('provider', 'provider')
+                        ->all()),
+
+                Filter::make('this_month')
+                    ->label('This Month')
+                    ->query(fn (Builder $query): Builder => $query->where('paid_at', '>=', now()->startOfMonth())),
+            ])
+            ->recordActions([
+                Action::make('resendInvoice')
+                    ->label('Resend Invoice')
+                    ->icon(Heroicon::OutlinedEnvelope)
+                    ->color('gray')
+                    ->visible(fn (PaymentTransaction $record): bool => filled($record->user?->email))
+                    ->action(function (PaymentTransaction $record): void {
+                        $email = (string) $record->user?->email;
+                        Mail::to($email)->queue(new PaymentInvoiceMail($record));
+
+                        Notification::make()
+                            ->title('Invoice sent')
+                            ->body("Receipt emailed to {$email}.")
+                            ->success()
+                            ->send();
+                    }),
+            ])
+            ->defaultSort('paid_at', 'desc')
+            ->emptyStateHeading('No payments recorded yet')
+            ->emptyStateDescription('Stripe and demo checkout payments will appear here with their full references and timestamps.');
+    }
+}

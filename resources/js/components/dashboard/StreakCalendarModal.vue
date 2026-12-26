@@ -393,20 +393,20 @@ const motivationalMessage = computed(() => {
             class="flex flex-col gap-4 sm:grid sm:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] sm:items-start sm:gap-6"
         >
             <!-- ═══ Left rail ═══ -->
-            <div class="contents sm:flex sm:flex-col sm:gap-3">
+            <div class="contents sm:flex sm:flex-col sm:gap-3.5">
                 <!-- Echo: Streak Companion -->
                 <div
-                    class="order-1 flex items-center justify-center gap-2.5 sm:justify-start"
+                    class="order-1 flex items-center justify-center gap-3 rounded-2xl border border-border/60 bg-muted/25 px-3.5 py-2.5 sm:justify-start"
                 >
                     <FoxCompanion
                         mascot="calendar"
-                        :size="64"
+                        :size="56"
                         label="Echo, your streak companion"
                         :show-message="false"
                         class="shrink-0"
                     />
                     <p
-                        class="max-w-[175px] text-[12px] leading-relaxed text-muted-foreground"
+                        class="max-w-[190px] text-[12px] leading-relaxed text-muted-foreground"
                     >
                         <span class="font-semibold text-foreground"
                             >Echo's tip:</span
@@ -415,82 +415,93 @@ const motivationalMessage = computed(() => {
                     </p>
                 </div>
 
-                <!-- Hero: Streak Counter -->
-                <div class="order-2 text-center sm:text-left">
+                <!-- Hero: Streak Counter + Quick Stats -->
+                <div
+                    class="order-2 rounded-2xl border border-border/70 bg-muted/30 p-4 text-center sm:text-left"
+                >
                     <p
-                        class="text-2xl font-semibold tracking-tight text-foreground tabular-nums"
+                        class="text-3xl leading-none font-bold tracking-tight text-foreground tabular-nums"
                     >
                         {{ displayStreak }}
-                        <span class="text-sm font-medium text-muted-foreground"
-                            >day streak</span
+                        <span
+                            class="text-sm font-medium tracking-normal text-muted-foreground"
+                            >{{
+                                displayStreak === 1 ? 'day' : 'days'
+                            }}
+                            streak</span
                         >
                     </p>
-                    <p class="mt-0.5 text-[12px] text-muted-foreground">
+                    <p class="mt-1.5 text-[12px] text-muted-foreground">
                         {{ motivationalMessage.emoji }}
                         {{ motivationalMessage.text }}
                     </p>
-                </div>
 
-                <!-- Quick Stats Row -->
-                <div
-                    class="order-3 flex items-center justify-center gap-4 text-center sm:justify-start"
-                >
-                    <div>
-                        <p
-                            class="text-[12px] font-medium text-muted-foreground"
-                        >
-                            Best
-                        </p>
-                        <p
-                            class="text-[15px] font-semibold text-foreground tabular-nums"
-                        >
-                            {{ longestStreak }}
-                            <span
-                                class="text-[12px] font-medium text-muted-foreground"
-                                >days</span
+                    <div
+                        class="mt-4 grid grid-cols-3 divide-x divide-border/60 border-t border-border/60 pt-3 text-center"
+                    >
+                        <div class="px-1">
+                            <p
+                                class="text-[11px] font-medium text-muted-foreground"
                             >
-                        </p>
-                    </div>
-                    <div class="h-6 w-px bg-border/15"></div>
-                    <div>
-                        <p
-                            class="text-[12px] font-medium text-muted-foreground"
-                        >
-                            This Month
-                        </p>
-                        <p
-                            class="text-[15px] font-semibold text-foreground tabular-nums"
-                        >
-                            {{ activeDaysThisMonth }}
-                            <span
-                                class="text-[12px] font-medium text-muted-foreground"
-                                >days</span
+                                Best
+                            </p>
+                            <p
+                                class="mt-0.5 text-[15px] font-semibold text-foreground tabular-nums"
                             >
-                        </p>
-                    </div>
-                    <div class="h-6 w-px bg-border/15"></div>
-                    <div>
-                        <p
-                            class="text-[12px] font-medium text-muted-foreground"
-                        >
-                            Total
-                        </p>
-                        <p
-                            class="text-[15px] font-semibold text-foreground tabular-nums"
-                        >
-                            {{ loginDateSet.size }}
-                            <span
-                                class="text-[12px] font-medium text-muted-foreground"
-                                >days</span
+                                {{ longestStreak }}
+                                <span
+                                    class="text-[11px] font-normal text-muted-foreground"
+                                    >{{
+                                        longestStreak === 1 ? 'day' : 'days'
+                                    }}</span
+                                >
+                            </p>
+                        </div>
+                        <div class="px-1">
+                            <p
+                                class="text-[11px] font-medium text-muted-foreground"
                             >
-                        </p>
+                                Month
+                            </p>
+                            <p
+                                class="mt-0.5 text-[15px] font-semibold text-foreground tabular-nums"
+                            >
+                                {{ activeDaysThisMonth }}
+                                <span
+                                    class="text-[11px] font-normal text-muted-foreground"
+                                    >{{
+                                        activeDaysThisMonth === 1
+                                            ? 'day'
+                                            : 'days'
+                                    }}</span
+                                >
+                            </p>
+                        </div>
+                        <div class="px-1">
+                            <p
+                                class="text-[11px] font-medium text-muted-foreground"
+                            >
+                                Total
+                            </p>
+                            <p
+                                class="mt-0.5 text-[15px] font-semibold text-foreground tabular-nums"
+                            >
+                                {{ loginDateSet.size }}
+                                <span
+                                    class="text-[11px] font-normal text-muted-foreground"
+                                    >{{
+                                        loginDateSet.size === 1 ? 'day' : 'days'
+                                    }}</span
+                                >
+                            </p>
+                        </div>
                     </div>
                 </div>
 
                 <!-- Restore panel -->
                 <div
                     v-if="restoreEnabled"
-                    class="order-5 rounded-xl border border-border/10 bg-card/30 p-3 sm:order-none"
+                    class="order-5 rounded-2xl border border-border/70 bg-muted/30 p-4 sm:order-none"
                 >
                     <div class="mb-1.5 flex items-center justify-between gap-2">
                         <p
@@ -500,7 +511,7 @@ const motivationalMessage = computed(() => {
                             Restore a day
                         </p>
                         <span
-                            class="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-brand tabular-nums"
+                            class="rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold text-brand tabular-nums"
                         >
                             {{ localRemaining }} of {{ restoreLimit }} left
                         </span>
@@ -509,19 +520,19 @@ const motivationalMessage = computed(() => {
                         {{ restoreHint }}
                     </p>
                     <div
-                        class="mb-2 flex items-center gap-1 text-[12px] text-muted-foreground"
+                        class="mb-2.5 flex items-center gap-1.5 text-[12px] text-muted-foreground"
                     >
-                        <Zap class="h-3 w-3 text-brand" />
+                        <Zap class="h-3.5 w-3.5 text-brand" />
                         <span class="tabular-nums"
-                            >Balance: {{ Math.max(0, localXp) }} XP · next costs
-                            {{ nextCost }} XP</span
+                            >Balance: {{ Math.max(0, localXp) }} XP &middot;
+                            next costs {{ nextCost }} XP</span
                         >
                     </div>
                     <button
                         v-if="selectedDate"
                         type="button"
                         :disabled="!canRestoreSelected"
-                        class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-[13px] font-semibold text-white transition-all hover:bg-brand/90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                        class="flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-brand px-4 text-[13px] font-semibold text-white transition-all hover:opacity-92 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                         @click="handleRestore"
                     >
                         <template v-if="restoreState === 'restoring'">
@@ -540,7 +551,7 @@ const motivationalMessage = computed(() => {
                     <button
                         v-if="confirming && restoreState !== 'restoring'"
                         type="button"
-                        class="mt-1.5 w-full cursor-pointer rounded-lg px-3 py-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted"
+                        class="mt-1.5 min-h-10 w-full cursor-pointer rounded-2xl px-3 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted"
                         @click="
                             confirming = false;
                             restoreState = 'idle';
@@ -565,54 +576,59 @@ const motivationalMessage = computed(() => {
 
             <!-- ═══ Right panel: calendar ═══ -->
             <div class="order-4 sm:order-none">
-                <!-- Month Navigation -->
-                <div class="mb-2 flex items-center justify-between">
-                    <button
-                        @click="prevMonth"
-                        class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-muted"
-                    >
-                        <ChevronLeft class="h-4 w-4 text-foreground/60" />
-                    </button>
-                    <p
-                        class="text-[15px] font-semibold tracking-tight text-foreground"
-                    >
-                        {{ viewTitle }}
-                    </p>
-                    <button
-                        @click="nextMonth"
-                        :disabled="!canGoForward"
-                        class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-20"
-                    >
-                        <ChevronRight class="h-4 w-4 text-foreground/60" />
-                    </button>
-                </div>
+                <div
+                    class="rounded-2xl border border-border/70 bg-muted/25 p-3.5 sm:p-4"
+                >
+                    <!-- Month Navigation -->
+                    <div class="mb-3 flex items-center justify-between">
+                        <button
+                            type="button"
+                            @click="prevMonth"
+                            aria-label="Previous month"
+                            class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-card/70 transition-colors hover:bg-muted"
+                        >
+                            <ChevronLeft class="h-4 w-4 text-foreground/70" />
+                        </button>
+                        <p
+                            class="text-[15px] font-semibold tracking-tight text-foreground"
+                        >
+                            {{ viewTitle }}
+                        </p>
+                        <button
+                            type="button"
+                            @click="nextMonth"
+                            :disabled="!canGoForward"
+                            aria-label="Next month"
+                            class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-card/70 transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-25"
+                        >
+                            <ChevronRight class="h-4 w-4 text-foreground/70" />
+                        </button>
+                    </div>
 
-                <!-- Calendar Grid -->
-                <div class="rounded-xl border border-border/10 bg-card/30 p-2">
                     <!-- Day-of-week header -->
-                    <div class="mb-1 grid grid-cols-7 gap-0.5">
+                    <div class="mb-1.5 grid grid-cols-7 gap-1">
                         <div
                             v-for="day in dayNames"
                             :key="day"
-                            class="py-0.5 text-center text-[11px] font-medium text-muted-foreground"
+                            class="py-0.5 text-center text-[11px] font-semibold text-muted-foreground"
                         >
                             {{ day }}
                         </div>
                     </div>
 
-                    <!-- Calendar cells -->
-                    <div class="grid grid-cols-7 gap-0.5">
+                    <!-- Calendar cells: aspect-square guarantees crisp circles -->
+                    <div class="grid grid-cols-7 gap-1">
                         <div
                             v-for="(cell, idx) in calendarCells"
                             :key="idx"
-                            class="flex h-8 w-full items-center justify-center sm:h-9"
+                            class="flex items-center justify-center"
                         >
                             <button
                                 v-if="cell.visible && cell.isRestorable"
                                 type="button"
                                 :aria-label="`Restore ${cell.dateStr}`"
                                 :aria-pressed="selectedDate === cell.dateStr"
-                                class="relative flex h-full w-full cursor-pointer items-center justify-center rounded-full transition-all duration-200 hover:bg-brand/10"
+                                class="relative mx-auto flex aspect-square w-full max-w-10 cursor-pointer items-center justify-center rounded-full transition-all duration-200 hover:bg-brand/12"
                                 :class="{
                                     'bg-brand/20 ring-2 ring-brand':
                                         selectedDate === cell.dateStr,
@@ -620,20 +636,20 @@ const motivationalMessage = computed(() => {
                                 @click="selectDate(cell.dateStr)"
                             >
                                 <span
-                                    class="text-[11px] font-medium text-muted-foreground"
+                                    class="text-[12px] font-medium text-muted-foreground tabular-nums"
                                 >
                                     {{ cell.dayNum }}
                                 </span>
                             </button>
                             <div
                                 v-else-if="cell.visible"
-                                class="relative flex h-full w-full items-center justify-center rounded-full transition-all duration-200"
+                                class="relative mx-auto flex aspect-square w-full max-w-10 items-center justify-center rounded-full transition-all duration-200"
                                 :class="{
                                     'bg-brand/15':
                                         cell.isActive && !cell.isToday,
-                                    'bg-brand/25 ring-2 ring-brand/40':
+                                    'bg-brand/25 ring-2 ring-brand/45':
                                         cell.isActive && cell.isToday,
-                                    'border-2 border-dashed border-muted-foreground/25':
+                                    'border-2 border-dashed border-muted-foreground/30':
                                         cell.isToday && !cell.isActive,
                                     'bg-transparent':
                                         !cell.isActive && !cell.isToday,
@@ -644,24 +660,24 @@ const motivationalMessage = computed(() => {
                                 <!-- Checkmark for active days -->
                                 <Check
                                     v-if="cell.isActive"
-                                    class="h-3 w-3"
+                                    class="h-3.5 w-3.5"
                                     :class="
                                         cell.isToday
                                             ? 'text-brand'
-                                            : 'text-brand/80'
+                                            : 'text-brand/85'
                                     "
                                     :stroke-width="3"
                                 />
                                 <!-- Day number for inactive -->
                                 <span
                                     v-else
-                                    class="text-[11px] font-medium"
+                                    class="text-[12px] font-medium tabular-nums"
                                     :class="
                                         cell.isToday
-                                            ? 'text-foreground'
+                                            ? 'font-semibold text-foreground'
                                             : cell.isFuture
-                                              ? 'text-muted-foreground/20'
-                                              : 'text-muted-foreground/30'
+                                              ? 'text-muted-foreground/25'
+                                              : 'text-muted-foreground/45'
                                     "
                                 >
                                     {{ cell.dayNum }}
@@ -673,32 +689,32 @@ const motivationalMessage = computed(() => {
 
                 <!-- Legend -->
                 <div
-                    class="mt-2.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-muted-foreground/40"
+                    class="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-muted-foreground"
                 >
-                    <span class="flex items-center gap-1.5 text-[12px]">
+                    <span class="flex items-center gap-1.5 text-[11.5px]">
                         <span
-                            class="flex h-3 w-3 items-center justify-center rounded-full bg-brand/15"
+                            class="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-brand/15"
                         >
                             <Check
-                                class="h-2 w-2 text-brand"
+                                class="h-2.5 w-2.5 text-brand"
                                 :stroke-width="3"
                             />
                         </span>
                         Active day
                     </span>
-                    <span class="flex items-center gap-1.5 text-[12px]">
+                    <span class="flex items-center gap-1.5 text-[11.5px]">
                         <span
-                            class="flex h-3 w-3 items-center justify-center rounded-full border border-dashed border-muted-foreground/25"
+                            class="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-dashed border-muted-foreground/35"
                         >
                         </span>
                         Today
                     </span>
                     <span
                         v-if="restoreEnabled"
-                        class="flex items-center gap-1.5 text-[12px]"
+                        class="flex items-center gap-1.5 text-[11.5px]"
                     >
                         <span
-                            class="flex h-3 w-3 items-center justify-center rounded-full bg-brand/20 ring-1 ring-brand"
+                            class="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-brand/20 ring-1 ring-brand"
                         >
                         </span>
                         Selected restore

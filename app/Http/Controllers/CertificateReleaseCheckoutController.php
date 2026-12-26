@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CourseCertificate;
+use App\Models\PaymentTransaction;
 use App\Models\User;
 use App\Services\StripeCourseCheckoutService;
 use App\Support\PaymentPricing;
@@ -152,6 +153,8 @@ class CertificateReleaseCheckoutController extends Controller
     private function confirmationPayload(CourseCertificate $record, string $provider, string $fallbackReference): array
     {
         $courseName = (string) ($record->course?->name ?? ($record->meta['course_name'] ?? 'Course'));
+        $savedReference = (string) ($record->payment_reference ?: $fallbackReference);
+        $invoiceNumber = PaymentTransaction::query()->where('reference', $savedReference)->first()?->invoiceNumber();
 
         return [
             'status' => 'succeeded',
@@ -159,10 +162,12 @@ class CertificateReleaseCheckoutController extends Controller
             'title' => 'Congratulations! Certificate Released',
             'planLabel' => 'Verified Certificate · One-time',
             'accessLabel' => 'Clean PNG Download & QR Verification',
-            'reference' => (string) ($record->payment_reference ?: $fallbackReference),
+            'invoiceNumber' => $invoiceNumber,
+            'reference' => $savedReference,
             'amountLabel' => PaymentPricing::certificateReleasePriceLabel($record->course),
             'paidAt' => $record->paid_at?->toIso8601String() ?? CarbonImmutable::now()->toIso8601String(),
             'provider' => $provider,
+            'receiptEmail' => $record->user?->email,
             'courseName' => $courseName,
             'message' => "Your verified certificate for {$courseName} is now released and ready to download.",
         ];

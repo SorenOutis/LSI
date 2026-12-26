@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AiBot;
 use App\Models\Setting;
+use App\Support\PaymentPricing;
 use Laravel\Fortify\Features;
 
 class WelcomeController extends Controller
@@ -44,6 +45,18 @@ class WelcomeController extends Controller
             'canRegister' => Features::enabled(Features::registration()) && (bool) Setting::get('registration_enabled', true),
             'botAvatars' => $botAvatars,
             'botProfiles' => $botProfiles,
+            'pricing' => [
+                'courseAccessPricePhp' => PaymentPricing::courseAccessPricePhp(),
+                'courseAccessPriceLabel' => PaymentPricing::courseAccessPriceLabel(),
+                'certificateReleasePricePhp' => PaymentPricing::certificateReleasePricePhp(),
+                'certificateReleasePriceLabel' => PaymentPricing::certificateReleasePriceLabel(),
+                'sectionCertificatePaymentRequired' => PaymentPricing::sectionCertificatePaymentRequired(),
+                'workspaceSeatMonthlyPricePhp' => PaymentPricing::workspaceSeatMonthlyPricePhp(),
+                'workspaceSeatMonthlyPriceLabel' => PaymentPricing::workspaceSeatMonthlyPriceLabel(),
+                'workspaceSeatSemesterPricePhp' => PaymentPricing::workspaceSeatSemesterPricePhp(),
+                'workspaceSeatSemesterPriceLabel' => PaymentPricing::workspaceSeatSemesterPriceLabel(),
+                'workspaceSeatSemesterSavingsPercent' => PaymentPricing::workspaceSeatSemesterSavingsPercent(),
+            ],
         ]);
     }
 }

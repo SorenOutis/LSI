@@ -52,7 +52,11 @@ const emit = defineEmits<{
 
 <template>
     <section
-        v-if="courses.length > 0 || (certificateSummary?.total ?? 0) > 0"
+        v-if="
+            courses.length > 0 ||
+            (certificateSummary?.total ?? 0) > 0 ||
+            canAddCourses
+        "
         data-testid="dashboard-courses-shelf"
         class="surface-card flex w-full min-w-0 flex-col gap-3 border border-border/70 bg-card dark:border-white/[0.09] dark:bg-[#0c0c0c]"
         :class="compact ? 'p-3.5' : 'p-4 sm:p-5'"
@@ -168,6 +172,30 @@ const emit = defineEmits<{
                     />
                 </div>
             </Link>
+        </div>
+
+        <div
+            v-else-if="canAddCourses"
+            data-testid="dashboard-courses-empty-add"
+            class="flex flex-col items-start justify-between gap-3 rounded-xl border border-dashed border-border/80 bg-background/50 p-4 sm:flex-row sm:items-center dark:border-white/15 dark:bg-[#141414]"
+        >
+            <div class="min-w-0 space-y-0.5">
+                <p class="text-[13.5px] font-semibold text-foreground">
+                    Add courses to your dashboard
+                </p>
+                <p class="text-[12px] text-muted-foreground">
+                    Pick published courses to track lessons and earn verified
+                    certificates.
+                </p>
+            </div>
+            <button
+                type="button"
+                class="inline-flex min-h-11 w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-brand px-4 text-[12.5px] font-semibold text-white transition-opacity hover:opacity-90 sm:w-auto"
+                @click="emit('add-courses')"
+            >
+                <Plus class="h-4 w-4" />
+                Add courses
+            </button>
         </div>
 
         <Link

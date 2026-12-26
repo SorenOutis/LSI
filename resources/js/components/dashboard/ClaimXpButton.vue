@@ -384,6 +384,7 @@ function showClaimError() {
 function handleModalClose() {
     if (claimState.value === 'claiming') return;
     showClaimModal.value = false;
+    axios.post('/api/claim-xp/prompt-shown').catch(() => {});
 }
 
 onMounted(() => {
@@ -494,39 +495,60 @@ onBeforeUnmount(() => {
 
             <!-- Claim prompt -->
             <div v-else class="space-y-5 py-2">
-                <div class="rounded-[1.25rem] bg-brand/10 p-5 text-center">
-                    <p class="text-[13px] font-medium text-brand">
-                        You can claim
+                <div class="pt-1 text-center">
+                    <span
+                        class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand/12 text-brand ring-8 ring-brand/6"
+                    >
+                        <Gift class="h-6 w-6" />
+                    </span>
+                </div>
+
+                <div
+                    class="rounded-2xl border border-border/70 bg-muted/35 p-5 text-center"
+                >
+                    <p
+                        class="text-[11px] font-bold tracking-[0.12em] text-brand uppercase"
+                    >
+                        Daily login reward
                     </p>
                     <p
-                        class="mt-2 text-[40px] font-semibold tracking-tight text-foreground tabular-nums"
+                        class="mt-2 text-[42px] leading-none font-bold tracking-tight text-foreground tabular-nums"
                     >
                         +{{ amount }} XP
                     </p>
-                    <p class="mt-2 text-sm text-muted-foreground">
-                        {{ base }} base XP
-                        <span v-if="streakBonus > 0">
-                            + {{ streakBonus }} streak bonus</span
+                    <div
+                        class="mt-3 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card/80 px-3 py-1 text-xs font-medium text-muted-foreground tabular-nums"
+                    >
+                        <span>{{ base }} base XP</span>
+                        <span v-if="streakBonus > 0"
+                            >+ {{ streakBonus }} bonus</span
                         >
-                        <span class="text-brand"> · Streak {{ streak }}</span>
-                    </p>
+                        <span aria-hidden="true">&middot;</span>
+                        <span class="font-semibold text-brand"
+                            >Streak {{ streak }}</span
+                        >
+                    </div>
                 </div>
-                <p class="text-sm leading-relaxed text-muted-foreground">
+
+                <p
+                    class="mx-auto max-w-[34ch] text-center text-xs leading-relaxed text-muted-foreground sm:text-[13px]"
+                >
                     Claim now to add this reward to your XP total, or choose
                     Later and come back anytime today.
                 </p>
-                <div class="flex justify-end gap-2">
+
+                <div class="flex flex-col-reverse gap-2 sm:flex-row">
                     <button
                         type="button"
-                        class="dash-btn border border-border px-4 text-[15px] text-muted-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                        class="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-2xl border border-border/80 bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50"
                         :disabled="claimState === 'claiming'"
-                        @click="showClaimModal = false"
+                        @click="handleModalClose"
                     >
                         Later
                     </button>
                     <button
                         type="button"
-                        class="dash-btn inline-flex min-w-[9.5rem] items-center justify-center gap-2 bg-brand px-4 text-[15px] text-white transition hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-60"
+                        class="inline-flex min-h-11 flex-[1.4] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-92 disabled:cursor-not-allowed disabled:opacity-60"
                         :disabled="claimState === 'claiming'"
                         @click="handleClaim"
                     >

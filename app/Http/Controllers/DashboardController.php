@@ -6,6 +6,7 @@ use App\Models\Announcement;
 use App\Models\Assignment;
 use App\Models\Course;
 use App\Models\CourseCertificate;
+use App\Models\PaymentTransaction;
 use App\Models\Season;
 use App\Models\StudyDeck;
 use App\Models\User;
@@ -17,8 +18,10 @@ use App\Services\CourseResumeService;
 use App\Services\LeaderboardService;
 use App\Services\StreakRestoreService;
 use App\Services\StreakService;
+use App\Services\StripeCourseCheckoutService;
 use App\Services\UpcomingExamsService;
 use App\Study\StudyOverviewService;
+use App\Support\PaymentPricing;
 use App\Support\PublicFileUrl;
 use App\Support\StudyPreferences;
 use Carbon\CarbonImmutable;
@@ -408,6 +411,19 @@ class DashboardController extends Controller
             'dailyGoal' => $dailyGoal,
             'courseCatalog' => $courseCatalog,
             'certificateSummary' => $certificateSummary,
+            'pricing' => [
+                'hasPaidCourseAccess' => (bool) $user->has_paid_course_access,
+                'isSectionStudent' => $user->sections()->exists(),
+                'courseAccessPricePhp' => PaymentPricing::courseAccessPricePhp(),
+                'courseAccessPriceLabel' => PaymentPricing::courseAccessPriceLabel(),
+                'certificateReleasePricePhp' => PaymentPricing::certificateReleasePricePhp(),
+                'certificateReleasePriceLabel' => PaymentPricing::certificateReleasePriceLabel(),
+                'sectionCertificatePaymentRequired' => PaymentPricing::sectionCertificatePaymentRequired(),
+                'checkoutUrl' => route('courses.access.checkout'),
+                'joinSectionUrl' => route('sections.join-by-code'),
+                'stripeEnabled' => app(StripeCourseCheckoutService::class)->isConfigured(),
+                'latestReceipt' => $this->latestCourseAccessReceipt($user),
+            ],
             'shsCourseOptIn' => $this->shsCourseOptInPayload($user),
             'studySetup' => $this->studySetupPayload($user, $allSectionIds->all()),
             'isCollegeStudent' => $user->isCollegeStudent(),
@@ -428,6 +444,60 @@ class DashboardController extends Controller
             'sectionName' => $user->sections->pluck('name')->join(', '),
             'availableSeasons' => $availableSeasons,
         ]);
+    }
+
+    /**
+     * Build the learner's latest LSI Pro payment receipt for the dashboard card.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function latestCourseAccessReceipt(User $user): ?array
+    {
+        if (! $user->has_paid_course_access) {
+            return null;
+        }
+
+        $transaction = PaymentTransaction::query()
+            ->where('user_id', $user->id)
+            ->where('type', PaymentTransaction::TYPE_COURSE_ACCESS)
+            ->latest('paid_at')
+            ->first();
+
+        if ($transaction !== null) {
+            return [
+                'status' => 'succeeded',
+                'planLabel' => 'LSI Pro · Lifetime',
+                'accessLabel' => 'All Modules & Certificates',
+                'invoiceNumber' => $transaction->invoiceNumber(),
+                'reference' => $transaction->reference,
+                'amountLabel' => $transaction->amountLabel(),
+                'paidAt' => ($transaction->paid_at ?? now())->toIso8601String(),
+                'provider' => $transaction->provider,
+                'receiptEmail' => $user->email,
+                'courseName' => null,
+                'message' => 'Full course access unlocked! All modules and certificates are now available.',
+            ];
+        }
+
+        if (! filled($user->course_access_payment_reference)) {
+            return null;
+        }
+
+        $ref = (string) $user->course_access_payment_reference;
+
+        return [
+            'status' => 'succeeded',
+            'planLabel' => 'LSI Pro · Lifetime',
+            'accessLabel' => 'All Modules & Certificates',
+            'invoiceNumber' => null,
+            'reference' => $ref,
+            'amountLabel' => PaymentPricing::courseAccessPriceLabel(),
+            'paidAt' => ($user->course_access_paid_at ?? now())->toIso8601String(),
+            'provider' => (str_starts_with($ref, 'pi_') || str_starts_with($ref, 'cs_')) ? 'Stripe' : 'Demo Checkout',
+            'receiptEmail' => $user->email,
+            'courseName' => null,
+            'message' => 'Full course access unlocked! All modules and certificates are now available.',
+        ];
     }
 
     /**
@@ -520,7 +590,7 @@ class DashboardController extends Controller
      */
     private function shsCourseOptInPayload(User $user): array
     {
-        if (! $user->isSeniorHighStudent()) {
+        if (! $user->isSeniorHighStudent() && ! $user->has_paid_course_access) {
             return ['needed' => false, 'canOptIn' => false, 'courses' => []];
         }
 
@@ -564,7 +634,7 @@ class DashboardController extends Controller
             ->all();
 
         return [
-            'needed' => ! $alreadyResponded && $courses !== [],
+            'needed' => $user->isSeniorHighStudent() && ! $alreadyResponded && $courses !== [],
             'canOptIn' => $courses !== [],
             'courses' => $courses,
         ];

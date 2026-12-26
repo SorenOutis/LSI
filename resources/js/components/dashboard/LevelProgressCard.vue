@@ -465,7 +465,7 @@ function formatWhen(iso: string): string {
         >
             <div class="min-w-0 space-y-4 py-2">
                 <div
-                    class="rounded-2xl border border-brand/15 bg-brand/[0.06] px-3 py-2.5 sm:px-4"
+                    class="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3"
                 >
                     <FoxCompanion
                         mascot="welcome"
@@ -491,7 +491,7 @@ function formatWhen(iso: string): string {
                 <!-- Daily-claim status: "have I claimed today?" — now with an inline Claim button so students don't need to hunt the dashboard card -->
                 <div
                     v-if="dailyDisplayStatus"
-                    class="flex flex-wrap items-center gap-3 rounded-xl border p-3"
+                    class="flex flex-wrap items-center gap-3 rounded-2xl border p-3.5"
                     :class="
                         dailyDisplayStatus.state === 'claimed'
                             ? 'border-[#4D9375]/30 bg-[#4D9375]/10'
@@ -501,7 +501,7 @@ function formatWhen(iso: string): string {
                     aria-label="Daily XP"
                 >
                     <span
-                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
                         :class="
                             dailyDisplayStatus.state === 'claimed'
                                 ? 'bg-[#4D9375]/15 text-[#4D9375] dark:text-[#4D9375]'
@@ -569,7 +569,7 @@ function formatWhen(iso: string): string {
                             <button
                                 type="button"
                                 :disabled="dailyClaimState === 'claiming'"
-                                class="inline-flex min-w-[7.5rem] items-center justify-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-60"
+                                class="inline-flex min-h-10 min-w-[7.5rem] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-brand px-4 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-92 disabled:cursor-not-allowed disabled:opacity-60"
                                 @click.stop="handleDailyClaim"
                             >
                                 <span
@@ -590,7 +590,7 @@ function formatWhen(iso: string): string {
                 <!-- Bonus XP claim: second daily reward inside the same modal -->
                 <div
                     v-if="bonusDisplayStatus"
-                    class="flex flex-wrap items-center gap-3 rounded-xl border p-3"
+                    class="flex flex-wrap items-center gap-3 rounded-2xl border p-3.5"
                     :class="
                         bonusDisplayStatus.state === 'claimed'
                             ? 'border-[#4D9375]/30 bg-[#4D9375]/10'
@@ -600,7 +600,7 @@ function formatWhen(iso: string): string {
                     aria-label="Bonus XP"
                 >
                     <span
-                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
                         :class="
                             bonusDisplayStatus.state === 'claimed'
                                 ? 'bg-[#4D9375]/15 text-[#4D9375] dark:text-[#4D9375]'
@@ -669,7 +669,7 @@ function formatWhen(iso: string): string {
                             <button
                                 type="button"
                                 :disabled="bonusClaimState === 'claiming'"
-                                class="inline-flex min-w-[7.5rem] items-center justify-center gap-1.5 rounded-lg bg-[#9D7CD8] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#9D7CD8]/90 disabled:cursor-not-allowed disabled:opacity-60"
+                                class="inline-flex min-h-10 min-w-[7.5rem] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#9D7CD8] px-4 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-92 disabled:cursor-not-allowed disabled:opacity-60"
                                 @click.stop="handleBonusClaim"
                             >
                                 <span
@@ -689,14 +689,14 @@ function formatWhen(iso: string): string {
 
                 <!-- Tabs -->
                 <div
-                    class="flex gap-1 rounded-xl border border-border/40 bg-muted/30 p-1"
+                    class="flex gap-1 rounded-full border border-border/70 bg-muted/50 p-1"
                 >
                     <button
                         type="button"
-                        class="flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors"
+                        class="min-h-9 flex-1 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors"
                         :class="
                             activeTab === 'history'
-                                ? 'bg-background text-foreground shadow-sm'
+                                ? 'bg-card text-foreground shadow-xs'
                                 : 'text-muted-foreground hover:text-foreground'
                         "
                         :aria-pressed="activeTab === 'history'"
@@ -706,10 +706,10 @@ function formatWhen(iso: string): string {
                     </button>
                     <button
                         type="button"
-                        class="flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors"
+                        class="min-h-9 flex-1 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors"
                         :class="
                             activeTab === 'summary'
-                                ? 'bg-background text-foreground shadow-sm'
+                                ? 'bg-card text-foreground shadow-xs'
                                 : 'text-muted-foreground hover:text-foreground'
                         "
                         :aria-pressed="activeTab === 'summary'"
@@ -727,7 +727,7 @@ function formatWhen(iso: string): string {
                 >
                     <div
                         v-if="xpHistory.length === 0"
-                        class="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+                        class="rounded-2xl border border-border/70 bg-muted/25 p-6 text-center text-xs leading-relaxed text-muted-foreground sm:text-sm"
                     >
                         No XP earned yet this season. Complete exams,
                         assignments, and daily claims to fill up your history.
@@ -735,10 +735,10 @@ function formatWhen(iso: string): string {
                     <div
                         v-for="entry in xpHistory"
                         :key="entry.id"
-                        class="flex items-center gap-3 rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5"
+                        class="flex items-center gap-3 rounded-2xl border border-border/60 bg-muted/25 px-3.5 py-2.5"
                     >
                         <span
-                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
                             :class="toneChip[reasonMeta(entry.reason).tone]"
                         >
                             <component
@@ -794,7 +794,7 @@ function formatWhen(iso: string): string {
                 >
                     <div
                         v-if="breakdown.length === 0"
-                        class="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+                        class="rounded-2xl border border-border/70 bg-muted/25 p-6 text-center text-xs leading-relaxed text-muted-foreground sm:text-sm"
                     >
                         No activity has contributed to your XP total yet.
                         Complete lessons, assignments, and exams to start
@@ -803,7 +803,7 @@ function formatWhen(iso: string): string {
                     <div
                         v-for="entry in breakdown"
                         :key="entry.label"
-                        class="flex items-center justify-between rounded-xl border border-border/60 bg-muted/20 px-4 py-3"
+                        class="flex items-center justify-between rounded-2xl border border-border/60 bg-muted/25 px-4 py-3"
                     >
                         <div>
                             <p class="text-sm font-semibold text-foreground">

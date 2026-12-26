@@ -7,6 +7,7 @@ import CapabilitiesBento from '@/components/welcome/CapabilitiesBento.vue';
 import EchoPromptCta from '@/components/welcome/EchoPromptCta.vue';
 import FeatureCards from '@/components/welcome/FeatureCards.vue';
 import PricingSection from '@/components/welcome/PricingSection.vue';
+import type { WelcomePricingData } from '@/components/welcome/PricingSection.vue';
 import RevealGroup from '@/components/welcome/RevealGroup.vue';
 import SafetyBand from '@/components/welcome/SafetyBand.vue';
 import StatsBand from '@/components/welcome/StatsBand.vue';
@@ -31,11 +32,13 @@ const props = withDefaults(
         canRegister: boolean;
         botAvatars?: Record<string, string>;
         botProfiles?: Record<string, BotProfileOverride>;
+        pricing?: WelcomePricingData | null;
     }>(),
     {
         canRegister: true,
         botAvatars: () => ({}),
         botProfiles: () => ({}),
+        pricing: null,
     },
 );
 
@@ -220,6 +223,7 @@ const webSiteJsonLd = [
                 :auth="$page.props.auth"
                 :dashboard="() => dashboard().url"
                 :register="() => register().url"
+                :pricing="props.pricing"
                 :is-coarse-pointer="isLowEndDevice"
                 :prefers-reduced-motion="effectiveReducedMotion"
             />

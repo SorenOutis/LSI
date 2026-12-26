@@ -264,16 +264,10 @@ const stepSections = ref<Record<number, HTMLElement | null>>({});
  * and invisible. The active step is `relative` and defines the height.
  */
 const stepClass = (index: number): string => {
-    const base =
-        'transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform';
     if (index === currentStep.value) {
-        return `${base} relative z-10 visible translate-x-0 opacity-100`;
+        return 'relative z-10';
     }
-    const isPast = index < currentStep.value;
-    const exitsLeft = isPast === (stepDirection.value === 'forward');
-    return `${base} pointer-events-none invisible absolute inset-x-0 top-0 z-0 opacity-0 ${
-        exitsLeft ? '-translate-x-4' : 'translate-x-4'
-    }`;
+    return 'hidden';
 };
 
 const focusFirstInput = (step: number): void => {
