@@ -6,7 +6,6 @@ use App\Models\Setting;
 use App\Services\AiSdkProviderService;
 use App\Support\AiBotChitchat;
 use App\Support\EchoIdentity;
-use App\Support\PaymentPricing;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Checkbox;
@@ -37,9 +36,7 @@ class AiSettings extends Page implements HasSchemas
 
     public static function canAccess(): bool
     {
-        $user = Filament::auth()->user();
-
-        return (bool) $user?->is_admin;
+        return (bool) Filament::auth()->user()?->isSuperAdmin();
     }
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-cpu-chip';
@@ -162,12 +159,6 @@ class AiSettings extends Page implements HasSchemas
             'echo_ai_max_xp_award' => (int) Setting::get('echo_ai_max_xp_award', 5000),
             'echo_ai_max_exam_duration' => (int) Setting::get('echo_ai_max_exam_duration', 1440),
             'echo_ai_require_double_confirmation_for_deletions' => (bool) Setting::get('echo_ai_require_double_confirmation_for_deletions', true),
-            PaymentPricing::KEY_COURSE_ACCESS_PRICE_PHP => PaymentPricing::courseAccessPricePhp(),
-            PaymentPricing::KEY_SECTION_CERTIFICATE_PAID => PaymentPricing::sectionCertificatePaymentRequired(),
-            PaymentPricing::KEY_CERTIFICATE_RELEASE_PRICE_PHP => PaymentPricing::certificateReleasePricePhp(),
-            PaymentPricing::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP => PaymentPricing::workspaceSeatMonthlyPricePhp(),
-            PaymentPricing::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP => PaymentPricing::workspaceSeatSemesterPricePhp(),
-            PaymentPricing::KEY_CERTIFICATE_WATERMARK_TEXT => PaymentPricing::watermarkText(),
         ], collect($this->defaultableProviders())
             ->keys()
             ->mapWithKeys(fn (string $key): array => ["provider_default_{$key}" => $provider === $key])
@@ -464,69 +455,6 @@ class AiSettings extends Page implements HasSchemas
                                     ->helperText('Must be at least the 2nd restore cost. Reused for any further restores.'),
                             ])
                             ->visible(fn ($get) => (bool) $get('streak_restore_enabled')),
-                    ]),
-
-                Section::make('Payments & Pricing')
-                    ->description('Configure Student Lifetime Pro access pricing, section certificate release fees, workspace per-seat monthly and semester rates, and unpaid preview watermarks. Changes apply dynamically across student and workspace dashboards.')
-                    ->visible(fn (): bool => (bool) auth()->user()?->isSuperAdmin())
-                    ->schema([
-                        Toggle::make(PaymentPricing::KEY_SECTION_CERTIFICATE_PAID)
-                            ->label('Require payment to release section student certificates')
-                            ->helperText('When enabled, students who joined a class section see a watermarked preview until they pay to release and download their certificate. LSI Pro guests always receive certificates free.')
-                            ->reactive(),
-
-                        Grid::make(3)
-                            ->schema([
-                                TextInput::make(PaymentPricing::KEY_COURSE_ACCESS_PRICE_PHP)
-                                    ->label('Guest Full Course Access (PHP)')
-                                    ->numeric()
-                                    ->integer()
-                                    ->minValue(1)
-                                    ->maxValue(99999)
-                                    ->prefix('₱')
-                                    ->required()
-                                    ->helperText('One-time price for guest learners to unlock Modules 2+ across all courses.'),
-
-                                TextInput::make(PaymentPricing::KEY_CERTIFICATE_RELEASE_PRICE_PHP)
-                                    ->label('Certificate Release Fee (PHP)')
-                                    ->numeric()
-                                    ->integer()
-                                    ->minValue(0)
-                                    ->maxValue(99999)
-                                    ->prefix('₱')
-                                    ->required()
-                                    ->helperText('Default one-time fee per certificate for section students. Can be overridden per course.'),
-
-                                TextInput::make(PaymentPricing::KEY_CERTIFICATE_WATERMARK_TEXT)
-                                    ->label('Preview Watermark Text')
-                                    ->maxLength(40)
-                                    ->required()
-                                    ->placeholder('KOAMISHIN')
-                                    ->helperText('Tiled diagonally across unpaid certificate previews.'),
-                            ]),
-
-                        Grid::make(2)
-                            ->schema([
-                                TextInput::make(PaymentPricing::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP)
-                                    ->label('Workspace Seat — Monthly (PHP)')
-                                    ->numeric()
-                                    ->integer()
-                                    ->minValue(1)
-                                    ->maxValue(99999)
-                                    ->prefix('₱')
-                                    ->required()
-                                    ->helperText('Monthly rate per seat shown dynamically on non-super-admin workspace dashboards.'),
-
-                                TextInput::make(PaymentPricing::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP)
-                                    ->label('Workspace Seat — Semester (PHP)')
-                                    ->numeric()
-                                    ->integer()
-                                    ->minValue(1)
-                                    ->maxValue(99999)
-                                    ->prefix('₱')
-                                    ->required()
-                                    ->helperText('Semester rate per seat shown dynamically on non-super-admin workspace dashboards.'),
-                            ]),
                     ]),
 
                 Section::make('Welcome Demo Video')
@@ -1374,34 +1302,6 @@ class AiSettings extends Page implements HasSchemas
             Setting::setGlobal('echo_ai_max_xp_award', (string) min(50000, max(100, (int) ($data['echo_ai_max_xp_award'] ?? 5000))));
             Setting::setGlobal('echo_ai_max_exam_duration', (string) min(2880, max(30, (int) ($data['echo_ai_max_exam_duration'] ?? 1440))));
             Setting::setGlobal('echo_ai_require_double_confirmation_for_deletions', ($data['echo_ai_require_double_confirmation_for_deletions'] ?? true) ? '1' : '0');
-
-            if (auth()->user()?->isSuperAdmin()) {
-                Setting::setGlobal(
-                    PaymentPricing::KEY_COURSE_ACCESS_PRICE_PHP,
-                    (string) max(1, (int) ($data[PaymentPricing::KEY_COURSE_ACCESS_PRICE_PHP] ?? PaymentPricing::DEFAULT_COURSE_ACCESS_PRICE_PHP)),
-                );
-                Setting::setGlobal(
-                    PaymentPricing::KEY_SECTION_CERTIFICATE_PAID,
-                    ($data[PaymentPricing::KEY_SECTION_CERTIFICATE_PAID] ?? true) ? '1' : '0',
-                );
-                Setting::setGlobal(
-                    PaymentPricing::KEY_CERTIFICATE_RELEASE_PRICE_PHP,
-                    (string) max(0, (int) ($data[PaymentPricing::KEY_CERTIFICATE_RELEASE_PRICE_PHP] ?? PaymentPricing::DEFAULT_CERTIFICATE_RELEASE_PRICE_PHP)),
-                );
-                Setting::setGlobal(
-                    PaymentPricing::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP,
-                    (string) max(1, (int) ($data[PaymentPricing::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP] ?? PaymentPricing::DEFAULT_WORKSPACE_SEAT_MONTHLY_PRICE_PHP)),
-                );
-                Setting::setGlobal(
-                    PaymentPricing::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP,
-                    (string) max(1, (int) ($data[PaymentPricing::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP] ?? PaymentPricing::DEFAULT_WORKSPACE_SEAT_SEMESTER_PRICE_PHP)),
-                );
-                $watermarkText = trim((string) ($data[PaymentPricing::KEY_CERTIFICATE_WATERMARK_TEXT] ?? 'KOAMISHIN'));
-                Setting::setGlobal(
-                    PaymentPricing::KEY_CERTIFICATE_WATERMARK_TEXT,
-                    $watermarkText !== '' ? mb_substr($watermarkText, 0, 40) : 'KOAMISHIN',
-                );
-            }
 
             Notification::make()
                 ->title('Settings saved successfully!')

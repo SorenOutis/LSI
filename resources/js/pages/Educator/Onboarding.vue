@@ -1,0 +1,1090 @@
+<script setup lang="ts">
+import { Head, Link } from '@inertiajs/vue3';
+import axios from 'axios';
+import {
+    ArrowLeft,
+    ArrowRight,
+    Check,
+    Clock,
+    Copy,
+    FileCheck2,
+    GraduationCap,
+    Hash,
+    Loader2,
+    School,
+    Sparkles,
+    Users,
+    Volume2,
+    VolumeX,
+} from 'lucide-vue-next';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+} from 'vue';
+import type { WelcomePricingData } from '@/components/welcome/PricingSection.vue';
+import {
+    playIncomingMessagePop,
+    unlockCreatorChatAudio,
+} from '@/lib/creatorChatSound';
+
+const props = defineProps<{
+    preferredCycle: 'monthly' | 'semester';
+    trialDays: number;
+    trialMaxStudents: number;
+    pricing: WelcomePricingData;
+    currentUser: {
+        name: string;
+        email: string;
+    } | null;
+}>();
+
+interface ProvisionedResult {
+    workspace: {
+        name: string;
+        trialDays: number;
+        trialEndsAtLabel: string;
+        preferredCycle: 'monthly' | 'semester';
+    };
+    section: {
+        name: string;
+        schoolLevel: 'senior_high' | 'college';
+        joinCode: string;
+        formattedJoinCode: string;
+        shareUrl: string;
+    };
+    sampleSeeded: boolean;
+    adminUrl: string;
+}
+
+type StepKey = 'account' | 'workspace' | 'section' | 'done';
+
+const BUBBLE_SURFACE_CLASS =
+    'bg-white text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.045)] dark:bg-zinc-900/95 dark:text-zinc-100 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.08)]';
+
+const INTRO_BUBBLES = 4;
+const INTRO_TYPING_DURATIONS = [450, 520, 680, 700] as const;
+const PAUSE_BETWEEN_MS = 220;
+
+const introVisibleCount = ref(0);
+const isTyping = ref(false);
+const soundEnabled = ref(true);
+
+const initialStep: StepKey = props.currentUser ? 'workspace' : 'account';
+const step = ref<StepKey>(initialStep);
+const accountPromptVisible = ref(false);
+const workspacePromptVisible = ref(false);
+const sectionPromptVisible = ref(false);
+
+const name = ref(props.currentUser?.name ?? '');
+const email = ref(props.currentUser?.email ?? '');
+const password = ref('');
+const passwordConfirmation = ref('');
+
+const workspaceName = ref('');
+const preferredBillingCycle = ref<'monthly' | 'semester'>(props.preferredCycle);
+const schoolLevel = ref<'senior_high' | 'college'>('senior_high');
+const sectionName = ref('');
+const seedSampleContent = ref(true);
+
+const stepError = ref('');
+const submitting = ref(false);
+const provisioned = ref<ProvisionedResult | null>(null);
+const copiedCode = ref(false);
+const copiedLink = ref(false);
+const threadEndRef = ref<HTMLElement | null>(null);
+
+let timer: number | null = null;
+
+const prefersReducedMotion = (): boolean =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const clearTimer = (): void => {
+    if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+    }
+};
+
+const activeRateShortLabel = computed(() =>
+    preferredBillingCycle.value === 'semester'
+        ? `${props.pricing.workspaceSeatSemesterPriceLabel}/seat/sem`
+        : `${props.pricing.workspaceSeatMonthlyPriceLabel}/seat/mo`,
+);
+
+const introDone = computed(() => introVisibleCount.value >= INTRO_BUBBLES);
+
+const scrollToBottom = (): void => {
+    void nextTick(() => {
+        threadEndRef.value?.scrollIntoView({
+            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+            block: 'end',
+        });
+    });
+};
+
+const toggleSound = (): void => {
+    soundEnabled.value = !soundEnabled.value;
+    if (soundEnabled.value) {
+        unlockCreatorChatAudio();
+        playIncomingMessagePop(0);
+    }
+};
+
+const revealCurrentStepPrompt = (): void => {
+    if (step.value === 'account') {
+        accountPromptVisible.value = true;
+    } else if (step.value === 'workspace') {
+        workspacePromptVisible.value = true;
+    } else if (step.value === 'section') {
+        sectionPromptVisible.value = true;
+    }
+    scrollToBottom();
+};
+
+const revealIntroImmediately = (): void => {
+    clearTimer();
+    isTyping.value = false;
+    introVisibleCount.value = INTRO_BUBBLES;
+    revealCurrentStepPrompt();
+};
+
+const scheduleIntro = (index: number): void => {
+    if (index >= INTRO_BUBBLES) {
+        isTyping.value = true;
+        timer = window.setTimeout(() => {
+            isTyping.value = false;
+            revealCurrentStepPrompt();
+            if (soundEnabled.value) {
+                playIncomingMessagePop(index);
+            }
+        }, 380);
+        return;
+    }
+
+    isTyping.value = true;
+    scrollToBottom();
+
+    timer = window.setTimeout(() => {
+        introVisibleCount.value = index + 1;
+        isTyping.value = false;
+
+        if (soundEnabled.value) {
+            playIncomingMessagePop(index);
+        }
+
+        scrollToBottom();
+
+        timer = window.setTimeout(() => {
+            scheduleIntro(index + 1);
+        }, PAUSE_BETWEEN_MS);
+    }, INTRO_TYPING_DURATIONS[index] ?? 550);
+};
+
+const handleSurfaceTap = (): void => {
+    if (!introDone.value || isTyping.value) {
+        revealIntroImmediately();
+    }
+};
+
+const bubbleRadiusClass = (
+    position: 'first' | 'middle' | 'last' | 'single',
+): string => {
+    if (position === 'single') {
+        return 'rounded-[21px] rounded-bl-[5px]';
+    }
+    if (position === 'first') {
+        return 'rounded-[21px] rounded-bl-[7px]';
+    }
+    if (position === 'last') {
+        return 'rounded-[21px] rounded-tl-[7px] rounded-bl-[5px]';
+    }
+    return 'rounded-[21px] rounded-l-[7px]';
+};
+
+const continueFromAccount = (): void => {
+    stepError.value = '';
+    if (!name.value.trim()) {
+        stepError.value = 'please enter your full name.';
+        return;
+    }
+    if (!email.value.trim() || !email.value.includes('@')) {
+        stepError.value = 'please enter a valid work or school email.';
+        return;
+    }
+    if (password.value.length < 8) {
+        stepError.value = 'password must be at least 8 characters.';
+        return;
+    }
+    if (password.value !== passwordConfirmation.value) {
+        stepError.value = 'passwords do not match.';
+        return;
+    }
+
+    unlockCreatorChatAudio();
+    step.value = 'workspace';
+
+    if (prefersReducedMotion()) {
+        workspacePromptVisible.value = true;
+        scrollToBottom();
+        return;
+    }
+
+    isTyping.value = true;
+    scrollToBottom();
+    clearTimer();
+    timer = window.setTimeout(() => {
+        isTyping.value = false;
+        workspacePromptVisible.value = true;
+        if (soundEnabled.value) {
+            playIncomingMessagePop(2);
+        }
+        scrollToBottom();
+    }, 360);
+};
+
+const continueFromWorkspace = (): void => {
+    stepError.value = '';
+    if (!workspaceName.value.trim()) {
+        stepError.value = 'give your school or class workspace a name.';
+        return;
+    }
+
+    unlockCreatorChatAudio();
+    step.value = 'section';
+
+    if (prefersReducedMotion()) {
+        sectionPromptVisible.value = true;
+        scrollToBottom();
+        return;
+    }
+
+    isTyping.value = true;
+    scrollToBottom();
+    clearTimer();
+    timer = window.setTimeout(() => {
+        isTyping.value = false;
+        sectionPromptVisible.value = true;
+        if (soundEnabled.value) {
+            playIncomingMessagePop(3);
+        }
+        scrollToBottom();
+    }, 360);
+};
+
+const submitOnboarding = async (): Promise<void> => {
+    stepError.value = '';
+    if (!sectionName.value.trim()) {
+        stepError.value = 'enter the name of your first class section.';
+        return;
+    }
+
+    unlockCreatorChatAudio();
+    submitting.value = true;
+
+    try {
+        const payload: Record<string, unknown> = {
+            workspace_name: workspaceName.value.trim(),
+            school_level: schoolLevel.value,
+            section_name: sectionName.value.trim(),
+            preferred_billing_cycle: preferredBillingCycle.value,
+            seed_sample_content: seedSampleContent.value,
+        };
+
+        if (!props.currentUser) {
+            payload.name = name.value.trim();
+            payload.email = email.value.trim();
+            payload.password = password.value;
+            payload.password_confirmation = passwordConfirmation.value;
+        }
+
+        const { data } = await axios.post<ProvisionedResult>(
+            '/educator/onboarding',
+            payload,
+        );
+        provisioned.value = data;
+        step.value = 'done';
+        if (soundEnabled.value) {
+            playIncomingMessagePop(4);
+        }
+        scrollToBottom();
+    } catch (error: unknown) {
+        const responseData = (
+            error as {
+                response?: {
+                    data?: {
+                        message?: string;
+                        errors?: Record<string, string[]>;
+                    };
+                };
+            }
+        )?.response?.data;
+
+        const firstError = responseData?.errors
+            ? Object.values(responseData.errors)[0]?.[0]
+            : null;
+        stepError.value =
+            firstError ||
+            responseData?.message ||
+            'could not create your workspace. check your details and try again.';
+
+        if (
+            responseData?.errors?.email ||
+            responseData?.errors?.password ||
+            responseData?.errors?.name
+        ) {
+            step.value = 'account';
+            accountPromptVisible.value = true;
+        }
+    } finally {
+        submitting.value = false;
+    }
+};
+
+const copyText = async (
+    value: string,
+    target: 'code' | 'link',
+): Promise<void> => {
+    try {
+        await navigator.clipboard.writeText(value);
+        if (target === 'code') {
+            copiedCode.value = true;
+            setTimeout(() => {
+                copiedCode.value = false;
+            }, 1800);
+        } else {
+            copiedLink.value = true;
+            setTimeout(() => {
+                copiedLink.value = false;
+            }, 1800);
+        }
+    } catch {
+        // Ignore clipboard errors in restricted browsers.
+    }
+};
+
+watch(step, () => {
+    scrollToBottom();
+});
+
+onMounted(() => {
+    if (prefersReducedMotion()) {
+        revealIntroImmediately();
+    } else {
+        scheduleIntro(0);
+    }
+});
+
+onBeforeUnmount(() => {
+    clearTimer();
+});
+</script>
+
+<template>
+    <div
+        data-testid="educator-onboarding-page"
+        class="relative flex min-h-screen items-center justify-center overflow-y-auto px-4 py-16 text-zinc-900 sm:px-6 sm:py-12 dark:text-zinc-100"
+        @click="handleSurfaceTap"
+    >
+        <Head title="Launch Your School Workspace" />
+
+        <!-- Calm atmospheric canvas matching CreatorWelcomeChat -->
+        <div
+            class="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.85),rgba(247,246,243,1)_65%)] dark:bg-[radial-gradient(ellipse_at_top,rgba(39,39,42,0.35),rgba(9,9,11,1)_65%)]"
+            aria-hidden="true"
+        />
+
+        <!-- Floating top-left back pill -->
+        <div class="fixed top-4 left-4 z-20" @click.stop>
+            <Link
+                href="/"
+                class="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/80 px-3.5 text-[12.5px] font-medium text-zinc-500 shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06] backdrop-blur-md transition-[color,background-color] duration-150 hover:text-zinc-900 dark:bg-zinc-900/80 dark:text-zinc-400 dark:ring-white/[0.08] dark:hover:text-zinc-100"
+            >
+                <ArrowLeft class="h-3.5 w-3.5" />
+                Back
+            </Link>
+        </div>
+
+        <!-- Floating top-right controls (Skip intro + Sound toggle) -->
+        <div
+            class="fixed top-4 right-4 z-20 flex items-center gap-2"
+            @click.stop
+        >
+            <button
+                v-if="!introDone"
+                type="button"
+                data-testid="educator-skip-intro"
+                class="inline-flex h-9 cursor-pointer items-center rounded-full bg-white/80 px-3.5 text-[12.5px] font-medium text-zinc-500 shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06] backdrop-blur-md transition-[color,background-color] duration-150 hover:text-zinc-900 dark:bg-zinc-900/80 dark:text-zinc-400 dark:ring-white/[0.08] dark:hover:text-zinc-100"
+                @click="revealIntroImmediately"
+            >
+                Skip
+            </button>
+            <button
+                type="button"
+                :aria-label="
+                    soundEnabled
+                        ? 'Mute message sounds'
+                        : 'Unmute message sounds'
+                "
+                :aria-pressed="soundEnabled"
+                class="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/80 text-zinc-500 shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06] backdrop-blur-md transition-[transform,color,background-color] duration-150 hover:text-zinc-900 active:scale-[0.94] dark:bg-zinc-900/80 dark:text-zinc-400 dark:ring-white/[0.08] dark:hover:text-zinc-100"
+                @click="toggleSound"
+            >
+                <Volume2 v-if="soundEnabled" class="h-4 w-4" />
+                <VolumeX v-else class="h-4 w-4" />
+            </button>
+        </div>
+
+        <!-- Centered Chat Column -->
+        <div class="relative z-10 my-auto w-full max-w-[468px]" @click.stop>
+            <!-- Sender header -->
+            <div
+                class="mb-2.5 flex items-center justify-between pr-1 pl-11 text-[12.5px] tracking-[-0.005em]"
+            >
+                <div class="flex items-center gap-1.5">
+                    <span
+                        class="font-semibold text-zinc-600 dark:text-zinc-300"
+                    >
+                        Soren
+                    </span>
+                    <span class="text-zinc-300 dark:text-zinc-700">·</span>
+                    <span class="text-zinc-400 dark:text-zinc-500"
+                        >Creator</span
+                    >
+                </div>
+                <span
+                    v-if="isTyping"
+                    class="text-[12px] font-medium text-zinc-400 dark:text-zinc-500"
+                >
+                    is typing…
+                </span>
+                <span
+                    v-else
+                    class="text-[11.5px] text-zinc-400/90 dark:text-zinc-500"
+                >
+                    Just now
+                </span>
+            </div>
+
+            <!-- Thread -->
+            <div class="space-y-1.5">
+                <!-- Intro Bubble 1 -->
+                <div
+                    v-if="introVisibleCount >= 1"
+                    class="flex items-end gap-2.5"
+                >
+                    <div class="w-8 shrink-0"></div>
+                    <div
+                        class="max-w-[88%] px-4 py-2.5 text-[14.5px] leading-[1.42] tracking-[-0.01em]"
+                        :class="[
+                            BUBBLE_SURFACE_CLASS,
+                            bubbleRadiusClass('first'),
+                        ]"
+                    >
+                        hey there, welcome to LSI 👋
+                    </div>
+                </div>
+
+                <!-- Intro Bubble 2 -->
+                <div
+                    v-if="introVisibleCount >= 2"
+                    class="flex items-end gap-2.5"
+                >
+                    <div class="w-8 shrink-0"></div>
+                    <div
+                        class="max-w-[88%] px-4 py-2.5 text-[14.5px] leading-[1.42] tracking-[-0.01em]"
+                        :class="[
+                            BUBBLE_SURFACE_CLASS,
+                            bubbleRadiusClass('middle'),
+                        ]"
+                    >
+                        i’m soren. let’s spin up your school workspace in under
+                        a minute.
+                    </div>
+                </div>
+
+                <!-- Intro Bubble 3 (inline tinted chips) -->
+                <div
+                    v-if="introVisibleCount >= 3"
+                    class="flex items-end gap-2.5"
+                >
+                    <div class="w-8 shrink-0"></div>
+                    <div
+                        class="max-w-[88%] px-4 py-2.5 text-[14.5px] leading-[1.58] tracking-[-0.01em]"
+                        :class="[
+                            BUBBLE_SURFACE_CLASS,
+                            bubbleRadiusClass('middle'),
+                        ]"
+                    >
+                        you’ll get
+                        <span
+                            class="mx-0.5 inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-2 py-0.5 align-middle text-[12.5px] font-medium text-sky-700 ring-1 ring-sky-500/20 dark:bg-sky-400/15 dark:text-sky-300 dark:ring-sky-400/25"
+                        >
+                            <FileCheck2 class="h-3 w-3" />
+                            exams
+                        </span>
+                        ,
+                        <span
+                            class="mx-0.5 inline-flex items-center gap-1 rounded-full bg-rose-500/12 px-2 py-0.5 align-middle text-[12.5px] font-medium text-rose-700 ring-1 ring-rose-500/20 dark:bg-rose-400/15 dark:text-rose-300 dark:ring-rose-400/25"
+                        >
+                            <Check class="h-3 w-3" />
+                            auto-grading
+                        </span>
+                        , and
+                        <span
+                            class="mx-0.5 inline-flex items-center gap-1 rounded-full bg-violet-500/12 px-2 py-0.5 align-middle text-[12.5px] font-medium text-violet-700 ring-1 ring-violet-500/20 dark:bg-violet-400/15 dark:text-violet-300 dark:ring-violet-400/25"
+                        >
+                            <Sparkles class="h-3 w-3" />
+                            AI essay drafts
+                        </span>
+                        — all isolated to your school.
+                    </div>
+                </div>
+
+                <!-- Intro Bubble 4 (trial & pricing chips) -->
+                <div
+                    v-if="introVisibleCount >= 4"
+                    class="flex items-end gap-2.5"
+                >
+                    <div class="w-8 shrink-0"></div>
+                    <div
+                        class="max-w-[88%] px-4 py-2.5 text-[14.5px] leading-[1.58] tracking-[-0.01em]"
+                        :class="[
+                            BUBBLE_SURFACE_CLASS,
+                            accountPromptVisible ||
+                            workspacePromptVisible ||
+                            sectionPromptVisible ||
+                            step === 'done'
+                                ? bubbleRadiusClass('middle')
+                                : bubbleRadiusClass('last'),
+                        ]"
+                    >
+                        it’s free for
+                        <span
+                            class="mx-0.5 inline-flex items-center gap-1 rounded-full bg-amber-500/14 px-2 py-0.5 align-middle text-[12.5px] font-medium text-amber-800 ring-1 ring-amber-500/25 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/25"
+                        >
+                            <Clock class="h-3 w-3" />
+                            {{ trialDays }} days
+                        </span>
+                        (up to
+                        <span
+                            class="mx-0.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 align-middle text-[12.5px] font-medium text-emerald-700 ring-1 ring-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/25"
+                        >
+                            <Users class="h-3 w-3" />
+                            {{ trialMaxStudents }} students
+                        </span>
+                        , no card needed). after that it’s just
+                        <span
+                            class="mx-0.5 inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-2 py-0.5 align-middle text-[12.5px] font-medium text-sky-700 tabular-nums ring-1 ring-sky-500/20 dark:bg-sky-400/15 dark:text-sky-300 dark:ring-sky-400/25"
+                        >
+                            {{ activeRateShortLabel }}
+                        </span>
+                        .
+                    </div>
+                </div>
+
+                <!-- Step 1: Account prompt (guest only) -->
+                <template
+                    v-if="
+                        !currentUser &&
+                        (accountPromptVisible || step !== 'account')
+                    "
+                >
+                    <div class="flex items-end gap-2.5">
+                        <div class="relative w-8 shrink-0">
+                            <div
+                                v-if="step === 'account' && !isTyping"
+                                class="relative flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-bold tracking-tight text-white shadow-sm ring-1 ring-black/10 dark:bg-zinc-100 dark:text-zinc-900 dark:ring-white/20"
+                            >
+                                SO
+                                <span
+                                    class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#f7f6f3] dark:ring-[#09090b]"
+                                />
+                            </div>
+                        </div>
+                        <div
+                            class="max-w-[88%] px-4 py-2.5 text-[14.5px] leading-[1.42] tracking-[-0.01em]"
+                            :class="[
+                                BUBBLE_SURFACE_CLASS,
+                                bubbleRadiusClass('last'),
+                            ]"
+                        >
+                            first, who should own this workspace?
+                        </div>
+                    </div>
+
+                    <!-- Submitted user bubble for account -->
+                    <div
+                        v-if="step !== 'account'"
+                        class="mt-3 flex justify-end"
+                    >
+                        <div
+                            class="max-w-[82%] rounded-[21px] rounded-br-[5px] bg-zinc-900 px-4 py-2.5 text-[13.5px] font-medium text-white shadow-sm dark:bg-white dark:text-zinc-950"
+                        >
+                            {{ name }} · {{ email }}
+                        </div>
+                    </div>
+                </template>
+                <div
+                    v-else-if="currentUser && introDone"
+                    class="mt-3 flex justify-end"
+                >
+                    <div
+                        class="max-w-[82%] rounded-[21px] rounded-br-[5px] bg-zinc-900 px-4 py-2.5 text-[13.5px] font-medium text-white shadow-sm dark:bg-white dark:text-zinc-950"
+                    >
+                        signed in as {{ currentUser.name }}
+                    </div>
+                </div>
+
+                <!-- Step 2: Workspace prompt -->
+                <template
+                    v-if="
+                        (step === 'workspace' && workspacePromptVisible) ||
+                        step === 'section' ||
+                        step === 'done'
+                    "
+                >
+                    <div class="mt-2.5 flex items-end gap-2.5">
+                        <div class="relative w-8 shrink-0">
+                            <div
+                                v-if="step === 'workspace' && !isTyping"
+                                class="relative flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-bold tracking-tight text-white shadow-sm ring-1 ring-black/10 dark:bg-zinc-100 dark:text-zinc-900 dark:ring-white/20"
+                            >
+                                SO
+                                <span
+                                    class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#f7f6f3] dark:ring-[#09090b]"
+                                />
+                            </div>
+                        </div>
+                        <div
+                            class="max-w-[88%] px-4 py-2.5 text-[14.5px] leading-[1.42] tracking-[-0.01em]"
+                            :class="[
+                                BUBBLE_SURFACE_CLASS,
+                                bubbleRadiusClass('single'),
+                            ]"
+                        >
+                            nice! what should we call your school or class
+                            workspace?
+                        </div>
+                    </div>
+
+                    <div
+                        v-if="step === 'section' || step === 'done'"
+                        class="mt-3 flex justify-end"
+                    >
+                        <div
+                            class="max-w-[82%] rounded-[21px] rounded-br-[5px] bg-zinc-900 px-4 py-2.5 text-[13.5px] font-medium text-white shadow-sm dark:bg-white dark:text-zinc-950"
+                        >
+                            {{ workspaceName }} ·
+                            {{
+                                preferredBillingCycle === 'semester'
+                                    ? 'Semester'
+                                    : 'Monthly'
+                            }}
+                        </div>
+                    </div>
+                </template>
+
+                <!-- Step 3: First section prompt -->
+                <template
+                    v-if="
+                        (step === 'section' && sectionPromptVisible) ||
+                        step === 'done'
+                    "
+                >
+                    <div class="mt-2.5 flex items-end gap-2.5">
+                        <div class="relative w-8 shrink-0">
+                            <div
+                                v-if="step === 'section' && !isTyping"
+                                class="relative flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-bold tracking-tight text-white shadow-sm ring-1 ring-black/10 dark:bg-zinc-100 dark:text-zinc-900 dark:ring-white/20"
+                            >
+                                SO
+                                <span
+                                    class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#f7f6f3] dark:ring-[#09090b]"
+                                />
+                            </div>
+                        </div>
+                        <div
+                            class="max-w-[88%] px-4 py-2.5 text-[14.5px] leading-[1.42] tracking-[-0.01em]"
+                            :class="[
+                                BUBBLE_SURFACE_CLASS,
+                                bubbleRadiusClass('single'),
+                            ]"
+                        >
+                            last thing — what’s your first class section so i
+                            can generate your join code?
+                        </div>
+                    </div>
+
+                    <div v-if="step === 'done'" class="mt-3 flex justify-end">
+                        <div
+                            class="max-w-[82%] rounded-[21px] rounded-br-[5px] bg-zinc-900 px-4 py-2.5 text-[13.5px] font-medium text-white shadow-sm dark:bg-white dark:text-zinc-950"
+                        >
+                            {{ sectionName }} ({{
+                                schoolLevel === 'senior_high'
+                                    ? 'Senior High School'
+                                    : 'College'
+                            }})
+                        </div>
+                    </div>
+                </template>
+
+                <!-- Step 4: Handoff bubbles -->
+                <template v-if="step === 'done' && provisioned">
+                    <div
+                        data-testid="educator-onboarding-complete"
+                        class="mt-2.5 space-y-1.5"
+                    >
+                        <div class="flex items-end gap-2.5">
+                            <div class="w-8 shrink-0"></div>
+                            <div
+                                class="max-w-[88%] px-4 py-2.5 text-[14.5px] leading-[1.52] tracking-[-0.01em]"
+                                :class="[
+                                    BUBBLE_SURFACE_CLASS,
+                                    bubbleRadiusClass('first'),
+                                ]"
+                            >
+                                done!
+                                <strong class="font-semibold">{{
+                                    provisioned.workspace.name
+                                }}</strong>
+                                is ready with a
+                                <span
+                                    class="mx-0.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 align-middle text-[12.5px] font-medium text-emerald-700 ring-1 ring-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/25"
+                                >
+                                    <Check class="h-3 w-3" />
+                                    {{ provisioned.workspace.trialDays }}-day
+                                    free trial
+                                </span>
+                                live until
+                                {{ provisioned.workspace.trialEndsAtLabel }}.
+                            </div>
+                        </div>
+
+                        <div class="flex items-end gap-2.5">
+                            <div class="relative w-8 shrink-0">
+                                <div
+                                    class="relative flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-bold tracking-tight text-white shadow-sm ring-1 ring-black/10 dark:bg-zinc-100 dark:text-zinc-900 dark:ring-white/20"
+                                >
+                                    SO
+                                    <span
+                                        class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#f7f6f3] dark:ring-[#09090b]"
+                                    />
+                                </div>
+                            </div>
+                            <div
+                                class="max-w-[88%] px-4 py-2.5 text-[14.5px] leading-[1.55] tracking-[-0.01em]"
+                                :class="[
+                                    BUBBLE_SURFACE_CLASS,
+                                    bubbleRadiusClass('last'),
+                                ]"
+                            >
+                                share this code with
+                                <strong>{{ provisioned.section.name }}</strong>
+                                so students can join:
+                                <span
+                                    data-testid="educator-join-code"
+                                    class="mx-0.5 inline-flex items-center gap-1 rounded-full bg-amber-500/14 px-2.5 py-0.5 align-middle font-mono text-[13px] font-bold tracking-wider text-amber-800 ring-1 ring-amber-500/25 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/25"
+                                >
+                                    <Hash class="h-3 w-3" />
+                                    {{ provisioned.section.formattedJoinCode }}
+                                </span>
+                                <template v-if="provisioned.sampleSeeded">
+                                    i also dropped in a starter lesson &amp;
+                                    quiz to test right away.
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- Typing Indicator -->
+                <div v-if="isTyping" class="flex items-end gap-2.5">
+                    <div class="relative w-8 shrink-0">
+                        <div
+                            class="relative flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-bold tracking-tight text-white shadow-sm ring-1 ring-black/10 dark:bg-zinc-100 dark:text-zinc-900 dark:ring-white/20"
+                        >
+                            SO
+                            <span
+                                class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#f7f6f3] dark:ring-[#09090b]"
+                            />
+                        </div>
+                    </div>
+                    <div
+                        class="inline-flex items-center gap-1.5 rounded-[21px] rounded-bl-[5px] px-4 py-3.5"
+                        :class="BUBBLE_SURFACE_CLASS"
+                    >
+                        <span
+                            class="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.3s]"
+                        />
+                        <span
+                            class="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.15s]"
+                        />
+                        <span
+                            class="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400"
+                        />
+                    </div>
+                </div>
+            </div>
+
+            <!-- Interactive Reply Composer (right-aligned pill style matching screenshot 2) -->
+            <div class="mt-5 pl-10">
+                <!-- Account Reply Pills -->
+                <form
+                    v-if="
+                        !currentUser &&
+                        step === 'account' &&
+                        accountPromptVisible &&
+                        !isTyping
+                    "
+                    class="space-y-2.5"
+                    @submit.prevent="continueFromAccount"
+                >
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                            v-model="name"
+                            type="text"
+                            required
+                            placeholder="Full name"
+                            data-testid="educator-name-input"
+                            class="h-11 rounded-full bg-white px-4 text-[13.5px] text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.08)] outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-zinc-400/40 dark:bg-zinc-900/95 dark:text-zinc-100 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.12)]"
+                        />
+                        <input
+                            v-model="email"
+                            type="email"
+                            required
+                            placeholder="Work / school email"
+                            data-testid="educator-email-input"
+                            class="h-11 rounded-full bg-white px-4 text-[13.5px] text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.08)] outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-zinc-400/40 dark:bg-zinc-900/95 dark:text-zinc-100 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.12)]"
+                        />
+                        <input
+                            v-model="password"
+                            type="password"
+                            required
+                            placeholder="Password (8+ chars)"
+                            data-testid="educator-password-input"
+                            class="h-11 rounded-full bg-white px-4 text-[13.5px] text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.08)] outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-zinc-400/40 dark:bg-zinc-900/95 dark:text-zinc-100 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.12)]"
+                        />
+                        <input
+                            v-model="passwordConfirmation"
+                            type="password"
+                            required
+                            placeholder="Confirm password"
+                            data-testid="educator-password-confirm-input"
+                            class="h-11 rounded-full bg-white px-4 text-[13.5px] text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.08)] outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-zinc-400/40 dark:bg-zinc-900/95 dark:text-zinc-100 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.12)]"
+                        />
+                    </div>
+                    <p
+                        v-if="stepError"
+                        class="text-right text-xs font-medium text-rose-500"
+                    >
+                        {{ stepError }}
+                    </p>
+                    <div class="flex justify-end">
+                        <button
+                            type="submit"
+                            data-testid="educator-account-next"
+                            class="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-zinc-900 px-5 text-[13.5px] font-semibold text-white shadow-sm transition hover:opacity-90 active:scale-[0.98] dark:bg-white dark:text-zinc-950"
+                        >
+                            Continue
+                            <ArrowRight class="h-4 w-4" />
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Workspace Name Reply Pills -->
+                <form
+                    v-else-if="
+                        step === 'workspace' &&
+                        workspacePromptVisible &&
+                        !isTyping
+                    "
+                    class="space-y-2.5"
+                    @submit.prevent="continueFromWorkspace"
+                >
+                    <input
+                        v-model="workspaceName"
+                        type="text"
+                        required
+                        placeholder="e.g. St. Jude STEM High School"
+                        data-testid="educator-workspace-input"
+                        class="h-11 w-full rounded-full bg-white px-4 text-[13.5px] text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.08)] outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-zinc-400/40 dark:bg-zinc-900/95 dark:text-zinc-100 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.12)]"
+                    />
+                    <div class="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            class="h-9 cursor-pointer rounded-full px-3.5 text-[12px] font-medium transition"
+                            :class="
+                                preferredBillingCycle === 'monthly'
+                                    ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950'
+                                    : 'bg-zinc-200/70 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-900 dark:text-zinc-400 dark:ring-1 dark:ring-white/10'
+                            "
+                            @click="preferredBillingCycle = 'monthly'"
+                        >
+                            Monthly ({{
+                                pricing.workspaceSeatMonthlyPriceLabel
+                            }})
+                        </button>
+                        <button
+                            type="button"
+                            class="h-9 cursor-pointer rounded-full px-3.5 text-[12px] font-medium transition"
+                            :class="
+                                preferredBillingCycle === 'semester'
+                                    ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950'
+                                    : 'bg-zinc-200/70 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-900 dark:text-zinc-400 dark:ring-1 dark:ring-white/10'
+                            "
+                            @click="preferredBillingCycle = 'semester'"
+                        >
+                            Semester ({{
+                                pricing.workspaceSeatSemesterPriceLabel
+                            }})
+                        </button>
+                        <button
+                            type="submit"
+                            data-testid="educator-workspace-next"
+                            class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-zinc-900 px-5 text-[13px] font-semibold text-white shadow-sm transition hover:opacity-90 active:scale-[0.98] dark:bg-white dark:text-zinc-950"
+                        >
+                            Continue
+                            <ArrowRight class="h-3.5 w-3.5" />
+                        </button>
+                    </div>
+                    <p
+                        v-if="stepError"
+                        class="text-right text-xs font-medium text-rose-500"
+                    >
+                        {{ stepError }}
+                    </p>
+                </form>
+
+                <!-- Section Reply Pills -->
+                <form
+                    v-else-if="
+                        step === 'section' && sectionPromptVisible && !isTyping
+                    "
+                    class="space-y-2.5"
+                    @submit.prevent="submitOnboarding"
+                >
+                    <div class="flex flex-wrap justify-end gap-2">
+                        <button
+                            type="button"
+                            data-testid="educator-level-shs"
+                            class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[13px] font-medium transition"
+                            :class="
+                                schoolLevel === 'senior_high'
+                                    ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950'
+                                    : 'bg-zinc-200/70 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:ring-1 dark:ring-white/10'
+                            "
+                            @click="schoolLevel = 'senior_high'"
+                        >
+                            <School class="h-3.5 w-3.5" />
+                            Senior High School
+                        </button>
+                        <button
+                            type="button"
+                            data-testid="educator-level-college"
+                            class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[13px] font-medium transition"
+                            :class="
+                                schoolLevel === 'college'
+                                    ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950'
+                                    : 'bg-zinc-200/70 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:ring-1 dark:ring-white/10'
+                            "
+                            @click="schoolLevel = 'college'"
+                        >
+                            <GraduationCap class="h-3.5 w-3.5" />
+                            College
+                        </button>
+                    </div>
+                    <input
+                        v-model="sectionName"
+                        type="text"
+                        required
+                        placeholder="First section name (e.g. STEM 11-A)"
+                        data-testid="educator-section-input"
+                        class="h-11 w-full rounded-full bg-white px-4 text-[13.5px] text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.08)] outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-zinc-400/40 dark:bg-zinc-900/95 dark:text-zinc-100 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.12)]"
+                    />
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-2"
+                    >
+                        <label
+                            class="inline-flex cursor-pointer items-center gap-2 rounded-full bg-zinc-200/60 px-3 py-1.5 text-[12px] font-medium text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:ring-1 dark:ring-white/10"
+                        >
+                            <input
+                                v-model="seedSampleContent"
+                                type="checkbox"
+                                class="h-3.5 w-3.5 accent-zinc-900 dark:accent-white"
+                            />
+                            Add sample lesson &amp; quiz
+                        </label>
+                        <button
+                            type="submit"
+                            :disabled="submitting"
+                            data-testid="educator-submit-btn"
+                            class="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-zinc-900 px-5 text-[13.5px] font-semibold text-white shadow-sm transition hover:opacity-90 active:scale-[0.98] disabled:opacity-60 dark:bg-white dark:text-zinc-950"
+                        >
+                            <Loader2
+                                v-if="submitting"
+                                class="h-4 w-4 animate-spin"
+                            />
+                            <span v-else>
+                                Launch {{ trialDays }}-Day Free Trial
+                            </span>
+                            <ArrowRight v-if="!submitting" class="h-4 w-4" />
+                        </button>
+                    </div>
+                    <p
+                        v-if="stepError"
+                        class="text-right text-xs font-medium text-rose-500"
+                    >
+                        {{ stepError }}
+                    </p>
+                </form>
+
+                <!-- Final Action Pills -->
+                <div
+                    v-else-if="step === 'done' && provisioned"
+                    class="flex flex-wrap items-center justify-end gap-2"
+                >
+                    <button
+                        type="button"
+                        class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-zinc-200/75 px-4 text-[12.5px] font-medium text-zinc-800 transition hover:bg-zinc-200 dark:bg-zinc-900 dark:text-zinc-200 dark:ring-1 dark:ring-white/10 dark:hover:bg-zinc-800"
+                        @click="copyText(provisioned.section.joinCode, 'code')"
+                    >
+                        <Check
+                            v-if="copiedCode"
+                            class="h-3.5 w-3.5 text-emerald-500"
+                        />
+                        <Copy v-else class="h-3.5 w-3.5" />
+                        {{ copiedCode ? 'Copied code' : 'Copy code' }}
+                    </button>
+                    <button
+                        type="button"
+                        class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-zinc-200/75 px-4 text-[12.5px] font-medium text-zinc-800 transition hover:bg-zinc-200 dark:bg-zinc-900 dark:text-zinc-200 dark:ring-1 dark:ring-white/10 dark:hover:bg-zinc-800"
+                        @click="copyText(provisioned.section.shareUrl, 'link')"
+                    >
+                        <Check
+                            v-if="copiedLink"
+                            class="h-3.5 w-3.5 text-emerald-500"
+                        />
+                        <Copy v-else class="h-3.5 w-3.5" />
+                        {{ copiedLink ? 'Copied link' : 'Copy invite link' }}
+                    </button>
+                    <a
+                        :href="provisioned.adminUrl"
+                        data-testid="educator-enter-admin"
+                        class="inline-flex h-11 items-center gap-2 rounded-full bg-zinc-900 px-5 text-[13.5px] font-semibold text-white shadow-sm transition hover:opacity-90 active:scale-[0.98] dark:bg-white dark:text-zinc-950"
+                    >
+                        Enter Admin Dashboard
+                        <ArrowRight class="h-4 w-4" />
+                    </a>
+                </div>
+            </div>
+
+            <div ref="threadEndRef"></div>
+        </div>
+    </div>
+</template>

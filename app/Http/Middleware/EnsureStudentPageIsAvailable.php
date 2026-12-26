@@ -29,6 +29,15 @@ class EnsureStudentPageIsAvailable
     public function handle(Request $request, Closure $next, string $pageKey): Response
     {
         $user = $request->user();
+
+        if ($user && $user->is_admin && ! $user->isSuperAdmin()) {
+            if (! $request->isMethod('get') || $request->expectsJson()) {
+                abort(403, 'Admin accounts must use the Admin Portal.');
+            }
+
+            return redirect('/admin');
+        }
+
         $isAdmin = (bool) ($user?->is_admin || $user?->isSuperAdmin());
 
         if (

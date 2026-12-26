@@ -25,6 +25,7 @@ class Course extends Model
         'description',
         'total_lessons',
         'is_published',
+        'is_global',
         'enforce_sequence',
         'certificate_status',
         'cover_photo',
@@ -43,6 +44,7 @@ class Course extends Model
     protected $casts = [
         'total_lessons' => 'integer',
         'is_published' => 'boolean',
+        'is_global' => 'boolean',
         'enforce_sequence' => 'boolean',
         'certificate_config' => 'array',
     ];

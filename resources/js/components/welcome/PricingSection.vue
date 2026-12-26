@@ -15,6 +15,7 @@ export interface WelcomePricingData {
     workspaceSeatSemesterPricePhp: number;
     workspaceSeatSemesterPriceLabel: string;
     workspaceSeatSemesterSavingsPercent: number;
+    workspaceTrialDays?: number;
 }
 
 const DEFAULT_PRICING: WelcomePricingData = {
@@ -131,9 +132,9 @@ const tiers = computed(() => {
                 'Custom branding & priority support',
             ],
             featured: false,
-            ctaKind: 'sales' as const,
-            ctaLabelGuest: 'Contact sales',
-            ctaLabelAuth: 'Contact sales',
+            ctaKind: 'educator' as const,
+            ctaLabelGuest: `Start ${p.workspaceTrialDays ?? 14}-day free trial`,
+            ctaLabelAuth: 'Launch a workspace',
         },
     ];
 });
@@ -314,14 +315,17 @@ const tiers = computed(() => {
                         {{ tier.ctaLabelAuth }}
                         <ArrowRight class="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
-                    <a
-                        v-else
-                        href="mailto:poweredbyrazer022@dccp.edu.ph?subject=LSI%20workspace%20seat%20pricing"
+                    <Link
+                        v-else-if="tier.ctaKind === 'educator'"
+                        :href="`/educator/onboarding?cycle=${billingCycle}`"
+                        data-testid="welcome-pricing-workspace-cta"
                         class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-border/80 bg-card px-4 text-xs font-medium text-foreground shadow-xs transition-all hover:border-foreground/30 active:scale-[0.98]"
                     >
-                        {{ tier.ctaLabelGuest }}
+                        {{
+                            auth?.user ? tier.ctaLabelAuth : tier.ctaLabelGuest
+                        }}
                         <ArrowRight class="h-3.5 w-3.5" aria-hidden="true" />
-                    </a>
+                    </Link>
                 </div>
             </article>
         </RevealGroup>

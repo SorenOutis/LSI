@@ -23,9 +23,7 @@ class AnonymousMessageResource extends Resource
 
     public static function canAccess(): bool
     {
-        $user = Filament::auth()->user();
-
-        return (bool) $user?->is_admin;
+        return (bool) Filament::auth()->user()?->isSuperAdmin();
     }
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleBottomCenterText;

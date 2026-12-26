@@ -45,18 +45,7 @@ class WelcomeController extends Controller
             'canRegister' => Features::enabled(Features::registration()) && (bool) Setting::get('registration_enabled', true),
             'botAvatars' => $botAvatars,
             'botProfiles' => $botProfiles,
-            'pricing' => [
-                'courseAccessPricePhp' => PaymentPricing::courseAccessPricePhp(),
-                'courseAccessPriceLabel' => PaymentPricing::courseAccessPriceLabel(),
-                'certificateReleasePricePhp' => PaymentPricing::certificateReleasePricePhp(),
-                'certificateReleasePriceLabel' => PaymentPricing::certificateReleasePriceLabel(),
-                'sectionCertificatePaymentRequired' => PaymentPricing::sectionCertificatePaymentRequired(),
-                'workspaceSeatMonthlyPricePhp' => PaymentPricing::workspaceSeatMonthlyPricePhp(),
-                'workspaceSeatMonthlyPriceLabel' => PaymentPricing::workspaceSeatMonthlyPriceLabel(),
-                'workspaceSeatSemesterPricePhp' => PaymentPricing::workspaceSeatSemesterPricePhp(),
-                'workspaceSeatSemesterPriceLabel' => PaymentPricing::workspaceSeatSemesterPriceLabel(),
-                'workspaceSeatSemesterSavingsPercent' => PaymentPricing::workspaceSeatSemesterSavingsPercent(),
-            ],
+            'pricing' => PaymentPricing::welcomeSummary(),
         ]);
     }
 }

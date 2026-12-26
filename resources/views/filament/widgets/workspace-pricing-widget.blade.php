@@ -14,7 +14,20 @@
                         <x-heroicon-m-users class="h-3.5 w-3.5" />
                         {{ $seatCount }} {{ \Illuminate\Support\Str::plural('active seat', $seatCount) }}
                     </span>
-                    @if ($planStatus === 'active')
+                    @if ($planStatus === 'complimentary')
+                        <span class="inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-2.5 py-0.5 text-xs font-semibold text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
+                            <x-heroicon-m-sparkles class="h-3.5 w-3.5" />
+                            Complimentary Plan
+                        </span>
+                    @elseif ($planStatus === 'trial')
+                        <span
+                            data-testid="workspace-trial-badge"
+                            class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $trialDaysRemaining <= 3 ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300' : 'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300' }}"
+                        >
+                            <x-heroicon-m-clock class="h-3.5 w-3.5" />
+                            Free Trial &middot; {{ $trialDaysRemaining }} {{ \Illuminate\Support\Str::plural('day', $trialDaysRemaining) }} left (ends {{ $trialEndsAtLabel }})
+                        </span>
+                    @elseif ($planStatus === 'active')
                         <span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
                             <x-heroicon-m-check-circle class="h-3.5 w-3.5" />
                             Active &middot; {{ $paidSeats }} paid &middot; Renews {{ $planExpiresAtLabel }}
@@ -32,6 +45,17 @@
                         <span class="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-medium text-stone-500 dark:border-white/10 dark:bg-white/5 dark:text-stone-400">
                             No Active Plan
                         </span>
+                    @endif
+                    @if ($hasLastReceipt)
+                        <button
+                            type="button"
+                            wire:click="openLastReceipt"
+                            data-testid="workspace-view-receipt-btn"
+                            class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-50 dark:border-white/15 dark:bg-white/5 dark:text-stone-200 dark:hover:bg-white/10"
+                        >
+                            <x-heroicon-m-document-text class="h-3.5 w-3.5" />
+                            View Receipt
+                        </button>
                     @endif
                 </div>
                 <h2 class="text-lg font-semibold tracking-tight text-stone-950 dark:text-white sm:text-xl">
@@ -307,8 +331,18 @@
                     @endif
                     <div class="flex items-center justify-between gap-4 px-4 py-3">
                         <dt class="text-stone-500 dark:text-stone-400">Reference</dt>
-                        <dd class="max-w-[13rem] truncate font-mono text-[11px] font-medium text-stone-950 dark:text-white sm:text-xs" title="{{ $paymentConfirmation['reference'] }}">
-                            {{ $paymentConfirmation['reference'] }}
+                        <dd class="flex items-center gap-2">
+                            <span class="max-w-[11rem] truncate font-mono text-[11px] font-medium text-stone-950 dark:text-white sm:text-xs" title="{{ $paymentConfirmation['reference'] }}">
+                                {{ $paymentConfirmation['reference'] }}
+                            </span>
+                            <button
+                                type="button"
+                                x-data="{ copied: false }"
+                                x-on:click="navigator.clipboard?.writeText(@js($paymentConfirmation['reference'])); copied = true; setTimeout(() => copied = false, 1600)"
+                                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-stone-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-stone-700 hover:bg-stone-100 dark:border-white/15 dark:bg-white/5 dark:text-stone-200"
+                            >
+                                <span x-text="copied ? 'Copied' : 'Copy'">Copy</span>
+                            </button>
                         </dd>
                     </div>
                     <div class="flex items-center justify-between gap-4 px-4 py-3">
@@ -317,19 +351,170 @@
                     </div>
                 </dl>
 
-                <button
-                    type="button"
-                    wire:click="dismissPaymentConfirmation"
-                    class="mt-6 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-2xl bg-stone-950 px-4 text-sm font-semibold text-white transition hover:opacity-90 dark:bg-white dark:text-stone-950"
-                >
-                    Done
-                </button>
+                <div class="mt-6 flex flex-col gap-2">
+                    <button
+                        type="button"
+                        data-testid="workspace-download-pdf-btn"
+                        x-on:click="window.downloadLsiWorkspaceReceiptPdf(@js($paymentConfirmation))"
+                        class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-900 transition hover:bg-stone-50 dark:border-white/15 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
+                    >
+                        <x-heroicon-m-arrow-down-tray class="h-4 w-4" />
+                        Download PDF Receipt
+                    </button>
+                    <button
+                        type="button"
+                        wire:click="dismissPaymentConfirmation"
+                        class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-2xl bg-stone-950 px-4 text-sm font-semibold text-white transition hover:opacity-90 dark:bg-white dark:text-stone-950"
+                    >
+                        Done
+                    </button>
+                </div>
 
                 <p class="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-stone-500 dark:text-stone-400">
                     <x-heroicon-m-shield-check class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                    Receipt sent to your email &middot; Instant confirmation
+                    Receipt sent to {{ ! empty($paymentConfirmation['receiptEmail']) ? $paymentConfirmation['receiptEmail'] : 'your email' }} &middot; Instant confirmation
                 </p>
             </div>
         </div>
     @endif
+
+    @once
+        <script>
+            window.downloadLsiWorkspaceReceiptPdf = window.downloadLsiWorkspaceReceiptPdf || function (receipt) {
+                const W = 1275, H = 1650;
+                const canvas = document.createElement('canvas');
+                canvas.width = W;
+                canvas.height = H;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return;
+
+                const sans = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+                const mono = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, W, H);
+
+                // Top accent bar
+                const grad = ctx.createLinearGradient(0, 0, W, 0);
+                grad.addColorStop(0, '#d97757');
+                grad.addColorStop(1, '#10b981');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, W, 14);
+
+                // Header
+                ctx.fillStyle = '#71717a';
+                ctx.font = `700 18px ${sans}`;
+                ctx.fillText('OFFICIAL PAYMENT RECEIPT', 96, 118);
+
+                ctx.fillStyle = '#09090b';
+                ctx.font = `700 44px ${sans}`;
+                ctx.fillText(receipt.workspaceName || 'LSI Workspace', 96, 174);
+
+                ctx.fillStyle = '#059669';
+                ctx.font = `700 22px ${sans}`;
+                ctx.textAlign = 'right';
+                ctx.fillText('PAID', W - 96, 118);
+                ctx.fillStyle = '#09090b';
+                ctx.font = `700 48px ${sans}`;
+                ctx.fillText(receipt.amountLabel || '₱0', W - 96, 176);
+                ctx.textAlign = 'left';
+
+                // Divider
+                ctx.strokeStyle = '#e4e4e7';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(96, 224);
+                ctx.lineTo(W - 96, 224);
+                ctx.stroke();
+
+                const rows = [
+                    ['Workspace', receipt.workspaceName || '—'],
+                    ['Plan', receipt.planLabel || 'Workspace Seat Plan'],
+                    ['Seats', receipt.seatsLabel || '—'],
+                    ['Billing Cycle', receipt.cycleLabel || '—'],
+                    ['Amount Paid', receipt.amountLabel || '—'],
+                    ['Payment Method', receipt.provider || 'Stripe'],
+                    ['Status', 'Paid'],
+                    ['Invoice Number', receipt.invoiceNumber || '—'],
+                    ['Reference', receipt.reference || '—'],
+                    ['Date (PHT)', receipt.paidAt || '—'],
+                    ['Receipt Email', receipt.receiptEmail || '—'],
+                ];
+
+                let y = 304;
+                rows.forEach(([label, val], idx) => {
+                    if (idx % 2 === 0) {
+                        ctx.fillStyle = '#f8fafc';
+                        ctx.fillRect(96, y - 34, W - 192, 68);
+                    }
+                    ctx.fillStyle = '#64748b';
+                    ctx.font = `500 20px ${sans}`;
+                    ctx.fillText(label, 122, y + 7);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = (label === 'Invoice Number' || label === 'Reference') ? `600 18px ${mono}` : `600 20px ${sans}`;
+                    ctx.textAlign = 'right';
+                    ctx.fillText(String(val), W - 122, y + 7);
+                    ctx.textAlign = 'left';
+                    y += 74;
+                });
+
+                ctx.strokeStyle = '#e4e4e7';
+                ctx.beginPath();
+                ctx.moveTo(96, H - 180);
+                ctx.lineTo(W - 96, H - 180);
+                ctx.stroke();
+
+                ctx.fillStyle = '#71717a';
+                ctx.font = `400 18px ${sans}`;
+                ctx.textAlign = 'center';
+                ctx.fillText('Thank you for using LSI Engine. Keep this official receipt for your accounting records.', W / 2, H - 124);
+                ctx.font = `400 15px ${mono}`;
+                ctx.fillStyle = '#a1a1aa';
+                ctx.fillText((receipt.invoiceNumber ? receipt.invoiceNumber + ' · ' : '') + (receipt.reference || ''), W / 2, H - 88);
+
+                // Embed JPEG directly in a minimal valid PDF 1.4 binary (US Letter 612x792 pt)
+                const jpegUrl = canvas.toDataURL('image/jpeg', 0.92);
+                const binStr = atob(jpegUrl.split(',')[1]);
+                const imgBytes = new Uint8Array(binStr.length);
+                for (let i = 0; i < binStr.length; i++) imgBytes[i] = binStr.charCodeAt(i);
+
+                const enc = new TextEncoder();
+                const chunks = [];
+                const offsets = [0];
+                let len = 0;
+                const push = (s) => { const b = typeof s === 'string' ? enc.encode(s) : s; chunks.push(b); len += b.length; };
+
+                push('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+                const obj = (n, body) => { offsets[n] = len; push(`${n} 0 obj\n${body}\nendobj\n`); };
+
+                obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+                obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+                obj(3, '<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im0 4 0 R >> >> /MediaBox [0 0 612 792] /Contents 5 0 R >>');
+
+                offsets[4] = len;
+                push(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);
+                push(imgBytes);
+                push('\nendstream\nendobj\n');
+
+                const content = 'q 612 0 0 792 0 0 cm /Im0 Do Q';
+                obj(5, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+
+                const xrefPos = len;
+                push('xref\n0 6\n0000000000 65535 f \n');
+                for (let i = 1; i <= 5; i++) push(String(offsets[i]).padStart(10, '0') + ' 00000 n \n');
+                push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+
+                const blob = new Blob(chunks, { type: 'application/pdf' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                const safeName = (receipt.invoiceNumber || receipt.reference || 'LSI-Receipt').replace(/[^a-zA-Z0-9_-]/g, '');
+                a.href = url;
+                a.download = `${safeName}.pdf`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            };
+        </script>
+    @endonce
 </x-filament-widgets::widget>
