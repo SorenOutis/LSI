@@ -352,7 +352,7 @@ it('persists streamed reasoning sanitized as well', function () {
 });
 
 it('persists sanitized tool activity steps and thinking duration and exposes them on reload', function () {
-    $user = User::factory()->create(['is_admin' => true]);
+    $user = User::factory()->superAdmin()->create();
     $session = $user->chatSessions()->create(['title' => 'Activity Trace']);
 
     $chatService = mock(ChatService::class, [app(AiChatLogger::class)])->makePartial();

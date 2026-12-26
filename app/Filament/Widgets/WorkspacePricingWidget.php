@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Models\PaymentTransaction;
 use App\Models\Workspace;
 use App\Services\StripeCourseCheckoutService;
 use App\Support\PaymentPricing;
@@ -12,6 +13,8 @@ use Illuminate\Support\Str;
 
 class WorkspacePricingWidget extends Widget
 {
+    protected static bool $isDiscovered = false;
+
     protected static ?int $sort = 1;
 
     protected static bool $isLazy = false;
@@ -44,6 +47,11 @@ class WorkspacePricingWidget extends Widget
     public function mount(): void
     {
         $this->stripeConfigured = app(StripeCourseCheckoutService::class)->isConfigured();
+
+        $workspace = $this->resolveWorkspace();
+        if ($workspace?->preferred_billing_cycle && in_array($workspace->preferred_billing_cycle, ['monthly', 'semester'], true)) {
+            $this->billingCycle = $workspace->preferred_billing_cycle;
+        }
 
         $flashed = session()->pull('workspacePaymentConfirmation');
         if (is_array($flashed)) {
@@ -150,6 +158,49 @@ class WorkspacePricingWidget extends Widget
             'invoiceNumber' => $invoiceNumber,
             'reference' => $reference,
             'paidAt' => $now->timezone('Asia/Manila')->format('M j, Y · g:i A'),
+            'receiptEmail' => (string) (auth()->user()?->email ?? ''),
+        ];
+    }
+
+    public function openLastReceipt(): void
+    {
+        $workspace = $this->resolveWorkspace();
+        if (! $workspace) {
+            return;
+        }
+
+        $transaction = PaymentTransaction::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('type', PaymentTransaction::TYPE_WORKSPACE_SEATS)
+            ->where('status', 'paid')
+            ->latest('paid_at')
+            ->first();
+
+        if (! $transaction) {
+            return;
+        }
+
+        $meta = is_array($transaction->meta) ? $transaction->meta : [];
+        $cycle = ($meta['cycle'] ?? $workspace->billing_cycle) === 'monthly' ? 'monthly' : 'semester';
+        $isSemester = $cycle === 'semester';
+        $seats = max(1, (int) ($meta['seats'] ?? $workspace->paid_seats ?? $this->resolveSeatCount($workspace)));
+        $unitLabel = $isSemester
+            ? PaymentPricing::workspaceSeatSemesterPriceLabel().' / seat / sem'
+            : PaymentPricing::workspaceSeatMonthlyPriceLabel().' / seat / mo';
+
+        $this->paymentConfirmation = [
+            'badgeLabel' => 'WORKSPACE PLAN CONFIRMED',
+            'title' => 'Official Payment Receipt',
+            'workspaceName' => $workspace->name,
+            'planLabel' => $isSemester ? 'Workspace Seats · Per Semester' : 'Workspace Seats · Monthly',
+            'seatsLabel' => $seats.' '.Str::plural('seat', $seats).' × '.$unitLabel,
+            'cycleLabel' => $isSemester ? 'Per Semester' : 'Monthly',
+            'amountLabel' => '₱'.number_format((int) round(((int) $transaction->amount_centavos) / 100)),
+            'provider' => $transaction->provider,
+            'invoiceNumber' => $transaction->invoiceNumber(),
+            'reference' => $transaction->reference,
+            'paidAt' => $transaction->paid_at?->timezone('Asia/Manila')->format('M j, Y · g:i A') ?? '',
+            'receiptEmail' => (string) (auth()->user()?->email ?? ''),
         ];
     }
 
@@ -176,8 +227,13 @@ class WorkspacePricingWidget extends Widget
         $expiresAt = $workspace?->plan_expires_at;
         $planStatus = 'unpaid';
         $planExpiresAtLabel = null;
+        $trialDaysRemaining = $workspace?->trialDaysRemaining() ?? 0;
+        $trialEndsAtLabel = $workspace?->trial_ends_at?->timezone('Asia/Manila')->format('M j, Y');
+        $isComplimentary = (bool) ($workspace?->is_complimentary ?? false);
 
-        if ($expiresAt !== null) {
+        if ($isComplimentary) {
+            $planStatus = 'complimentary';
+        } elseif ($expiresAt !== null) {
             $planExpiresAtLabel = $expiresAt->timezone('Asia/Manila')->format('M j, Y');
             if ($expiresAt->isPast()) {
                 $planStatus = 'expired';
@@ -186,7 +242,15 @@ class WorkspacePricingWidget extends Widget
             } else {
                 $planStatus = 'active';
             }
+        } elseif ($workspace?->isOnActiveTrial()) {
+            $planStatus = 'trial';
         }
+
+        $hasLastReceipt = $workspace !== null && PaymentTransaction::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('type', PaymentTransaction::TYPE_WORKSPACE_SEATS)
+            ->where('status', 'paid')
+            ->exists();
 
         return [
             'workspaceName' => $workspace?->name ?? 'Workspace',
@@ -194,6 +258,9 @@ class WorkspacePricingWidget extends Widget
             'paidSeats' => $paidSeats,
             'planStatus' => $planStatus,
             'planExpiresAtLabel' => $planExpiresAtLabel,
+            'hasLastReceipt' => $hasLastReceipt,
+            'trialDaysRemaining' => $trialDaysRemaining,
+            'trialEndsAtLabel' => $trialEndsAtLabel,
             'stripeConfigured' => $this->stripeConfigured,
             'billingCycle' => $this->billingCycle,
             'monthlyPriceLabel' => PaymentPricing::workspaceSeatMonthlyPriceLabel(),

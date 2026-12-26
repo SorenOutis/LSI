@@ -1,6 +1,7 @@
 <?php
 
 use App\Filament\Pages\AiSettings;
+use App\Filament\Pages\PricingSettings;
 use App\Filament\Widgets\WorkspacePricingWidget;
 use App\Models\Course;
 use App\Models\CourseModule;
@@ -53,17 +54,17 @@ it('computes default and updated dynamic pricing for students and workspaces', f
         ->and(PaymentPricing::workspaceSeatSemesterSavingsPercent())->toBe(20);
 });
 
-it('allows super admin to update all global pricing settings via AiSettings', function (): void {
+it('allows super admin to update all global pricing settings via PricingSettings', function (): void {
     $superAdmin = User::factory()->superAdmin()->create();
     $this->actingAs($superAdmin);
 
-    Livewire::test(AiSettings::class)
+    Livewire::test(PricingSettings::class)
         ->set('data.'.PaymentPricing::KEY_COURSE_ACCESS_PRICE_PHP, 899)
         ->set('data.'.PaymentPricing::KEY_CERTIFICATE_RELEASE_PRICE_PHP, 299)
         ->set('data.'.PaymentPricing::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP, 75)
         ->set('data.'.PaymentPricing::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP, 275)
         ->call('save')
-        ->assertNotified('Settings saved successfully!');
+        ->assertNotified('Pricing & trial settings saved');
 
     Setting::flushAllCaches();
 
@@ -73,28 +74,12 @@ it('allows super admin to update all global pricing settings via AiSettings', fu
         ->and(PaymentPricing::workspaceSeatSemesterPricePhp())->toBe(275);
 });
 
-it('prevents non-super admin from modifying global pricing settings via AiSettings', function (): void {
-    Setting::setGlobal(PaymentPricing::KEY_COURSE_ACCESS_PRICE_PHP, '499');
-    Setting::setGlobal(PaymentPricing::KEY_CERTIFICATE_RELEASE_PRICE_PHP, '199');
-    Setting::setGlobal(PaymentPricing::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP, '49');
-    Setting::setGlobal(PaymentPricing::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP, '199');
-
+it('prevents non-super admin from accessing PricingSettings or AiSettings', function (): void {
     $admin = User::factory()->admin()->create();
     $this->actingAs($admin);
 
-    Livewire::test(AiSettings::class)
-        ->set('data.'.PaymentPricing::KEY_COURSE_ACCESS_PRICE_PHP, 1)
-        ->set('data.'.PaymentPricing::KEY_CERTIFICATE_RELEASE_PRICE_PHP, 0)
-        ->set('data.'.PaymentPricing::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP, 1)
-        ->set('data.'.PaymentPricing::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP, 1)
-        ->call('save');
-
-    Setting::flushAllCaches();
-
-    expect(PaymentPricing::courseAccessPricePhp())->toBe(499)
-        ->and(PaymentPricing::certificateReleasePricePhp())->toBe(199)
-        ->and(PaymentPricing::workspaceSeatMonthlyPricePhp())->toBe(49)
-        ->and(PaymentPricing::workspaceSeatSemesterPricePhp())->toBe(199);
+    expect(PricingSettings::canAccess())->toBeFalse()
+        ->and(AiSettings::canAccess())->toBeFalse();
 });
 
 it('shows WorkspacePricingWidget only to non-super-admin accounts', function (): void {

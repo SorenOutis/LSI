@@ -172,12 +172,24 @@ class StripeCourseCheckoutService
         string $billingCycle,
         string $successUrl,
         string $cancelUrl,
+        ?int $months = null,
     ): array {
         $client = new StripeClient((string) config('services.stripe.secret'));
         $normalizedSeats = max(1, $seatCount);
-        $isSemester = $billingCycle === 'semester';
-        $totalPhp = PaymentPricing::workspaceSeatTotalPhp($normalizedSeats, $billingCycle);
-        $cycleLabel = $isSemester ? 'Per Semester' : 'Monthly';
+
+        if ($months !== null) {
+            $summary = PaymentPricing::workspaceDurationSummary($normalizedSeats, $months);
+            $effectiveMonths = $summary['months'];
+            $totalPhp = $summary['totalPhp'];
+            $cycleLabel = $summary['label'];
+            $storedCycle = $effectiveMonths === 1 ? 'monthly' : "{$effectiveMonths}m";
+        } else {
+            $isSemester = $billingCycle === 'semester';
+            $effectiveMonths = $isSemester ? 6 : 1;
+            $totalPhp = PaymentPricing::workspaceSeatTotalPhp($normalizedSeats, $billingCycle);
+            $cycleLabel = $isSemester ? 'Per Semester' : 'Monthly';
+            $storedCycle = $isSemester ? 'semester' : 'monthly';
+        }
 
         $session = $client->checkout->sessions->create([
             'mode' => 'payment',
@@ -200,7 +212,8 @@ class StripeCourseCheckoutService
                 'user_id' => (string) $user->id,
                 'workspace_id' => (string) $workspace->id,
                 'seats' => (string) $normalizedSeats,
-                'cycle' => $isSemester ? 'semester' : 'monthly',
+                'cycle' => $storedCycle,
+                'months' => (string) $effectiveMonths,
             ],
             'success_url' => $successUrl,
             'cancel_url' => $cancelUrl,
@@ -362,6 +375,7 @@ class StripeCourseCheckoutService
         string $billingCycle,
         int $amountCentavos,
         string $provider = 'Stripe',
+        ?int $months = null,
     ): PaymentTransaction {
         $savedReference = Str::limit($reference, 100, '');
         $existing = PaymentTransaction::query()->where('reference', $savedReference)->first();
@@ -369,17 +383,26 @@ class StripeCourseCheckoutService
             return $existing;
         }
 
-        $isSemester = $billingCycle === 'semester';
+        $effectiveMonths = $months !== null
+            ? PaymentPricing::normalizeWorkspaceMonths($months)
+            : ($billingCycle === 'semester' ? 6 : 1);
         $now = CarbonImmutable::now();
-        $expiresAt = $isSemester ? $now->addMonths(6) : $now->addMonth();
+        $expiresAt = $now->addMonths($effectiveMonths);
         $normalizedSeats = max(1, $seatCount);
-        $planLabel = $isSemester ? 'Workspace Seats · Per Semester' : 'Workspace Seats · Monthly';
+        $durationLabel = $effectiveMonths === 1 ? '1 Month' : "{$effectiveMonths} Months";
+        $planLabel = $months !== null
+            ? "Workspace Seats · {$durationLabel}"
+            : ($billingCycle === 'semester' ? 'Workspace Seats · Per Semester' : 'Workspace Seats · Monthly');
+        $storedCycle = $months !== null
+            ? ($effectiveMonths === 1 ? 'monthly' : "{$effectiveMonths}m")
+            : ($billingCycle === 'semester' ? 'semester' : 'monthly');
 
         $workspace->forceFill([
             'paid_seats' => $normalizedSeats,
-            'billing_cycle' => $isSemester ? 'semester' : 'monthly',
+            'billing_cycle' => $storedCycle,
             'plan_paid_at' => $now,
             'plan_expires_at' => $expiresAt,
+            'locked_at' => null,
             'last_payment_reference' => $savedReference,
         ])->save();
 
@@ -396,7 +419,8 @@ class StripeCourseCheckoutService
                 'description' => $planLabel.' — '.$workspace->name,
                 'meta' => [
                     'seats' => $normalizedSeats,
-                    'cycle' => $isSemester ? 'semester' : 'monthly',
+                    'cycle' => $storedCycle,
+                    'months' => $effectiveMonths,
                     'expires_at' => $expiresAt->toIso8601String(),
                 ],
                 'paid_at' => $now,

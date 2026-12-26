@@ -87,7 +87,7 @@ it('lets super admins browse normally during maintenance', function () {
     $this->get(route('dashboard'))->assertOk();
 });
 
-it('blocks student logins during maintenance but allows super admins', function () {
+it('blocks student logins during maintenance and routes super admins through Filament login', function () {
     enablePlatformMaintenance();
 
     $student = User::factory()->create();
@@ -103,8 +103,15 @@ it('blocks student logins during maintenance but allows super admins', function 
     $this->post('/login', [
         'email' => $superAdmin->email,
         'password' => 'password',
-    ])->assertSessionHasNoErrors();
-    $this->assertAuthenticated();
+    ])->assertSessionHasErrors(Fortify::username());
+    $this->assertGuest();
+
+    Livewire::test(Login::class)
+        ->set('data.email', $superAdmin->email)
+        ->set('data.password', 'password')
+        ->call('authenticate')
+        ->assertHasNoErrors();
+    $this->assertAuthenticatedAs($superAdmin);
 });
 
 it('sends guests to the login page, which shows the maintenance screen during maintenance', function () {

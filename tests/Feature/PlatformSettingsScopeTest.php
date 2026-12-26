@@ -42,7 +42,7 @@ beforeEach(function () {
 });
 
 it('saves platform-wide toggles to the global scope from the admin panel', function () {
-    $admin = User::factory()->admin()->create(); // factory gives the admin its own workspace
+    $admin = User::factory()->superAdmin()->create(); // factory gives the admin its own workspace
     expect($admin->current_workspace_id)->not->toBeNull();
 
     $this->actingAs($admin);
@@ -79,7 +79,7 @@ it('saves platform-wide toggles to the global scope from the admin panel', funct
 });
 
 it('keeps workspace AI budget keys scoped to the admin workspace', function () {
-    $admin = User::factory()->admin()->create();
+    $admin = User::factory()->superAdmin()->create();
 
     $this->actingAs($admin);
 
@@ -97,7 +97,7 @@ it('keeps workspace AI budget keys scoped to the admin workspace', function () {
 });
 
 it('enforces the registration toggle for guests after saving platform settings', function () {
-    $admin = User::factory()->admin()->create();
+    $admin = User::factory()->superAdmin()->create();
 
     $this->actingAs($admin);
 
@@ -148,7 +148,7 @@ it('blocks registration when disabled even without an existing user', function (
 });
 
 it('makes bonus XP visible to students in a different workspace than the admin', function () {
-    $admin = User::factory()->admin()->create(); // workspace A
+    $admin = User::factory()->superAdmin()->create(); // workspace A
     $otherWorkspace = Workspace::factory()->create();
     $student = User::factory()->create();
     $student->joinWorkspace($otherWorkspace->id);

@@ -28,21 +28,26 @@ class WorkspaceSeatCheckoutController extends Controller
         }
 
         $validated = $request->validate([
-            'billing_cycle' => ['required', 'string', 'in:monthly,semester'],
+            'billing_cycle' => ['nullable', 'string', 'in:monthly,semester'],
+            'months' => ['nullable', 'integer', 'min:1', 'max:12'],
         ]);
 
         $workspace = $this->resolveWorkspace($user, $context);
         if (! $workspace) {
-            return redirect('/admin')->with('error', 'No active workspace found for billing.');
+            return redirect('/admin/workspace-billing')->with('error', 'No active workspace found for billing.');
         }
 
-        $billingCycle = $validated['billing_cycle'];
+        $months = isset($validated['months']) ? (int) $validated['months'] : null;
+        $billingCycle = $validated['billing_cycle'] ?? ($months === 6 ? 'semester' : 'monthly');
         $seatCount = max(1, (int) $workspace->users()->count());
 
         if (! $stripe->isConfigured()) {
             $now = CarbonImmutable::now();
             $reference = 'WS-'.$now->format('Y').'-'.strtoupper(Str::random(8));
-            $totalCentavos = PaymentPricing::workspaceSeatTotalPhp($seatCount, $billingCycle) * 100;
+            $totalPhp = $months !== null
+                ? PaymentPricing::workspaceDurationSummary($seatCount, $months)['totalPhp']
+                : PaymentPricing::workspaceSeatTotalPhp($seatCount, $billingCycle);
+            $totalCentavos = $totalPhp * 100;
 
             $transaction = $stripe->grantWorkspaceSeatPlan(
                 $workspace,
@@ -52,11 +57,12 @@ class WorkspaceSeatCheckoutController extends Controller
                 $billingCycle,
                 $totalCentavos,
                 'Demo Checkout',
+                $months,
             );
 
-            return redirect('/admin')->with(
+            return redirect('/admin/workspace-billing')->with(
                 'workspacePaymentConfirmation',
-                $this->confirmationPayload($workspace, $seatCount, $billingCycle, $totalCentavos, 'Demo Checkout', $transaction->invoiceNumber(), $reference, $now),
+                $this->confirmationPayload($workspace, $seatCount, $billingCycle, $totalCentavos, 'Demo Checkout', $transaction->invoiceNumber(), $reference, $now, $months),
             );
         }
 
@@ -71,6 +77,7 @@ class WorkspaceSeatCheckoutController extends Controller
             $billingCycle,
             $successUrl,
             $cancelUrl,
+            $months,
         );
 
         return redirect()->away($session['url']);
@@ -109,12 +116,17 @@ class WorkspaceSeatCheckoutController extends Controller
         }
 
         $seatCount = max(1, (int) ($session->metadata->seats ?? $workspace->users()->count()));
-        $billingCycle = in_array((string) ($session->metadata->cycle ?? 'semester'), ['monthly', 'semester'], true)
+        $billingCycle = in_array((string) ($session->metadata->cycle ?? 'monthly'), ['monthly', 'semester'], true)
             ? (string) $session->metadata->cycle
-            : 'semester';
+            : 'monthly';
+        $months = isset($session->metadata->months) && is_numeric($session->metadata->months)
+            ? PaymentPricing::normalizeWorkspaceMonths((int) $session->metadata->months)
+            : null;
         $amountCentavos = isset($session->amount_total) && is_numeric($session->amount_total)
             ? (int) $session->amount_total
-            : PaymentPricing::workspaceSeatTotalPhp($seatCount, $billingCycle) * 100;
+            : (($months !== null
+                ? PaymentPricing::workspaceDurationSummary($seatCount, $months)['totalPhp']
+                : PaymentPricing::workspaceSeatTotalPhp($seatCount, $billingCycle)) * 100);
         $reference = (string) (($session->payment_intent ?? null) ?: ($session->id ?? $sessionId));
 
         $transaction = $stripe->grantWorkspaceSeatPlan(
@@ -125,9 +137,10 @@ class WorkspaceSeatCheckoutController extends Controller
             $billingCycle,
             $amountCentavos,
             'Stripe',
+            $months,
         );
 
-        return redirect('/admin')->with(
+        return redirect('/admin/workspace-billing')->with(
             'workspacePaymentConfirmation',
             $this->confirmationPayload(
                 $workspace,
@@ -138,13 +151,14 @@ class WorkspaceSeatCheckoutController extends Controller
                 $transaction->invoiceNumber(),
                 $transaction->reference,
                 $transaction->paid_at ?? CarbonImmutable::now(),
+                $months,
             ),
         );
     }
 
     public function cancel(): RedirectResponse
     {
-        return redirect('/admin')->with('status', 'Workspace seat checkout was canceled. No payment was charged.');
+        return redirect('/admin/workspace-billing')->with('status', 'Workspace seat checkout was canceled. No payment was charged.');
     }
 
     private function resolveWorkspace(User $user, WorkspaceContext $context): ?Workspace
@@ -173,24 +187,27 @@ class WorkspaceSeatCheckoutController extends Controller
         string $invoiceNumber,
         string $reference,
         mixed $paidAt,
+        ?int $months = null,
     ): array {
-        $isSemester = $billingCycle === 'semester';
-        $unitLabel = $isSemester
-            ? PaymentPricing::workspaceSeatSemesterPriceLabel().' / seat / sem'
-            : PaymentPricing::workspaceSeatMonthlyPriceLabel().' / seat / mo';
+        $effectiveMonths = $months !== null
+            ? PaymentPricing::normalizeWorkspaceMonths($months)
+            : ($billingCycle === 'semester' ? 6 : 1);
+        $durationLabel = $effectiveMonths === 1 ? '1 Month' : "{$effectiveMonths} Months";
+        $baseMonthly = PaymentPricing::workspaceSeatMonthlyPriceLabel();
 
         return [
             'badgeLabel' => 'WORKSPACE PLAN CONFIRMED',
             'title' => 'Payment Confirmed',
             'workspaceName' => $workspace->name,
-            'planLabel' => $isSemester ? 'Workspace Seats · Per Semester' : 'Workspace Seats · Monthly',
-            'seatsLabel' => $seatCount.' '.Str::plural('seat', $seatCount).' × '.$unitLabel,
-            'cycleLabel' => $isSemester ? 'Per Semester' : 'Monthly',
+            'planLabel' => "Workspace Seats · {$durationLabel}",
+            'seatsLabel' => $seatCount.' '.Str::plural('seat', $seatCount)." × {$durationLabel} ({$baseMonthly}/seat/mo base)",
+            'cycleLabel' => $durationLabel,
             'amountLabel' => '₱'.number_format((int) round($amountCentavos / 100)),
             'provider' => $provider,
             'invoiceNumber' => $invoiceNumber,
             'reference' => $reference,
             'paidAt' => $paidAt->timezone('Asia/Manila')->format('M j, Y · g:i A'),
+            'receiptEmail' => (string) (auth()->user()?->email ?? ''),
         ];
     }
 }

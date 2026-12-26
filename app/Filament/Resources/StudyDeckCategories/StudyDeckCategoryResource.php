@@ -31,6 +31,11 @@ class StudyDeckCategoryResource extends Resource
 
     protected static ?string $pluralModelLabel = 'study categories';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->isSuperAdmin();
+    }
+
     public static function form(Schema $schema): Schema
     {
         return StudyDeckCategoryForm::configure($schema);

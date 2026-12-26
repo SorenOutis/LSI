@@ -127,7 +127,7 @@ it('queues a follow-up from the edit page and stores the provider', function () 
     Queue::fake();
     Setting::set('openai_api_key', 'db-key');
 
-    $admin = User::factory()->admin()->create();
+    $admin = User::factory()->superAdmin()->create();
     $this->actingAs($admin);
 
     $draft = createReadyAiDraft($admin, ['provider' => null]);
@@ -156,7 +156,7 @@ it('queues a follow-up from the edit page and stores the provider', function () 
 });
 
 it('requires an instruction for the follow-up', function () {
-    $admin = User::factory()->admin()->create();
+    $admin = User::factory()->superAdmin()->create();
     $this->actingAs($admin);
 
     $draft = createReadyAiDraft($admin);
@@ -168,7 +168,7 @@ it('requires an instruction for the follow-up', function () {
 });
 
 it('hides the follow-up action until the draft is ready', function () {
-    $admin = User::factory()->admin()->create();
+    $admin = User::factory()->superAdmin()->create();
     $this->actingAs($admin);
 
     $draft = createReadyAiDraft($admin, ['status' => 'pending', 'questions' => null]);

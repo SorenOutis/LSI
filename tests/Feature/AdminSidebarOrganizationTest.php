@@ -13,6 +13,7 @@ use App\Filament\Pages\LoungeSettings;
 use App\Filament\Pages\MaintenanceSettings;
 use App\Filament\Pages\PaymentsSales;
 use App\Filament\Pages\PlatformGraph;
+use App\Filament\Pages\PricingSettings;
 use App\Filament\Pages\SeasonalThemeSettings;
 use App\Filament\Pages\StudentPageControls;
 use App\Filament\Pages\WorkspaceOverview;
@@ -126,6 +127,7 @@ it('assigns non-colliding groups and sort positions across every admin sidebar i
         'Billing & Revenue' => [
             PaymentsSales::class => 1,
             VoucherResource::class => 2,
+            PricingSettings::class => 3,
         ],
         'Administration' => [
             SectionResource::class => 1,

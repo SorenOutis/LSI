@@ -181,7 +181,7 @@ it('keeps closed exams the student answered on the calendar', function () {
 });
 
 it('lets admins see closed exams even without submissions', function () {
-    $admin = User::factory()->admin()->create();
+    $admin = User::factory()->superAdmin()->create();
 
     // The factory auto-creates the admin's workspace, and the Exam workspace
     // scope filters the calendar query to it — so the exam must live there.

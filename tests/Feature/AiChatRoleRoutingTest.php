@@ -122,7 +122,7 @@ it('shares student chat props on the dashboard for students', function () {
 });
 
 it('shares admin chat props on the dashboard for admins', function () {
-    $this->actingAs(User::factory()->admin()->create())
+    $this->actingAs(User::factory()->superAdmin()->create())
         ->get(route('dashboard'))
         ->assertInertia(fn ($page) => $page
             ->where('aiChat.isAdmin', true)

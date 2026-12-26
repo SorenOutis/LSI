@@ -6,10 +6,12 @@ use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Http\Responses\LogoutResponse;
 use App\Models\Setting;
+use App\Models\User;
 use App\Support\CommunitySettings;
 use App\Support\SocialProviders;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -45,6 +47,23 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::createUsersUsing(CreateNewUser::class);
+
+        Fortify::authenticateUsing(function (Request $request): ?User {
+            $email = strtolower(trim((string) $request->input(Fortify::username())));
+            $password = (string) $request->input('password');
+
+            $user = User::query()->where('email', $email)->first();
+
+            if (! $user || ! Hash::check($password, (string) $user->password)) {
+                return null;
+            }
+
+            if ($user->is_admin || $user->isSuperAdmin()) {
+                return null;
+            }
+
+            return $user;
+        });
     }
 
     /**

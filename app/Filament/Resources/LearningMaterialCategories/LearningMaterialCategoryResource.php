@@ -27,6 +27,11 @@ class LearningMaterialCategoryResource extends Resource
 
     protected static ?string $navigationLabel = 'Material Categories';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->isSuperAdmin();
+    }
+
     public static function form(Schema $schema): Schema
     {
         return LearningMaterialCategoryForm::configure($schema);
