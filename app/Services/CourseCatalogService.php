@@ -54,6 +54,14 @@ class CourseCatalogService
                 ->pluck('courses.id')
             : collect();
 
+        if ($user->isSeniorHighStudent()) {
+            return $enrolledIds
+                ->merge($sectionCourseIds)
+                ->map(fn ($id): int => (int) $id)
+                ->unique()
+                ->values();
+        }
+
         $deckCourseIds = StudyDeck::query()
             ->whereIn('study_decks.workspace_id', $workspaceIds)
             ->published()

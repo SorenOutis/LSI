@@ -498,6 +498,7 @@ const props = defineProps<{
     certificateSummary?: CertificateSummaryData | null;
     shsCourseOptIn?: {
         needed: boolean;
+        canOptIn?: boolean;
         courses: ShsOptInCourse[];
     } | null;
     isCollegeStudent?: boolean;
@@ -643,7 +644,12 @@ const creatorChatPending = computed(() => {
     return status !== 'done' && status !== 'skipped';
 });
 const showShsCourseOptIn = ref(false);
+const shsOptInStartAtPick = ref(false);
 const shsOptInDismissedInSession = ref(false);
+const openShsCoursePicker = (): void => {
+    shsOptInStartAtPick.value = true;
+    showShsCourseOptIn.value = true;
+};
 const shsOptInPending = computed(() => {
     if (
         !props.shsCourseOptIn?.needed ||
@@ -736,6 +742,7 @@ const onReplayCreatorTourEvent = (): void => {
 
 const onShsOptInFinish = (payload?: ShsOptInFinishPayload): void => {
     shsOptInDismissedInSession.value = true;
+    shsOptInStartAtPick.value = false;
     showShsCourseOptIn.value = false;
 
     const destination = payload?.destination;
@@ -1575,7 +1582,9 @@ const handleLogout = () => {
                 :daily-goal="props.dailyGoal ?? null"
                 :course-catalog="props.courseCatalog ?? []"
                 :certificate-summary="props.certificateSummary ?? null"
+                :can-add-shs-courses="Boolean(props.shsCourseOptIn?.canOptIn)"
                 :resume-learning="props.resumeLearning ?? undefined"
+                @open-shs-optin="openShsCoursePicker"
                 :claim-xp="claimXpForPrompt"
                 :bonus-xp="props.bonusXp"
                 :stats-breakdown="props.statsBreakdown"
@@ -1698,25 +1707,47 @@ const handleLogout = () => {
                                     class="inline-flex items-center gap-1.5 rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.04em] text-brand uppercase"
                                 >
                                     <BookOpen class="h-3 w-3" />
-                                    Learning hub
+                                    {{
+                                        props.shsCourseOptIn?.canOptIn
+                                            ? 'IT & tech courses'
+                                            : 'Learning hub'
+                                    }}
                                 </span>
                                 <h2
                                     class="text-[20px] font-semibold tracking-tight text-foreground sm:text-[22px]"
                                 >
-                                    Ready for your next session
+                                    {{
+                                        props.shsCourseOptIn?.canOptIn
+                                            ? 'Explore IT & tech courses'
+                                            : 'Ready for your next session'
+                                    }}
                                 </h2>
                                 <p
                                     class="max-w-xl text-[13.5px] leading-relaxed text-muted-foreground"
                                 >
-                                    Explore guided courses, daily flashcard
-                                    recall, and earn verified certificates as
-                                    you finish each track.
+                                    {{
+                                        props.shsCourseOptIn?.canOptIn
+                                            ? 'Want to learn real-world IT skills alongside your Senior High classes? Pick courses anytime and earn verified certificates.'
+                                            : 'Explore guided courses, daily flashcard recall, and earn verified certificates as you finish each track.'
+                                    }}
                                 </p>
                             </div>
                             <div
                                 class="relative flex flex-wrap items-center gap-2.5"
                             >
+                                <button
+                                    v-if="props.shsCourseOptIn?.canOptIn"
+                                    type="button"
+                                    data-testid="shs-reoptin-cta"
+                                    class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 py-2 text-[13.5px] font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90"
+                                    @click="openShsCoursePicker"
+                                >
+                                    <Sparkles class="h-4 w-4" />
+                                    Explore IT courses
+                                    <ArrowRight class="h-4 w-4" />
+                                </button>
                                 <Link
+                                    v-else
                                     :href="
                                         props.courseCatalog?.[0]?.url ??
                                         '/study'
@@ -1767,6 +1798,10 @@ const handleLogout = () => {
                             :certificate-summary="
                                 props.certificateSummary ?? null
                             "
+                            :can-add-courses="
+                                Boolean(props.shsCourseOptIn?.canOptIn)
+                            "
+                            @add-courses="openShsCoursePicker"
                         />
 
                         <div
@@ -1911,6 +1946,7 @@ const handleLogout = () => {
             :open="showShsCourseOptIn"
             :user-name="userName"
             :courses="props.shsCourseOptIn?.courses ?? []"
+            :start-at-pick="shsOptInStartAtPick"
             @finish="onShsOptInFinish"
             @close="onShsOptInFinish"
         />

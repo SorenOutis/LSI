@@ -126,6 +126,7 @@ const props = withDefaults(
         dailyGoal?: DailyGoalData | null;
         courseCatalog?: DashboardCourseItem[];
         certificateSummary?: CertificateSummaryData | null;
+        canAddShsCourses?: boolean;
         resumeLearning?: {
             course: { id: number; name: string };
             lesson: { id: number; title: string; url: string };
@@ -178,6 +179,7 @@ const props = withDefaults(
         dailyGoal: null,
         courseCatalog: () => [],
         certificateSummary: null,
+        canAddShsCourses: false,
         resumeLearning: undefined,
         statsBreakdown: undefined,
         xpHistory: undefined,
@@ -199,6 +201,7 @@ const emit = defineEmits<{
     toggleLeaderboard: [];
     'update:leaderboardSectionId': [id: number];
     'open-community': [];
+    'open-shs-optin': [];
 }>();
 
 const page = usePage();
@@ -509,10 +512,40 @@ const seasonDateLabel = computed(() => {
         />
 
         <CoursesShelfCard
-            :courses="courseCatalog ?? []"
+            :courses="props.courseCatalog ?? []"
             :certificate-summary="certificateSummary ?? null"
+            :can-add-courses="canAddShsCourses"
             compact
+            @add-courses="emit('open-shs-optin')"
         />
+
+        <section
+            v-if="canAddShsCourses && (courseCatalog?.length ?? 0) === 0"
+            class="surface-card flex flex-col gap-3 border border-border/70 bg-card p-3.5 dark:border-white/[0.09] dark:bg-[#0c0c0c]"
+        >
+            <div>
+                <p
+                    class="text-[11px] font-semibold tracking-[0.06em] text-brand uppercase"
+                >
+                    IT &amp; tech courses
+                </p>
+                <p
+                    class="mt-0.5 text-[13px] leading-snug text-muted-foreground"
+                >
+                    Want to learn real-world IT skills alongside your Senior
+                    High classes?
+                </p>
+            </div>
+            <button
+                type="button"
+                data-testid="shs-reoptin-cta"
+                class="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-[13.5px] font-semibold text-background transition-opacity hover:opacity-90"
+                @click="emit('open-shs-optin')"
+            >
+                Explore IT courses
+                <ArrowRight class="h-3.5 w-3.5" />
+            </button>
+        </section>
 
         <!-- Podium band: top 3 of the active section -->
         <section

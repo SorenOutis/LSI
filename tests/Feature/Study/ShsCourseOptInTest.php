@@ -5,6 +5,7 @@ use App\Models\CourseModule;
 use App\Models\Lesson;
 use App\Models\Season;
 use App\Models\Section;
+use App\Models\StudyDeck;
 use App\Models\User;
 use App\Models\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -38,14 +39,20 @@ beforeEach(function (): void {
         'is_published' => true,
     ]);
     $moduleA = CourseModule::factory()->forCourse($this->publishedCourseA)->create(['sort_order' => 1]);
-    Lesson::factory()->forModule($moduleA)->create(['sort_order' => 1, 'is_published' => true]);
+    $lessonA = Lesson::factory()->forModule($moduleA)->create(['sort_order' => 1, 'is_published' => true]);
+    StudyDeck::factory()->published()->forWorkspace($this->workspace)->create([
+        'source_lesson_id' => $lessonA->id,
+    ]);
 
     $this->publishedCourseB = Course::factory()->forWorkspace($this->workspace)->create([
         'name' => 'Git Workflows',
         'is_published' => true,
     ]);
     $moduleB = CourseModule::factory()->forCourse($this->publishedCourseB)->create(['sort_order' => 1]);
-    Lesson::factory()->forModule($moduleB)->create(['sort_order' => 1, 'is_published' => true]);
+    $lessonB = Lesson::factory()->forModule($moduleB)->create(['sort_order' => 1, 'is_published' => true]);
+    StudyDeck::factory()->published()->forWorkspace($this->workspace)->create([
+        'source_lesson_id' => $lessonB->id,
+    ]);
 
     $this->draftCourse = Course::factory()->forWorkspace($this->workspace)->create([
         'name' => 'Draft Course',
@@ -119,7 +126,7 @@ it('enrolls an SHS student in chosen published courses, ignores invalid ones, an
             ->where('courseCatalog.0.name', 'SQL Engineering'));
 });
 
-it('skips the SHS IT courses opt-in without enrolling and does not prompt again', function (): void {
+it('skips the SHS IT courses opt-in, hides unchosen global-deck courses, and allows re-opting in later', function (): void {
     $this->actingAs($this->shsStudent)
         ->post(route('dashboard.shs-courses.store'), [
             'action' => 'skip',
@@ -136,5 +143,34 @@ it('skips the SHS IT courses opt-in without enrolling and does not prompt again'
         ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('shsCourseOptIn.needed', false));
+            ->where('shsCourseOptIn.needed', false)
+            ->where('shsCourseOptIn.canOptIn', true)
+            ->has('shsCourseOptIn.courses', 2)
+            ->has('courseCatalog', 0)
+            ->where('resumeLearning', null));
+
+    // Re-opt in later for only 1 course: upgrades status to done and shows only that course.
+    $this->actingAs($this->shsStudent)
+        ->post(route('dashboard.shs-courses.store'), [
+            'action' => 'enroll',
+            'course_ids' => [$this->publishedCourseA->id],
+        ])
+        ->assertRedirect();
+
+    $this->shsStudent->refresh();
+
+    expect($this->shsStudent->onboardingTours()['shs-it-courses-optin'] ?? null)
+        ->toBe('done')
+        ->and($this->shsStudent->courses()->pluck('courses.id')->all())
+        ->toBe([$this->publishedCourseA->id]);
+
+    $this->actingAs($this->shsStudent)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('shsCourseOptIn.needed', false)
+            ->where('shsCourseOptIn.canOptIn', true)
+            ->has('shsCourseOptIn.courses', 1)
+            ->has('courseCatalog', 1)
+            ->where('courseCatalog.0.name', 'SQL Engineering'));
 });

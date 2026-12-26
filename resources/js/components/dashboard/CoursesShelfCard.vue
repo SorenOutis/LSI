@@ -6,6 +6,7 @@ import {
     BookOpen,
     CheckCircle2,
     Lock,
+    Plus,
 } from 'lucide-vue-next';
 
 export interface DashboardCourseItem {
@@ -35,12 +36,18 @@ withDefaults(
         courses: DashboardCourseItem[];
         certificateSummary?: CertificateSummaryData | null;
         compact?: boolean;
+        canAddCourses?: boolean;
     }>(),
     {
         certificateSummary: null,
         compact: false,
+        canAddCourses: false,
     },
 );
+
+const emit = defineEmits<{
+    'add-courses': [];
+}>();
 </script>
 
 <template>
@@ -70,13 +77,25 @@ withDefaults(
                 </div>
             </div>
 
-            <Link
-                href="/study"
-                class="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-semibold text-brand transition-colors hover:bg-brand/10"
-            >
-                View all
-                <ArrowRight class="h-3.5 w-3.5" />
-            </Link>
+            <div class="flex shrink-0 items-center gap-1.5">
+                <button
+                    v-if="canAddCourses"
+                    type="button"
+                    data-testid="shs-add-more-courses"
+                    class="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/70 bg-background/70 px-3 py-1 text-[12px] font-semibold text-foreground transition-colors hover:bg-muted dark:border-white/12 dark:bg-white/[0.05] dark:hover:bg-white/10"
+                    @click="emit('add-courses')"
+                >
+                    <Plus class="h-3.5 w-3.5" />
+                    Add courses
+                </button>
+                <Link
+                    href="/study"
+                    class="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-semibold text-brand transition-colors hover:bg-brand/10"
+                >
+                    View all
+                    <ArrowRight class="h-3.5 w-3.5" />
+                </Link>
+            </div>
         </div>
 
         <div

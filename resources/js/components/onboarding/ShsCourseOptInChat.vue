@@ -73,6 +73,7 @@ const props = withDefaults(
         open: boolean;
         userName?: string;
         courses?: ShsOptInCourse[];
+        startAtPick?: boolean;
         creatorName?: string;
         creatorRole?: string;
         creatorAvatarUrl?: string | null;
@@ -80,6 +81,7 @@ const props = withDefaults(
     {
         userName: '',
         courses: () => [],
+        startAtPick: false,
         creatorName: 'Soren',
         creatorRole: 'Creator',
         creatorAvatarUrl: null,
@@ -188,14 +190,19 @@ const toggleSound = (): void => {
 
 const reset = (): void => {
     clearTimers();
-    stage.value = 'ask';
+    stage.value = props.startAtPick ? 'pick' : 'ask';
     selectedIds.value = [];
     enrolledCount.value = 0;
     selectedDestination.value = null;
     isRedirecting.value = false;
     submitting.value = false;
     error.value = null;
-    startRevealSequence();
+    if (props.startAtPick) {
+        visibleCount.value = 2;
+        isTyping.value = false;
+    } else {
+        startRevealSequence();
+    }
 };
 
 watch(
@@ -241,6 +248,12 @@ const toggleCourse = (id: number): void => {
 
 const handleSkip = (): void => {
     if (submitting.value) return;
+
+    if (props.startAtPick) {
+        emit('close');
+        return;
+    }
+
     submitting.value = true;
     error.value = null;
 
@@ -750,10 +763,12 @@ const selectDestination = (option: ShsDestinationOption): void => {
                         type="button"
                         :disabled="submitting"
                         class="inline-flex min-h-[46px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-white/80 px-4 py-2 text-[13.5px] font-medium text-zinc-600 ring-1 ring-black/[0.06] backdrop-blur-md transition-colors hover:bg-white hover:text-zinc-900 disabled:opacity-50 dark:bg-zinc-900/80 dark:text-zinc-300 dark:ring-white/[0.08] dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                        @click="stage = 'ask'"
+                        @click="
+                            props.startAtPick ? emit('close') : (stage = 'ask')
+                        "
                     >
-                        <ArrowLeft class="h-4 w-4" />
-                        Back
+                        <ArrowLeft v-if="!props.startAtPick" class="h-4 w-4" />
+                        {{ props.startAtPick ? 'Close' : 'Back' }}
                     </button>
                     <button
                         type="button"

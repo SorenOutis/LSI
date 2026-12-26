@@ -512,20 +512,19 @@ class DashboardController extends Controller
     }
 
     /**
-     * One-time chat-like opt-in inviting Senior High School students to add
-     * real-world IT courses alongside their class subjects.
+     * One-time chat-like opt-in (and on-demand re-opt-in catalog) inviting
+     * Senior High School students to add real-world IT courses alongside their
+     * class subjects.
      *
-     * @return array{needed: bool, courses: array<int, array{id: int, name: string, description: string|null, modulesCount: int, lessonsCount: int}>}
+     * @return array{needed: bool, canOptIn: bool, courses: array<int, array{id: int, name: string, description: string|null, modulesCount: int, lessonsCount: int}>}
      */
     private function shsCourseOptInPayload(User $user): array
     {
         if (! $user->isSeniorHighStudent()) {
-            return ['needed' => false, 'courses' => []];
+            return ['needed' => false, 'canOptIn' => false, 'courses' => []];
         }
 
-        if (isset($user->onboardingTours()[ShsCourseOptInController::TOUR_ID])) {
-            return ['needed' => false, 'courses' => []];
-        }
+        $alreadyResponded = isset($user->onboardingTours()[ShsCourseOptInController::TOUR_ID]);
 
         $workspaceIds = $user->workspaces()
             ->pluck('workspaces.id')
@@ -537,7 +536,7 @@ class DashboardController extends Controller
             ->all();
 
         if ($workspaceIds === []) {
-            return ['needed' => false, 'courses' => []];
+            return ['needed' => false, 'canOptIn' => false, 'courses' => []];
         }
 
         $enrolledCourseIds = $user->courses()
@@ -565,7 +564,8 @@ class DashboardController extends Controller
             ->all();
 
         return [
-            'needed' => $courses !== [],
+            'needed' => ! $alreadyResponded && $courses !== [],
+            'canOptIn' => $courses !== [],
             'courses' => $courses,
         ];
     }
