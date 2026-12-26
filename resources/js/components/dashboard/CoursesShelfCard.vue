@@ -58,7 +58,10 @@ const emit = defineEmits<{
         :class="compact ? 'p-3.5' : 'p-4 sm:p-5'"
         aria-label="My courses"
     >
-        <div class="flex items-center justify-between gap-3">
+        <div
+            class="flex items-center justify-between gap-2"
+            :class="compact && canAddCourses ? 'flex-wrap' : ''"
+        >
             <div class="flex min-w-0 items-center gap-2.5">
                 <span
                     class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand/12 text-brand"
@@ -71,13 +74,21 @@ const emit = defineEmits<{
                     >
                         My courses
                     </h2>
-                    <p class="truncate text-[12px] text-muted-foreground">
+                    <p
+                        v-if="!compact || !canAddCourses"
+                        class="truncate text-[12px] text-muted-foreground"
+                    >
                         Pick up where you left off.
                     </p>
                 </div>
             </div>
 
-            <div class="flex shrink-0 items-center gap-1.5">
+            <div
+                class="flex shrink-0 items-center gap-1.5"
+                :class="
+                    compact && canAddCourses ? 'w-full justify-between' : ''
+                "
+            >
                 <button
                     v-if="canAddCourses"
                     type="button"
