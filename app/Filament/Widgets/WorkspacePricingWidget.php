@@ -2,15 +2,13 @@
 
 namespace App\Filament\Widgets;
 
-use App\Mail\PaymentInvoiceMail;
-use App\Models\PaymentTransaction;
+use App\Models\Workspace;
+use App\Services\StripeCourseCheckoutService;
 use App\Support\PaymentPricing;
 use App\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
 use Filament\Widgets\Widget;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
-use Throwable;
 
 class WorkspacePricingWidget extends Widget
 {
@@ -31,6 +29,8 @@ class WorkspacePricingWidget extends Widget
 
     public bool $showCheckoutModal = false;
 
+    public bool $stripeConfigured = false;
+
     /** @var array<string, string>|null */
     public ?array $paymentConfirmation = null;
 
@@ -41,11 +41,50 @@ class WorkspacePricingWidget extends Widget
         return (bool) $user?->is_admin && ! $user?->isSuperAdmin();
     }
 
+    public function mount(): void
+    {
+        $this->stripeConfigured = app(StripeCourseCheckoutService::class)->isConfigured();
+
+        $flashed = session()->pull('workspacePaymentConfirmation');
+        if (is_array($flashed)) {
+            $this->paymentConfirmation = $flashed;
+        }
+    }
+
     public function setBillingCycle(string $cycle): void
     {
         if (in_array($cycle, ['monthly', 'semester'], true)) {
             $this->billingCycle = $cycle;
         }
+    }
+
+    public function startStripeCheckout(): void
+    {
+        $stripe = app(StripeCourseCheckoutService::class);
+        $user = auth()->user();
+        $workspace = $this->resolveWorkspace();
+
+        if (! $stripe->isConfigured() || ! $user || ! $workspace) {
+            $this->showCheckoutModal = true;
+
+            return;
+        }
+
+        $seatCount = $this->resolveSeatCount($workspace);
+        $baseSuccessUrl = route('admin.workspace-seats.checkout.success');
+        $successUrl = $baseSuccessUrl.(str_contains($baseSuccessUrl, '?') ? '&' : '?').'session_id={CHECKOUT_SESSION_ID}';
+        $cancelUrl = route('admin.workspace-seats.checkout.cancel');
+
+        $session = $stripe->createWorkspaceSeatCheckoutSession(
+            $user,
+            $workspace,
+            $seatCount,
+            $this->billingCycle,
+            $successUrl,
+            $cancelUrl,
+        );
+
+        $this->redirect($session['url'], navigate: false);
     }
 
     public function openCheckoutModal(): void
@@ -65,7 +104,7 @@ class WorkspacePricingWidget extends Widget
             'paymentMethod' => ['required', 'in:gcash,maya,card'],
         ]);
 
-        $workspace = app(WorkspaceContext::class)->workspace();
+        $workspace = $this->resolveWorkspace();
         $workspaceName = $workspace?->name ?? 'Workspace';
         $seatCount = $this->resolveSeatCount($workspace);
         $totalPhp = PaymentPricing::workspaceSeatTotalPhp($seatCount, $this->billingCycle);
@@ -83,40 +122,19 @@ class WorkspacePricingWidget extends Widget
         $now = CarbonImmutable::now();
         $reference = 'WS-'.$now->format('Y').'-'.strtoupper(Str::random(8));
         $planLabel = $isSemester ? 'Workspace Seats · Per Semester' : 'Workspace Seats · Monthly';
+        $invoiceNumber = '';
 
-        $transaction = PaymentTransaction::query()->firstOrCreate(
-            ['reference' => $reference],
-            [
-                'user_id' => auth()->id(),
-                'workspace_id' => $workspace?->id,
-                'type' => PaymentTransaction::TYPE_WORKSPACE_SEATS,
-                'status' => 'paid',
-                'amount_centavos' => max(0, $totalPhp * 100),
-                'currency' => 'PHP',
-                'provider' => $methodLabel,
-                'description' => $planLabel.' — '.$workspaceName,
-                'meta' => [
-                    'seats' => $seatCount,
-                    'cycle' => $this->billingCycle,
-                ],
-                'paid_at' => $now,
-            ],
-        );
-
-        $recipientEmail = auth()->user()?->email;
-        if (filled($recipientEmail)) {
-            $context = app(WorkspaceContext::class);
-            $previousWorkspaceId = $context->id();
-
-            try {
-                Mail::to($recipientEmail)->queue(new PaymentInvoiceMail($transaction));
-            } catch (Throwable) {
-                // Do not block the receipt modal if mail fails to queue.
-            } finally {
-                if ($previousWorkspaceId !== null && $context->id() !== $previousWorkspaceId) {
-                    $context->set($previousWorkspaceId);
-                }
-            }
+        if ($workspace instanceof Workspace) {
+            $transaction = app(StripeCourseCheckoutService::class)->grantWorkspaceSeatPlan(
+                $workspace,
+                auth()->user(),
+                $reference,
+                $seatCount,
+                $this->billingCycle,
+                max(0, $totalPhp * 100),
+                $methodLabel,
+            );
+            $invoiceNumber = $transaction->invoiceNumber();
         }
 
         $this->showCheckoutModal = false;
@@ -129,9 +147,9 @@ class WorkspacePricingWidget extends Widget
             'cycleLabel' => $isSemester ? 'Per Semester' : 'Monthly',
             'amountLabel' => '₱'.number_format($totalPhp),
             'provider' => $methodLabel,
-            'invoiceNumber' => $transaction->invoiceNumber(),
+            'invoiceNumber' => $invoiceNumber,
             'reference' => $reference,
-            'paidAt' => $now->format('M j, Y · g:i A'),
+            'paidAt' => $now->timezone('Asia/Manila')->format('M j, Y · g:i A'),
         ];
     }
 
@@ -145,7 +163,7 @@ class WorkspacePricingWidget extends Widget
      */
     protected function getViewData(): array
     {
-        $workspace = app(WorkspaceContext::class)->workspace();
+        $workspace = $this->resolveWorkspace();
         $seatCount = $this->resolveSeatCount($workspace);
         $monthlyPricePhp = PaymentPricing::workspaceSeatMonthlyPricePhp();
         $semesterPricePhp = PaymentPricing::workspaceSeatSemesterPricePhp();
@@ -154,9 +172,29 @@ class WorkspacePricingWidget extends Widget
         $activeUnitPricePhp = $isSemester ? $semesterPricePhp : $monthlyPricePhp;
         $activeTotalPhp = PaymentPricing::workspaceSeatTotalPhp($seatCount, $this->billingCycle);
 
+        $paidSeats = (int) ($workspace?->paid_seats ?? 0);
+        $expiresAt = $workspace?->plan_expires_at;
+        $planStatus = 'unpaid';
+        $planExpiresAtLabel = null;
+
+        if ($expiresAt !== null) {
+            $planExpiresAtLabel = $expiresAt->timezone('Asia/Manila')->format('M j, Y');
+            if ($expiresAt->isPast()) {
+                $planStatus = 'expired';
+            } elseif ($expiresAt->lessThanOrEqualTo(now()->addDays(14))) {
+                $planStatus = 'expiring_soon';
+            } else {
+                $planStatus = 'active';
+            }
+        }
+
         return [
             'workspaceName' => $workspace?->name ?? 'Workspace',
             'seatCount' => $seatCount,
+            'paidSeats' => $paidSeats,
+            'planStatus' => $planStatus,
+            'planExpiresAtLabel' => $planExpiresAtLabel,
+            'stripeConfigured' => $this->stripeConfigured,
             'billingCycle' => $this->billingCycle,
             'monthlyPriceLabel' => PaymentPricing::workspaceSeatMonthlyPriceLabel(),
             'semesterPriceLabel' => PaymentPricing::workspaceSeatSemesterPriceLabel(),
@@ -172,7 +210,22 @@ class WorkspacePricingWidget extends Widget
         ];
     }
 
-    private function resolveSeatCount(mixed $workspace): int
+    private function resolveWorkspace(): ?Workspace
+    {
+        $workspace = app(WorkspaceContext::class)->workspace();
+        if ($workspace instanceof Workspace) {
+            return $workspace;
+        }
+
+        $user = auth()->user();
+        if ($user?->current_workspace_id) {
+            return Workspace::query()->find($user->current_workspace_id);
+        }
+
+        return $user?->workspaces()->first();
+    }
+
+    private function resolveSeatCount(?Workspace $workspace): int
     {
         if (! $workspace) {
             return 1;

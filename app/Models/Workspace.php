@@ -20,11 +20,29 @@ class Workspace extends Model
 
     public const ROLE_STUDENT = 'student';
 
-    protected $fillable = ['name', 'slug', 'created_by'];
-
-    protected $casts = [
-        'archived_at' => 'immutable_datetime',
+    protected $fillable = [
+        'name',
+        'slug',
+        'created_by',
+        'paid_seats',
+        'billing_cycle',
+        'plan_paid_at',
+        'plan_expires_at',
+        'last_payment_reference',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'archived_at' => 'immutable_datetime',
+            'paid_seats' => 'integer',
+            'plan_paid_at' => 'immutable_datetime',
+            'plan_expires_at' => 'immutable_datetime',
+        ];
+    }
 
     protected static function booted(): void
     {

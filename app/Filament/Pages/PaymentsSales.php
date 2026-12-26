@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Mail\PaymentInvoiceMail;
 use App\Models\PaymentTransaction;
 use BackedEnum;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -17,6 +18,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Mail;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
 class PaymentsSales extends Page implements HasTable
@@ -38,6 +40,149 @@ class PaymentsSales extends Page implements HasTable
     public static function canAccess(): bool
     {
         return (bool) auth()->user()?->isSuperAdmin();
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('exportCsv')
+                ->label('Export CSV')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->color('gray')
+                ->action(fn (): StreamedResponse => $this->exportCsv()),
+        ];
+    }
+
+    public function exportCsv(): StreamedResponse
+    {
+        $filename = 'lsi-payments-'.now()->timezone('Asia/Manila')->format('Y-m-d').'.csv';
+
+        return response()->streamDownload(function (): void {
+            $handle = fopen('php://output', 'wb');
+            if ($handle === false) {
+                return;
+            }
+
+            fputcsv($handle, [
+                'Invoice',
+                'Date (PHT)',
+                'Type',
+                'Customer / Workspace',
+                'Email',
+                'Description',
+                'Amount (PHP)',
+                'Provider',
+                'Reference',
+                'Status',
+            ]);
+
+            PaymentTransaction::query()
+                ->with(['user:id,name,email', 'workspace:id,name'])
+                ->latest('paid_at')
+                ->chunk(200, function ($rows) use ($handle): void {
+                    foreach ($rows as $row) {
+                        $customer = $row->type === PaymentTransaction::TYPE_WORKSPACE_SEATS
+                            ? ($row->workspace?->name ?? $row->user?->name ?? 'Workspace')
+                            : ($row->user?->name ?? $row->workspace?->name ?? '');
+
+                        fputcsv($handle, [
+                            $row->invoiceNumber(),
+                            $row->paid_at?->timezone('Asia/Manila')->format('Y-m-d H:i:s') ?? '',
+                            PaymentTransaction::typeLabel($row->type),
+                            $customer,
+                            $row->user?->email ?? '',
+                            $row->description ?? '',
+                            number_format(((int) $row->amount_centavos) / 100, 2, '.', ''),
+                            $row->provider,
+                            $row->reference,
+                            ucfirst($row->status),
+                        ]);
+                    }
+                });
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * @return array{
+     *     days: list<array{date: string, shortLabel: string, totalPhp: int, count: int, heightPercent: int}>,
+     *     maxDailyPhp: int,
+     *     periodTotalPhp: int,
+     *     periodCount: int
+     * }
+     */
+    public function getDailyRevenueTrend(int $days = 30): array
+    {
+        $end = CarbonImmutable::now('Asia/Manila')->endOfDay();
+        $start = $end->subDays(max(1, $days - 1))->startOfDay();
+
+        $transactions = PaymentTransaction::query()
+            ->where('status', 'paid')
+            ->where('paid_at', '>=', $start->utc())
+            ->where('paid_at', '<=', $end->utc())
+            ->get(['paid_at', 'amount_centavos']);
+
+        $buckets = [];
+        for ($i = 0; $i < $days; $i++) {
+            $day = $start->addDays($i);
+            $key = $day->format('Y-m-d');
+            $buckets[$key] = [
+                'date' => $key,
+                'shortLabel' => $day->format('M j'),
+                'centavos' => 0,
+                'count' => 0,
+            ];
+        }
+
+        foreach ($transactions as $tx) {
+            if (! $tx->paid_at) {
+                continue;
+            }
+            $key = $tx->paid_at->timezone('Asia/Manila')->format('Y-m-d');
+            if (isset($buckets[$key])) {
+                $buckets[$key]['centavos'] += (int) $tx->amount_centavos;
+                $buckets[$key]['count']++;
+            }
+        }
+
+        $maxDailyPhp = 0;
+        $periodCentavos = 0;
+        $periodCount = 0;
+
+        foreach ($buckets as $bucket) {
+            $dayPhp = (int) round($bucket['centavos'] / 100);
+            if ($dayPhp > $maxDailyPhp) {
+                $maxDailyPhp = $dayPhp;
+            }
+            $periodCentavos += $bucket['centavos'];
+            $periodCount += $bucket['count'];
+        }
+
+        $result = [];
+        foreach ($buckets as $bucket) {
+            $dayPhp = (int) round($bucket['centavos'] / 100);
+            $heightPercent = $maxDailyPhp > 0 && $dayPhp > 0
+                ? max(8, (int) round(($dayPhp / $maxDailyPhp) * 100))
+                : 0;
+
+            $result[] = [
+                'date' => $bucket['date'],
+                'shortLabel' => $bucket['shortLabel'],
+                'totalPhp' => $dayPhp,
+                'count' => $bucket['count'],
+                'heightPercent' => $heightPercent,
+            ];
+        }
+
+        return [
+            'days' => $result,
+            'maxDailyPhp' => $maxDailyPhp,
+            'periodTotalPhp' => (int) round($periodCentavos / 100),
+            'periodCount' => $periodCount,
+        ];
     }
 
     /**

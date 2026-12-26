@@ -14,6 +14,25 @@
                         <x-heroicon-m-users class="h-3.5 w-3.5" />
                         {{ $seatCount }} {{ \Illuminate\Support\Str::plural('active seat', $seatCount) }}
                     </span>
+                    @if ($planStatus === 'active')
+                        <span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                            <x-heroicon-m-check-circle class="h-3.5 w-3.5" />
+                            Active &middot; {{ $paidSeats }} paid &middot; Renews {{ $planExpiresAtLabel }}
+                        </span>
+                    @elseif ($planStatus === 'expiring_soon')
+                        <span class="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-400/20 dark:text-amber-300">
+                            <x-heroicon-m-clock class="h-3.5 w-3.5" />
+                            Expiring {{ $planExpiresAtLabel }}
+                        </span>
+                    @elseif ($planStatus === 'expired')
+                        <span class="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-semibold text-rose-700 dark:bg-rose-400/20 dark:text-rose-300">
+                            Plan Expired ({{ $planExpiresAtLabel }})
+                        </span>
+                    @else
+                        <span class="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-medium text-stone-500 dark:border-white/10 dark:bg-white/5 dark:text-stone-400">
+                            No Active Plan
+                        </span>
+                    @endif
                 </div>
                 <h2 class="text-lg font-semibold tracking-tight text-stone-950 dark:text-white sm:text-xl">
                     {{ $workspaceName }} &middot; Seat Plan
@@ -82,14 +101,27 @@
                             {{ $activeTotalLabel }}
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        wire:click="openCheckoutModal"
-                        class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-stone-950 px-5 text-xs font-semibold text-white shadow-sm transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-amber-500/40 focus-visible:outline-none dark:bg-white dark:text-stone-950"
-                    >
-                        <x-heroicon-m-credit-card class="h-4 w-4" />
-                        <span>Pay / Activate Plan</span>
-                    </button>
+                    @if ($stripeConfigured)
+                        <button
+                            type="button"
+                            wire:click="startStripeCheckout"
+                            wire:loading.attr="disabled"
+                            data-testid="workspace-stripe-checkout-btn"
+                            class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-stone-950 px-5 text-xs font-semibold text-white shadow-sm transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-amber-500/40 focus-visible:outline-none disabled:opacity-60 dark:bg-white dark:text-stone-950"
+                        >
+                            <x-heroicon-m-credit-card class="h-4 w-4" />
+                            <span>Pay {{ $activeTotalLabel }} via Stripe</span>
+                        </button>
+                    @else
+                        <button
+                            type="button"
+                            wire:click="openCheckoutModal"
+                            class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-stone-950 px-5 text-xs font-semibold text-white shadow-sm transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-amber-500/40 focus-visible:outline-none dark:bg-white dark:text-stone-950"
+                        >
+                            <x-heroicon-m-credit-card class="h-4 w-4" />
+                            <span>Pay / Activate Plan</span>
+                        </button>
+                    @endif
                 </div>
             </div>
 

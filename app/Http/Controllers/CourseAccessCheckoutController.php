@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Course;
 use App\Models\PaymentTransaction;
+use App\Models\Voucher;
 use App\Services\StripeCourseCheckoutService;
+use App\Services\VoucherService;
 use App\Support\PaymentPricing;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -18,12 +20,89 @@ use Throwable;
 class CourseAccessCheckoutController extends Controller
 {
     /**
-     * Unlock full course access (Modules 2+) via Stripe Checkout when configured,
+     * Unlock full course access (Modules 2+) via voucher, Stripe Checkout when configured,
      * falling back to the built-in demo checkout otherwise.
      */
-    public function __invoke(Request $request, StripeCourseCheckoutService $stripe): JsonResponse|RedirectResponse|Response
-    {
+    public function __invoke(
+        Request $request,
+        StripeCourseCheckoutService $stripe,
+        VoucherService $vouchers,
+    ): JsonResponse|RedirectResponse|Response {
         $user = $request->user();
+        $originalCentavos = PaymentPricing::courseAccessAmountCentavos();
+        $rawVoucherCode = trim((string) $request->input('voucher_code', ''));
+        $voucherResult = null;
+
+        if ($rawVoucherCode !== '') {
+            $voucherResult = $vouchers->validateForUser(
+                $rawVoucherCode,
+                $user,
+                Voucher::APPLIES_COURSE_ACCESS,
+                $originalCentavos,
+            );
+
+            if ($voucherResult['is_free']) {
+                /** @var Voucher $voucher */
+                $voucher = $voucherResult['voucher'];
+                $now = CarbonImmutable::now();
+                $reference = 'VCH-'.$now->format('Y').'-'.strtoupper(Str::random(8));
+                $provider = 'Voucher · '.$voucher->code;
+
+                $stripe->grantCourseAccess(
+                    $user,
+                    $reference,
+                    0,
+                    $provider,
+                    [
+                        'voucher_id' => $voucher->id,
+                        'voucher_code' => $voucher->code,
+                        'original_amount_centavos' => $originalCentavos,
+                    ],
+                );
+                $user->refresh();
+
+                $savedReference = (string) ($user->course_access_payment_reference ?: $reference);
+                $transaction = PaymentTransaction::query()->where('reference', $savedReference)->first();
+                $vouchers->recordRedemption(
+                    $voucher,
+                    $user,
+                    Voucher::APPLIES_COURSE_ACCESS,
+                    $originalCentavos,
+                    0,
+                    $transaction,
+                );
+
+                $message = "Voucher {$voucher->code} applied! Full course access is now unlocked.";
+                $confirmation = [
+                    'status' => 'succeeded',
+                    'invoiceNumber' => $transaction?->invoiceNumber(),
+                    'reference' => $savedReference,
+                    'amountLabel' => '₱0',
+                    'paidAt' => $user->course_access_paid_at?->toIso8601String() ?? $now->toIso8601String(),
+                    'provider' => $provider,
+                    'receiptEmail' => $user->email,
+                    'courseName' => null,
+                    'message' => $message,
+                ];
+
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'unlocked' => true,
+                        'payment_reference' => $savedReference,
+                        'message' => $message,
+                        'paymentConfirmation' => $confirmation,
+                    ]);
+                }
+
+                return back()
+                    ->with('success', $message)
+                    ->with('paymentConfirmation', $confirmation);
+            }
+        }
+
+        $effectiveCentavos = $voucherResult ? $voucherResult['final_amount_centavos'] : $originalCentavos;
+        /** @var Voucher|null $appliedVoucher */
+        $appliedVoucher = $voucherResult['voucher'] ?? null;
 
         if ($stripe->isConfigured()) {
             $validated = $request->validate([
@@ -41,7 +120,14 @@ class CourseAccessCheckoutController extends Controller
             $successUrl = $baseSuccessUrl.(str_contains($baseSuccessUrl, '?') ? '&' : '?').'session_id={CHECKOUT_SESSION_ID}';
             $cancelUrl = route('courses.access.checkout.cancel', $routeParams);
 
-            $session = $stripe->createCheckoutSession($user, $successUrl, $cancelUrl, $courseUuid);
+            $session = $stripe->createCheckoutSession(
+                $user,
+                $successUrl,
+                $cancelUrl,
+                $courseUuid,
+                $appliedVoucher ? $effectiveCentavos : null,
+                $appliedVoucher,
+            );
 
             if ($request->header('X-Inertia')) {
                 return Inertia::location($session['url']);
@@ -64,20 +150,43 @@ class CourseAccessCheckoutController extends Controller
 
         $now = CarbonImmutable::now();
         $reference = 'PAY-'.$now->format('Y').'-'.strtoupper(Str::random(8));
+        $provider = $appliedVoucher ? 'Demo Checkout · '.$appliedVoucher->code : 'Demo Checkout';
 
-        $stripe->grantCourseAccess($user, $reference);
+        $stripe->grantCourseAccess(
+            $user,
+            $reference,
+            $effectiveCentavos,
+            $provider,
+            $appliedVoucher ? [
+                'voucher_id' => $appliedVoucher->id,
+                'voucher_code' => $appliedVoucher->code,
+                'original_amount_centavos' => $originalCentavos,
+            ] : [],
+        );
         $user->refresh();
 
-        $message = 'Full course access unlocked! All modules and certificates are now available.';
         $savedReference = (string) ($user->course_access_payment_reference ?: $reference);
-        $invoiceNumber = PaymentTransaction::query()->where('reference', $savedReference)->first()?->invoiceNumber();
+        $transaction = PaymentTransaction::query()->where('reference', $savedReference)->first();
+
+        if ($appliedVoucher !== null) {
+            $vouchers->recordRedemption(
+                $appliedVoucher,
+                $user,
+                Voucher::APPLIES_COURSE_ACCESS,
+                $originalCentavos,
+                $effectiveCentavos,
+                $transaction,
+            );
+        }
+
+        $message = 'Full course access unlocked! All modules and certificates are now available.';
         $confirmation = [
             'status' => 'succeeded',
-            'invoiceNumber' => $invoiceNumber,
+            'invoiceNumber' => $transaction?->invoiceNumber(),
             'reference' => $savedReference,
-            'amountLabel' => PaymentPricing::courseAccessPriceLabel(),
+            'amountLabel' => '₱'.number_format((int) round($effectiveCentavos / 100)),
             'paidAt' => $user->course_access_paid_at?->toIso8601String() ?? $now->toIso8601String(),
-            'provider' => 'Demo Checkout',
+            'provider' => $provider,
             'receiptEmail' => $user->email,
             'courseName' => null,
             'message' => $message,
@@ -86,7 +195,7 @@ class CourseAccessCheckoutController extends Controller
         if ($request->expectsJson()) {
             return response()->json([
                 'unlocked' => true,
-                'payment_reference' => $reference,
+                'payment_reference' => $savedReference,
                 'message' => $message,
                 'paymentConfirmation' => $confirmation,
             ]);
@@ -100,8 +209,11 @@ class CourseAccessCheckoutController extends Controller
     /**
      * Handle return from a completed Stripe Checkout session and verify payment server-side.
      */
-    public function success(Request $request, StripeCourseCheckoutService $stripe): RedirectResponse
-    {
+    public function success(
+        Request $request,
+        StripeCourseCheckoutService $stripe,
+        VoucherService $vouchers,
+    ): RedirectResponse {
         $sessionId = (string) $request->query('session_id', '');
         $course = $this->resolveCourse($request->query('course'));
         $target = match (true) {
@@ -141,23 +253,58 @@ class CourseAccessCheckoutController extends Controller
         }
 
         $reference = (string) (($session->payment_intent ?? null) ?: ($session->id ?? $sessionId));
+        $amountCentavos = isset($session->amount_total) && is_numeric($session->amount_total)
+            ? (int) $session->amount_total
+            : PaymentPricing::courseAccessAmountCentavos();
+        $voucherId = (int) ($session->metadata->voucher_id ?? 0);
+        $voucherCode = (string) ($session->metadata->voucher_code ?? '');
+        $originalCentavos = isset($session->metadata->original_amount_centavos) && is_numeric($session->metadata->original_amount_centavos)
+            ? (int) $session->metadata->original_amount_centavos
+            : PaymentPricing::courseAccessAmountCentavos();
+        $provider = $voucherCode !== '' ? 'Stripe · '.$voucherCode : 'Stripe';
+
         $user = $request->user();
-        $stripe->grantCourseAccess($user, $reference);
+        $stripe->grantCourseAccess(
+            $user,
+            $reference,
+            $amountCentavos,
+            $provider,
+            $voucherId > 0 ? [
+                'voucher_id' => $voucherId,
+                'voucher_code' => $voucherCode,
+                'original_amount_centavos' => $originalCentavos,
+            ] : [],
+        );
         $user->refresh();
 
-        $message = 'Full course access unlocked! All modules and certificates are now available.';
         $savedReference = (string) ($user->course_access_payment_reference ?: $reference);
-        $invoiceNumber = PaymentTransaction::query()->where('reference', $savedReference)->first()?->invoiceNumber();
+        $transaction = PaymentTransaction::query()->where('reference', $savedReference)->first();
+
+        if ($voucherId > 0) {
+            $voucher = Voucher::query()->find($voucherId);
+            if ($voucher !== null) {
+                $vouchers->recordRedemption(
+                    $voucher,
+                    $user,
+                    Voucher::APPLIES_COURSE_ACCESS,
+                    $originalCentavos,
+                    $amountCentavos,
+                    $transaction,
+                );
+            }
+        }
+
+        $message = 'Full course access unlocked! All modules and certificates are now available.';
 
         return redirect($target)
             ->with('success', $message)
             ->with('paymentConfirmation', [
                 'status' => 'succeeded',
-                'invoiceNumber' => $invoiceNumber,
+                'invoiceNumber' => $transaction?->invoiceNumber(),
                 'reference' => $savedReference,
-                'amountLabel' => PaymentPricing::courseAccessPriceLabel(),
+                'amountLabel' => '₱'.number_format((int) round($amountCentavos / 100)),
                 'paidAt' => $user->course_access_paid_at?->toIso8601String() ?? CarbonImmutable::now()->toIso8601String(),
-                'provider' => 'Stripe',
+                'provider' => $provider,
                 'receiptEmail' => $user->email,
                 'courseName' => $course?->name,
                 'message' => $message,
