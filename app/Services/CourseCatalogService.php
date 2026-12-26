@@ -55,8 +55,23 @@ class CourseCatalogService
             : collect();
 
         if ($user->isSeniorHighStudent()) {
+            $sharedDeckCourseIds = $sectionIds !== []
+                ? StudyDeck::query()
+                    ->whereIn('study_decks.workspace_id', $workspaceIds)
+                    ->published()
+                    ->whereHas('sections', fn ($query) => $query->whereIn('sections.id', $sectionIds))
+                    ->whereNotNull('source_lesson_id')
+                    ->with('sourceLesson.module:id,course_id')
+                    ->get()
+                    ->map(fn (StudyDeck $deck): ?int => $deck->sourceLesson?->module?->course_id !== null
+                        ? (int) $deck->sourceLesson->module->course_id
+                        : null)
+                    ->filter()
+                : collect();
+
             return $enrolledIds
                 ->merge($sectionCourseIds)
+                ->merge($sharedDeckCourseIds)
                 ->map(fn ($id): int => (int) $id)
                 ->unique()
                 ->values();
