@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Notifications\StudentActivityNotification;
 use App\Support\PaymentPricing;
 use App\Support\StudyPreferences;
+use App\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
@@ -305,7 +306,8 @@ class StripeCourseCheckoutService
     }
 
     /**
-     * Queue the receipt email without ever letting mail transport errors break checkout.
+     * Queue the receipt email without ever letting mail transport errors break
+     * checkout or sync-queue events clear the caller's WorkspaceContext.
      */
     private function sendInvoiceEmail(PaymentTransaction $transaction, ?string $email): void
     {
@@ -313,10 +315,17 @@ class StripeCourseCheckoutService
             return;
         }
 
+        $context = app(WorkspaceContext::class);
+        $previousWorkspaceId = $context->id();
+
         try {
             Mail::to($email)->queue(new PaymentInvoiceMail($transaction));
         } catch (Throwable) {
             // Never interrupt a confirmed payment flow if mail fails to queue.
+        } finally {
+            if ($previousWorkspaceId !== null && $context->id() !== $previousWorkspaceId) {
+                $context->set($previousWorkspaceId);
+            }
         }
     }
 }

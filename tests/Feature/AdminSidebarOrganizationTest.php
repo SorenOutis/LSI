@@ -67,9 +67,10 @@ it('registers organized navigation groups with low-frequency groups collapsed by
         'AI Studio',
         'Community',
         'Gamification & Shop',
-        'Games',
+        'Billing & Revenue',
         'Administration',
         'System',
+        'Games',
     ])
         ->and($collapsed['Games'] ?? false)->toBeTrue()
         ->and($collapsed['System'] ?? false)->toBeTrue()

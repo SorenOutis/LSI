@@ -105,10 +105,17 @@ class WorkspacePricingWidget extends Widget
 
         $recipientEmail = auth()->user()?->email;
         if (filled($recipientEmail)) {
+            $context = app(WorkspaceContext::class);
+            $previousWorkspaceId = $context->id();
+
             try {
                 Mail::to($recipientEmail)->queue(new PaymentInvoiceMail($transaction));
             } catch (Throwable) {
                 // Do not block the receipt modal if mail fails to queue.
+            } finally {
+                if ($previousWorkspaceId !== null && $context->id() !== $previousWorkspaceId) {
+                    $context->set($previousWorkspaceId);
+                }
             }
         }
 
