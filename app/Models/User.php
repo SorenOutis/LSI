@@ -185,6 +185,15 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
             && $this->sections()->where('sections.school_level', Section::SCHOOL_LEVEL_SENIOR_HIGH)->exists();
     }
 
+    /**
+     * Whether this student has answered the Senior High IT courses opt-in
+     * (either enrolled in chosen courses or chose "Not right now").
+     */
+    public function hasRespondedToShsCourseOptIn(): bool
+    {
+        return isset($this->onboardingTours()['shs-it-courses-optin']);
+    }
+
     protected function splitName(?string $value): array
     {
         $parts = array_values(array_filter(

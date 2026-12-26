@@ -88,7 +88,7 @@ final class StudyOverviewService
 
         // Only keep decks from courses an SHS student explicitly opted into
         // (or courses assigned to their section).
-        if ($user->isSeniorHighStudent()) {
+        if ($user->isSeniorHighStudent() && $user->hasRespondedToShsCourseOptIn()) {
             $visibleCourseIds = app(CourseCatalogService::class)->visibleCourseIds($user);
             $rows = $rows
                 ->filter(fn (array $deck): bool => $deck['course_id'] !== null && $visibleCourseIds->contains($deck['course_id']))

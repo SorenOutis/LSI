@@ -54,7 +54,7 @@ class CourseCatalogService
                 ->pluck('courses.id')
             : collect();
 
-        if ($user->isSeniorHighStudent()) {
+        if ($user->isSeniorHighStudent() && $user->hasRespondedToShsCourseOptIn()) {
             $sharedDeckCourseIds = $sectionIds !== []
                 ? StudyDeck::query()
                     ->whereIn('study_decks.workspace_id', $workspaceIds)

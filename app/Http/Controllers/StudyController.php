@@ -70,7 +70,7 @@ class StudyController extends Controller
             ->published()
             ->visibleToSections($sectionIds);
 
-        if ($user->isSeniorHighStudent()) {
+        if ($user->isSeniorHighStudent() && $user->hasRespondedToShsCourseOptIn()) {
             $visibleCourseIds = $courses->visibleCourseIds($user)->all();
             $base->where(function (Builder $query) use ($visibleCourseIds): void {
                 $query->whereNull('source_lesson_id');
