@@ -35,6 +35,7 @@ final class AdPolicy
         '/',
         '/about',
         '/how-it-works',
+        '/blog',
         '/blog/*',
     ];
 

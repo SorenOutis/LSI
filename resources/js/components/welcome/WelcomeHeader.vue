@@ -184,6 +184,18 @@ const handleNavClick = (e: MouseEvent, targetId: string) => {
                 {{ item.label }}
             </a>
             <Link
+                href="/blog"
+                class="text-sm font-medium transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                :class="
+                    $page.url?.startsWith('/blog')
+                        ? 'font-semibold text-foreground'
+                        : 'text-muted-foreground'
+                "
+            >
+                Guides
+            </Link>
+
+            <Link
                 href="/shop"
                 class="text-sm font-medium transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 :class="
@@ -285,6 +297,24 @@ const handleNavClick = (e: MouseEvent, targetId: string) => {
                                     >{{ item.preview }}</span
                                 >
                             </a>
+                            <Link
+                                href="/blog"
+                                @click="closeMobileMenu"
+                                class="group flex flex-col rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-muted/40 hover:text-foreground"
+                                :class="
+                                    $page.url?.startsWith('/blog')
+                                        ? 'bg-muted/40 font-semibold text-foreground'
+                                        : 'text-muted-foreground'
+                                "
+                            >
+                                <span>Guides</span>
+                                <span
+                                    class="mt-0.5 text-xs text-muted-foreground/50 transition-colors group-hover:text-muted-foreground/70"
+                                    >Teaching, study science, and IT/CS
+                                    guides</span
+                                >
+                            </Link>
+
                             <Link
                                 href="/shop"
                                 @click="closeMobileMenu"
