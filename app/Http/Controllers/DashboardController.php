@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Announcement;
 use App\Models\Assignment;
+use App\Models\Course;
 use App\Models\CourseCertificate;
 use App\Models\Season;
 use App\Models\StudyDeck;
+use App\Models\User;
 use App\Services\BadgeAwardService;
 use App\Services\BonusXpService;
 use App\Services\ClaimXpService;
@@ -406,6 +408,7 @@ class DashboardController extends Controller
             'dailyGoal' => $dailyGoal,
             'courseCatalog' => $courseCatalog,
             'certificateSummary' => $certificateSummary,
+            'shsCourseOptIn' => $this->shsCourseOptInPayload($user),
             'studySetup' => $this->studySetupPayload($user, $allSectionIds->all()),
             'isCollegeStudent' => $user->isCollegeStudent(),
             'requiresOnboarding' => $user->requiresStudyOnboarding(),
@@ -505,6 +508,65 @@ class DashboardController extends Controller
             'needed' => $needed,
             'subjects' => $subjects,
             'prefs' => $preferences->toArray(),
+        ];
+    }
+
+    /**
+     * One-time chat-like opt-in inviting Senior High School students to add
+     * real-world IT courses alongside their class subjects.
+     *
+     * @return array{needed: bool, courses: array<int, array{id: int, name: string, description: string|null, modulesCount: int, lessonsCount: int}>}
+     */
+    private function shsCourseOptInPayload(User $user): array
+    {
+        if (! $user->isSeniorHighStudent()) {
+            return ['needed' => false, 'courses' => []];
+        }
+
+        if (isset($user->onboardingTours()[ShsCourseOptInController::TOUR_ID])) {
+            return ['needed' => false, 'courses' => []];
+        }
+
+        $workspaceIds = $user->workspaces()
+            ->pluck('workspaces.id')
+            ->merge($user->sections()->pluck('sections.workspace_id'))
+            ->when($user->current_workspace_id !== null, fn ($ids) => $ids->push($user->current_workspace_id))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($workspaceIds === []) {
+            return ['needed' => false, 'courses' => []];
+        }
+
+        $enrolledCourseIds = $user->courses()
+            ->pluck('courses.id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        $courses = Course::withoutGlobalScope('workspace')
+            ->whereIn('workspace_id', $workspaceIds)
+            ->where('is_published', true)
+            ->when($enrolledCourseIds !== [], fn ($q) => $q->whereNotIn('id', $enrolledCourseIds))
+            ->withCount('modules')
+            ->with(['modules' => fn ($q) => $q->withCount(['lessons' => fn ($lq) => $lq->published()])])
+            ->orderBy('name')
+            ->limit(12)
+            ->get()
+            ->map(fn (Course $course): array => [
+                'id' => (int) $course->id,
+                'name' => (string) $course->name,
+                'description' => $course->description !== null ? trim(strip_tags((string) $course->description)) : null,
+                'modulesCount' => (int) $course->modules_count,
+                'lessonsCount' => (int) $course->modules->sum('lessons_count'),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'needed' => $courses !== [],
+            'courses' => $courses,
         ];
     }
 }

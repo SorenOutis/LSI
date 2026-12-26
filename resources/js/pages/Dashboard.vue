@@ -34,6 +34,8 @@ import type { TodayTask } from '@/components/dashboard/TodayPanel.vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
 import ImprovedLeaderboard from '@/components/ImprovedLeaderboard.vue';
 import CreatorWelcomeChat from '@/components/onboarding/CreatorWelcomeChat.vue';
+import ShsCourseOptInChat from '@/components/onboarding/ShsCourseOptInChat.vue';
+import type { ShsOptInCourse } from '@/components/onboarding/ShsCourseOptInChat.vue';
 import StudentV2WelcomeModal from '@/components/onboarding/StudentV2WelcomeModal.vue';
 import OnboardingTour from '@/components/OnboardingTour.vue';
 import ResponsiveModal from '@/components/ResponsiveModal.vue';
@@ -491,6 +493,10 @@ const props = defineProps<{
     dailyGoal?: DailyGoalData | null;
     courseCatalog?: DashboardCourseItem[];
     certificateSummary?: CertificateSummaryData | null;
+    shsCourseOptIn?: {
+        needed: boolean;
+        courses: ShsOptInCourse[];
+    } | null;
     isCollegeStudent?: boolean;
     requiresOnboarding?: boolean;
     studySetup?: {
@@ -633,13 +639,33 @@ const creatorChatPending = computed(() => {
 
     return status !== 'done' && status !== 'skipped';
 });
+const showShsCourseOptIn = ref(false);
+const shsOptInDismissedInSession = ref(false);
+const shsOptInPending = computed(() => {
+    if (
+        !props.shsCourseOptIn?.needed ||
+        props.shsCourseOptIn.courses.length === 0 ||
+        shsOptInDismissedInSession.value
+    ) {
+        return false;
+    }
+
+    const scope = page.props.auth.user?.public_id ?? '';
+    const onboarding =
+        (page.props as { onboarding?: { tours?: Record<string, string> } })
+            .onboarding ?? null;
+
+    return getTourStatus('shs-it-courses-optin', scope, onboarding) === null;
+});
 const onboardingOverlayActive = computed(
     () =>
         showSectionModal.value ||
         showStudySetupModal.value ||
         showCreatorWelcomeChat.value ||
+        showShsCourseOptIn.value ||
         studySetupNeeded.value ||
-        creatorChatPending.value,
+        creatorChatPending.value ||
+        shsOptInPending.value,
 );
 const showOnboardingBlankCanvas = computed(
     () =>
@@ -662,6 +688,7 @@ const reloadSectionDashboardProps = (): void => {
             'dailyGoal',
             'courseCatalog',
             'certificateSummary',
+            'shsCourseOptIn',
             'resumeLearning',
             'sectionLeaderboards',
             'upcomingExams',
@@ -700,6 +727,21 @@ const onReplayCreatorTourEvent = (): void => {
     creatorChatFinishedInSession.value = false;
     creatorChatStartAtTour.value = false;
     showCreatorWelcomeChat.value = true;
+};
+
+const onShsOptInDone = (): void => {
+    shsOptInDismissedInSession.value = true;
+    showShsCourseOptIn.value = false;
+    router.reload({
+        only: [
+            'courseCatalog',
+            'resumeLearning',
+            'dailyGoal',
+            'studyToday',
+            'shsCourseOptIn',
+            'onboarding',
+        ],
+    });
 };
 
 const onSectionJoinedFromChat = (): void => {
@@ -1292,6 +1334,37 @@ watch(
 );
 
 watch(
+    [
+        isBooted,
+        isBanned,
+        sectionFlowResolved,
+        showSectionModal,
+        showStudySetupModal,
+        showCreatorWelcomeChat,
+        studySetupNeeded,
+        creatorChatPending,
+        shsOptInPending,
+    ],
+    () => {
+        if (
+            isBooted.value &&
+            !isBanned.value &&
+            sectionFlowResolved.value &&
+            !showSectionModal.value &&
+            !showStudySetupModal.value &&
+            !showCreatorWelcomeChat.value &&
+            !studySetupNeeded.value &&
+            !creatorChatPending.value &&
+            shsOptInPending.value &&
+            !showShsCourseOptIn.value
+        ) {
+            showShsCourseOptIn.value = true;
+        }
+    },
+    { immediate: true },
+);
+
+watch(
     showOnboardingBlankCanvas,
     (active) => {
         if (typeof document === 'undefined') return;
@@ -1811,6 +1884,14 @@ const handleLogout = () => {
             :start-at-tour="creatorChatStartAtTour"
             @section-joined="onSectionJoinedFromChat"
             @finish="onCreatorWelcomeFinish"
+        />
+
+        <ShsCourseOptInChat
+            :open="showShsCourseOptIn"
+            :user-name="userName"
+            :courses="props.shsCourseOptIn?.courses ?? []"
+            @enrolled="onShsOptInDone"
+            @close="onShsOptInDone"
         />
 
         <ResponsiveModal

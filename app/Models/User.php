@@ -173,6 +173,18 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
             ->exists();
     }
 
+    /**
+     * Whether this non-admin student belongs to a Senior High School section
+     * (and is not also enrolled in a College section).
+     */
+    public function isSeniorHighStudent(): bool
+    {
+        return ! $this->is_admin
+            && ! $this->is_super_admin
+            && ! $this->isCollegeStudent()
+            && $this->sections()->where('sections.school_level', Section::SCHOOL_LEVEL_SENIOR_HIGH)->exists();
+    }
+
     protected function splitName(?string $value): array
     {
         $parts = array_values(array_filter(
