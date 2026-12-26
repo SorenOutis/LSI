@@ -8,6 +8,7 @@ use App\Models\Announcement;
 use App\Models\Assignment;
 use App\Models\Course;
 use App\Models\CourseCertificate;
+use App\Models\EchoUnmatchedPrompt;
 use App\Models\Exam;
 use App\Models\ExamSubmission;
 use App\Models\Grade;
@@ -77,7 +78,21 @@ class LocalEchoChatService
             ];
         }
 
-        return match (true) {
+        // Check admin-published custom replies first (after input safety guardrails)
+        // so custom answers and keywords always override generic built-in intents.
+        try {
+            $customReply = EchoUnmatchedPrompt::findCustomReply($normalized, $user->current_workspace_id);
+            if ($customReply !== null) {
+                return [
+                    'reasoning' => 'Checking saved LSI answers for your question...',
+                    'reply' => $customReply,
+                ];
+            }
+        } catch (\Throwable) {
+            // Never let custom-reply lookup break a student chat reply.
+        }
+
+        $match = match (true) {
             $this->matchesModelDisclosure($normalized) => [
                 'reasoning' => 'Checking Echo identity and disclosure guidelines before responding...',
                 'reply' => $this->handleModelDisclosure(),
@@ -105,6 +120,22 @@ class LocalEchoChatService
             $this->matchesProOrWatermarkFaq($normalized) => [
                 'reasoning' => 'Checking your account access tier and certificate release rules...',
                 'reply' => $this->handleProOrWatermarkFaq($user),
+            ],
+            $this->matchesJoinSectionFaq($normalized) => [
+                'reasoning' => 'Checking how section enrollment and class codes work on LSI...',
+                'reply' => $this->handleJoinSectionFaq(),
+            ],
+            $this->matchesSettingsFaq($normalized) => [
+                'reasoning' => 'Gathering steps for updating your account, password, and theme preferences...',
+                'reply' => $this->handleSettingsFaq(),
+            ],
+            $this->matchesSupportFaq($normalized) => [
+                'reasoning' => 'Finding the best way to report an issue or contact support...',
+                'reply' => $this->handleSupportFaq(),
+            ],
+            $this->matchesFeaturesOverviewFaq($normalized) => [
+                'reasoning' => 'Putting together a quick guide for Games, Rewards Shop, and Community...',
+                'reply' => $this->handleFeaturesOverviewFaq(),
             ],
             $this->matchesNavigationQuestion($normalized) => [
                 'reasoning' => 'Finding the right LSI page link for your request...',
@@ -154,6 +185,10 @@ class LocalEchoChatService
                 'reasoning' => 'Checking your streak and due cards to tailor focused study tips...',
                 'reply' => $this->handleStudyTips($user, $style),
             ],
+            $this->matchesDirectHelp($normalized) => [
+                'reasoning' => 'Preparing clear ways I can assist you right now...',
+                'reply' => $this->handleDirectHelp($user),
+            ],
             $this->matchesShortAcknowledgement($normalized) => [
                 'reasoning' => 'Noting your reply and keeping the conversation ready for your next question...',
                 'reply' => $this->handleShortAcknowledgement($user),
@@ -170,11 +205,23 @@ class LocalEchoChatService
                 'reasoning' => 'Checking your live Level, XP, streak, and daily reward status for a personalized greeting...',
                 'reply' => $this->handleGreeting($user, $style),
             ],
-            default => [
-                'reasoning' => 'Checking academic scope guidelines and preparing helpful LSI suggestions...',
-                'reply' => $this->handleFallback($user),
-            ],
+            default => null,
         };
+
+        if ($match !== null) {
+            return $match;
+        }
+
+        try {
+            EchoUnmatchedPrompt::recordMiss($message, $user);
+        } catch (\Throwable) {
+            // Never let missed-prompt logging break a student chat reply.
+        }
+
+        return [
+            'reasoning' => 'Checking academic scope guidelines and preparing helpful LSI suggestions...',
+            'reply' => $this->handleFallback($user),
+        ];
     }
 
     private function responseStyle(User $user): string
@@ -293,6 +340,31 @@ class LocalEchoChatService
     private function matchesProOrWatermarkFaq(string $normalized): bool
     {
         return (bool) preg_match('/\b(what\s+is\s+(?:lsi\s+)?pro|how\s+(?:do|can)\s+i\s+unlock\s+(?:courses?|modules?)|why\s+is\s+there\s+a\s+watermark|how\s+(?:do|can)\s+i\s+get\s+(?:a\s+)?certificate|koamishin\s+watermark)\b/i', $normalized);
+    }
+
+    private function matchesJoinSectionFaq(string $normalized): bool
+    {
+        return (bool) preg_match('/\b(join\s+(?:a\s+)?section|join\s+(?:a\s+)?class|class\s+code|section\s+code|enroll\s+in\s+(?:a\s+)?section|how\s+do\s+i\s+join\s+(?:a\s+)?(?:class|section))\b/i', $normalized);
+    }
+
+    private function matchesSettingsFaq(string $normalized): bool
+    {
+        return (bool) preg_match('/\b(change\s+(?:my\s+)?password|reset\s+(?:my\s+)?password|dark\s+mode|light\s+mode|change\s+(?:the\s+)?theme|update\s+(?:my\s+)?profile|change\s+(?:my\s+)?avatar|change\s+(?:my\s+)?name|edit\s+profile)\b/i', $normalized);
+    }
+
+    private function matchesSupportFaq(string $normalized): bool
+    {
+        return (bool) preg_match('/\b(report\s+(?:a\s+)?bug|found\s+a\s+bug|\bbug\b|not\s+working|broken|contact\s+support|support\s+ticket|contact\s+(?:an?\s+)?admin|contact\s+(?:my\s+)?teacher|need\s+support|submit\s+(?:a\s+)?ticket)\b/i', $normalized);
+    }
+
+    private function matchesFeaturesOverviewFaq(string $normalized): bool
+    {
+        return (bool) preg_match('/\b(how\s+do\s+games\s+work|play\s+games|rewards?\s+shop|how\s+(?:do|can)\s+i\s+spend\s+points|what\s+is\s+community|use\s+my\s+points)\b/i', $normalized);
+    }
+
+    private function matchesDirectHelp(string $normalized): bool
+    {
+        return (bool) preg_match('/\b(can\s+you\s+help\s+me|help\s+me|i\s+need\s+help|i\s+have\s+a\s+question|i\'?m\s+confused|i\s+don\'?t\s+understand|\bstuck\b|need\s+assistance|assist\s+me|patulong|tulungan\s+mo\s+ako)\b/i', $normalized);
     }
 
     private function matchesNavigationQuestion(string $normalized): bool
@@ -553,6 +625,48 @@ class LocalEchoChatService
     private function handleShortAcknowledgement(User $user): string
     {
         return "Sounds good, {$this->firstName($user)}! Let me know whenever you want to check your XP, leaderboard, courses, flashcards, assignments, or exams.";
+    }
+
+    private function handleDirectHelp(User $user): string
+    {
+        return "Of course, {$this->firstName($user)}! I'm right here to help. Tell me what you need — for example:\n\n"
+            ."- \"**What should I do today?**\" for a quick checklist\n"
+            ."- \"**What is my XP and level?**\" or \"**Claim my daily XP**\"\n"
+            ."- \"**Where am I on the leaderboard?**\"\n"
+            ."- \"**Show my assignments**\", \"**Upcoming exams**\", or \"**My grades**\"\n"
+            ."- \"**My certificates**\" or \"**How do I join a section?**\"\n\n"
+            .'[Go to Dashboard](/dashboard) [Open Study Hub](/study) [Browse Courses](/courses)';
+    }
+
+    private function handleJoinSectionFaq(): string
+    {
+        return "**How to join a class section:**\n\n"
+            ."1. Go to your **Dashboard** and click **+ Join Section**.\n"
+            ."2. Enter the **section / class code** shared by your teacher or instructor.\n"
+            ."3. Once joined, your assigned courses, assignments, exams, and section leaderboard will appear automatically!\n\n"
+            .'[Go to Dashboard](/dashboard)';
+    }
+
+    private function handleSettingsFaq(): string
+    {
+        return "**Profile, Password & Theme Settings:**\n\n"
+            ."- Update your **name, avatar, or password** from **Profile & Settings**.\n"
+            ."- Toggle **light / dark mode** anytime using the moon/sun button in the top bar.\n\n"
+            .'[Open Profile & Settings](/settings/profile)';
+    }
+
+    private function handleSupportFaq(): string
+    {
+        return "Sorry you ran into an issue! You can report a bug, request help with your account, or message the platform team directly through **Support**.\n\n[Open Support](/support) [Go to Dashboard](/dashboard)";
+    }
+
+    private function handleFeaturesOverviewFaq(): string
+    {
+        return "**Explore more on LSI:**\n\n"
+            ."- **Games:** Play interactive learning games to reinforce what you study.\n"
+            ."- **Rewards Shop:** Redeem your earned **Points** without reducing your XP or level.\n"
+            ."- **Community:** Connect with fellow learners and see campus highlights.\n\n"
+            .'[Open Games](/games) [Open Rewards Shop](/shop) [Open Community](/community)';
     }
 
     private function handleClaimDailyXp(User $user, string $style): string

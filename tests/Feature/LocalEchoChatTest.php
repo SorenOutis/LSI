@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Ai\Tools\StudentLeaderboardTool;
+use App\Filament\Resources\EchoUnmatchedPrompts\Pages\ListEchoUnmatchedPrompts;
 use App\Models\Announcement;
 use App\Models\Assignment;
 use App\Models\ChatSession;
 use App\Models\Course;
 use App\Models\CourseCertificate;
 use App\Models\CourseModule;
+use App\Models\EchoUnmatchedPrompt;
 use App\Models\Exam;
 use App\Models\Grade;
 use App\Models\Lesson;
@@ -21,8 +23,10 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\AiInputGuardrailService;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Ai\Tools\Request;
+use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
@@ -440,4 +444,81 @@ test('disabling ai_local_fallback_enabled restores 500 error when no provider is
     $this->actingAs(User::factory()->create())
         ->postJson(route('chat'), ['message' => 'Hello'])
         ->assertServerError();
+});
+
+test('local echo handles direct help, join section, settings, support, and feature overview prompts without recording misses', function () {
+    $student = User::factory()->create(['name' => 'Marco Villanueva']);
+
+    expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'can you help me'])->json('response'))
+        ->toContain('Of course, Marco')
+        ->toContain('[Go to Dashboard](/dashboard)');
+
+    expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'how do I join a section?'])->json('response'))
+        ->toContain('Join Section')
+        ->toContain('[Go to Dashboard](/dashboard)');
+
+    expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'how do I change my password?'])->json('response'))
+        ->toContain('Profile & Settings')
+        ->toContain('[Open Profile & Settings](/settings/profile)');
+
+    expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'I found a bug'])->json('response'))
+        ->toContain('[Open Support](/support)');
+
+    expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'how do games work?'])->json('response'))
+        ->toContain('[Open Games](/games)')
+        ->toContain('[Open Rewards Shop](/shop)');
+
+    expect(EchoUnmatchedPrompt::query()->count())->toBe(0);
+});
+
+test('unmatched prompts are recorded for admins, deduplicated with hit_count, and answered live once published in Filament', function () {
+    $workspace = Workspace::factory()->create();
+    $admin = User::factory()->admin()->create(['current_workspace_id' => $workspace->id]);
+    $student = User::factory()->create(['name' => 'Marco Villanueva', 'current_workspace_id' => $workspace->id]);
+
+    $this->actingAs($student)->postJson(route('chat'), ['message' => 'When is the school intramurals?'])->assertSuccessful();
+    $this->actingAs($student)->postJson(route('chat'), ['message' => 'when is the school intramurals?'])->assertSuccessful();
+
+    $record = EchoUnmatchedPrompt::query()->first();
+    expect($record)->not->toBeNull()
+        ->and($record->status)->toBe(EchoUnmatchedPrompt::STATUS_PENDING)
+        ->and($record->hit_count)->toBe(2)
+        ->and($record->user_id)->toBe($student->id);
+
+    $this->actingAs($admin);
+
+    Livewire::test(ListEchoUnmatchedPrompts::class)
+        ->assertCanSeeTableRecords([$record])
+        ->callAction(TestAction::make('respond')->table($record), [
+            'match_keywords' => 'intramurals, sports fest',
+            'custom_reply' => "Intramurals start **next Friday**! Check updates here:\n\n[Open Community](/community)",
+        ])
+        ->assertNotified();
+
+    expect($record->fresh()->status)->toBe(EchoUnmatchedPrompt::STATUS_ANSWERED);
+
+    // Exact match serves custom reply
+    expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'When is the school intramurals?'])->json('response'))
+        ->toContain('Intramurals start **next Friday**')
+        ->toContain('[Open Community](/community)');
+
+    // Keyword match also serves custom reply
+    expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'any update on sports fest?'])->json('response'))
+        ->toContain('Intramurals start **next Friday**');
+
+    // Ignore action updates status
+    $ignored = EchoUnmatchedPrompt::query()->create([
+        'workspace_id' => $workspace->id,
+        'user_id' => $student->id,
+        'prompt' => 'Random ignored question',
+        'status' => EchoUnmatchedPrompt::STATUS_PENDING,
+        'last_asked_at' => now(),
+    ]);
+
+    $this->actingAs($admin);
+    Livewire::test(ListEchoUnmatchedPrompts::class)
+        ->callAction(TestAction::make('ignore')->table($ignored))
+        ->assertNotified();
+
+    expect($ignored->fresh()->status)->toBe(EchoUnmatchedPrompt::STATUS_IGNORED);
 });
