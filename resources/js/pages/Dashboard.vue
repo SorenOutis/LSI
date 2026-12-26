@@ -485,6 +485,7 @@ const props = defineProps<{
         }[];
     };
     isCollegeStudent?: boolean;
+    requiresOnboarding?: boolean;
     studySetup?: {
         needed: boolean;
         subjects: string[];
@@ -611,8 +612,9 @@ const studySetupNeeded = computed(
         Boolean(props.studySetup?.needed) && !studySetupFinishedInSession.value,
 );
 const creatorChatPending = computed(() => {
+    const eligible = props.requiresOnboarding ?? props.isCollegeStudent;
     if (
-        !props.isCollegeStudent ||
+        !eligible ||
         studySetupNeeded.value ||
         creatorChatFinishedInSession.value
     ) {
@@ -646,6 +648,7 @@ const reloadSectionDashboardProps = (): void => {
         only: [
             'sectionName',
             'isCollegeStudent',
+            'requiresOnboarding',
             'studySetup',
             'dailyStudyReminder',
             'studyToday',
@@ -1704,7 +1707,7 @@ const handleLogout = () => {
         <div
             v-if="showOnboardingBlankCanvas"
             data-testid="onboarding-blank-canvas"
-            class="fixed inset-0 z-40 bg-[#F7F6F3] dark:bg-zinc-950"
+            class="fixed inset-0 z-40 bg-[#F7F6F3] dark:bg-black"
             aria-hidden="true"
         />
 

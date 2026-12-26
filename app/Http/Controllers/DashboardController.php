@@ -334,6 +334,7 @@ class DashboardController extends Controller
             'studyToday' => $this->studyOverview->forUser($user, CarbonImmutable::now()),
             'studySetup' => $this->studySetupPayload($user, $allSectionIds->all()),
             'isCollegeStudent' => $user->isCollegeStudent(),
+            'requiresOnboarding' => $user->requiresStudyOnboarding(),
             'resumeLearning' => app(CourseResumeService::class)->forUser($user),
             'dailyStudyReminder' => $this->dailyStudyReminder($user),
             'announcements' => $announcements,
@@ -405,7 +406,7 @@ class DashboardController extends Controller
 
     /**
      * Payload for the Study setup onboarding questions shown on the dashboard
-     * right after a new student joins their class section.
+     * for newly registered guests and college section students.
      *
      * @param  array<int, int>  $sectionIds
      * @return array{needed: bool, subjects: array<int, string>, prefs: array{goals: array<int, string>, subjects: array<int, string>, level: string|null, daily_minutes: int|null, completed_at: string|null}}
@@ -424,8 +425,7 @@ class DashboardController extends Controller
             ->values()
             ->all();
 
-        $isCollegeStudent = $user->isCollegeStudent();
-        $needed = $isCollegeStudent && ! $preferences->isComplete();
+        $needed = $user->requiresStudyOnboarding() && ! $preferences->isComplete();
 
         return [
             'needed' => $needed,
