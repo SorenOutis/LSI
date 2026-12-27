@@ -37,6 +37,7 @@ import ResumeLearningCard from '@/components/dashboard/ResumeLearningCard.vue';
 import StreakCalendarModal from '@/components/dashboard/StreakCalendarModal.vue';
 import TodayPanel from '@/components/dashboard/TodayPanel.vue';
 import type { TodayTask } from '@/components/dashboard/TodayPanel.vue';
+import YearWrapModal from '@/components/dashboard/YearWrapModal.vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
 import ImprovedLeaderboard from '@/components/ImprovedLeaderboard.vue';
 import CreatorWelcomeChat from '@/components/onboarding/CreatorWelcomeChat.vue';
@@ -573,6 +574,12 @@ const props = defineProps<{
     activeSeason: Season | null;
     sectionName?: string | null;
     availableSeasons?: Season[];
+    yearWrap?: {
+        available: boolean;
+        year: number;
+        tourId: string;
+        seen: boolean;
+    } | null;
 }>();
 
 const userStats = computed(() => props.userStats);
@@ -592,6 +599,9 @@ const welcomeReplayArmed =
 const creatorReplayArmed =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('creator') === 'replay';
+const wrapReplayArmed =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('wrap') === '2026';
 
 // Legacy dashboard tour and V2 showcase no longer auto-run for new students —
 // they are replaced by Section Code → Study Setup → Creator Welcome Chat.
@@ -599,12 +609,13 @@ const creatorReplayArmed =
 dashboardTourPending.value = tourReplayArmedInit;
 
 if (
-    (welcomeReplayArmed || creatorReplayArmed) &&
+    (welcomeReplayArmed || creatorReplayArmed || wrapReplayArmed) &&
     typeof window !== 'undefined'
 ) {
     const params = new URLSearchParams(window.location.search);
     params.delete('welcome');
     params.delete('creator');
+    params.delete('wrap');
     const query = params.toString();
     window.history.replaceState(
         null,
@@ -626,6 +637,21 @@ const unlockedSectionName = ref<string | null>(null);
 const showPaywallModal = ref(false);
 const activePaymentConfirmation = ref<PaymentConfirmationData | null>(null);
 const showPaymentConfirmation = ref(false);
+const showYearWrapModal = ref(false);
+const yearWrapDismissedInSession = ref(false);
+const yearWrapTourId = computed(
+    () => props.yearWrap?.tourId ?? 'year-wrap-2026',
+);
+const yearWrapAvailable = computed(() => Boolean(props.yearWrap?.available));
+const openYearWrap = (): void => {
+    showYearWrapModal.value = true;
+};
+const handleYearWrapClose = (completed: boolean): void => {
+    showYearWrapModal.value = false;
+    yearWrapDismissedInSession.value = true;
+    const scope = page.props.auth.user?.public_id ?? '';
+    setTourStatus(yearWrapTourId.value, completed ? 'done' : 'skipped', scope);
+};
 
 const dashboardPaywallState = computed<CoursePaywallState>(() => ({
     locked: !(props.pricing?.hasPaidCourseAccess ?? false),
@@ -1525,6 +1551,64 @@ watch(
     { immediate: true },
 );
 
+watch(
+    [
+        isBooted,
+        isBanned,
+        yearWrapAvailable,
+        yearWrapDismissedInSession,
+        showSectionModal,
+        showStudySetupModal,
+        showCreatorWelcomeChat,
+        showShsCourseOptIn,
+        showWelcomeV2Modal,
+        showPaymentConfirmation,
+        studySetupNeeded,
+        creatorChatPending,
+        shsOptInPending,
+        welcomeV2Pending,
+    ],
+    () => {
+        if (
+            !isBooted.value ||
+            isBanned.value ||
+            !yearWrapAvailable.value ||
+            yearWrapDismissedInSession.value ||
+            showYearWrapModal.value
+        ) {
+            return;
+        }
+
+        if (
+            showSectionModal.value ||
+            showStudySetupModal.value ||
+            showCreatorWelcomeChat.value ||
+            showShsCourseOptIn.value ||
+            showWelcomeV2Modal.value ||
+            showPaymentConfirmation.value ||
+            studySetupNeeded.value ||
+            creatorChatPending.value ||
+            shsOptInPending.value ||
+            welcomeV2Pending.value
+        ) {
+            return;
+        }
+
+        const scope = page.props.auth.user?.public_id ?? '';
+        const onboarding =
+            (page.props as { onboarding?: { tours?: Record<string, string> } })
+                .onboarding ?? null;
+        const alreadySeen =
+            Boolean(props.yearWrap?.seen) ||
+            getTourStatus(yearWrapTourId.value, scope, onboarding) !== null;
+
+        if (wrapReplayArmed || !alreadySeen) {
+            showYearWrapModal.value = true;
+        }
+    },
+    { immediate: true },
+);
+
 const handleVisibilityChange = () => {
     if (document.hidden) {
         pausePolling();
@@ -1672,10 +1756,12 @@ const handleLogout = () => {
                 :primary-leaderboard="primaryLeaderboard"
                 :leaderboard-expanded="isLeaderboardExpanded"
                 :leaderboard-section-id="leaderboardSectionId"
+                :show-year-wrap="yearWrapAvailable"
                 @update:leaderboard-section-id="leaderboardSectionId = $event"
                 @close-announcement="dismissAnnouncement"
                 @refresh="manualRefresh"
                 @open-section-modal="showSectionModal = true"
+                @open-year-wrap="openYearWrap"
                 @claimed="manualRefresh"
                 @toggle-leaderboard="
                     isLeaderboardExpanded = !isLeaderboardExpanded
@@ -1750,9 +1836,11 @@ const handleLogout = () => {
                     :is-refreshing="isRefreshing"
                     :claim-xp="claimXpForPrompt"
                     :streak="userStats.streak"
+                    :show-year-wrap="yearWrapAvailable"
                     @close-announcement="dismissAnnouncement"
                     @refresh="manualRefresh"
                     @open-section-modal="showSectionModal = true"
+                    @open-year-wrap="openYearWrap"
                     @claimed="manualRefresh"
                     @prompt-open="handleClaimPromptOpen"
                     @prompt-close="handleClaimPromptClose"
@@ -2146,6 +2234,13 @@ const handleLogout = () => {
             :open="showPaymentConfirmation"
             :confirmation="activePaymentConfirmation"
             @close="closePaymentConfirmation"
+        />
+
+        <!-- Personalized 2026 Year in Review -->
+        <YearWrapModal
+            :open="showYearWrapModal"
+            :year="props.yearWrap?.year ?? 2026"
+            @close="handleYearWrapClose"
         />
 
         <div

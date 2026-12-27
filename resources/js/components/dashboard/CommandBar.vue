@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronDown, Megaphone, RefreshCw, Users, X } from 'lucide-vue-next';
+import {
+    ChevronDown,
+    Megaphone,
+    RefreshCw,
+    Sparkles,
+    Users,
+    X,
+} from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 import CurtainWipeOverlay from '@/components/common/CurtainWipeOverlay.vue';
@@ -40,6 +47,7 @@ interface Props {
     isRefreshing?: boolean;
     claimXp?: ClaimXp;
     streak: number;
+    showYearWrap?: boolean;
 }
 
 const props = defineProps<Props>();
@@ -51,6 +59,7 @@ const emit = defineEmits<{
     'prompt-open': [];
     'prompt-close': [];
     'open-community': [];
+    'open-year-wrap': [];
 }>();
 
 const page = usePage();
@@ -224,6 +233,20 @@ const toggleList = () => {
                         @prompt-close="emit('prompt-close')"
                     />
                 </div>
+
+                <!-- 2026 Wrap Launcher Button -->
+                <button
+                    v-if="showYearWrap"
+                    type="button"
+                    data-testid="open-year-wrap-button"
+                    class="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-blue-500/25 bg-blue-500/8 px-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-500/14 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-300 dark:hover:bg-sky-400/16"
+                    aria-label="Open 2026 Wrap"
+                    title="Open your 2026 Wrap"
+                    @click="emit('open-year-wrap')"
+                >
+                    <Sparkles class="h-3.5 w-3.5 shrink-0" />
+                    <span>2026 Wrap</span>
+                </button>
 
                 <!-- Community Lounge Launcher Button -->
                 <button
