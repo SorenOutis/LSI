@@ -79,7 +79,7 @@ it('records payment transactions and queues invoice emails for course access, ce
     expect($seatTx)
         ->not->toBeNull()
         ->workspace_id->toBe($workspace->id)
-        ->amount_centavos->toBe(10000); // 2 seats (student + admin) * 50 PHP
+        ->amount_centavos->toBe(5000); // 1 billable educator seat (student is included in the 35-student allowance) * 50 PHP
 
     Mail::assertQueued(PaymentInvoiceMail::class, 3);
     Mail::assertQueued(PaymentInvoiceMail::class, fn (PaymentInvoiceMail $mail): bool => $mail->hasTo($student->email)
