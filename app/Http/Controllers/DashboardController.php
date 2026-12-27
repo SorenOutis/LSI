@@ -20,6 +20,7 @@ use App\Services\StreakRestoreService;
 use App\Services\StreakService;
 use App\Services\StripeCourseCheckoutService;
 use App\Services\UpcomingExamsService;
+use App\Services\YearWrapService;
 use App\Study\StudyOverviewService;
 use App\Support\PaymentPricing;
 use App\Support\PublicFileUrl;
@@ -52,6 +53,7 @@ class DashboardController extends Controller
         protected ClaimXpService $claimXpService,
         protected BonusXpService $bonusXpService,
         protected StudyOverviewService $studyOverview,
+        protected YearWrapService $yearWrapService,
     ) {}
 
     public function __invoke(Request $request)
@@ -444,6 +446,12 @@ class DashboardController extends Controller
             ] : null,
             'sectionName' => $user->sections->pluck('name')->join(', '),
             'availableSeasons' => $availableSeasons,
+            'yearWrap' => [
+                'available' => $this->yearWrapService->isAvailable(),
+                'year' => YearWrapService::DEFAULT_YEAR,
+                'tourId' => $this->yearWrapService->tourId(),
+                'seen' => isset($user->onboardingTours()[$this->yearWrapService->tourId()]),
+            ],
         ]);
     }
 

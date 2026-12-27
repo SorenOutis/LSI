@@ -175,6 +175,7 @@ const props = withDefaults(
         leaderboardExpanded: boolean;
         /** Shared section selection (owned by Dashboard) for the Top-3 band + rankings. */
         leaderboardSectionId?: number | null;
+        showYearWrap?: boolean;
     }>(),
     {
         userAvatar: undefined,
@@ -196,6 +197,7 @@ const props = withDefaults(
         primaryLeaderboard: null,
         todayTasks: () => [],
         leaderboardSectionId: null,
+        showYearWrap: false,
     },
 );
 
@@ -210,6 +212,7 @@ const emit = defineEmits<{
     'open-shs-optin': [];
     'open-paywall': [];
     'view-receipt': [];
+    'open-year-wrap': [];
 }>();
 
 const page = usePage();
@@ -307,6 +310,20 @@ const seasonDateLabel = computed(() => {
                     >My space</span
                 >
                 <div class="mobile-dashboard-greeting__actions">
+                    <button
+                        v-if="showYearWrap"
+                        type="button"
+                        data-testid="open-year-wrap-button"
+                        class="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-card px-2.5 text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
+                        aria-label="Open 2026 Wrap"
+                        title="Open your 2026 Wrap"
+                        @click="emit('open-year-wrap')"
+                    >
+                        <span
+                            class="font-mono text-[11px] font-semibold tabular-nums"
+                            >2026</span
+                        >
+                    </button>
                     <button
                         v-if="!isCommunityDisabled"
                         type="button"

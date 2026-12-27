@@ -34,6 +34,7 @@ class OnboardingController extends Controller
         'chats',
         'calendar',
         'appearance',
+        'year-wrap-2026',
     ];
 
     public function store(Request $request, string $tour): RedirectResponse

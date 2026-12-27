@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\LeaderboardToggleBlurController;
 use App\Http\Controllers\Api\MaintenanceStatusController;
 use App\Http\Controllers\Api\StreakRestoreController;
 use App\Http\Controllers\Api\XpHistoryController;
+use App\Http\Controllers\Api\YearWrapController;
 use App\Http\Controllers\AssignmentController;
 use App\Http\Controllers\AssignmentGroupController;
 use App\Http\Controllers\AssignmentInviteController;
@@ -358,6 +359,12 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::post('api/streak-restore', StreakRestoreController::class)
         ->middleware(['auth', 'verified', 'throttle:streak-restore'])
         ->name('api.streak-restore');
+
+    // Personalized Year Wrap recap
+    Route::get('api/year-wrap/{year}', YearWrapController::class)
+        ->whereNumber('year')
+        ->middleware(['auth', 'verified'])
+        ->name('api.year-wrap');
 
     Route::post('api/chat', ChatController::class)->middleware('throttle:chat')->name('chat');
     Route::post('api/chat/stream', [ChatController::class, 'stream'])->middleware('throttle:chat')->name('chat.stream');
