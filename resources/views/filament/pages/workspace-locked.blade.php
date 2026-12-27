@@ -19,7 +19,8 @@
                 {{ $reasonLabel }}
             </p>
             <p class="mt-1.5 text-xs text-stone-500 dark:text-stone-400">
-                All courses, exams, sections, and student grades are safely preserved.
+                All courses, exams, sections, and student grades are safely preserved for 30 days after locking so you can export or reactivate at any time.
+                <a href="{{ url('/terms#trial-and-retention') }}" target="_blank" rel="noopener" class="font-medium underline underline-offset-2 hover:text-stone-900 dark:hover:text-white">Data retention policy</a>
             </p>
         </div>
 

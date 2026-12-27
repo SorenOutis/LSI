@@ -39,7 +39,7 @@ class WorkspaceSeatCheckoutController extends Controller
 
         $months = isset($validated['months']) ? (int) $validated['months'] : null;
         $billingCycle = $validated['billing_cycle'] ?? ($months === 6 ? 'semester' : 'monthly');
-        $seatCount = max(1, (int) $workspace->users()->count());
+        $seatCount = $workspace->billableSeatCount();
 
         if (! $stripe->isConfigured()) {
             $now = CarbonImmutable::now();
@@ -115,7 +115,7 @@ class WorkspaceSeatCheckoutController extends Controller
             return redirect('/admin')->with('error', 'Workspace payment has not been completed yet.');
         }
 
-        $seatCount = max(1, (int) ($session->metadata->seats ?? $workspace->users()->count()));
+        $seatCount = max(1, (int) ($session->metadata->seats ?? $workspace->billableSeatCount()));
         $billingCycle = in_array((string) ($session->metadata->cycle ?? 'monthly'), ['monthly', 'semester'], true)
             ? (string) $session->metadata->cycle
             : 'monthly';

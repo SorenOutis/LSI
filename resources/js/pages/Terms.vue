@@ -38,23 +38,28 @@ const sections = [
         body: 'AI features only draft content. Generated questions, essay grades, and feedback suggestions land in a teacher review queue and must be explicitly approved or rejected by a teacher. No AI write happens on its own. Teacher decisions on grades and feedback are final inside the platform.',
     },
     {
+        id: 'trial-and-retention',
+        title: '5. Trial expiration, workspace locking, and data retention',
+        body: 'Free school workspace trials run for 14 days (up to 35 students per seat). Reminder emails are sent before the trial ends and when it expires. Active in-progress exams are never interrupted by a trial lock. If a workspace is locked after the trial or a paid plan expires, workspace owners can still sign in to pay and reactivate or export their gradebook and data. Locked workspace data is retained for 30 days after locking. If the workspace is not reactivated within 30 days, all workspace data is permanently deleted within 7 days after the retention window (37 days total from lock) and cannot be recovered.',
+    },
+    {
         id: 'availability',
-        title: '5. Availability',
+        title: '6. Availability',
         body: 'We may update, suspend, or discontinue parts of the service without notice, and uninterrupted uptime is not guaranteed. Scheduled maintenance windows may temporarily limit access.',
     },
     {
         id: 'liability',
-        title: '6. Limitation of liability',
+        title: '7. Limitation of liability',
         body: 'The platform is provided on an as is basis and is not liable for indirect, incidental, or consequential damages. Nothing in these terms limits liability where the law does not allow it.',
     },
     {
         id: 'privacy',
-        title: '7. Privacy',
+        title: '8. Privacy',
         body: 'How we collect, use, share, and delete your data is described in the Privacy Policy, which forms part of these terms. By using LSI you also accept the Privacy Policy and the Cookie Policy.',
     },
     {
         id: 'changes',
-        title: '8. Changes to these terms',
+        title: '9. Changes to these terms',
         body: 'These terms may be revised from time to time. Continued use after updates means you accept the revised terms. The effective date is shown on this page.',
     },
 ];
@@ -124,7 +129,7 @@ const seoJsonLd = computed(() => [
                 Terms and Conditions
             </h1>
             <p class="mt-4 text-sm text-muted-foreground">
-                Effective date: September 12, 2026.
+                Effective date: December 27, 2026.
             </p>
             <p
                 class="mt-6 text-sm leading-relaxed text-muted-foreground sm:text-base"

@@ -276,6 +276,6 @@ class WorkspaceBilling extends Page
             return 1;
         }
 
-        return max(1, (int) $workspace->users()->count());
+        return $workspace->billableSeatCount();
     }
 }

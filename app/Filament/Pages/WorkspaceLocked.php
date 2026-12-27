@@ -57,7 +57,7 @@ class WorkspaceLocked extends Page
             return;
         }
 
-        $seatCount = max(1, (int) $workspace->users()->count());
+        $seatCount = $workspace->billableSeatCount();
         $summary = PaymentPricing::workspaceDurationSummary($seatCount, $this->selectedMonths);
 
         if ($stripe->isConfigured()) {
@@ -113,18 +113,18 @@ class WorkspaceLocked extends Page
 
             if ($workspace !== null) {
                 Grade::withoutGlobalScope('workspace')
-                    ->with(['user:id,name,email', 'section:id,name'])
+                    ->with(['student:id,name,email', 'section:id,name'])
                     ->where('workspace_id', $workspace->id)
                     ->orderBy('section_id')
                     ->orderBy('user_id')
                     ->chunk(200, function ($rows) use ($handle): void {
                         foreach ($rows as $grade) {
                             fputcsv($handle, [
-                                $grade->user?->name ?? '',
-                                $grade->user?->email ?? '',
+                                $grade->student?->name ?? '',
+                                $grade->student?->email ?? '',
                                 $grade->section?->name ?? '',
-                                $grade->grading_period ?? $grade->term ?? '',
-                                $grade->grade ?? $grade->score ?? '',
+                                $grade->period ?? '',
+                                $grade->score ?? '',
                                 $grade->remarks ?? '',
                                 $grade->updated_at?->timezone('Asia/Manila')->format('Y-m-d H:i') ?? '',
                             ]);
@@ -144,7 +144,7 @@ class WorkspaceLocked extends Page
     protected function getViewData(): array
     {
         $workspace = $this->resolveWorkspace();
-        $seatCount = max(1, (int) ($workspace?->users()->count() ?? 1));
+        $seatCount = $workspace?->billableSeatCount() ?? 1;
         $durationOptions = PaymentPricing::workspaceDurationOptions($seatCount);
         $selectedSummary = PaymentPricing::workspaceDurationSummary($seatCount, $this->selectedMonths);
 

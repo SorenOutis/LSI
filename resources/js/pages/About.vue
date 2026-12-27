@@ -83,7 +83,7 @@ const faqs = [
     },
     {
         question: 'Who is LSI for?',
-        answer: 'LSI is for teachers, learners, and schools that want a clearer connection between assessment and follow-up. Teachers use it to create section-targeted exams and assignments, auto-grade objective items, and review AI-drafted feedback for essays; learners get immediate, actionable feedback and a visible progress map with XP, levels, and section leaderboards; schools get a tenant-isolated workspace with season-based progress, grades, and audit trails. Built for formative assessment as part of learning, LSI makes the post-assessment workflow — not just the test — the core product.',
+        answer: 'LSI is for teachers, learners, and schools that want a clearer connection between assessment and follow-up. Teachers use it to create section-targeted exams and assignments, auto-grade objective items, and review AI-drafted feedback for essays; learners get immediate, actionable feedback and a visible progress map with XP, levels, and section leaderboards; each school gets its own private workspace with season-based progress, grades, and audit trails. Built for formative assessment as part of learning, LSI makes the post-assessment workflow — not just the test — the core product.',
     },
     {
         question: 'Do teachers stay in control?',

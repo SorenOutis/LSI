@@ -30,7 +30,7 @@
             {{ $stage === 'expired' ? 'Activate Workspace Plan' : 'Review Workspace Plan' }}
         </a>
         <p style="font-size: 12px; color: #a8a29e; margin: 24px 0 0;">
-            All data stays safely preserved even if you upgrade later. You can also export your gradebook CSV from the workspace pause screen.
+            Active exams are never interrupted by a trial lock. If locked, your workspace data is preserved for 30 days so you can export your gradebook CSV or reactivate anytime.
         </p>
     </div>
 </body>

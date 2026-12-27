@@ -9,7 +9,6 @@ use App\Models\ProfileMusicTrack;
 use App\Models\Section;
 use App\Models\Workspace;
 use App\Support\AvatarGallery;
-use App\Support\PaymentPricing;
 use App\Support\PublicFileUrl;
 use App\Support\WorkspaceContext;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -197,6 +196,17 @@ class ProfileController extends Controller
 
         $sections = Section::whereIn('id', $sectionIds)->get();
 
+        if (! $request->user()->is_admin) {
+            foreach ($sections->pluck('workspace_id')->filter()->unique() as $workspaceId) {
+                $workspace = Workspace::query()->find((int) $workspaceId);
+                if ($workspace && ! $workspace->canAcceptStudent($request->user())) {
+                    throw ValidationException::withMessages([
+                        'section_ids' => $workspace->studentLimitExceededMessage(),
+                    ]);
+                }
+            }
+        }
+
         $errors = [];
         foreach ($sections as $section) {
             $rawPassword = $section->getRawOriginal('password');
@@ -267,18 +277,14 @@ class ProfileController extends Controller
             ]);
         }
 
-        // Enforce trial student seat limit on active free trials
+        // Enforce student seat limit on active free trials and paid plans
         if ($section->workspace_id) {
             $workspace = Workspace::query()->find($section->workspace_id);
-            if ($workspace && ! $workspace->is_complimentary && ! $workspace->hasActivePaidPlan() && $workspace->isOnActiveTrial()) {
-                $maxStudents = PaymentPricing::workspaceTrialMaxStudents();
-                $currentStudents = $workspace->students()->count();
-                if ($currentStudents >= $maxStudents) {
-                    return response()->json([
-                        'valid' => false,
-                        'message' => "This workspace's free trial has reached its {$maxStudents}-student limit. Ask your instructor to activate their workspace plan.",
-                    ], 422);
-                }
+            if ($workspace && ! $workspace->canAcceptStudent($user)) {
+                return response()->json([
+                    'valid' => false,
+                    'message' => $workspace->studentLimitExceededMessage(),
+                ], 422);
             }
         }
 

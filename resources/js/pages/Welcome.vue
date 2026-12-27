@@ -58,7 +58,11 @@ const faqs = [
     },
     {
         question: 'Who is LSI for?',
-        answer: 'Teachers get section-targeted exams, auto-graded objective items, and AI-drafted essay feedback to review. Learners get immediate feedback with XP, levels, and section leaderboards. Schools get a tenant-isolated workspace with progress, grades, and audit trails.',
+        answer: 'Teachers get section-targeted exams, auto-graded objective items, and AI-drafted essay feedback to review. Learners get immediate feedback with XP, levels, and section leaderboards. Each school gets its own private workspace with progress, grades, and audit trails.',
+    },
+    {
+        question: 'Do students in a paid school still pay for certificates?',
+        answer: 'Yes. School Workspace seats cover teachers, sections, exams, grading, and Echo AI (with 35 students included per seat). Verified certificates are optional and paid separately by students at ₱199 per certificate — or included free if the student upgrades to LSI Pro.',
     },
     {
         question: 'Do teachers stay in control?',
