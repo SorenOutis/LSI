@@ -111,7 +111,7 @@ onBeforeUnmount(() => {
                 class="rv flex items-center gap-3 font-mono text-xs font-medium tracking-widest text-muted-foreground uppercase"
                 :style="{ '--rv-i': 0 }"
             >
-                <span class="text-brand">05</span>
+                <span class="text-brand">06</span>
                 <span class="h-px w-8 bg-border" aria-hidden="true"></span>
                 In classrooms
             </p>

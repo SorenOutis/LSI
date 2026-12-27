@@ -115,8 +115,8 @@ withDefaults(
                 style="--stagger-index: 1"
                 class="hero-rise mt-5 max-w-[50ch] text-base leading-relaxed font-normal text-balance text-muted-foreground sm:text-lg md:text-xl"
             >
-                The fluid formative assessment platform by KOAMISHIN — where
-                student practice directly informs tomorrow’s lesson.
+                Interactive courses, instant-feedback exams, and
+                teacher-approved AI in one calm workspace.
             </p>
 
             <!-- Actions -->
@@ -140,7 +140,7 @@ withDefaults(
                     :href="register()"
                     class="group inline-flex min-h-12 w-full items-center justify-center gap-2.5 rounded-full bg-foreground px-8 text-sm font-medium text-background shadow-xs transition-all hover:opacity-90 active:scale-[0.98] sm:w-auto"
                 >
-                    Create free account
+                    Start learning free
                     <ArrowRight
                         class="h-4 w-4 transition-transform group-hover:translate-x-0.5"
                         aria-hidden="true"
@@ -148,10 +148,10 @@ withDefaults(
                 </Link>
                 <Link
                     v-if="!auth?.user"
-                    :href="login()"
+                    href="/educator/onboarding"
                     class="inline-flex min-h-12 w-full items-center justify-center rounded-full border border-border/80 bg-card px-7 text-sm font-medium text-foreground shadow-xs transition-all hover:border-foreground/30 active:scale-[0.98] sm:w-auto"
                 >
-                    Log in
+                    For schools &amp; teachers
                 </Link>
             </div>
 
@@ -169,7 +169,7 @@ withDefaults(
                     style="--stagger-index: 3"
                     class="hero-rise mt-4 text-center font-sans text-xs tracking-[-0.01em] text-muted-foreground"
                 >
-                    Questions, answers, and feedback — reviewed by a teacher
+                    Questions, answers, and feedback reviewed by a teacher
                     before they reach students.
                 </p>
             </div>

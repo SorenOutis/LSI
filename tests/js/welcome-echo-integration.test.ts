@@ -122,13 +122,15 @@ describe('Welcome page Echo AI integration', () => {
                 },
             });
 
-            expect(wrapper.get('a[href="/login"]').text()).toBe('Log in');
+            expect(wrapper.get('a[href="/educator/onboarding"]').text()).toBe(
+                'For schools & teachers',
+            );
             expect(wrapper.find('a[href="/register"]').exists()).toBe(
                 canRegister,
             );
             if (canRegister) {
                 expect(wrapper.get('a[href="/register"]').text()).toBe(
-                    'Create free account',
+                    'Start learning free',
                 );
             }
             expect(wrapper.find('a[href="/dashboard"]').exists()).toBe(false);

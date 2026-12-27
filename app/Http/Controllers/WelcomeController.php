@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AiBot;
+use App\Models\Course;
 use App\Models\Setting;
 use App\Support\PaymentPricing;
 use Laravel\Fortify\Features;
@@ -41,11 +42,42 @@ class WelcomeController extends Controller
             ->filter()
             ->all();
 
+        $featuredCourses = Course::withoutGlobalScopes()
+            ->where('is_published', true)
+            ->where('is_global', true)
+            ->with([
+                'modules' => fn ($query) => $query
+                    ->withoutGlobalScopes()
+                    ->withCount(['lessons' => fn ($lessons) => $lessons->withoutGlobalScopes()])
+                    ->orderBy('sort_order'),
+            ])
+            ->orderBy('id')
+            ->limit(6)
+            ->get(['id', 'uuid', 'name', 'description', 'total_lessons', 'certificate_status'])
+            ->map(function (Course $course): array {
+                $modules = $course->modules;
+                $lessonsCount = (int) $modules->sum('lessons_count');
+                $firstModule = $modules->first();
+
+                return [
+                    'id' => $course->id,
+                    'name' => $course->name,
+                    'description' => $course->description,
+                    'modulesCount' => $modules->count(),
+                    'lessonsCount' => $lessonsCount > 0 ? $lessonsCount : (int) $course->total_lessons,
+                    'firstModuleTitle' => $firstModule?->title,
+                    'certificateEnabled' => $course->certificatesEnabled(),
+                ];
+            })
+            ->values()
+            ->all();
+
         return inertia('Welcome', [
             'canRegister' => Features::enabled(Features::registration()) && (bool) Setting::get('registration_enabled', true),
             'botAvatars' => $botAvatars,
             'botProfiles' => $botProfiles,
             'pricing' => PaymentPricing::welcomeSummary(),
+            'featuredCourses' => $featuredCourses,
         ]);
     }
 }

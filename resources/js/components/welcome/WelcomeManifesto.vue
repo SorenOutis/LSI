@@ -10,10 +10,10 @@ const props = withDefaults(
 );
 
 const MANIFESTO =
-    'Every assessment should inform tomorrow’s lesson. Echo drafts the questions, the scores, and the feedback — and a teacher approves every word before it reaches a learner.';
+    'Every assessment should guide the next step. Clearer study for learners, smarter lessons for teachers, with every AI draft reviewed before it reaches a student.';
 
 /** Words that pick up the brand colour once they are lit. */
-const EMPHASIS = new Set(['tomorrow’s', 'lesson.', 'teacher', 'approves']);
+const EMPHASIS = new Set(['next', 'step.', 'learners,', 'teachers,']);
 
 const words = computed(() =>
     MANIFESTO.split(' ').map((text, index) => ({

@@ -206,6 +206,18 @@ it('shares live dynamic pricing props on the welcome page', function (): void {
     Setting::setGlobal(PaymentPricing::KEY_WORKSPACE_SEAT_MONTHLY_PRICE_PHP, '60');
     Setting::setGlobal(PaymentPricing::KEY_WORKSPACE_SEAT_SEMESTER_PRICE_PHP, '240');
 
+    $workspace = Workspace::factory()->create();
+    $course = Course::factory()->forWorkspace($workspace)->create([
+        'name' => 'Welcome Preview Course',
+        'is_published' => true,
+        'is_global' => true,
+    ]);
+    $module = CourseModule::factory()->forCourse($course)->create([
+        'title' => 'Core Foundations',
+        'sort_order' => 1,
+    ]);
+    Lesson::factory()->forModule($module)->create(['sort_order' => 1, 'is_published' => true]);
+
     $this->get(route('home'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -222,7 +234,11 @@ it('shares live dynamic pricing props on the welcome page', function (): void {
             ->where('pricing.workspaceDiscount3mPercent', PaymentPricing::DEFAULT_WORKSPACE_DISCOUNT_3M_PERCENT)
             ->where('pricing.workspaceDiscount6mPercent', PaymentPricing::DEFAULT_WORKSPACE_DISCOUNT_6M_PERCENT)
             ->where('pricing.workspaceDiscount12mPercent', PaymentPricing::DEFAULT_WORKSPACE_DISCOUNT_12M_PERCENT)
-            ->has('pricing.workspaceDurationOptions', 4));
+            ->has('pricing.workspaceDurationOptions', 4)
+            ->has('featuredCourses', 1)
+            ->where('featuredCourses.0.name', 'Welcome Preview Course')
+            ->where('featuredCourses.0.firstModuleTitle', 'Core Foundations')
+            ->where('featuredCourses.0.lessonsCount', 1));
 });
 
 it('shares live dynamic pricing props for a senior high school student on dashboard', function (): void {
