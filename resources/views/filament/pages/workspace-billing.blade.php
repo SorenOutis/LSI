@@ -213,11 +213,15 @@
                     <ul class="space-y-2 text-xs text-stone-600 dark:text-stone-300">
                         <li class="flex items-center gap-2">
                             <x-heroicon-m-check-circle class="h-4 w-4 shrink-0 text-emerald-500" />
-                            Tenant-isolated sections, exams &amp; student rosters
+                            Your school's own private workspace for sections, exams &amp; student rosters
                         </li>
                         <li class="flex items-center gap-2">
                             <x-heroicon-m-check-circle class="h-4 w-4 shrink-0 text-emerald-500" />
-                            Echo AI teaching copilot &amp; automated grading sheets
+                            Includes {{ \App\Support\PaymentPricing::workspaceStudentsPerSeat() }} students per seat
+                        </li>
+                        <li class="flex items-center gap-2">
+                            <x-heroicon-m-check-circle class="h-4 w-4 shrink-0 text-emerald-500" />
+                            Echo AI included ({{ \App\Support\PaymentPricing::echoAiUsageLimitLabel() }})
                         </li>
                         <li class="flex items-center gap-2">
                             <x-heroicon-m-check-circle class="h-4 w-4 shrink-0 text-emerald-500" />

@@ -8,6 +8,7 @@ use App\Models\AiBudgetPeriod;
 use App\Models\AiBudgetReservation;
 use App\Models\AiUsageLog;
 use App\Models\Setting;
+use App\Support\PaymentPricing;
 use App\Support\WorkspaceContext;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,7 @@ class AiBudgetManager
 
     public function enabled(): bool
     {
-        return (string) Setting::get('ai_budget_enabled', '0') === '1';
+        return (string) Setting::get('ai_budget_enabled', '1') === '1';
     }
 
     public function reserve(
@@ -265,8 +266,8 @@ class AiBudgetManager
     public function limits(): array
     {
         return [
-            'daily_tokens' => max(0, (int) Setting::get('ai_budget_daily_tokens', 0)),
-            'monthly_tokens' => max(0, (int) Setting::get('ai_budget_monthly_tokens', 0)),
+            'daily_tokens' => max(0, (int) Setting::get('ai_budget_daily_tokens', PaymentPricing::DEFAULT_ECHO_AI_DAILY_TOKENS)),
+            'monthly_tokens' => max(0, (int) Setting::get('ai_budget_monthly_tokens', PaymentPricing::DEFAULT_ECHO_AI_MONTHLY_TOKENS)),
             'daily_cost_micros' => $this->dollarsToMicros(Setting::get('ai_budget_daily_cost', 0)),
             'monthly_cost_micros' => $this->dollarsToMicros(Setting::get('ai_budget_monthly_cost', 0)),
             'warning_percent' => min(100, max(50, (int) Setting::get('ai_budget_warning_percent', 80))),

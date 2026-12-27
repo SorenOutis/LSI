@@ -34,7 +34,7 @@ it('computes accurate multi-month discounts from the dynamic monthly base rate',
         ->and($three['savingsPhp'])->toBe(30)
         ->and($six['discountPercent'])->toBe(18)
         ->and($six['totalPhp'])->toBe(492)
-        ->and($six['tag'])->toBe('Most Popular')
+        ->and($six['tag'])->toBeNull()
         ->and($twelve['discountPercent'])->toBe(25)
         ->and($twelve['totalPhp'])->toBe(900)
         ->and($twelve['savingsPhp'])->toBe(300)

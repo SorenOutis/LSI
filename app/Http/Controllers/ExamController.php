@@ -15,6 +15,7 @@ use App\Models\ExamPart;
 use App\Models\ExamSubmission;
 use App\Models\Season;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Services\AIService;
 use App\Services\ExamAnswerDraftService;
 use App\Services\ExamSetAssignmentService;
@@ -403,6 +404,14 @@ class ExamController extends Controller
 
         $this->assertPartInAssignedSet($exam, $examPart);
 
+        $user = $request->user();
+        if (! $user->is_admin && $exam->workspace_id) {
+            $workspace = Workspace::query()->find($exam->workspace_id);
+            if ($workspace && ! $workspace->hasActiveAccess() && ! $this->hasInProgressExamSession($user, $exam)) {
+                abort(403, 'This school workspace is currently paused. Ask your teacher to reactivate it before starting a new exam.');
+            }
+        }
+
         $session = ExamLiveSession::firstOrCreate(
             [
                 'user_id' => $request->user()->id,
@@ -786,7 +795,27 @@ class ExamController extends Controller
         // be used to probe which exams their section has.
         abort_if($exam->isBlockedFor($user), 404);
 
-        if ($user->is_admin || ! $exam->section_id) {
+        if ($user->is_admin) {
+            return;
+        }
+
+        if (! $exam->section_id) {
+            if ($exam->workspace_id === null) {
+                return;
+            }
+
+            $enrolledInWorkspace = DB::table('section_user')
+                ->join('sections', 'sections.id', '=', 'section_user.section_id')
+                ->where('section_user.user_id', $user->id)
+                ->where('sections.workspace_id', $exam->workspace_id)
+                ->exists();
+
+            abort_unless(
+                $enrolledInWorkspace,
+                403,
+                'You do not have access to this exam.',
+            );
+
             return;
         }
 
@@ -828,6 +857,26 @@ class ExamController extends Controller
             403,
             'This question belongs to another set of this exam.',
         );
+    }
+
+    /**
+     * Whether the student already has an unsubmitted, started session for this
+     * exam so mid-exam work is never interrupted by a workspace pause.
+     */
+    private function hasInProgressExamSession(User $user, Exam $exam): bool
+    {
+        return ExamLiveSession::query()
+            ->where('user_id', $user->id)
+            ->where('exam_id', $exam->id)
+            ->whereNotNull('started_at')
+            ->whereNotExists(function ($query): void {
+                $query->select(DB::raw(1))
+                    ->from('exam_submissions')
+                    ->whereColumn('exam_submissions.user_id', 'exam_live_sessions.user_id')
+                    ->whereColumn('exam_submissions.exam_id', 'exam_live_sessions.exam_id')
+                    ->whereColumn('exam_submissions.exam_part_id', 'exam_live_sessions.exam_part_id');
+            })
+            ->exists();
     }
 
     /**

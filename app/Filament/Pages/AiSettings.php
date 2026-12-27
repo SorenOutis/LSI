@@ -6,6 +6,7 @@ use App\Models\Setting;
 use App\Services\AiSdkProviderService;
 use App\Support\AiBotChitchat;
 use App\Support\EchoIdentity;
+use App\Support\PaymentPricing;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Checkbox;
@@ -80,9 +81,9 @@ class AiSettings extends Page implements HasSchemas
             'ai_bot_chitchat_interval_minutes' => AiBotChitchat::intervalMinutes(),
             'ai_bot_chitchat_daily_cap' => AiBotChitchat::dailyCap(),
             'ai_bot_chitchat_providers' => AiBotChitchat::providers(),
-            'ai_budget_enabled' => (string) Setting::get('ai_budget_enabled', '0') === '1',
-            'ai_budget_daily_tokens' => (int) Setting::get('ai_budget_daily_tokens', 0),
-            'ai_budget_monthly_tokens' => (int) Setting::get('ai_budget_monthly_tokens', 0),
+            'ai_budget_enabled' => (string) Setting::get('ai_budget_enabled', '1') === '1',
+            'ai_budget_daily_tokens' => (int) Setting::get('ai_budget_daily_tokens', PaymentPricing::DEFAULT_ECHO_AI_DAILY_TOKENS),
+            'ai_budget_monthly_tokens' => (int) Setting::get('ai_budget_monthly_tokens', PaymentPricing::DEFAULT_ECHO_AI_MONTHLY_TOKENS),
             'ai_budget_daily_cost' => (float) Setting::get('ai_budget_daily_cost', 0),
             'ai_budget_monthly_cost' => (float) Setting::get('ai_budget_monthly_cost', 0),
             'ai_budget_warning_percent' => (int) Setting::get('ai_budget_warning_percent', 80),

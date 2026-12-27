@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PaymentPricing;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -169,6 +170,78 @@ class Workspace extends Model
         }
 
         return false;
+    }
+
+    public function billableSeatCount(): int
+    {
+        return max(1, (int) $this->admins()->count());
+    }
+
+    public function maxStudentLimit(): ?int
+    {
+        if ($this->is_complimentary) {
+            return null;
+        }
+
+        if ($this->hasActivePaidPlan()) {
+            $seats = max(1, (int) ($this->paid_seats ?: $this->billableSeatCount()));
+
+            return $seats * PaymentPricing::workspaceStudentsPerSeat();
+        }
+
+        if ($this->isOnActiveTrial()) {
+            return PaymentPricing::workspaceTrialMaxStudents();
+        }
+
+        return null;
+    }
+
+    public function canAcceptStudent(?User $student = null): bool
+    {
+        if ($student !== null && $this->users()->whereKey($student->id)->exists()) {
+            return true;
+        }
+
+        $limit = $this->maxStudentLimit();
+        if ($limit === null) {
+            return true;
+        }
+
+        return $this->students()->count() < $limit;
+    }
+
+    public function studentLimitExceededMessage(): string
+    {
+        $limit = $this->maxStudentLimit() ?? PaymentPricing::workspaceStudentsPerSeat();
+
+        if ($this->hasActivePaidPlan()) {
+            $seats = max(1, (int) ($this->paid_seats ?: $this->billableSeatCount()));
+            $perSeat = PaymentPricing::workspaceStudentsPerSeat();
+            $seatWord = $seats === 1 ? 'seat' : 'seats';
+
+            return "This school workspace has reached its {$limit}-student capacity ({$seats} paid {$seatWord} × {$perSeat} students/seat). Ask your school admin to add another seat.";
+        }
+
+        return "This workspace's free trial has reached its {$limit}-student limit. Ask your instructor to activate their workspace plan.";
+    }
+
+    public function hasActiveInProgressExam(): bool
+    {
+        return ExamLiveSession::query()
+            ->whereHas('exam', fn ($query) => $query
+                ->withoutGlobalScope('workspace')
+                ->where('workspace_id', $this->id))
+            ->whereNotNull('started_at')
+            ->whereIn('status', ['starting', 'in_progress', 'submitting'])
+            ->where('last_seen_at', '>=', now()->subHours(4))
+            ->whereNotExists(function ($query): void {
+                $query->select(DB::raw(1))
+                    ->from('exam_submissions')
+                    ->whereColumn('exam_submissions.user_id', 'exam_live_sessions.user_id')
+                    ->whereColumn('exam_submissions.exam_id', 'exam_live_sessions.exam_id')
+                    ->whereColumn('exam_submissions.exam_part_id', 'exam_live_sessions.exam_part_id');
+            })
+            ->exists();
     }
 
     public function trialDaysRemaining(): int

@@ -27,9 +27,13 @@ it('initiates Stripe Checkout for workspace seats and activates plan via webhook
     $admin = User::factory()->admin()->create();
     $workspace->users()->attach($admin->id, ['role' => Workspace::ROLE_OWNER]);
     $admin->forceFill(['current_workspace_id' => $workspace->id])->save();
+    $teacher = User::factory()->admin()->create();
+    $workspace->users()->attach($teacher->id, ['role' => Workspace::ROLE_ADMIN]);
     $student = User::factory()->create();
     $workspace->users()->attach($student->id, ['role' => Workspace::ROLE_STUDENT]);
     app(WorkspaceContext::class)->set($workspace->id);
+
+    expect($workspace->billableSeatCount())->toBe(2);
 
     $expectedTotalCentavos = PaymentPricing::workspaceSeatTotalPhp(2, 'semester') * 100;
 

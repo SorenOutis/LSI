@@ -39,7 +39,7 @@ class EnsureWorkspaceAccessActive
             $workspace = Workspace::query()->find($user->current_workspace_id);
         }
 
-        if ($workspace instanceof Workspace && ! $workspace->hasActiveAccess()) {
+        if ($workspace instanceof Workspace && ! $workspace->hasActiveAccess() && ! $workspace->hasActiveInProgressExam()) {
             return redirect('/admin/workspace-locked');
         }
 

@@ -34,6 +34,8 @@ export interface WelcomePricingData {
     workspaceDurationOptions?: WorkspaceDurationOption[];
     workspaceTrialDays?: number;
     workspaceTrialMaxStudents?: number;
+    workspaceStudentsPerSeat?: number;
+    echoAiUsageLimitLabel?: string;
 }
 
 const DEFAULT_PRICING: WelcomePricingData = {
@@ -52,6 +54,8 @@ const DEFAULT_PRICING: WelcomePricingData = {
     workspaceDiscount12mPercent: 25,
     workspaceTrialDays: 14,
     workspaceTrialMaxStudents: 35,
+    workspaceStudentsPerSeat: 35,
+    echoAiUsageLimitLabel: '50K tokens/day · 500K tokens/month',
 };
 
 const props = withDefaults(
@@ -100,7 +104,7 @@ const durationOptions = computed<WorkspaceDurationOption[]>(() => {
             months: 6,
             discount: p.workspaceDiscount6mPercent ?? 18,
             label: '6 Months',
-            tag: 'Most Popular',
+            tag: null,
         },
         {
             months: 12,
@@ -147,14 +151,17 @@ const selectedOption = computed<WorkspaceDurationOption>(() => {
 
 const certificateCaption = computed(() =>
     resolvedPricing.value.sectionCertificatePaymentRequired
-        ? `Section certificate release: ${resolvedPricing.value.certificateReleasePriceLabel} per certificate (included free with LSI Pro).`
+        ? `Students in free or paid school workspaces pay ${resolvedPricing.value.certificateReleasePriceLabel} per verified certificate (included free with LSI Pro).`
         : 'Section certificate release: Included free for all verified learners.',
 );
 
 const tiers = computed(() => {
     const p = resolvedPricing.value;
     const option = selectedOption.value;
-    const trialMaxStudents = p.workspaceTrialMaxStudents ?? 35;
+    const studentsPerSeat =
+        p.workspaceStudentsPerSeat ?? p.workspaceTrialMaxStudents ?? 35;
+    const echoAiLimit =
+        p.echoAiUsageLimitLabel ?? '50K tokens/day · 500K tokens/month';
 
     return [
         {
@@ -209,16 +216,19 @@ const tiers = computed(() => {
             priceSuffix: '/ seat / mo',
             priceNote:
                 option.months === 1
-                    ? `Billed monthly · Up to ${trialMaxStudents} students free during trial`
+                    ? `Billed monthly · Includes ${studentsPerSeat} students per seat`
                     : `${formatPhp(option.totalPhp)}/seat for ${option.months} months · Save ${option.discountPercent}% off ${formatPhp(option.baseMonthlyPhp)}/mo`,
             description:
-                'A tenant-isolated workspace for exams, grading, sections, and Echo AI.',
+                "Your school's own private workspace for exams, grading, sections, and Echo AI.",
             icon: Building2,
             features: [
-                'Tenant-isolated school workspace',
-                'Exams, assignments, grading sheets & Echo AI',
-                'Sections, community lounge & leaderboards',
-                'Flexible 1–12 month per-seat billing',
+                "Your school's own private workspace",
+                `Includes ${studentsPerSeat} students per seat`,
+                `Echo AI included (${echoAiLimit})`,
+                p.sectionCertificatePaymentRequired
+                    ? `Certificates: students pay ${p.certificateReleasePriceLabel}/certificate (free with LSI Pro)`
+                    : 'Verified certificates included free',
+                'Exams, assignments, grading sheets & flexible 1–12 month billing',
             ],
             featured: false,
             ctaKind: 'educator' as const,
@@ -321,7 +331,7 @@ const tiers = computed(() => {
                     <span
                         v-if="tier.featured"
                         class="rounded-full bg-foreground px-2.5 py-0.5 text-xs font-semibold text-background"
-                        >Most popular</span
+                        >Best value</span
                     >
                 </div>
                 <h3

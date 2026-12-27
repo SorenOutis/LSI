@@ -41,6 +41,10 @@ class PaymentPricing
 
     public const DEFAULT_WORKSPACE_TRIAL_MAX_STUDENTS = 35;
 
+    public const DEFAULT_ECHO_AI_DAILY_TOKENS = 50_000;
+
+    public const DEFAULT_ECHO_AI_MONTHLY_TOKENS = 500_000;
+
     public const DEFAULT_WORKSPACE_DISCOUNT_3M_PERCENT = 10;
 
     public const DEFAULT_WORKSPACE_DISCOUNT_6M_PERCENT = 18;
@@ -55,7 +59,7 @@ class PaymentPricing
     public const WORKSPACE_DURATION_TIERS = [
         1 => ['discount' => 0, 'label' => '1 Month', 'tag' => null],
         3 => ['discount' => 10, 'label' => '3 Months', 'tag' => null],
-        6 => ['discount' => 18, 'label' => '6 Months', 'tag' => 'Most Popular'],
+        6 => ['discount' => 18, 'label' => '6 Months', 'tag' => null],
         12 => ['discount' => 25, 'label' => '12 Months', 'tag' => 'Best Value'],
     ];
 
@@ -249,7 +253,6 @@ class PaymentPricing
         $savingsPhp = max(0, $originalTotalPhp - $totalPhp);
         $effectiveMonthlyPhp = max(1, (int) round($totalPhp / ($normalizedSeats * $normalizedMonths)));
         $tag = match ($normalizedMonths) {
-            6 => 'Most Popular',
             12 => 'Best Value',
             default => null,
         };
@@ -330,6 +333,61 @@ class PaymentPricing
         return self::DEFAULT_WORKSPACE_TRIAL_MAX_STUDENTS;
     }
 
+    public static function workspaceStudentsPerSeat(): int
+    {
+        return self::workspaceTrialMaxStudents();
+    }
+
+    public static function echoAiDailyTokens(): int
+    {
+        $stored = Setting::get('ai_budget_daily_tokens', self::DEFAULT_ECHO_AI_DAILY_TOKENS);
+
+        if ($stored !== null && $stored !== '' && is_numeric($stored)) {
+            return max(0, (int) $stored);
+        }
+
+        return self::DEFAULT_ECHO_AI_DAILY_TOKENS;
+    }
+
+    public static function echoAiMonthlyTokens(): int
+    {
+        $stored = Setting::get('ai_budget_monthly_tokens', self::DEFAULT_ECHO_AI_MONTHLY_TOKENS);
+
+        if ($stored !== null && $stored !== '' && is_numeric($stored)) {
+            return max(0, (int) $stored);
+        }
+
+        return self::DEFAULT_ECHO_AI_MONTHLY_TOKENS;
+    }
+
+    public static function echoAiUsageLimitLabel(): string
+    {
+        $format = static function (int $tokens): string {
+            if ($tokens <= 0) {
+                return 'Unlimited';
+            }
+
+            if ($tokens >= 1_000_000) {
+                return rtrim(rtrim(number_format($tokens / 1_000_000, 1), '0'), '.').'M';
+            }
+
+            if ($tokens >= 1_000) {
+                return rtrim(rtrim(number_format($tokens / 1_000, 1), '0'), '.').'K';
+            }
+
+            return number_format($tokens);
+        };
+
+        $daily = self::echoAiDailyTokens();
+        $monthly = self::echoAiMonthlyTokens();
+
+        if ($daily <= 0 && $monthly <= 0) {
+            return 'Unlimited (configurable)';
+        }
+
+        return "{$format($daily)} tokens/day · {$format($monthly)} tokens/month";
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -352,6 +410,10 @@ class PaymentPricing
             'workspaceDurationOptions' => self::workspaceDurationOptions(1),
             'workspaceTrialDays' => self::workspaceTrialDays(),
             'workspaceTrialMaxStudents' => self::workspaceTrialMaxStudents(),
+            'workspaceStudentsPerSeat' => self::workspaceStudentsPerSeat(),
+            'echoAiDailyTokens' => self::echoAiDailyTokens(),
+            'echoAiMonthlyTokens' => self::echoAiMonthlyTokens(),
+            'echoAiUsageLimitLabel' => self::echoAiUsageLimitLabel(),
         ];
     }
 }
