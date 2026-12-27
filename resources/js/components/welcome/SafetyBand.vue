@@ -70,7 +70,7 @@ const STEP_DURATIONS = [1400, 1400, 1600, 2600];
 <template>
     <section
         id="safety"
-        class="safety-band relative left-1/2 w-screen -translate-x-1/2 scroll-mt-24 overflow-hidden border-y border-white/[0.08] bg-[#09090b] py-24 text-zinc-50 sm:py-32"
+        class="safety-band relative -mx-4 scroll-mt-24 overflow-hidden border-y border-white/[0.08] bg-[#09090b] py-24 text-zinc-50 sm:left-1/2 sm:mx-0 sm:w-screen sm:-translate-x-1/2 sm:py-32"
         aria-labelledby="safety-heading"
     >
         <!-- Clean cinematic studio lighting — no grid, no AI slop -->

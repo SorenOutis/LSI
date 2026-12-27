@@ -86,10 +86,7 @@ const webSiteJsonLd = [
             sameAs: ['https://github.com/SorenOutis'],
             jobTitle: 'Founder',
         },
-        sameAs: [
-            'https://github.com/SorenOutis/luav6',
-            'https://koamishin.com',
-        ],
+        sameAs: ['https://github.com/SorenOutis/LSI', 'https://koamishin.com'],
     },
     {
         '@context': 'https://schema.org',
