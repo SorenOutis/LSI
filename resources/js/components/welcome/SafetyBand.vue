@@ -95,7 +95,7 @@ const STEP_DURATIONS = [1400, 1400, 1600, 2600];
                     class="rv flex items-center gap-3 font-mono text-xs font-medium tracking-widest text-zinc-400 uppercase"
                     :style="{ '--rv-i': 0 }"
                 >
-                    <span class="text-brand">04</span>
+                    <span class="text-brand">05</span>
                     <span
                         class="h-px w-8 bg-white/20"
                         aria-hidden="true"

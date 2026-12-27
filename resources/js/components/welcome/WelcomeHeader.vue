@@ -67,6 +67,11 @@ const scrollToSection = (e: MouseEvent, targetId: string) => {
 const navItems = computed(() => {
     const allItems = [
         {
+            label: 'For students',
+            target: 'students',
+            preview: 'Preview courses, live exams, and daily recall',
+        },
+        {
             label: 'How it works',
             target: 'how-it-works',
             preview: 'See the teacher workflow from assessment to action',
@@ -172,14 +177,14 @@ const handleNavClick = (e: MouseEvent, targetId: string) => {
                           delay: 0.3,
                       }
             "
-            class="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 lg:flex"
+            class="hidden items-center gap-4 lg:flex xl:gap-7"
         >
             <a
                 v-for="item in navItems"
                 :key="item.label"
                 :href="`#${item.target}`"
                 @click="(e) => scrollToSection(e, item.target)"
-                class="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                class="text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
                 {{ item.label }}
             </a>

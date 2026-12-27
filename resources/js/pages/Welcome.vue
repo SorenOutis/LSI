@@ -11,6 +11,8 @@ import type { WelcomePricingData } from '@/components/welcome/PricingSection.vue
 import RevealGroup from '@/components/welcome/RevealGroup.vue';
 import SafetyBand from '@/components/welcome/SafetyBand.vue';
 import StatsBand from '@/components/welcome/StatsBand.vue';
+import StudentExperiencePreview from '@/components/welcome/StudentExperiencePreview.vue';
+import type { WelcomeCoursePreview } from '@/components/welcome/StudentExperiencePreview.vue';
 import TestimonialMarquee from '@/components/welcome/TestimonialMarquee.vue';
 import UpdatesList from '@/components/welcome/UpdatesList.vue';
 import WelcomeFooter from '@/components/welcome/WelcomeFooter.vue';
@@ -33,12 +35,14 @@ const props = withDefaults(
         botAvatars?: Record<string, string>;
         botProfiles?: Record<string, BotProfileOverride>;
         pricing?: WelcomePricingData | null;
+        featuredCourses?: WelcomeCoursePreview[];
     }>(),
     {
         canRegister: true,
         botAvatars: () => ({}),
         botProfiles: () => ({}),
         pricing: null,
+        featuredCourses: () => [],
     },
 );
 
@@ -196,6 +200,17 @@ const webSiteJsonLd = [
                 :prefers-reduced-motion="effectiveReducedMotion"
             />
 
+            <StudentExperiencePreview
+                :courses="props.featuredCourses"
+                :auth="$page.props.auth"
+                :dashboard="() => dashboard().url"
+                :register="() => register().url"
+                :course-access-price-label="
+                    props.pricing?.courseAccessPriceLabel ?? '₱499'
+                "
+                :prefers-reduced-motion="effectiveReducedMotion"
+            />
+
             <div id="how-it-works" class="scroll-mt-32">
                 <FeatureCards
                     :is-coarse-pointer="isLowEndDevice"
@@ -206,30 +221,40 @@ const webSiteJsonLd = [
                 />
             </div>
 
-            <CapabilitiesBento />
+            <div class="welcome-deferred-band">
+                <CapabilitiesBento />
+            </div>
 
-            <SafetyBand :prefers-reduced-motion="effectiveReducedMotion" />
+            <div class="welcome-deferred-band">
+                <SafetyBand :prefers-reduced-motion="effectiveReducedMotion" />
+            </div>
 
-            <StatsBand :prefers-reduced-motion="effectiveReducedMotion" />
+            <div class="welcome-deferred-band">
+                <StatsBand :prefers-reduced-motion="effectiveReducedMotion" />
+            </div>
 
-            <TestimonialMarquee
-                :prefers-reduced-motion="effectiveReducedMotion"
-            />
+            <div class="welcome-deferred-band">
+                <TestimonialMarquee
+                    :prefers-reduced-motion="effectiveReducedMotion"
+                />
+            </div>
 
-            <PricingSection
-                :auth="$page.props.auth"
-                :dashboard="() => dashboard().url"
-                :register="() => register().url"
-                :pricing="props.pricing"
-                :is-coarse-pointer="isLowEndDevice"
-                :prefers-reduced-motion="effectiveReducedMotion"
-            />
+            <div class="welcome-deferred-band">
+                <PricingSection
+                    :auth="$page.props.auth"
+                    :dashboard="() => dashboard().url"
+                    :register="() => register().url"
+                    :pricing="props.pricing"
+                    :is-coarse-pointer="isLowEndDevice"
+                    :prefers-reduced-motion="effectiveReducedMotion"
+                />
+            </div>
 
             <RevealGroup
                 as="section"
                 id="faq"
                 :stagger="70"
-                class="welcome-faq scroll-mt-32 border-y border-border/70 py-20 sm:py-28"
+                class="welcome-faq welcome-deferred-band scroll-mt-32 border-y border-border/70 py-20 sm:py-28"
                 aria-labelledby="faq-heading"
             >
                 <div
@@ -240,7 +265,7 @@ const webSiteJsonLd = [
                             class="rv inline-flex items-center gap-3 font-mono text-xs font-medium tracking-widest text-muted-foreground uppercase"
                             :style="{ '--rv-i': 0 }"
                         >
-                            <span class="text-brand">07</span>
+                            <span class="text-brand">08</span>
                             <span
                                 class="h-px w-8 bg-border"
                                 aria-hidden="true"
@@ -292,7 +317,9 @@ const webSiteJsonLd = [
                 </div>
             </RevealGroup>
 
-            <UpdatesList />
+            <div class="welcome-deferred-band">
+                <UpdatesList />
+            </div>
 
             <div id="contact" class="scroll-mt-32 pt-8 sm:pt-12">
                 <EchoPromptCta
@@ -320,7 +347,7 @@ const webSiteJsonLd = [
                     class="rv mx-auto mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base"
                     :style="{ '--rv-i': 1 }"
                 >
-                    Built by the KOAMISHIN collective — crafted in the open,
+                    Built by the KOAMISHIN collective, crafted in the open and
                     free to fork.
                 </p>
                 <div
@@ -351,3 +378,10 @@ const webSiteJsonLd = [
         <WelcomeFooter />
     </div>
 </template>
+
+<style scoped>
+.welcome-deferred-band {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 700px;
+}
+</style>
