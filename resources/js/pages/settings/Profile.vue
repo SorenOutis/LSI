@@ -23,6 +23,7 @@ import CoverPhotoCropper from '@/components/CoverPhotoCropper.vue';
 import DeleteUser from '@/components/DeleteUser.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import ProBadge from '@/components/ProBadge.vue';
 import SectionSelectionModal from '@/components/SectionSelectionModal.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -385,30 +386,28 @@ const leaveSection = (sectionId: number) => {
 
                 <div
                     v-if="user.is_pro"
-                    class="overflow-hidden rounded-2xl border border-brand/25 bg-card shadow-xs"
+                    class="overflow-hidden rounded-2xl border border-blue-500/25 bg-card shadow-xs dark:border-sky-400/25"
                 >
                     <div
-                        class="flex items-center justify-between gap-3 border-b border-border/60 bg-brand/6 px-4 py-3.5"
+                        class="flex items-center justify-between gap-3 border-b border-border/60 bg-blue-500/8 px-4 py-3.5 dark:bg-sky-500/10"
                     >
                         <div class="flex items-center gap-2.5">
                             <span
-                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/15 text-brand"
+                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500/12 dark:bg-sky-500/15"
                             >
-                                <Sparkles class="h-4.5 w-4.5" />
+                                <ProBadge crest-only size="md" />
                             </span>
                             <div>
                                 <div class="flex items-center gap-2">
                                     <p
-                                        class="text-sm font-semibold text-foreground"
+                                        class="text-sm font-semibold text-blue-600 dark:text-sky-300"
                                     >
                                         LSI Pro
                                     </p>
-                                    <span
+                                    <ProBadge
+                                        size="sm"
                                         data-testid="settings-pro-badge"
-                                        class="inline-flex items-center rounded-full border border-brand/30 bg-brand/12 px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] text-brand uppercase"
-                                    >
-                                        PRO
-                                    </span>
+                                    />
                                 </div>
                                 <p class="text-xs text-muted-foreground">
                                     Full course access unlocked

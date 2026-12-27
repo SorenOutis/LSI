@@ -19,19 +19,22 @@ class LeaderboardController extends Controller
         $user = $request->user();
         $seasonId = $request->integer('season_id');
         $season = $seasonId ? Season::find($seasonId) : Season::current();
+        $effectiveSeason = $this->leaderboardService->resolveEffectiveSeasonForViewer($user, $season);
 
-        if (! $season) {
+        $sectionLeaderboards = $this->leaderboardService->forViewer($user, $effectiveSeason);
+
+        if ($effectiveSeason === null && $sectionLeaderboards === []) {
             return response()->json(['leaderboards' => [], 'selectedSeason' => null]);
         }
 
-        $sectionLeaderboards = $this->leaderboardService->forViewer($user, $season);
-
         return response()->json([
             'leaderboards' => $sectionLeaderboards,
-            'selectedSeason' => [
-                'id' => $season->id,
-                'name' => $season->name,
-            ],
+            'selectedSeason' => $effectiveSeason
+                ? [
+                    'id' => $effectiveSeason->id,
+                    'name' => $effectiveSeason->name,
+                ]
+                : null,
         ]);
     }
 }

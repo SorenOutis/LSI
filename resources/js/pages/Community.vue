@@ -58,6 +58,7 @@ import {
 import CurtainWipeOverlay from '@/components/common/CurtainWipeOverlay.vue';
 import CommunityInstallPrompt from '@/components/community/CommunityInstallPrompt.vue';
 import LogoutConfirmationModal from '@/components/LogoutConfirmationModal.vue';
+import ProBadge from '@/components/ProBadge.vue';
 import { useCommunityPwa } from '@/composables/useCommunityPwa';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { compressImage } from '@/lib/image-compression';
@@ -4153,7 +4154,13 @@ const jumpToPostFromTrending = (post: CommunityFeedPost) => {
                                                 class="flex items-center gap-1.5"
                                             >
                                                 <span
-                                                    class="cursor-pointer text-xs font-bold text-foreground hover:underline"
+                                                    class="cursor-pointer text-xs font-bold hover:underline"
+                                                    :class="
+                                                        post.author.is_pro &&
+                                                        !post.author.is_masked
+                                                            ? 'text-blue-600 dark:text-sky-400'
+                                                            : 'text-foreground'
+                                                    "
                                                     data-test="post-author-handle"
                                                     @click="
                                                         openProfileModal({
@@ -4179,16 +4186,14 @@ const jumpToPostFromTrending = (post: CommunityFeedPost) => {
                                                             : post.author.name
                                                     }}
                                                 </span>
-                                                <span
+                                                <ProBadge
                                                     v-if="
                                                         post.author.is_pro &&
                                                         !post.author.is_masked
                                                     "
+                                                    size="xs"
                                                     data-testid="community-pro-badge"
-                                                    class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
-                                                >
-                                                    PRO
-                                                </span>
+                                                />
                                                 <span
                                                     v-if="
                                                         !post.author
@@ -7995,7 +8000,13 @@ const jumpToPostFromTrending = (post: CommunityFeedPost) => {
                             <div class="min-w-0">
                                 <div class="flex min-w-0 items-center gap-1.5">
                                     <h3
-                                        class="truncate text-xs font-bold text-foreground sm:text-sm"
+                                        class="truncate text-xs font-bold sm:text-sm"
+                                        :class="
+                                            lightboxPost.author.is_pro &&
+                                            !lightboxPost.author.is_masked
+                                                ? 'text-blue-600 dark:text-sky-400'
+                                                : 'text-foreground'
+                                        "
                                         data-test="lightbox-author-name"
                                     >
                                         {{
@@ -8005,16 +8016,14 @@ const jumpToPostFromTrending = (post: CommunityFeedPost) => {
                                                   lightboxPost.author.handle
                                         }}
                                     </h3>
-                                    <span
+                                    <ProBadge
                                         v-if="
                                             lightboxPost.author.is_pro &&
                                             !lightboxPost.author.is_masked
                                         "
+                                        size="xs"
                                         data-testid="community-lightbox-pro-badge"
-                                        class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
-                                    >
-                                        PRO
-                                    </span>
+                                    />
                                 </div>
                                 <p class="text-[11px] text-muted-foreground">
                                     {{

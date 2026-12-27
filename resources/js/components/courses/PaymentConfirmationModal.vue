@@ -15,6 +15,7 @@ import {
     onBeforeUnmount,
     onMounted,
     ref,
+    useId,
     watch,
 } from 'vue';
 import { downloadReceiptPdf } from '@/lib/receiptPdf';
@@ -49,7 +50,17 @@ const page = usePage();
 const dialogEl = ref<HTMLDialogElement | null>(null);
 const copiedReference = ref(false);
 const downloadingPdf = ref(false);
+const animationKey = ref(0);
+const badgeUid = useId();
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+
+const isCertificateConfirmation = computed(() =>
+    Boolean(
+        props.confirmation?.badgeLabel
+            ?.toUpperCase()
+            .includes('CERTIFICATE'),
+    ),
+);
 
 const resolvedReceiptEmail = computed(() => {
     const email =
@@ -168,7 +179,10 @@ const syncDialog = (isOpen: boolean): void => {
 
 watch(
     [() => props.open, () => props.confirmation],
-    ([isOpen]) => {
+    ([isOpen], [wasOpen]) => {
+        if (isOpen && !wasOpen) {
+            animationKey.value++;
+        }
         syncDialog(isOpen);
     },
     { flush: 'post' },
@@ -222,15 +236,207 @@ const close = (): void => {
             </button>
 
             <div class="pt-2 text-center">
-                <span
-                    class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 ring-8 ring-emerald-500/6 dark:text-emerald-400"
+                <div
+                    :key="animationKey"
+                    class="payment-pro-wrap relative mx-auto flex h-20 w-20 items-center justify-center"
                 >
-                    <Check class="h-7 w-7 stroke-[2.5]" />
-                </span>
+                    <svg
+                        viewBox="0 0 80 80"
+                        fill="none"
+                        class="h-20 w-20 overflow-visible"
+                        data-testid="payment-confirmation-pro-badge"
+                        aria-hidden="true"
+                    >
+                        <defs>
+                            <radialGradient
+                                :id="`pro-crest-glow-${badgeUid}`"
+                                cx="50%"
+                                cy="50%"
+                                r="50%"
+                            >
+                                <stop
+                                    offset="0%"
+                                    stop-color="#3b82f6"
+                                    stop-opacity="0.34"
+                                />
+                                <stop
+                                    offset="65%"
+                                    stop-color="#1d4ed8"
+                                    stop-opacity="0.08"
+                                />
+                                <stop
+                                    offset="100%"
+                                    stop-color="#1e3a8a"
+                                    stop-opacity="0"
+                                />
+                            </radialGradient>
+                            <linearGradient
+                                :id="`pro-crest-fill-${badgeUid}`"
+                                x1="16"
+                                y1="8"
+                                x2="64"
+                                y2="72"
+                                gradientUnits="userSpaceOnUse"
+                            >
+                                <stop offset="0%" stop-color="#60a5fa" />
+                                <stop offset="48%" stop-color="#2563eb" />
+                                <stop offset="100%" stop-color="#1e3a8a" />
+                            </linearGradient>
+                            <linearGradient
+                                :id="`pro-crest-rim-${badgeUid}`"
+                                x1="14"
+                                y1="10"
+                                x2="66"
+                                y2="70"
+                                gradientUnits="userSpaceOnUse"
+                            >
+                                <stop
+                                    offset="0%"
+                                    stop-color="#dbeafe"
+                                    stop-opacity="0.88"
+                                />
+                                <stop
+                                    offset="50%"
+                                    stop-color="#60a5fa"
+                                    stop-opacity="0.35"
+                                />
+                                <stop
+                                    offset="100%"
+                                    stop-color="#1e3a8a"
+                                    stop-opacity="0.65"
+                                />
+                            </linearGradient>
+                            <linearGradient
+                                :id="`pro-crest-inner-${badgeUid}`"
+                                x1="40"
+                                y1="15"
+                                x2="40"
+                                y2="65"
+                                gradientUnits="userSpaceOnUse"
+                            >
+                                <stop
+                                    offset="0%"
+                                    stop-color="#1d4ed8"
+                                    stop-opacity="0.18"
+                                />
+                                <stop
+                                    offset="100%"
+                                    stop-color="#0f172a"
+                                    stop-opacity="0.46"
+                                />
+                            </linearGradient>
+                            <linearGradient
+                                :id="`pro-crest-sheen-${badgeUid}`"
+                                x1="0"
+                                y1="0"
+                                x2="1"
+                                y2="0"
+                            >
+                                <stop
+                                    offset="0%"
+                                    stop-color="#ffffff"
+                                    stop-opacity="0"
+                                />
+                                <stop
+                                    offset="45%"
+                                    stop-color="#e0f2fe"
+                                    stop-opacity="0.42"
+                                />
+                                <stop
+                                    offset="55%"
+                                    stop-color="#ffffff"
+                                    stop-opacity="0.52"
+                                />
+                                <stop
+                                    offset="100%"
+                                    stop-color="#ffffff"
+                                    stop-opacity="0"
+                                />
+                            </linearGradient>
+                            <clipPath :id="`pro-crest-clip-${badgeUid}`">
+                                <path
+                                    d="M40 9.5 C46 9.5 57.5 13 62.5 15.8 C64.2 16.7 65 18.4 65 20.3 L65 37.8 C65 52.8 54.6 64 41.9 69.7 C40.7 70.2 39.3 70.2 38.1 69.7 C25.4 64 15 52.8 15 37.8 L15 20.3 C15 18.4 15.8 16.7 17.5 15.8 C22.5 13 34 9.5 40 9.5 Z"
+                                />
+                            </clipPath>
+                        </defs>
 
-                <div class="mt-4 flex justify-center">
+                        <!-- Soft ambient cobalt backlight -->
+                        <circle
+                            cx="40"
+                            cy="41"
+                            r="38"
+                            :fill="`url(#pro-crest-glow-${badgeUid})`"
+                        />
+
+                        <!-- Outer metallic crest silhouette -->
+                        <path
+                            d="M40 9.5 C46 9.5 57.5 13 62.5 15.8 C64.2 16.7 65 18.4 65 20.3 L65 37.8 C65 52.8 54.6 64 41.9 69.7 C40.7 70.2 39.3 70.2 38.1 69.7 C25.4 64 15 52.8 15 37.8 L15 20.3 C15 18.4 15.8 16.7 17.5 15.8 C22.5 13 34 9.5 40 9.5 Z"
+                            :fill="`url(#pro-crest-fill-${badgeUid})`"
+                            :stroke="`url(#pro-crest-rim-${badgeUid})`"
+                            stroke-width="1.5"
+                        />
+
+                        <!-- Recessed inner shield facet -->
+                        <path
+                            d="M40 14.5 C45.2 14.5 54.6 17.5 59.1 19.8 C59.7 20.1 60 20.8 60 21.5 L60 37.6 C60 49.9 51.5 59.3 40.9 64.2 C40.3 64.5 39.7 64.5 39.1 64.2 C28.5 59.3 20 49.9 20 37.6 L20 21.5 C20 20.8 20.3 20.1 20.9 19.8 C25.4 17.5 34.8 14.5 40 14.5 Z"
+                            :fill="`url(#pro-crest-inner-${badgeUid})`"
+                            stroke="#bfdbfe"
+                            stroke-opacity="0.24"
+                            stroke-width="0.9"
+                        />
+
+                        <!-- Center emblem: PRO crest or Certificate ribbon star -->
+                        <template v-if="isCertificateConfirmation">
+                            <path
+                                d="M40 23.5 L42.9 31.2 L51 31.6 L44.7 36.7 L46.8 44.6 L40 40.1 L33.2 44.6 L35.3 36.7 L29 31.6 L37.1 31.2 Z"
+                                fill="#f0f9ff"
+                            />
+                            <path
+                                d="M34.5 44.5 L32 54 L40 50.2 L48 54 L45.5 44.5"
+                                stroke="#bae6fd"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                fill="none"
+                            />
+                        </template>
+                        <template v-else>
+                            <!-- Clean 4-point north-star emblem -->
+                            <path
+                                d="M40 21.5 L42.7 29.3 L50.5 32 L42.7 34.7 L40 42.5 L37.3 34.7 L29.5 32 L37.3 29.3 Z"
+                                fill="#f0f9ff"
+                            />
+                            <text
+                                x="40"
+                                y="54.5"
+                                text-anchor="middle"
+                                fill="#eff6ff"
+                                font-size="11.5"
+                                font-weight="800"
+                                letter-spacing="1.8"
+                                font-family="ui-sans-serif, system-ui, -apple-system, sans-serif"
+                            >
+                                PRO
+                            </text>
+                        </template>
+
+                        <!-- Clipped diagonal foil-sheen pass -->
+                        <g :clip-path="`url(#pro-crest-clip-${badgeUid})`">
+                            <rect
+                                x="-34"
+                                y="-4"
+                                width="22"
+                                height="90"
+                                :fill="`url(#pro-crest-sheen-${badgeUid})`"
+                                class="payment-pro-sheen"
+                            />
+                        </g>
+                    </svg>
+                </div>
+
+                <div class="mt-3.5 flex justify-center">
                     <span
-                        class="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/10 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-brand uppercase"
+                        class="inline-flex items-center gap-1 rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-blue-600 uppercase dark:border-sky-400/30 dark:bg-sky-500/12 dark:text-sky-300"
                     >
                         <Sparkles class="h-3 w-3" />
                         {{ confirmation.badgeLabel || 'LSI PRO UNLOCKED' }}
@@ -370,7 +576,7 @@ const close = (): void => {
                     @click="close"
                 >
                     {{
-                        confirmation.badgeLabel
+                        isCertificateConfirmation
                             ? 'View Certificate'
                             : 'Start Learning'
                     }}
@@ -426,9 +632,28 @@ const close = (): void => {
     backdrop-filter: blur(12px);
 }
 
+.payment-pro-wrap {
+    transform-origin: center;
+}
+
+.payment-pro-sheen {
+    transform: translateX(0) skewX(-22deg);
+    opacity: 0;
+}
+
 @media (prefers-reduced-motion: no-preference) {
     .payment-confirmation-dialog[open] {
         animation: payment-sheet-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .payment-confirmation-dialog[open] .payment-pro-wrap {
+        animation: payment-pro-enter 440ms cubic-bezier(0.22, 1, 0.36, 1)
+            backwards;
+    }
+
+    .payment-confirmation-dialog[open] .payment-pro-sheen {
+        animation: payment-pro-sheen 3.6s cubic-bezier(0.4, 0, 0.2, 1) 420ms
+            infinite;
     }
 
     @keyframes payment-sheet-in {
@@ -439,6 +664,36 @@ const close = (): void => {
         to {
             opacity: 1;
             transform: translateY(0) scale(1);
+        }
+    }
+
+    @keyframes payment-pro-enter {
+        from {
+            opacity: 0;
+            transform: translateY(6px) scale(0.9);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+
+    @keyframes payment-pro-sheen {
+        0% {
+            opacity: 0;
+            transform: translateX(0) skewX(-22deg);
+        }
+        12% {
+            opacity: 1;
+        }
+        42% {
+            opacity: 0.9;
+            transform: translateX(132px) skewX(-22deg);
+        }
+        48%,
+        100% {
+            opacity: 0;
+            transform: translateX(132px) skewX(-22deg);
         }
     }
 }

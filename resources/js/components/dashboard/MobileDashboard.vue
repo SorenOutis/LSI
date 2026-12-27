@@ -31,6 +31,7 @@ import TodayPanel from '@/components/dashboard/TodayPanel.vue';
 import type { TodayTask } from '@/components/dashboard/TodayPanel.vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
 import ImprovedLeaderboard from '@/components/ImprovedLeaderboard.vue';
+import ProBadge from '@/components/ProBadge.vue';
 import StreakHeatmap from '@/components/StreakHeatmap.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getInitials } from '@/composables/useInitials';
@@ -367,6 +368,9 @@ const seasonDateLabel = computed(() => {
                         </p>
                         <h1
                             class="mobile-dashboard-title line-clamp-2 break-words"
+                            :class="
+                                isPro ? 'text-blue-600 dark:text-sky-400' : ''
+                            "
                         >
                             {{ userName }}
                         </h1>
@@ -385,14 +389,11 @@ const seasonDateLabel = computed(() => {
                                     ></span>
                                 </span>
                             </span>
-                            <span
+                            <ProBadge
                                 v-if="isPro"
+                                size="sm"
                                 data-testid="mobile-dashboard-pro-badge"
-                                class="inline-flex items-center gap-1 rounded-full bg-foreground px-2 py-0.5 text-[10px] font-bold tracking-[0.06em] text-background uppercase"
-                            >
-                                <Sparkles class="h-2.5 w-2.5" />
-                                PRO
-                            </span>
+                            />
                         </div>
                     </div>
                 </component>

@@ -24,6 +24,7 @@ import {
 import { ref, computed, onMounted, watch } from 'vue';
 import type { Component } from 'vue';
 import MascotEmptyState from '@/components/MascotEmptyState.vue';
+import ProBadge from '@/components/ProBadge.vue';
 import {
     Dialog,
     DialogContent,
@@ -901,12 +902,18 @@ const changeSeason = async (seasonId: number) => {
 
         <!-- Masked privacy notice for self-study students -->
         <p
-            v-if="!podiumOnly && activeLeaderboard?.isMasked"
+            v-if="activeLeaderboard?.isMasked"
             data-testid="leaderboard-privacy-notice"
             class="mt-1 mb-3 text-[12.5px] text-muted-foreground"
         >
-            Names are masked for privacy · Join a class section to see your
-            classmates
+            Names are masked for privacy ·
+            <Link
+                href="/settings/profile"
+                class="font-medium text-blue-600 underline decoration-blue-500/40 underline-offset-2 transition-colors hover:text-blue-700 dark:text-sky-400 dark:decoration-sky-400/40 dark:hover:text-sky-300"
+            >
+                Join a class section
+            </Link>
+            to unlock your class leaderboard
         </p>
 
         <!-- Your Rank Row -->
@@ -1088,7 +1095,16 @@ const changeSeason = async (seasonId: number) => {
                         </div>
 
                         <div class="min-w-0">
-                            <p class="lb-mobile-podium__name">
+                            <p
+                                class="lb-mobile-podium__name"
+                                :class="
+                                    group.users.some(
+                                        (u) => u.isPro && !u.blurred,
+                                    )
+                                        ? 'text-blue-600 dark:text-sky-400'
+                                        : ''
+                                "
+                            >
                                 <template v-if="group.users.length === 1">
                                     {{
                                         group.users[0].blurred
@@ -1116,16 +1132,15 @@ const changeSeason = async (seasonId: number) => {
                                 </template>
                             </p>
                             <p class="lb-mobile-podium__meta">
-                                <span
+                                <ProBadge
                                     v-if="
                                         group.users.some(
                                             (u) => u.isPro && !u.blurred,
                                         )
                                     "
+                                    size="xs"
                                     data-testid="leaderboard-pro-badge"
-                                    class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
-                                    >PRO</span
-                                >
+                                />
                                 <span
                                     v-if="group.hasCurrentUser"
                                     class="lb-mobile-podium__you"
@@ -1345,6 +1360,9 @@ const changeSeason = async (seasonId: number) => {
                                     :href="`/u/${profileIdentifier(group.users[0])}`"
                                     :class="[
                                         'mt-3 max-w-full text-center leading-snug font-semibold tracking-tight break-words transition-colors hover:text-brand',
+                                        group.users[0].isPro
+                                            ? 'text-blue-600 dark:text-sky-400'
+                                            : '',
                                         getNameSize(
                                             group.users[0].name,
                                             origIdx === 0,
@@ -1356,7 +1374,11 @@ const changeSeason = async (seasonId: number) => {
                                 <span
                                     v-else-if="group.users[0].masked"
                                     :class="[
-                                        'mt-3 max-w-full text-center leading-snug font-semibold tracking-tight break-words text-foreground/90',
+                                        'mt-3 max-w-full text-center leading-snug font-semibold tracking-tight break-words',
+                                        group.users[0].isPro &&
+                                        !group.users[0].blurred
+                                            ? 'text-blue-600 dark:text-sky-400'
+                                            : 'text-foreground/90',
                                         getNameSize(
                                             group.users[0].name,
                                             origIdx === 0,
@@ -1378,15 +1400,14 @@ const changeSeason = async (seasonId: number) => {
                                 >
                                     <span>{{ BLURRED_NAME }}</span>
                                 </span>
-                                <span
+                                <ProBadge
                                     v-if="
                                         group.users[0].isPro &&
                                         !group.users[0].blurred
                                     "
+                                    size="xs"
                                     data-testid="leaderboard-pro-badge"
-                                    class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
-                                    >PRO</span
-                                >
+                                />
                                 <span
                                     v-if="group.users[0].isCurrentUser"
                                     class="lb-label rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground"
@@ -1411,12 +1432,22 @@ const changeSeason = async (seasonId: number) => {
                                             v-if="canViewProfile(u)"
                                             :href="`/u/${profileIdentifier(u)}`"
                                             class="text-xs font-semibold tracking-tight transition-colors hover:text-brand sm:text-sm"
+                                            :class="
+                                                u.isPro
+                                                    ? 'text-blue-600 dark:text-sky-400'
+                                                    : ''
+                                            "
                                         >
                                             {{ u.name }}
                                         </Link>
                                         <span
                                             v-else-if="u.masked"
-                                            class="text-xs font-semibold tracking-tight text-foreground/90 sm:text-sm"
+                                            class="text-xs font-semibold tracking-tight sm:text-sm"
+                                            :class="
+                                                u.isPro && !u.blurred
+                                                    ? 'text-blue-600 dark:text-sky-400'
+                                                    : 'text-foreground/90'
+                                            "
                                         >
                                             {{ u.name }}
                                         </span>
@@ -1426,12 +1457,11 @@ const changeSeason = async (seasonId: number) => {
                                         >
                                             {{ BLURRED_NAME }}
                                         </span>
-                                        <span
+                                        <ProBadge
                                             v-if="u.isPro && !u.blurred"
+                                            size="xs"
                                             data-testid="leaderboard-pro-badge"
-                                            class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
-                                            >PRO</span
-                                        >
+                                        />
                                         <span
                                             v-if="u.isCurrentUser"
                                             class="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-foreground"
@@ -1593,12 +1623,23 @@ const changeSeason = async (seasonId: number) => {
                                             "
                                             :href="`/u/${profileIdentifier(group.users[0])}`"
                                             class="text-xs font-bold tracking-tight break-words transition-colors hover:text-brand sm:text-sm"
+                                            :class="
+                                                group.users[0].isPro
+                                                    ? 'text-blue-600 dark:text-sky-400'
+                                                    : ''
+                                            "
                                         >
                                             {{ group.users[0].name }}
                                         </Link>
                                         <span
                                             v-else-if="group.users[0].masked"
-                                            class="text-xs font-bold tracking-tight break-words text-foreground/90 sm:text-sm"
+                                            class="text-xs font-bold tracking-tight break-words sm:text-sm"
+                                            :class="
+                                                group.users[0].isPro &&
+                                                !group.users[0].blurred
+                                                    ? 'text-blue-600 dark:text-sky-400'
+                                                    : 'text-foreground/90'
+                                            "
                                         >
                                             {{ group.users[0].name }}
                                         </span>
@@ -1609,15 +1650,14 @@ const changeSeason = async (seasonId: number) => {
                                         >
                                             {{ BLURRED_NAME }}
                                         </span>
-                                        <span
+                                        <ProBadge
                                             v-if="
                                                 group.users[0].isPro &&
                                                 !group.users[0].blurred
                                             "
+                                            size="xs"
                                             data-testid="leaderboard-pro-badge"
-                                            class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
-                                            >PRO</span
-                                        >
+                                        />
                                         <span
                                             v-if="group.users[0].isCurrentUser"
                                             class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-foreground"
@@ -1678,12 +1718,22 @@ const changeSeason = async (seasonId: number) => {
                                                 v-if="canViewProfile(u)"
                                                 :href="`/u/${profileIdentifier(u)}`"
                                                 class="text-xs font-semibold hover:text-brand"
+                                                :class="
+                                                    u.isPro
+                                                        ? 'text-blue-600 dark:text-sky-400'
+                                                        : ''
+                                                "
                                             >
                                                 {{ u.name }}
                                             </Link>
                                             <span
                                                 v-else-if="u.masked"
-                                                class="text-xs font-semibold text-foreground/90"
+                                                class="text-xs font-semibold"
+                                                :class="
+                                                    u.isPro && !u.blurred
+                                                        ? 'text-blue-600 dark:text-sky-400'
+                                                        : 'text-foreground/90'
+                                                "
                                             >
                                                 {{ u.name }}
                                             </span>
@@ -1693,12 +1743,11 @@ const changeSeason = async (seasonId: number) => {
                                             >
                                                 {{ BLURRED_NAME }}
                                             </span>
-                                            <span
+                                            <ProBadge
                                                 v-if="u.isPro && !u.blurred"
+                                                size="xs"
                                                 data-testid="leaderboard-pro-badge"
-                                                class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-brand uppercase"
-                                                >PRO</span
-                                            >
+                                            />
                                             <span
                                                 v-if="u.isCurrentUser"
                                                 class="rounded bg-muted px-1 py-0.5 text-[10px] font-semibold text-foreground"

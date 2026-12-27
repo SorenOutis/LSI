@@ -12,6 +12,7 @@ import { ref } from 'vue';
 import type { PaymentConfirmationData } from '@/components/courses/PaymentConfirmationModal.vue';
 import PaymentConfirmationModal from '@/components/courses/PaymentConfirmationModal.vue';
 import Heading from '@/components/Heading.vue';
+import ProBadge from '@/components/ProBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { downloadReceiptPdf } from '@/lib/receiptPdf';
@@ -148,7 +149,7 @@ const handleDownloadPdf = async (tx: BillingTransaction): Promise<void> => {
                         class="flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between"
                         :class="
                             accountPlan.hasCourseAccess
-                                ? 'border-emerald-500/30 bg-emerald-500/8'
+                                ? 'border-blue-500/30 bg-blue-500/8 dark:border-sky-400/25 dark:bg-sky-500/10'
                                 : 'border-border/80 bg-muted/35'
                         "
                         data-testid="billing-plan-banner"
@@ -158,26 +159,39 @@ const handleDownloadPdf = async (tx: BillingTransaction): Promise<void> => {
                                 class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
                                 :class="
                                     accountPlan.hasCourseAccess
-                                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                        ? 'bg-blue-500/12 dark:bg-sky-500/15'
                                         : 'bg-brand/15 text-brand'
                                 "
                             >
-                                <ShieldCheck
+                                <ProBadge
                                     v-if="accountPlan.hasCourseAccess"
-                                    class="h-4.5 w-4.5"
+                                    crest-only
+                                    size="md"
                                 />
                                 <Sparkles v-else class="h-4.5 w-4.5" />
                             </span>
                             <div>
-                                <p
-                                    class="text-sm font-semibold text-foreground"
-                                >
-                                    {{
-                                        accountPlan.hasCourseAccess
-                                            ? 'LSI Pro · Lifetime Active'
-                                            : 'Free Tier'
-                                    }}
-                                </p>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <p
+                                        class="text-sm font-semibold"
+                                        :class="
+                                            accountPlan.hasCourseAccess
+                                                ? 'text-blue-600 dark:text-sky-300'
+                                                : 'text-foreground'
+                                        "
+                                    >
+                                        {{
+                                            accountPlan.hasCourseAccess
+                                                ? 'LSI Pro · Lifetime Active'
+                                                : 'Free Tier'
+                                        }}
+                                    </p>
+                                    <ProBadge
+                                        v-if="accountPlan.hasCourseAccess"
+                                        size="xs"
+                                        data-testid="billing-pro-badge"
+                                    />
+                                </div>
                                 <p class="text-xs text-muted-foreground">
                                     <template
                                         v-if="accountPlan.hasCourseAccess"
