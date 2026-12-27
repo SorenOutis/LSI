@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import {
-    Check,
-    Copy,
-    Download,
-    Receipt,
-    ShieldCheck,
-    Sparkles,
-} from 'lucide-vue-next';
+import { Check, Copy, Download, Receipt, Sparkles } from 'lucide-vue-next';
 import { ref } from 'vue';
 import type { PaymentConfirmationData } from '@/components/courses/PaymentConfirmationModal.vue';
 import PaymentConfirmationModal from '@/components/courses/PaymentConfirmationModal.vue';

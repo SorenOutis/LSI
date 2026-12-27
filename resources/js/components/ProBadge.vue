@@ -130,7 +130,11 @@ function matchSize(
                     gradientUnits="userSpaceOnUse"
                 >
                     <stop offset="0%" stop-color="#dbeafe" stop-opacity="0.9" />
-                    <stop offset="100%" stop-color="#1e3a8a" stop-opacity="0.6" />
+                    <stop
+                        offset="100%"
+                        stop-color="#1e3a8a"
+                        stop-opacity="0.6"
+                    />
                 </linearGradient>
             </defs>
             <path

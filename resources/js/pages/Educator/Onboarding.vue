@@ -185,9 +185,8 @@ const fieldErrors = computed(() => {
     };
 });
 
-const visibleError = (
-    field: keyof typeof touched.value,
-): string => (touched.value[field] ? fieldErrors.value[field] : '');
+const visibleError = (field: keyof typeof touched.value): string =>
+    touched.value[field] ? fieldErrors.value[field] : '';
 
 const inputStateClass = (hasError: boolean): string =>
     hasError
@@ -610,7 +609,9 @@ const submitOnboarding = async (subscribeNow = false): Promise<void> => {
 
     try {
         const effectiveCycle =
-            selectedMonths.value === 6 ? 'semester' : preferredBillingCycle.value;
+            selectedMonths.value === 6
+                ? 'semester'
+                : preferredBillingCycle.value;
         const payload: Record<string, unknown> = {
             workspace_name: workspaceName.value.trim(),
             school_level: schoolLevel.value,
@@ -1152,7 +1153,8 @@ onBeforeUnmount(() => {
                             class="max-w-[82%] rounded-[21px] rounded-br-[5px] bg-zinc-900 px-4 py-2.5 text-[13.5px] font-medium text-white shadow-sm dark:bg-white dark:text-zinc-950"
                         >
                             {{
-                                wantsToSubscribe && provisioned?.subscribed !== false
+                                wantsToSubscribe &&
+                                provisioned?.subscribed !== false
                                     ? "Yes, I'd like to subscribe"
                                     : `No, start the ${trialDays}-day free trial`
                             }}
@@ -1186,7 +1188,9 @@ onBeforeUnmount(() => {
                                 bubbleRadiusClass('single'),
                             ]"
                         >
-                            <template v-if="pendingCheckout && step === 'months'">
+                            <template
+                                v-if="pendingCheckout && step === 'months'"
+                            >
                                 welcome back — no payment was charged. pick a
                                 duration to retry checkout, or start with your
                                 {{ trialDays }}-day free trial instead.
@@ -1245,7 +1249,9 @@ onBeforeUnmount(() => {
                                         plan
                                     </span>
                                     ({{
-                                        formatPhp(provisioned.paidPlan.totalPhp)
+                                        formatPhp(
+                                            provisioned.paidPlan.totalPhp,
+                                        )
                                     }}, Invoice
                                     {{ provisioned.paidPlan.invoiceNumber }})
                                     <template
@@ -1269,11 +1275,14 @@ onBeforeUnmount(() => {
                                         class="mx-0.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 align-middle text-[12.5px] font-medium text-emerald-700 ring-1 ring-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/25"
                                     >
                                         <Check class="h-3 w-3" />
-                                        {{ provisioned.workspace.trialDays }}-day
-                                        free trial
+                                        {{
+                                            provisioned.workspace.trialDays
+                                        }}-day free trial
                                     </span>
                                     live until
-                                    {{ provisioned.workspace.trialEndsAtLabel }}.
+                                    {{
+                                        provisioned.workspace.trialEndsAtLabel
+                                    }}.
                                 </template>
                             </div>
                         </div>
@@ -1374,10 +1383,20 @@ onBeforeUnmount(() => {
                                 enterkeyhint="next"
                                 placeholder="Full name"
                                 data-testid="educator-name-input"
-                                :aria-invalid="visibleError('name') ? 'true' : 'false'"
-                                :aria-describedby="visibleError('name') ? 'educator-name-error' : undefined"
+                                :aria-invalid="
+                                    visibleError('name') ? 'true' : 'false'
+                                "
+                                :aria-describedby="
+                                    visibleError('name')
+                                        ? 'educator-name-error'
+                                        : undefined
+                                "
                                 class="h-11 w-full rounded-full bg-white px-4 text-[13.5px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:bg-zinc-900/95 dark:text-zinc-100"
-                                :class="inputStateClass(Boolean(visibleError('name')))"
+                                :class="
+                                    inputStateClass(
+                                        Boolean(visibleError('name')),
+                                    )
+                                "
                                 @blur="touched.name = true"
                             />
                             <p
@@ -1407,10 +1426,20 @@ onBeforeUnmount(() => {
                                 enterkeyhint="next"
                                 placeholder="Work / school email"
                                 data-testid="educator-email-input"
-                                :aria-invalid="visibleError('email') ? 'true' : 'false'"
-                                :aria-describedby="visibleError('email') ? 'educator-email-error' : undefined"
+                                :aria-invalid="
+                                    visibleError('email') ? 'true' : 'false'
+                                "
+                                :aria-describedby="
+                                    visibleError('email')
+                                        ? 'educator-email-error'
+                                        : undefined
+                                "
                                 class="h-11 w-full rounded-full bg-white px-4 text-[13.5px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:bg-zinc-900/95 dark:text-zinc-100"
-                                :class="inputStateClass(Boolean(visibleError('email')))"
+                                :class="
+                                    inputStateClass(
+                                        Boolean(visibleError('email')),
+                                    )
+                                "
                                 @blur="touched.email = true"
                             />
                             <p
@@ -1439,22 +1468,46 @@ onBeforeUnmount(() => {
                                     enterkeyhint="next"
                                     placeholder="Password (8+ chars)"
                                     data-testid="educator-password-input"
-                                    :aria-invalid="visibleError('password') ? 'true' : 'false'"
-                                    :aria-describedby="visibleError('password') ? 'educator-password-error' : undefined"
+                                    :aria-invalid="
+                                        visibleError('password')
+                                            ? 'true'
+                                            : 'false'
+                                    "
+                                    :aria-describedby="
+                                        visibleError('password')
+                                            ? 'educator-password-error'
+                                            : undefined
+                                    "
                                     class="h-11 w-full rounded-full bg-white pr-11 pl-4 text-[13.5px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:bg-zinc-900/95 dark:text-zinc-100"
-                                    :class="inputStateClass(Boolean(visibleError('password')))"
+                                    :class="
+                                        inputStateClass(
+                                            Boolean(visibleError('password')),
+                                        )
+                                    "
                                     @blur="touched.password = true"
                                 />
                                 <button
                                     type="button"
                                     data-testid="educator-toggle-password"
-                                    :aria-label="showPassword ? 'Hide password' : 'Show password'"
+                                    :aria-label="
+                                        showPassword
+                                            ? 'Hide password'
+                                            : 'Show password'
+                                    "
                                     :aria-pressed="showPassword"
                                     class="absolute inset-y-0 right-1 my-auto inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-zinc-400 transition hover:text-zinc-700 focus-visible:ring-2 focus-visible:ring-zinc-400/50 focus-visible:outline-none dark:text-zinc-500 dark:hover:text-zinc-200"
                                     @click="showPassword = !showPassword"
                                 >
-                                    <EyeOff v-if="showPassword" class="h-4 w-4" aria-hidden="true" />
-                                    <Eye v-else class="h-4 w-4" aria-hidden="true" />
+                                    <EyeOff
+                                        v-if="showPassword"
+                                        class="h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                    <Eye
+                                        v-else
+                                        class="h-4 w-4"
+                                        aria-hidden="true"
+                                    />
                                 </button>
                             </div>
                             <p
@@ -1467,7 +1520,10 @@ onBeforeUnmount(() => {
                             </p>
                         </div>
                         <div>
-                            <label for="educator-password-confirm" class="sr-only">
+                            <label
+                                for="educator-password-confirm"
+                                class="sr-only"
+                            >
                                 Confirm password
                             </label>
                             <div class="relative">
@@ -1476,29 +1532,64 @@ onBeforeUnmount(() => {
                                     ref="passwordConfirmInputRef"
                                     v-model="passwordConfirmation"
                                     name="password_confirmation"
-                                    :type="showPasswordConfirmation ? 'text' : 'password'"
+                                    :type="
+                                        showPasswordConfirmation
+                                            ? 'text'
+                                            : 'password'
+                                    "
                                     required
                                     minlength="8"
                                     autocomplete="new-password"
                                     enterkeyhint="next"
                                     placeholder="Confirm password"
                                     data-testid="educator-password-confirm-input"
-                                    :aria-invalid="visibleError('passwordConfirmation') ? 'true' : 'false'"
-                                    :aria-describedby="visibleError('passwordConfirmation') ? 'educator-password-confirm-error' : undefined"
+                                    :aria-invalid="
+                                        visibleError('passwordConfirmation')
+                                            ? 'true'
+                                            : 'false'
+                                    "
+                                    :aria-describedby="
+                                        visibleError('passwordConfirmation')
+                                            ? 'educator-password-confirm-error'
+                                            : undefined
+                                    "
                                     class="h-11 w-full rounded-full bg-white pr-11 pl-4 text-[13.5px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:bg-zinc-900/95 dark:text-zinc-100"
-                                    :class="inputStateClass(Boolean(visibleError('passwordConfirmation')))"
+                                    :class="
+                                        inputStateClass(
+                                            Boolean(
+                                                visibleError(
+                                                    'passwordConfirmation',
+                                                ),
+                                            ),
+                                        )
+                                    "
                                     @blur="touched.passwordConfirmation = true"
                                 />
                                 <button
                                     type="button"
                                     data-testid="educator-toggle-password-confirm"
-                                    :aria-label="showPasswordConfirmation ? 'Hide confirm password' : 'Show confirm password'"
+                                    :aria-label="
+                                        showPasswordConfirmation
+                                            ? 'Hide confirm password'
+                                            : 'Show confirm password'
+                                    "
                                     :aria-pressed="showPasswordConfirmation"
                                     class="absolute inset-y-0 right-1 my-auto inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-zinc-400 transition hover:text-zinc-700 focus-visible:ring-2 focus-visible:ring-zinc-400/50 focus-visible:outline-none dark:text-zinc-500 dark:hover:text-zinc-200"
-                                    @click="showPasswordConfirmation = !showPasswordConfirmation"
+                                    @click="
+                                        showPasswordConfirmation =
+                                            !showPasswordConfirmation
+                                    "
                                 >
-                                    <EyeOff v-if="showPasswordConfirmation" class="h-4 w-4" aria-hidden="true" />
-                                    <Eye v-else class="h-4 w-4" aria-hidden="true" />
+                                    <EyeOff
+                                        v-if="showPasswordConfirmation"
+                                        class="h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                    <Eye
+                                        v-else
+                                        class="h-4 w-4"
+                                        aria-hidden="true"
+                                    />
                                 </button>
                             </div>
                             <p
@@ -1555,10 +1646,20 @@ onBeforeUnmount(() => {
                             enterkeyhint="next"
                             placeholder="e.g. St. Jude STEM High School"
                             data-testid="educator-workspace-input"
-                            :aria-invalid="visibleError('workspaceName') ? 'true' : 'false'"
-                            :aria-describedby="visibleError('workspaceName') ? 'educator-workspace-error' : undefined"
+                            :aria-invalid="
+                                visibleError('workspaceName') ? 'true' : 'false'
+                            "
+                            :aria-describedby="
+                                visibleError('workspaceName')
+                                    ? 'educator-workspace-error'
+                                    : undefined
+                            "
                             class="h-11 w-full rounded-full bg-white px-4 text-[13.5px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:bg-zinc-900/95 dark:text-zinc-100"
-                            :class="inputStateClass(Boolean(visibleError('workspaceName')))"
+                            :class="
+                                inputStateClass(
+                                    Boolean(visibleError('workspaceName')),
+                                )
+                            "
                             @blur="touched.workspaceName = true"
                         />
                         <p
@@ -1651,10 +1752,20 @@ onBeforeUnmount(() => {
                             enterkeyhint="next"
                             placeholder="First section name (e.g. STEM 11-A)"
                             data-testid="educator-section-input"
-                            :aria-invalid="visibleError('sectionName') ? 'true' : 'false'"
-                            :aria-describedby="visibleError('sectionName') ? 'educator-section-error' : undefined"
+                            :aria-invalid="
+                                visibleError('sectionName') ? 'true' : 'false'
+                            "
+                            :aria-describedby="
+                                visibleError('sectionName')
+                                    ? 'educator-section-error'
+                                    : undefined
+                            "
                             class="h-11 w-full rounded-full bg-white px-4 text-[13.5px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:bg-zinc-900/95 dark:text-zinc-100"
-                            :class="inputStateClass(Boolean(visibleError('sectionName')))"
+                            :class="
+                                inputStateClass(
+                                    Boolean(visibleError('sectionName')),
+                                )
+                            "
                             @blur="touched.sectionName = true"
                         />
                         <p
@@ -1739,7 +1850,9 @@ onBeforeUnmount(() => {
                                 @click="chooseSubscribeNo"
                             >
                                 <Loader2
-                                    v-if="submitting && wantsToSubscribe === false"
+                                    v-if="
+                                        submitting && wantsToSubscribe === false
+                                    "
                                     class="h-3.5 w-3.5 animate-spin"
                                 />
                                 <span>Start {{ trialDays }}-day trial</span>
@@ -1752,7 +1865,10 @@ onBeforeUnmount(() => {
                                 @click="chooseSubscribeYes"
                             >
                                 Subscribe now
-                                <ArrowRight class="h-3.5 w-3.5" aria-hidden="true" />
+                                <ArrowRight
+                                    class="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                />
                             </button>
                         </div>
                     </div>
@@ -1789,7 +1905,9 @@ onBeforeUnmount(() => {
                             "
                             @click="selectedMonths = option.months"
                         >
-                            <span class="text-[12.5px] font-semibold tabular-nums">
+                            <span
+                                class="text-[12.5px] font-semibold tabular-nums"
+                            >
                                 {{ option.months }} mo
                             </span>
                             <span
@@ -1848,14 +1966,20 @@ onBeforeUnmount(() => {
                         class="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.08)] dark:bg-zinc-900/95 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.1)]"
                     >
                         <div class="flex items-baseline justify-between gap-4">
-                            <div class="text-xs text-zinc-500 dark:text-zinc-400">
-                                <p class="font-medium text-zinc-700 dark:text-zinc-200">
+                            <div
+                                class="text-xs text-zinc-500 dark:text-zinc-400"
+                            >
+                                <p
+                                    class="font-medium text-zinc-700 dark:text-zinc-200"
+                                >
                                     1 seat &middot;
                                     {{ selectedDurationSummary.label }} &middot;
                                     Includes {{ studentsPerSeat }} students
                                 </p>
                                 <p
-                                    v-if="selectedDurationSummary.savingsPhp > 0"
+                                    v-if="
+                                        selectedDurationSummary.savingsPhp > 0
+                                    "
                                     class="mt-0.5 text-[11px] font-medium text-emerald-600 tabular-nums dark:text-emerald-400"
                                 >
                                     Save
@@ -1931,7 +2055,11 @@ onBeforeUnmount(() => {
                                             : `Checkout (${formatPhp(selectedDurationSummary.totalPhp)})`
                                     }}
                                 </span>
-                                <ArrowRight v-if="!submitting" class="h-3.5 w-3.5" aria-hidden="true" />
+                                <ArrowRight
+                                    v-if="!submitting"
+                                    class="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                />
                             </button>
                         </div>
                     </div>

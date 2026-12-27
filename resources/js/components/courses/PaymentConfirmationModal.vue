@@ -56,9 +56,7 @@ let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
 const isCertificateConfirmation = computed(() =>
     Boolean(
-        props.confirmation?.badgeLabel
-            ?.toUpperCase()
-            .includes('CERTIFICATE'),
+        props.confirmation?.badgeLabel?.toUpperCase().includes('CERTIFICATE'),
     ),
 );
 

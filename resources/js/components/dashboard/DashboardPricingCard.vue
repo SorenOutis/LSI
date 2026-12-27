@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import {
-    ArrowRight,
-    Award,
-    ReceiptText,
-    Sparkles,
-} from 'lucide-vue-next';
+import { ArrowRight, Award, ReceiptText, Sparkles } from 'lucide-vue-next';
 import type { PaymentConfirmationData } from '@/components/courses/PaymentConfirmationModal.vue';
 import ProBadge from '@/components/ProBadge.vue';
 
