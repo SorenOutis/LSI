@@ -211,9 +211,23 @@ const reset = (): void => {
     }
 };
 
+const handleKeydown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape' && props.open && props.startAtPick) {
+        event.preventDefault();
+        emit('close');
+    }
+};
+
 watch(
     () => props.open,
     (open) => {
+        if (typeof window !== 'undefined') {
+            if (open) {
+                window.addEventListener('keydown', handleKeydown);
+            } else {
+                window.removeEventListener('keydown', handleKeydown);
+            }
+        }
         if (open) {
             reset();
         } else {
@@ -224,6 +238,9 @@ watch(
 );
 
 onBeforeUnmount(() => {
+    if (typeof window !== 'undefined') {
+        window.removeEventListener('keydown', handleKeydown);
+    }
     clearTimers();
 });
 
@@ -402,7 +419,7 @@ const selectDestination = (option: ShsDestinationOption): void => {
                     class="inline-flex h-9 cursor-pointer items-center rounded-full bg-white/80 px-3.5 text-[12.5px] font-medium text-zinc-500 shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06] backdrop-blur-md transition-[color,background-color] duration-150 hover:text-zinc-900 disabled:opacity-50 dark:bg-zinc-900/80 dark:text-zinc-400 dark:ring-white/[0.08] dark:hover:text-zinc-100"
                     @click="handleSkip"
                 >
-                    Skip
+                    {{ startAtPick ? 'Close' : 'Skip' }}
                 </button>
                 <button
                     type="button"
@@ -464,7 +481,7 @@ const selectDestination = (option: ShsDestinationOption): void => {
 
                 <!-- Floating thread -->
                 <div class="flex flex-col items-start gap-[7px]">
-                    <template v-if="stage !== 'choose'">
+                    <template v-if="stage !== 'choose' && !startAtPick">
                         <!-- Bubble 1 -->
                         <div
                             v-if="visibleCount >= 1"
@@ -553,7 +570,11 @@ const selectDestination = (option: ShsDestinationOption): void => {
 
                     <!-- Stage 2: user reply + follow-up bubble + course picker -->
                     <template v-if="stage === 'pick'">
-                        <div class="mt-2 flex w-full justify-end">
+                        <div
+                            v-if="!startAtPick"
+                            class="shs-msg-enter mt-2 flex w-full justify-end"
+                            style="--enter-delay: 0ms"
+                        >
                             <div
                                 class="max-w-[85%] rounded-[20px] rounded-br-[7px] bg-brand px-4 py-2.5 text-[14.5px] leading-[1.45] font-medium text-white shadow-xs"
                             >
@@ -561,7 +582,13 @@ const selectDestination = (option: ShsDestinationOption): void => {
                             </div>
                         </div>
 
-                        <div class="mt-1 flex items-end gap-2.5">
+                        <div
+                            class="shs-msg-enter flex items-end gap-2.5"
+                            :class="!startAtPick && 'mt-1'"
+                            :style="{
+                                '--enter-delay': startAtPick ? '0ms' : '60ms',
+                            }"
+                        >
                             <div
                                 class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-zinc-700 to-zinc-950 text-[11px] font-semibold tracking-tight text-white shadow-[0_2px_6px_rgba(0,0,0,0.16)] ring-2 ring-[#F7F6F3] dark:from-zinc-100 dark:to-zinc-300 dark:text-zinc-950 dark:ring-black"
                                 aria-hidden="true"
@@ -575,26 +602,34 @@ const selectDestination = (option: ShsDestinationOption): void => {
                                 class="max-w-[420px] rounded-[20px] rounded-bl-[7px] px-4 py-2.5 text-[15px] leading-[1.48] tracking-[-0.011em]"
                                 :class="BUBBLE_SURFACE_CLASS"
                             >
-                                awesome! pick the IT courses you want to add to
-                                your dashboard — you can learn at your own pace
-                                anytime.
+                                {{
+                                    startAtPick
+                                        ? 'pick the IT courses you want to add to your dashboard — you can learn at your own pace anytime.'
+                                        : 'awesome! pick the IT courses you want to add to your dashboard — you can learn at your own pace anytime.'
+                                }}
                             </div>
                         </div>
 
                         <!-- Scrollable floating course options -->
                         <div
                             ref="courseListRef"
-                            class="mt-3 max-h-[44vh] w-full space-y-2 overflow-y-auto pr-1"
+                            class="shs-course-scroller mt-3 w-full space-y-2 overflow-y-auto px-0.5 py-2 pr-2"
+                            :class="
+                                startAtPick
+                                    ? 'max-h-[min(58vh,480px)]'
+                                    : 'max-h-[44vh]'
+                            "
                             role="group"
                             aria-label="Available IT courses"
                         >
                             <button
-                                v-for="course in courses"
+                                v-for="(course, idx) in courses"
                                 :key="course.id"
                                 type="button"
                                 data-testid="shs-course-option"
                                 :aria-pressed="selectedIds.includes(course.id)"
-                                class="flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-2xl p-3.5 text-left transition-all active:scale-[0.99]"
+                                class="shs-course-enter flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-2xl p-3.5 text-left transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.99]"
+                                :style="{ '--card-idx': idx }"
                                 :class="
                                     selectedIds.includes(course.id)
                                         ? 'bg-brand/[0.08] ring-2 ring-brand dark:bg-brand/[0.14]'
@@ -763,7 +798,8 @@ const selectDestination = (option: ShsDestinationOption): void => {
 
                 <div
                     v-else-if="stage === 'pick'"
-                    class="mt-4 flex items-center gap-2.5"
+                    class="shs-msg-enter mt-4 flex items-center gap-2.5"
+                    style="--enter-delay: 110ms"
                 >
                     <button
                         type="button"
@@ -825,3 +861,101 @@ const selectDestination = (option: ShsDestinationOption): void => {
         </div>
     </Transition>
 </template>
+
+<style>
+@property --shs-fade-start {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --shs-fade-end {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+.shs-course-scroller {
+    --shs-sb-thumb: rgb(113 113 122 / 0.55);
+    --shs-sb-track: transparent;
+    --shs-fade-size: 1.75rem;
+
+    overscroll-behavior: contain;
+    scroll-padding-block: 2rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--shs-sb-thumb) var(--shs-sb-track);
+
+    mask:
+        linear-gradient(black, black) no-clip subtract,
+        linear-gradient(to bottom, black, transparent) 0 0 / 100%
+            var(--shs-fade-start) no-repeat no-clip,
+        linear-gradient(to bottom, transparent, black) 0 100% / 100%
+            var(--shs-fade-end) no-repeat no-clip;
+    animation:
+        shs-reveal-fade-start linear both,
+        shs-hide-fade-end linear both;
+    animation-timeline: scroll(self block);
+    animation-range:
+        0 var(--shs-fade-size),
+        calc(100% - var(--shs-fade-size)) 100%;
+}
+
+:is(.dark) .shs-course-scroller {
+    --shs-sb-thumb: rgb(161 161 170 / 0.5);
+}
+
+@supports not (scrollbar-color: auto) {
+    .shs-course-scroller {
+        scrollbar-width: auto;
+    }
+
+    .shs-course-scroller::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+    }
+
+    .shs-course-scroller::-webkit-scrollbar-track {
+        background: var(--shs-sb-track);
+    }
+
+    .shs-course-scroller::-webkit-scrollbar-thumb {
+        background: var(--shs-sb-thumb);
+        border-radius: 9999px;
+    }
+}
+
+@keyframes shs-reveal-fade-start {
+    to {
+        --shs-fade-start: var(--shs-fade-size);
+    }
+}
+
+@keyframes shs-hide-fade-end {
+    from {
+        --shs-fade-end: var(--shs-fade-size);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .shs-msg-enter {
+        animation: shs-soft-rise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation-delay: var(--enter-delay, 0ms);
+    }
+
+    .shs-course-enter {
+        animation: shs-soft-rise 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation-delay: calc(min(var(--card-idx, 0), 8) * 32ms);
+    }
+}
+
+@keyframes shs-soft-rise {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 8px, 0);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+</style>
