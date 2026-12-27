@@ -50,7 +50,7 @@ function teacherReviewEssayContext(): array
 }
 
 it('requires explicit approval before a generated question draft can be attached', function () {
-    $admin = User::factory()->admin()->create();
+    $admin = User::factory()->superAdmin()->create();
     $this->actingAs($admin);
     $draft = AiQuestionDraft::create([
         'user_id' => $admin->id,

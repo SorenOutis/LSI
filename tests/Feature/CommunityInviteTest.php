@@ -63,7 +63,7 @@ it('renders community lounge feed when student has accepted invite', function ()
         );
 });
 
-it('allows admin and super admin to bypass locked gate without an invite', function () {
+it('blocks regular workspace admins from community lounge while allowing super admin without an invite', function () {
     $admin = User::factory()->create([
         'is_admin' => true,
         'current_workspace_id' => $this->workspace->id,
@@ -71,10 +71,7 @@ it('allows admin and super admin to bypass locked gate without an invite', funct
 
     $this->actingAs($admin)
         ->get(route('community.index'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('Community')
-        );
+        ->assertRedirect('/admin');
 
     $superAdmin = User::factory()->create([
         'is_admin' => true,
@@ -229,6 +226,7 @@ it('blocks student without access from posting, commenting, and polling presence
 it('allows admin to manage, generate, and regenerate invite links on filament page', function () {
     $admin = User::factory()->create([
         'is_admin' => true,
+        'is_super_admin' => true,
         'current_workspace_id' => $this->workspace->id,
     ]);
 
@@ -267,6 +265,7 @@ it('allows admin to manage, generate, and regenerate invite links on filament pa
 it('lists all sections on the workspace sorted alphabetically, sorts students by section, and allows selecting students or sections to grant access', function () {
     $admin = User::factory()->create([
         'is_admin' => true,
+        'is_super_admin' => true,
     ]);
     $admin->workspaces()->syncWithoutDetaching([$this->workspace->id => ['role' => Workspace::ROLE_OWNER]]);
     $admin->forceFill(['current_workspace_id' => $this->workspace->id])->save();
@@ -448,8 +447,12 @@ it('blocks access with 423 unavailable when community page is disabled in studen
         ->post(route('community.posts.store'), ['content' => 'Blocked post'])
         ->assertForbidden();
 
-    // Admin bypasses disabled community control
-    $admin = User::factory()->create(['is_admin' => true, 'current_workspace_id' => $this->workspace->id]);
+    // Super admin bypasses disabled community control
+    $admin = User::factory()->create([
+        'is_admin' => true,
+        'is_super_admin' => true,
+        'current_workspace_id' => $this->workspace->id,
+    ]);
     $this->actingAs($admin)
         ->get(route('community.index'))
         ->assertOk()
@@ -468,6 +471,7 @@ it('blocks access with 423 unavailable when community page is disabled in studen
 it('allows admin to configure cross-section viewing permissions and feed scope from the lounge invites page', function () {
     $admin = User::factory()->create([
         'is_admin' => true,
+        'is_super_admin' => true,
     ]);
     $admin->workspaces()->syncWithoutDetaching([$this->workspace->id => ['role' => Workspace::ROLE_OWNER]]);
     $admin->forceFill(['current_workspace_id' => $this->workspace->id])->save();
@@ -509,6 +513,7 @@ it('allows admin to configure cross-section viewing permissions and feed scope f
 it('allows admin to configure per-section anonymous post viewing mode', function () {
     $admin = User::factory()->create([
         'is_admin' => true,
+        'is_super_admin' => true,
     ]);
     $admin->workspaces()->syncWithoutDetaching([$this->workspace->id => ['role' => Workspace::ROLE_OWNER]]);
     $admin->forceFill(['current_workspace_id' => $this->workspace->id])->save();

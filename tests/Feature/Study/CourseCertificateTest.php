@@ -408,6 +408,7 @@ it('skips issuing certificates and blocks rendering when a course certificate is
 it('provides full admin CRUD for issued certificates with student, section, and IDs', function (): void {
     $admin = User::factory()->create([
         'is_admin' => true,
+        'is_super_admin' => true,
         'current_workspace_id' => $this->workspace->id,
     ]);
     $admin->workspaces()->attach($this->workspace->id, ['role' => Workspace::ROLE_ADMIN]);

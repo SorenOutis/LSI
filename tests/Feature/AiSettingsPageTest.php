@@ -21,10 +21,10 @@ beforeEach(function () {
     Setting::flushAllCaches();
 });
 
-it('allows every tenant admin to manage their workspace settings', function () {
+it('restricts platform settings and AI usage dashboard to super admins', function () {
     $this->actingAs(User::factory()->admin()->create());
-    expect(AiSettings::canAccess())->toBeTrue()
-        ->and(AiUsageDashboard::canAccess())->toBeTrue();
+    expect(AiSettings::canAccess())->toBeFalse()
+        ->and(AiUsageDashboard::canAccess())->toBeFalse();
 
     $this->actingAs(User::factory()->superAdmin()->create());
     expect(AiSettings::canAccess())->toBeTrue()
@@ -59,7 +59,7 @@ it('shows a card with a default checkbox for every text-capable provider', funct
 });
 
 it('shows and persists workspace budget fallback and cost-rate controls', function () {
-    $this->actingAs(User::factory()->admin()->create());
+    $this->actingAs(User::factory()->superAdmin()->create());
 
     Livewire::test(AiSettings::class)
         ->assertSchemaComponentExists('ai_budget_enabled', 'form')

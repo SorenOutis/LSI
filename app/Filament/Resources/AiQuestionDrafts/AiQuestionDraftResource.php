@@ -28,6 +28,11 @@ class AiQuestionDraftResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'title';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->isSuperAdmin();
+    }
+
     public static function getNavigationBadge(): ?string
     {
         $count = static::getModel()::query()

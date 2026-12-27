@@ -9,6 +9,7 @@ use App\Models\ProfileMusicTrack;
 use App\Models\Section;
 use App\Models\Workspace;
 use App\Support\AvatarGallery;
+use App\Support\PaymentPricing;
 use App\Support\PublicFileUrl;
 use App\Support\WorkspaceContext;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -264,6 +265,21 @@ class ProfileController extends Controller
                     'already_joined' => true,
                 ],
             ]);
+        }
+
+        // Enforce trial student seat limit on active free trials
+        if ($section->workspace_id) {
+            $workspace = Workspace::query()->find($section->workspace_id);
+            if ($workspace && ! $workspace->is_complimentary && ! $workspace->hasActivePaidPlan() && $workspace->isOnActiveTrial()) {
+                $maxStudents = PaymentPricing::workspaceTrialMaxStudents();
+                $currentStudents = $workspace->students()->count();
+                if ($currentStudents >= $maxStudents) {
+                    return response()->json([
+                        'valid' => false,
+                        'message' => "This workspace's free trial has reached its {$maxStudents}-student limit. Ask your instructor to activate their workspace plan.",
+                    ], 422);
+                }
+            }
         }
 
         // Join the section and activate its tenant. The same student account

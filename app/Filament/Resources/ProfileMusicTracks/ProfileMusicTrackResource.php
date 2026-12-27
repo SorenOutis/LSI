@@ -31,6 +31,11 @@ class ProfileMusicTrackResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Profile Music Tracks';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->isSuperAdmin();
+    }
+
     public static function form(Schema $schema): Schema
     {
         return ProfileMusicTrackForm::configure($schema);

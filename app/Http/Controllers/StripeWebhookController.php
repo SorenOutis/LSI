@@ -66,7 +66,12 @@ class StripeWebhookController extends Controller
                         $billingCycle = in_array((string) ($session->metadata->cycle ?? 'semester'), ['monthly', 'semester'], true)
                             ? (string) $session->metadata->cycle
                             : 'semester';
-                        $effectiveAmount = $amountCentavos ?? (PaymentPricing::workspaceSeatTotalPhp($seatCount, $billingCycle) * 100);
+                        $months = isset($session->metadata->months) && is_numeric($session->metadata->months)
+                            ? PaymentPricing::normalizeWorkspaceMonths((int) $session->metadata->months)
+                            : null;
+                        $effectiveAmount = $amountCentavos ?? (($months !== null
+                            ? PaymentPricing::workspaceDurationSummary($seatCount, $months)['totalPhp']
+                            : PaymentPricing::workspaceSeatTotalPhp($seatCount, $billingCycle)) * 100);
 
                         $stripe->grantWorkspaceSeatPlan(
                             $workspace,
@@ -76,6 +81,7 @@ class StripeWebhookController extends Controller
                             $billingCycle,
                             $effectiveAmount,
                             'Stripe',
+                            $months,
                         );
                     }
                 } elseif ($purpose === 'certificate_release') {

@@ -22,7 +22,7 @@ class AiUsageDashboard extends Page
 
     public static function canAccess(): bool
     {
-        return (bool) Filament::auth()->user()?->is_admin;
+        return (bool) Filament::auth()->user()?->isSuperAdmin();
     }
 
     /** @return array<string, mixed> */

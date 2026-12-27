@@ -27,6 +27,11 @@ class LearningMaterialResource extends Resource
 
     protected static ?string $navigationLabel = 'Library Hub';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->isSuperAdmin();
+    }
+
     public static function form(Schema $schema): Schema
     {
         return LearningMaterialForm::configure($schema);

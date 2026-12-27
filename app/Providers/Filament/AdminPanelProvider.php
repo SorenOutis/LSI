@@ -16,7 +16,7 @@ use App\Filament\Widgets\SeasonProgressWidget;
 use App\Filament\Widgets\SectionComparisonWidget;
 use App\Filament\Widgets\StudentRiskWidget;
 use App\Filament\Widgets\TopStudentsWidget;
-use App\Filament\Widgets\WorkspacePricingWidget;
+use App\Http\Middleware\EnsureWorkspaceAccessActive;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\FaviconUrl;
 use Croustibat\FilamentJobsMonitor\FilamentJobsMonitorPlugin;
@@ -51,6 +51,10 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn (): View => view('filament.components.ai-app-head'),
+            )
+            ->renderHook(
+                PanelsRenderHook::USER_MENU_BEFORE,
+                fn (): View => view('filament.components.workspace-plan-trigger'),
             )
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,
@@ -98,12 +102,12 @@ class AdminPanelProvider extends PanelProvider
             ->databaseNotifications()
             ->databaseNotificationsPolling('30s')
             ->plugins([
-                FilamentJobsMonitorPlugin::make(),
+                FilamentJobsMonitorPlugin::make()
+                    ->enableNavigation(fn (): bool => (bool) auth()->user()?->isSuperAdmin()),
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
                 AdminCommandCenterWidget::class,
-                WorkspacePricingWidget::class,
                 AdminAnalyticsOverview::class,
                 NeuronUsageWidget::class,
                 SeasonProgressWidget::class,
@@ -131,6 +135,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
+                EnsureWorkspaceAccessActive::class,
             ]);
     }
 }

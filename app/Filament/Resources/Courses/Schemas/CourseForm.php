@@ -32,6 +32,11 @@ class CourseForm
                     ->default(true)
                     ->helperText('Turn off to hide this entire course from the student Study Hub without deleting it.')
                     ->columnSpanFull(),
+                Toggle::make('is_global')
+                    ->label('Display globally to all learners')
+                    ->default(true)
+                    ->helperText('When enabled, this course is visible to learners across all workspaces. Turn off to restrict it to its assigned workspace only.')
+                    ->columnSpanFull(),
                 Toggle::make('enforce_sequence')
                     ->label('Lock lessons sequentially')
                     ->default(true)

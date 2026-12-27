@@ -28,6 +28,12 @@ class Workspace extends Model
         'billing_cycle',
         'plan_paid_at',
         'plan_expires_at',
+        'trial_ends_at',
+        'is_complimentary',
+        'locked_at',
+        'preferred_billing_cycle',
+        'trial_reminder_sent_at',
+        'trial_expired_notified_at',
         'last_payment_reference',
     ];
 
@@ -41,6 +47,11 @@ class Workspace extends Model
             'paid_seats' => 'integer',
             'plan_paid_at' => 'immutable_datetime',
             'plan_expires_at' => 'immutable_datetime',
+            'trial_ends_at' => 'immutable_datetime',
+            'is_complimentary' => 'boolean',
+            'locked_at' => 'immutable_datetime',
+            'trial_reminder_sent_at' => 'immutable_datetime',
+            'trial_expired_notified_at' => 'immutable_datetime',
         ];
     }
 
@@ -126,6 +137,88 @@ class Workspace extends Model
     public function isArchived(): bool
     {
         return $this->archived_at !== null;
+    }
+
+    public function isOnActiveTrial(): bool
+    {
+        return $this->trial_ends_at !== null && $this->trial_ends_at->isFuture();
+    }
+
+    public function hasActivePaidPlan(): bool
+    {
+        return $this->plan_expires_at !== null && $this->plan_expires_at->isFuture();
+    }
+
+    public function isManuallyLocked(): bool
+    {
+        return $this->locked_at !== null;
+    }
+
+    public function hasActiveAccess(): bool
+    {
+        if ($this->isManuallyLocked()) {
+            return false;
+        }
+
+        if ($this->is_complimentary || $this->hasActivePaidPlan() || $this->isOnActiveTrial()) {
+            return true;
+        }
+
+        if ($this->trial_ends_at === null && $this->plan_expires_at === null) {
+            return true;
+        }
+
+        return false;
+    }
+
+    public function trialDaysRemaining(): int
+    {
+        if (! $this->isOnActiveTrial()) {
+            return 0;
+        }
+
+        return max(1, (int) ceil(now()->diffInHours($this->trial_ends_at) / 24));
+    }
+
+    public function accessStatusLabel(): string
+    {
+        if ($this->isManuallyLocked()) {
+            return 'Locked';
+        }
+
+        if ($this->is_complimentary) {
+            return 'Complimentary';
+        }
+
+        if ($this->hasActivePaidPlan()) {
+            return 'Paid Plan';
+        }
+
+        if ($this->isOnActiveTrial()) {
+            return 'Trial ('.$this->trialDaysRemaining().'d left)';
+        }
+
+        if ($this->trial_ends_at !== null) {
+            return 'Trial Expired';
+        }
+
+        if ($this->plan_expires_at !== null) {
+            return 'Plan Expired';
+        }
+
+        return 'Active';
+    }
+
+    public function accessStatusColor(): string
+    {
+        return match (true) {
+            $this->isManuallyLocked() => 'danger',
+            $this->is_complimentary => 'info',
+            $this->hasActivePaidPlan() => 'success',
+            $this->isOnActiveTrial() => $this->trialDaysRemaining() <= 3 ? 'warning' : 'success',
+            $this->trial_ends_at !== null || $this->plan_expires_at !== null => 'danger',
+            default => 'gray',
+        };
     }
 
     public function creator(): BelongsTo

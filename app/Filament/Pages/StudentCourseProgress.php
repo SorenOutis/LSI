@@ -49,7 +49,7 @@ class StudentCourseProgress extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return (bool) Filament::auth()->user()?->is_admin;
+        return (bool) Filament::auth()->user()?->isSuperAdmin();
     }
 
     public function mount(): void

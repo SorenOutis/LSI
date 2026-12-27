@@ -25,6 +25,11 @@ class CourseModuleResource extends Resource
 
     protected static bool $shouldRegisterNavigation = false;
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->isSuperAdmin();
+    }
+
     public static function getBreadcrumb(): string
     {
         return 'Modules';

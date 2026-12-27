@@ -38,7 +38,7 @@ it('unlocks class routes once a student joins a section', function () {
 });
 
 it('allows admins without a section to access class routes', function () {
-    $admin = User::factory()->create(['is_admin' => true]);
+    $admin = User::factory()->superAdmin()->create();
 
     foreach (['/activities', '/calendar', '/library', '/grades'] as $classRoute) {
         $this->actingAs($admin)

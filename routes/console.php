@@ -5,6 +5,7 @@ use App\Console\Commands\DispatchAiBotRoutines;
 use App\Console\Commands\DispatchAiBotWatchers;
 use App\Console\Commands\DispatchAiDailyReport;
 use App\Console\Commands\PruneStudySessions;
+use App\Console\Commands\SendWorkspaceTrialReminders;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -48,4 +49,10 @@ Schedule::command(PruneStudySessions::class, ['--no-interaction'])
     ->hourly()
     ->timezone(config('app.timezone'))
     ->withoutOverlapping(5)
+    ->onOneServer();
+
+Schedule::command(SendWorkspaceTrialReminders::class, ['--no-interaction'])
+    ->dailyAt('09:00')
+    ->timezone('Asia/Manila')
+    ->withoutOverlapping(10)
     ->onOneServer();

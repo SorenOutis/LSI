@@ -26,6 +26,11 @@ class AiEssayFeedbackDraftResource extends Resource
 
     protected static ?string $modelLabel = 'AI Essay Feedback Draft';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->isSuperAdmin();
+    }
+
     public static function getNavigationBadge(): ?string
     {
         $count = static::getModel()::query()

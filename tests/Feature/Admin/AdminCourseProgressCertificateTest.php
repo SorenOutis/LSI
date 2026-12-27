@@ -32,6 +32,7 @@ beforeEach(function (): void {
 
     $this->admin = User::factory()->create([
         'is_admin' => true,
+        'is_super_admin' => true,
         'current_workspace_id' => $this->workspace->id,
     ]);
     $this->admin->workspaces()->attach($this->workspace->id, ['role' => Workspace::ROLE_ADMIN]);

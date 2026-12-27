@@ -42,8 +42,17 @@ class CourseCatalogService
             ->values()
             ->all();
 
+        $globalCourseIds = Course::withoutGlobalScope('workspace')
+            ->where('is_published', true)
+            ->where('is_global', true)
+            ->pluck('id');
+
         if ($workspaceIds === []) {
-            return $enrolledIds->map(fn ($id): int => (int) $id)->unique()->values();
+            return $enrolledIds
+                ->merge($globalCourseIds)
+                ->map(fn ($id): int => (int) $id)
+                ->unique()
+                ->values();
         }
 
         $sectionCourseIds = $sectionIds !== []
@@ -90,6 +99,7 @@ class CourseCatalogService
             ->filter();
 
         return $this->filterByPreferredSubjects($user, $enrolledIds
+            ->merge($globalCourseIds)
             ->merge($sectionCourseIds)
             ->merge($deckCourseIds)
             ->map(fn ($id): int => (int) $id)
