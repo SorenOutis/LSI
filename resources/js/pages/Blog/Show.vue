@@ -100,7 +100,9 @@ const jsonLd = computed(() => [
 </script>
 
 <template>
-    <div class="min-h-screen bg-background text-foreground">
+    <div
+        class="min-h-screen overflow-x-clip bg-background font-sans text-foreground selection:bg-primary/20"
+    >
         <Head :title="`${article.title} — LSI Guides`" />
         <SeoHead
             :title="`${article.title} — LSI Guides`"
@@ -149,7 +151,7 @@ const jsonLd = computed(() => [
                 </div>
 
                 <h1
-                    class="mt-4 font-serif text-3xl leading-[1.08] tracking-[-0.035em] sm:text-5xl"
+                    class="mt-4 font-sans text-3xl leading-[1.08] font-semibold tracking-[-0.035em] sm:text-5xl"
                 >
                     {{ article.title }}
                 </h1>
@@ -167,7 +169,7 @@ const jsonLd = computed(() => [
                     class="space-y-4"
                 >
                     <h2
-                        class="font-serif text-2xl leading-snug tracking-[-0.025em] text-foreground"
+                        class="font-sans text-2xl leading-snug font-semibold tracking-[-0.025em] text-foreground"
                     >
                         {{ section.heading }}
                     </h2>
@@ -235,7 +237,7 @@ const jsonLd = computed(() => [
                 <!-- FAQs -->
                 <section v-if="article.faqs.length" class="space-y-4">
                     <h2
-                        class="font-serif text-2xl tracking-[-0.025em] text-foreground"
+                        class="font-sans text-2xl font-semibold tracking-[-0.025em] text-foreground"
                     >
                         Frequently Asked Questions
                     </h2>
@@ -267,7 +269,7 @@ const jsonLd = computed(() => [
             >
                 <div class="flex items-center justify-between gap-4">
                     <h2
-                        class="font-serif text-2xl tracking-[-0.025em] text-foreground"
+                        class="font-sans text-2xl font-semibold tracking-[-0.025em] text-foreground"
                     >
                         More Guides
                     </h2>

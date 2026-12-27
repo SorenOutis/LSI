@@ -69,7 +69,9 @@ const pillarJsonLd = [
         :jsonld="pillarJsonLd"
     />
 
-    <div class="min-h-screen bg-background text-foreground">
+    <div
+        class="min-h-screen overflow-x-clip bg-background font-sans text-foreground selection:bg-primary/20"
+    >
         <WelcomeHeader
             :can-register="true"
             :auth="$page.props.auth"
@@ -95,7 +97,7 @@ const pillarJsonLd = [
                 Pillar Guide · For Teachers
             </p>
             <h1
-                class="mt-3 font-serif text-4xl leading-[1.05] tracking-[-0.04em] sm:text-5xl"
+                class="mt-3 font-sans text-4xl leading-[1.08] font-semibold tracking-[-0.035em] sm:text-5xl"
             >
                 From Assessment to Next Lesson
             </h1>
@@ -122,7 +124,7 @@ const pillarJsonLd = [
             />
 
             <article
-                class="prose prose-neutral prose-headings:font-serif prose-headings:tracking-[-0.02em] prose-a:text-primary mt-10 max-w-none"
+                class="prose prose-neutral prose-headings:font-sans prose-headings:font-semibold prose-headings:tracking-[-0.025em] prose-a:text-primary mt-10 max-w-none"
             >
                 <h2>Why the work after the test matters most</h2>
                 <p>
