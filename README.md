@@ -247,11 +247,11 @@ See `PRODUCTION.md` for the full runbook.
 
 ## License
 
-MIT
+Proprietary. All rights reserved. See LICENSE.
 
 ## Contributing
 
-Contributions are welcome! Please follow the coding standards:
+Please follow the coding standards:
 - Run `npm run lint` and `npm run format` before committing
 - Run `composer run lint` for PHP code
 - Ensure all tests pass with `composer run test`
