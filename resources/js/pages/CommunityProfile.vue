@@ -26,6 +26,7 @@ import {
 } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import CurtainWipeOverlay from '@/components/common/CurtainWipeOverlay.vue';
+import ProBadge from '@/components/ProBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
 
@@ -681,17 +682,20 @@ onBeforeUnmount(() => {
                                         class="flex flex-wrap items-center gap-2"
                                     >
                                         <h1
-                                            class="text-base font-bold tracking-tight text-foreground sm:text-lg"
+                                            class="text-base font-bold tracking-tight sm:text-lg"
+                                            :class="
+                                                profile.is_pro
+                                                    ? 'text-blue-600 dark:text-sky-400'
+                                                    : 'text-foreground'
+                                            "
                                         >
                                             {{ profile.name }}
                                         </h1>
-                                        <span
+                                        <ProBadge
                                             v-if="profile.is_pro"
+                                            size="sm"
                                             data-testid="community-profile-pro-badge"
-                                            class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] text-brand uppercase"
-                                        >
-                                            PRO
-                                        </span>
+                                        />
                                         <span
                                             v-if="profile.level"
                                             class="rounded-full bg-brand/15 px-2 py-0.5 text-[10px] font-bold text-brand"

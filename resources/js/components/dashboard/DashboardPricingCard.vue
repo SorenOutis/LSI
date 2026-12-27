@@ -1,13 +1,8 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import {
-    ArrowRight,
-    Award,
-    CheckCircle2,
-    ReceiptText,
-    Sparkles,
-} from 'lucide-vue-next';
+import { ArrowRight, Award, ReceiptText, Sparkles } from 'lucide-vue-next';
 import type { PaymentConfirmationData } from '@/components/courses/PaymentConfirmationModal.vue';
+import ProBadge from '@/components/ProBadge.vue';
 
 export interface DashboardPricingData {
     hasPaidCourseAccess: boolean;
@@ -42,8 +37,13 @@ const emit = defineEmits<{
 <template>
     <section
         data-testid="dashboard-pricing-card"
-        class="surface-card relative w-full min-w-0 overflow-hidden border border-border/80 bg-card shadow-sm dark:border-white/[0.11] dark:bg-[#111111]"
-        :class="props.compact ? 'p-4' : 'p-4 sm:p-5'"
+        class="surface-card relative w-full min-w-0 overflow-hidden border bg-card shadow-sm dark:bg-[#111111]"
+        :class="[
+            props.compact ? 'p-4' : 'p-4 sm:p-5',
+            props.pricing.hasPaidCourseAccess
+                ? 'border-blue-500/25 dark:border-sky-400/25'
+                : 'border-border/80 dark:border-white/[0.11]',
+        ]"
         aria-label="LSI Pro and certificate pricing"
     >
         <div
@@ -51,15 +51,14 @@ const emit = defineEmits<{
             class="flex flex-col gap-3"
         >
             <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0 space-y-1">
-                    <span
-                        class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.04em] text-emerald-700 uppercase dark:bg-emerald-400/15 dark:text-emerald-300"
-                    >
-                        <CheckCircle2 class="h-3 w-3" />
-                        LSI Pro &middot; Lifetime Active
-                    </span>
+                <div class="min-w-0 space-y-1.5">
+                    <ProBadge
+                        size="sm"
+                        label="LSI Pro · Lifetime Active"
+                        data-testid="dashboard-card-pro-badge"
+                    />
                     <h3
-                        class="text-[16px] font-semibold tracking-tight text-foreground"
+                        class="text-[16px] font-semibold tracking-tight text-blue-600 dark:text-sky-300"
                     >
                         Full access unlocked
                     </h3>
@@ -92,6 +91,20 @@ const emit = defineEmits<{
                     <ArrowRight class="h-3.5 w-3.5" />
                 </Link>
             </div>
+
+            <p
+                v-if="!props.pricing.isSectionStudent"
+                class="text-center text-[11.5px] text-muted-foreground"
+            >
+                Have a class code?
+                <Link
+                    href="/settings/profile"
+                    data-testid="dashboard-pro-join-section"
+                    class="font-medium text-blue-600 underline decoration-blue-500/40 underline-offset-2 transition-colors hover:text-blue-700 dark:text-sky-400 dark:decoration-sky-400/40 dark:hover:text-sky-300"
+                >
+                    Join a class section
+                </Link>
+            </p>
         </div>
 
         <div v-else class="flex flex-col gap-4">

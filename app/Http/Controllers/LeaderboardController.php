@@ -20,10 +20,11 @@ class LeaderboardController extends Controller
         $availableSeasonModels = $this->leaderboardService->availableSeasons($user);
 
         $initialSeason = $availableSeasonModels->first() ?? $currentSeason;
+        $effectiveSeason = $this->leaderboardService->resolveEffectiveSeasonForViewer($user, $initialSeason);
 
         return inertia('Leaderboard', [
-            'sectionLeaderboards' => $this->leaderboardService->forViewer($user, $initialSeason),
-            'activeSeasonName' => $initialSeason?->name ?? $currentSeason?->name,
+            'sectionLeaderboards' => $this->leaderboardService->forViewer($user, $effectiveSeason),
+            'activeSeasonName' => $effectiveSeason?->name ?? $currentSeason?->name,
             'availableSeasons' => $availableSeasonModels
                 ->map(fn ($season) => [
                     'id' => $season->id,

@@ -140,6 +140,8 @@ class WorkspaceSeatCheckoutController extends Controller
             $months,
         );
 
+        $request->session()->forget(EducatorOnboardingController::PENDING_CHECKOUT_SESSION_KEY);
+
         return redirect('/admin/workspace-billing')->with(
             'workspacePaymentConfirmation',
             $this->confirmationPayload(
@@ -156,8 +158,21 @@ class WorkspaceSeatCheckoutController extends Controller
         );
     }
 
-    public function cancel(): RedirectResponse
+    public function cancel(Request $request, WorkspaceContext $context): RedirectResponse
     {
+        if ($request->session()->has(EducatorOnboardingController::PENDING_CHECKOUT_SESSION_KEY)) {
+            return redirect()->route('educator.onboarding', ['checkout' => 'canceled'])
+                ->with('status', 'Checkout was canceled. No payment was charged.');
+        }
+
+        $user = $request->user();
+        $workspace = $user ? $this->resolveWorkspace($user, $context) : null;
+
+        if ($workspace instanceof Workspace && ! $workspace->hasActiveAccess()) {
+            return redirect('/admin/workspace-locked')
+                ->with('status', 'Workspace seat checkout was canceled. No payment was charged.');
+        }
+
         return redirect('/admin/workspace-billing')->with('status', 'Workspace seat checkout was canceled. No payment was charged.');
     }
 

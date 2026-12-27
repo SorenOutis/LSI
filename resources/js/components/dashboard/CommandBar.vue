@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 
 import CurtainWipeOverlay from '@/components/common/CurtainWipeOverlay.vue';
 import ClaimXpButton from '@/components/dashboard/ClaimXpButton.vue';
+import ProBadge from '@/components/ProBadge.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getInitials } from '@/composables/useInitials';
 
@@ -123,15 +124,20 @@ const toggleList = () => {
                             class="truncate text-[17px] leading-tight font-semibold tracking-tight text-foreground sm:text-xl"
                         >
                             {{ greeting }},
-                            <span>{{ userName }}</span>
+                            <span
+                                :class="
+                                    isPro
+                                        ? 'text-blue-600 dark:text-sky-400'
+                                        : ''
+                                "
+                                >{{ userName }}</span
+                            >
                         </h1>
-                        <span
+                        <ProBadge
                             v-if="isPro"
+                            size="sm"
                             data-testid="dashboard-pro-badge"
-                            class="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/12 px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] text-brand uppercase"
-                        >
-                            PRO
-                        </span>
+                        />
                     </div>
                     <div class="mt-1.5 flex items-center gap-2">
                         <!-- Level is a label, not a pill: the bar carries the progress -->

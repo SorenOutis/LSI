@@ -15,7 +15,9 @@ use App\Support\WorkspaceContext;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Inertia\Testing\AssertableInertia as Assert;
 use Livewire\Livewire;
+use Mockery\MockInterface;
 
 uses(RefreshDatabase::class);
 
@@ -270,4 +272,193 @@ it('blocks admin accounts from signing in on the student login page and redirect
     }
 
     $this->getJson('/dashboard')->assertForbidden();
+});
+
+it('passes initialMonths from query string to educator onboarding page', function (): void {
+    $this->get('/educator/onboarding?months=12')
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Educator/Onboarding')
+            ->where('initialMonths', 12));
+});
+
+it('continues with free trial when subscribe_now is false during onboarding', function (): void {
+    $response = $this->postJson(route('educator.onboarding.store'), [
+        'name' => 'Prof. Trial Flow',
+        'email' => 'trial.flow@school.edu.ph',
+        'password' => 'Password123!',
+        'password_confirmation' => 'Password123!',
+        'workspace_name' => 'Trial Flow Academy',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'section_name' => 'STEM 11-B',
+        'subscribe_now' => false,
+        'months' => 6,
+    ]);
+
+    $response->assertSuccessful()
+        ->assertJson([
+            'ok' => true,
+            'subscribed' => false,
+            'checkoutUrl' => null,
+            'paidPlan' => null,
+        ]);
+
+    $user = User::query()->where('email', 'trial.flow@school.edu.ph')->firstOrFail();
+    $workspace = Workspace::query()->findOrFail($user->current_workspace_id);
+    expect($workspace->isOnActiveTrial())->toBeTrue()
+        ->and($workspace->hasActivePaidPlan())->toBeFalse();
+});
+
+it('activates paid plan immediately in demo mode when subscribe_now is true and Stripe is unconfigured', function (): void {
+    config(['services.stripe.secret' => null]);
+
+    $response = $this->postJson(route('educator.onboarding.store'), [
+        'name' => 'Prof. Paid Demo',
+        'email' => 'paid.demo@school.edu.ph',
+        'password' => 'Password123!',
+        'password_confirmation' => 'Password123!',
+        'workspace_name' => 'Paid Demo College',
+        'school_level' => Section::SCHOOL_LEVEL_COLLEGE,
+        'section_name' => 'CS 101',
+        'subscribe_now' => true,
+        'months' => 6,
+    ]);
+
+    $response->assertSuccessful()
+        ->assertJson([
+            'ok' => true,
+            'subscribed' => true,
+            'checkoutUrl' => null,
+        ])
+        ->assertJsonPath('paidPlan.months', 6)
+        ->assertJsonPath('paidPlan.label', '6 Months');
+
+    $user = User::query()->where('email', 'paid.demo@school.edu.ph')->firstOrFail();
+    $workspace = Workspace::query()->findOrFail($user->current_workspace_id);
+    expect($workspace->hasActivePaidPlan())->toBeTrue()
+        ->and($workspace->paid_seats)->toBe(1);
+});
+
+it('returns a Stripe checkoutUrl when subscribe_now is true and Stripe is configured', function (): void {
+    config(['services.stripe.secret' => 'sk_test_onboarding']);
+
+    $this->mock(StripeCourseCheckoutService::class, function (MockInterface $mock): void {
+        $mock->makePartial();
+        $mock->shouldReceive('isConfigured')->andReturn(true);
+        $mock->shouldReceive('createWorkspaceSeatCheckoutSession')
+            ->once()
+            ->withArgs(fn ($user, $workspace, $seats, $cycle, $success, $cancel, $months): bool => $seats === 1 && $months === 12)
+            ->andReturn(['id' => 'cs_onboard_12', 'url' => 'https://checkout.stripe.com/pay/cs_onboard_12']);
+    });
+
+    $response = $this->postJson(route('educator.onboarding.store'), [
+        'name' => 'Prof. Stripe Flow',
+        'email' => 'stripe.flow@school.edu.ph',
+        'password' => 'Password123!',
+        'password_confirmation' => 'Password123!',
+        'workspace_name' => 'Stripe Flow High',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'section_name' => 'ABM 12-A',
+        'subscribe_now' => true,
+        'months' => 12,
+    ]);
+
+    $response->assertSuccessful()
+        ->assertJson([
+            'ok' => true,
+            'subscribed' => false,
+            'checkoutUrl' => 'https://checkout.stripe.com/pay/cs_onboard_12',
+        ]);
+});
+
+it('resumes pending onboarding checkout on browser back without redirecting to /admin and avoids duplicate workspaces', function (): void {
+    config(['services.stripe.secret' => 'sk_test_onboarding_back']);
+
+    $this->mock(StripeCourseCheckoutService::class, function (MockInterface $mock): void {
+        $mock->makePartial();
+        $mock->shouldReceive('isConfigured')->andReturn(true);
+        $mock->shouldReceive('createWorkspaceSeatCheckoutSession')
+            ->once()
+            ->withArgs(fn ($user, $workspace, $seats, $cycle, $success, $cancel, $months): bool => $seats === 1
+                && $months === 12
+                && str_contains($cancel, '/educator/onboarding')
+                && str_contains($cancel, 'checkout=canceled'))
+            ->andReturn(['id' => 'cs_back_12', 'url' => 'https://checkout.stripe.com/pay/cs_back_12']);
+        $mock->shouldReceive('createWorkspaceSeatCheckoutSession')
+            ->once()
+            ->withArgs(fn ($user, $workspace, $seats, $cycle, $success, $cancel, $months): bool => $seats === 1 && $months === 6)
+            ->andReturn(['id' => 'cs_back_6', 'url' => 'https://checkout.stripe.com/pay/cs_back_6']);
+    });
+
+    // Step 1: initial signup chooses subscribe_now (12 mo) -> redirected to Stripe
+    $this->postJson(route('educator.onboarding.store'), [
+        'name' => 'Prof. Back Button',
+        'email' => 'back.button@school.edu.ph',
+        'password' => 'Password123!',
+        'password_confirmation' => 'Password123!',
+        'workspace_name' => 'Back Button Academy',
+        'school_level' => Section::SCHOOL_LEVEL_SENIOR_HIGH,
+        'section_name' => 'STEM 12-B',
+        'subscribe_now' => true,
+        'months' => 12,
+    ])->assertSuccessful()
+        ->assertJsonPath('checkoutUrl', 'https://checkout.stripe.com/pay/cs_back_12');
+
+    // Step 2: user presses browser Back to /educator/onboarding -> must NOT redirect to /admin
+    $this->get('/educator/onboarding')
+        ->assertSuccessful()
+        ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, no-cache, no-store, private')
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Educator/Onboarding')
+            ->where('pendingCheckout.workspaceName', 'Back Button Academy')
+            ->where('pendingCheckout.sectionName', 'STEM 12-B')
+            ->where('pendingCheckout.months', 12));
+
+    // Step 3: retry checkout with 6 months -> reuses same workspace/user (no duplicates)
+    $this->postJson(route('educator.onboarding.store'), [
+        'subscribe_now' => true,
+        'months' => 6,
+    ])->assertSuccessful()
+        ->assertJsonPath('checkoutUrl', 'https://checkout.stripe.com/pay/cs_back_6');
+
+    expect(User::query()->where('email', 'back.button@school.edu.ph')->count())->toBe(1)
+        ->and(Workspace::query()->where('name', 'Back Button Academy')->count())->toBe(1);
+
+    // Step 4: switching to Free trial clears pending session -> /educator/onboarding now redirects to /admin
+    $this->postJson(route('educator.onboarding.store'), [
+        'subscribe_now' => false,
+    ])->assertSuccessful()
+        ->assertJsonPath('subscribed', false)
+        ->assertJsonPath('workspace.name', 'Back Button Academy');
+
+    $this->get('/educator/onboarding')
+        ->assertRedirect('/admin');
+});
+
+it('redirects canceled Stripe seat checkouts to onboarding when pending or to workspace-locked when locked', function (): void {
+    $pendingWs = Workspace::factory()->create(['trial_ends_at' => now()->addDays(14)]);
+    $pendingOwner = User::factory()->admin()->create();
+    $pendingWs->users()->attach($pendingOwner->id, ['role' => Workspace::ROLE_OWNER]);
+    $pendingOwner->forceFill(['current_workspace_id' => $pendingWs->id])->save();
+
+    $this->actingAs($pendingOwner)
+        ->withSession(['educator_onboarding_pending_checkout' => [
+            'workspace_id' => $pendingWs->id,
+            'section_id' => 1,
+            'months' => 12,
+            'sample_seeded' => true,
+        ]])
+        ->get(route('admin.workspace-seats.checkout.cancel'))
+        ->assertRedirect(route('educator.onboarding', ['checkout' => 'canceled']));
+
+    session()->forget('educator_onboarding_pending_checkout');
+
+    $lockedWs = Workspace::factory()->create(['trial_ends_at' => now()->subDay()]);
+    $lockedOwner = User::factory()->admin()->create();
+    $lockedWs->users()->attach($lockedOwner->id, ['role' => Workspace::ROLE_OWNER]);
+    $lockedOwner->forceFill(['current_workspace_id' => $lockedWs->id])->save();
+
+    $this->actingAs($lockedOwner)
+        ->get(route('admin.workspace-seats.checkout.cancel'))
+        ->assertRedirect('/admin/workspace-locked');
 });

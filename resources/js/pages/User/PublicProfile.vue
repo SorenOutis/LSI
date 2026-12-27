@@ -34,6 +34,7 @@ import {
     Zap,
 } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import ProBadge from '@/components/ProBadge.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useInitials } from '@/composables/useInitials';
@@ -1688,18 +1689,20 @@ onBeforeUnmount(() => {
                         <div class="mt-3 space-y-2">
                             <div class="flex flex-wrap items-center gap-2">
                                 <h1
-                                    class="profile-title text-[26px] leading-tight text-foreground sm:text-[34px]"
+                                    class="profile-title text-[26px] leading-tight sm:text-[34px]"
+                                    :class="
+                                        profileUser.isPro
+                                            ? 'text-blue-600 dark:text-sky-400'
+                                            : 'text-foreground'
+                                    "
                                 >
                                     {{ profileUser.name }}
                                 </h1>
-                                <span
+                                <ProBadge
                                     v-if="profileUser.isPro"
+                                    size="md"
                                     data-testid="profile-pro-badge"
-                                    class="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/12 px-2.5 py-0.5 text-[11px] font-bold tracking-[0.08em] text-brand uppercase"
-                                >
-                                    <Sparkles class="h-3 w-3" />
-                                    PRO
-                                </span>
+                                />
                                 <span
                                     v-if="profileUser.isCurrentUser"
                                     class="rounded-full bg-foreground px-2.5 py-0.5 text-[11px] font-medium text-background"

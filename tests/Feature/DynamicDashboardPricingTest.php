@@ -105,11 +105,12 @@ it('renders dynamic seat totals, switches cycles, and confirms payment on Worksp
 
     $workspace = Workspace::factory()->create(['name' => 'Alpha Academy']);
     $admin = User::factory()->admin()->create();
-    $students = User::factory()->count(3)->create(['current_workspace_id' => $workspace->id]);
+    $teachers = User::factory()->admin()->count(3)->create();
 
     $workspace->users()->attach($admin->id, ['role' => Workspace::ROLE_OWNER]);
-    foreach ($students as $student) {
-        $workspace->users()->attach($student->id, ['role' => Workspace::ROLE_STUDENT]);
+    foreach ($teachers as $teacher) {
+        $workspace->users()->attach($teacher->id, ['role' => Workspace::ROLE_ADMIN]);
+        $teacher->forceFill(['current_workspace_id' => $workspace->id])->save();
     }
     $admin->forceFill(['current_workspace_id' => $workspace->id])->save();
     app(WorkspaceContext::class)->set($workspace);

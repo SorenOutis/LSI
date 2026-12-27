@@ -74,9 +74,32 @@ class LeaderboardService
      *
      * @return array<int, array{sectionId: int, sectionName: string, workspaceId?: int|null, workspaceName?: string|null, users: Collection, userRank: int, totalPlayers: int}>
      */
+    public function resolveEffectiveSeasonForViewer(User $user, ?Season $season): ?Season
+    {
+        if ($season !== null) {
+            return $season;
+        }
+
+        if (! $user->isSuperAdmin() && ! $user->is_admin && ! $user->sections()->exists()) {
+            return Season::withoutGlobalScope('workspace')
+                ->where('is_active', true)
+                ->latest('start_date')
+                ->first()
+                ?? Season::withoutGlobalScope('workspace')
+                    ->latest('start_date')
+                    ->first();
+        }
+
+        return null;
+    }
+
     public function forViewer(User $user, ?Season $season): array
     {
         if (! $season) {
+            if (! $user->isSuperAdmin() && ! $user->is_admin && ! $user->sections()->exists()) {
+                return $this->forSelfStudyViewer($user, $this->resolveEffectiveSeasonForViewer($user, null));
+            }
+
             return [];
         }
 
@@ -403,15 +426,21 @@ class LeaderboardService
         ?Season $season,
         int $maxVisibleUsers = self::MAX_VISIBLE_USERS,
     ): array {
-        if (! $season) {
-            return [];
-        }
+        $xpExpression = $season !== null
+            ? 'COALESCE(progress.exp, users.exp, 0)'
+            : 'COALESCE(users.exp, 0)';
+        $levelExpression = $season !== null
+            ? 'COALESCE(progress.level, users.level, 1)'
+            : 'COALESCE(users.level, 1)';
 
         $ranked = DB::table('users')
-            ->leftJoin('season_progress as progress', function ($join) use ($season): void {
-                $join->on('progress.user_id', '=', 'users.id')
-                    ->where('progress.season_id', '=', $season->id);
-            })
+            ->when(
+                $season !== null,
+                fn ($query) => $query->leftJoin('season_progress as progress', function ($join) use ($season): void {
+                    $join->on('progress.user_id', '=', 'users.id')
+                        ->where('progress.season_id', '=', $season->id);
+                }),
+            )
             ->where('users.is_admin', false)
             ->where('users.is_super_admin', false)
             ->where('users.is_banned', false)
@@ -425,10 +454,10 @@ class LeaderboardService
                 'users.blur_leaderboard',
                 'users.has_paid_course_access',
             ])
-            ->selectRaw('COALESCE(progress.exp, 0) as xp')
-            ->selectRaw('COALESCE(progress.level, 1) as level')
-            ->selectRaw('RANK() OVER (ORDER BY COALESCE(progress.exp, 0) DESC) as rank_position')
-            ->selectRaw('ROW_NUMBER() OVER (ORDER BY COALESCE(progress.exp, 0) DESC, users.id ASC) as row_position')
+            ->selectRaw("{$xpExpression} as xp")
+            ->selectRaw("{$levelExpression} as level")
+            ->selectRaw("RANK() OVER (ORDER BY {$xpExpression} DESC) as rank_position")
+            ->selectRaw("ROW_NUMBER() OVER (ORDER BY {$xpExpression} DESC, users.id ASC) as row_position")
             ->selectRaw('COUNT(*) OVER () as total_players');
 
         $visibleRows = DB::query()

@@ -193,7 +193,8 @@ class DashboardController extends Controller
         $upcomingExams = $this->upcomingExamsService->forUser($user, $sectionIds);
 
         // ── Leaderboard ────────────────────────────────────────────
-        $sectionLeaderboards = $this->leaderboardService->forViewer($user, $initialSeason);
+        $effectiveSeason = $this->leaderboardService->resolveEffectiveSeasonForViewer($user, $initialSeason);
+        $sectionLeaderboards = $this->leaderboardService->forViewer($user, $effectiveSeason);
 
         // ── Daily Claim ────────────────────────────────────────────
         $canClaim = $this->claimXpService->canClaim($user);
@@ -315,7 +316,7 @@ class DashboardController extends Controller
             ->values()
             ->all();
 
-        $earnedCertificates = CourseCertificate::query()
+        $earnedCertificates = CourseCertificate::withoutGlobalScope('workspace')
             ->where('user_id', $user->id)
             ->with('course:id,name,certificate_config')
             ->latest('issued_at')
@@ -435,11 +436,11 @@ class DashboardController extends Controller
             'assignments' => $assignments,
             'upcomingExams' => $upcomingExams,
             'sectionLeaderboards' => $sectionLeaderboards,
-            'activeSeason' => $currentSeason ? [
-                'id' => $currentSeason->id,
-                'name' => $currentSeason->name,
-                'startDate' => $currentSeason->start_date?->toIso8601String(),
-                'endDate' => $currentSeason->end_date?->toIso8601String(),
+            'activeSeason' => $effectiveSeason ? [
+                'id' => $effectiveSeason->id,
+                'name' => $effectiveSeason->name,
+                'startDate' => $effectiveSeason->start_date?->toIso8601String(),
+                'endDate' => $effectiveSeason->end_date?->toIso8601String(),
             ] : null,
             'sectionName' => $user->sections->pluck('name')->join(', '),
             'availableSeasons' => $availableSeasons,
