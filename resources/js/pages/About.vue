@@ -179,7 +179,7 @@ const revealTransition = (delay = 0) =>
     />
 
     <div
-        class="about-root min-h-screen overflow-x-hidden bg-background font-sans text-foreground selection:bg-primary/20"
+        class="about-root min-h-screen overflow-x-clip bg-background font-sans text-foreground selection:bg-primary/20"
     >
         <WelcomeHeader
             :can-register="props.canRegister"

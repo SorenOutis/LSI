@@ -128,7 +128,7 @@ const seoJsonLd = [
     />
 
     <div
-        class="howitworks-root relative min-h-screen w-full overflow-hidden bg-background font-sans text-foreground selection:bg-primary/20"
+        class="howitworks-root relative min-h-screen w-full overflow-x-clip bg-background font-sans text-foreground selection:bg-primary/20"
     >
         <!-- Subtle ambient warmth bloom -->
         <div
@@ -156,7 +156,7 @@ const seoJsonLd = [
                     The Learning Journey
                 </p>
                 <h1
-                    class="font-serif text-4xl leading-[1.02] tracking-[-0.045em] text-foreground sm:text-5xl lg:text-6xl"
+                    class="font-sans text-4xl leading-[1.06] font-semibold tracking-[-0.035em] text-foreground sm:text-5xl lg:text-6xl"
                 >
                     From enrollment to
                     <span class="text-brand">achievement</span>.
@@ -227,7 +227,7 @@ const seoJsonLd = [
                                 {{ step.phase }}
                             </span>
                             <h2
-                                class="mt-1 font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+                                class="mt-1 font-sans text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
                             >
                                 {{ step.title }}
                             </h2>
@@ -277,7 +277,7 @@ const seoJsonLd = [
                             Ready to Begin
                         </p>
                         <h2
-                            class="mt-2 font-serif text-2xl font-semibold tracking-tight text-primary-foreground sm:text-3xl"
+                            class="mt-2 font-sans text-2xl font-semibold tracking-tight text-primary-foreground sm:text-3xl"
                         >
                             Start with the next lesson.
                         </h2>

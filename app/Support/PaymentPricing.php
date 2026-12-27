@@ -346,6 +346,10 @@ class PaymentPricing
             'workspaceSeatSemesterPricePhp' => self::workspaceSeatSemesterPricePhp(),
             'workspaceSeatSemesterPriceLabel' => self::workspaceSeatSemesterPriceLabel(),
             'workspaceSeatSemesterSavingsPercent' => self::workspaceSeatSemesterSavingsPercent(),
+            'workspaceDiscount3mPercent' => self::workspaceDiscount3mPercent(),
+            'workspaceDiscount6mPercent' => self::workspaceDiscount6mPercent(),
+            'workspaceDiscount12mPercent' => self::workspaceDiscount12mPercent(),
+            'workspaceDurationOptions' => self::workspaceDurationOptions(1),
             'workspaceTrialDays' => self::workspaceTrialDays(),
             'workspaceTrialMaxStudents' => self::workspaceTrialMaxStudents(),
         ];

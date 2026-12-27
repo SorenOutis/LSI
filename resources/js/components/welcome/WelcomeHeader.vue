@@ -72,8 +72,8 @@ const navItems = computed(() => {
             preview: 'See the teacher workflow from assessment to action',
         },
         {
-            label: 'Product',
-            target: 'features',
+            label: 'Capabilities',
+            target: 'capabilities',
             preview: 'Explore the essential classroom tools',
         },
         {

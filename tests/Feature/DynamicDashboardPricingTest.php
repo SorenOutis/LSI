@@ -218,7 +218,11 @@ it('shares live dynamic pricing props on the welcome page', function (): void {
             ->where('pricing.workspaceSeatMonthlyPriceLabel', '₱60')
             ->where('pricing.workspaceSeatSemesterPricePhp', 240)
             ->where('pricing.workspaceSeatSemesterPriceLabel', '₱240')
-            ->where('pricing.workspaceSeatSemesterSavingsPercent', 20));
+            ->where('pricing.workspaceSeatSemesterSavingsPercent', 20)
+            ->where('pricing.workspaceDiscount3mPercent', PaymentPricing::DEFAULT_WORKSPACE_DISCOUNT_3M_PERCENT)
+            ->where('pricing.workspaceDiscount6mPercent', PaymentPricing::DEFAULT_WORKSPACE_DISCOUNT_6M_PERCENT)
+            ->where('pricing.workspaceDiscount12mPercent', PaymentPricing::DEFAULT_WORKSPACE_DISCOUNT_12M_PERCENT)
+            ->has('pricing.workspaceDurationOptions', 4));
 });
 
 it('shares live dynamic pricing props for a senior high school student on dashboard', function (): void {

@@ -2374,7 +2374,7 @@ watch(
                                 >
                                     {{
                                         activeBot.slug === 'chief'
-                                            ? 'Ask the team anything about your class…'
+                                            ? 'Ask the team about your class…'
                                             : `Message ${activeBot.name}…`
                                     }}
                                 </span>

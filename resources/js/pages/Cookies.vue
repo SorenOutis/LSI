@@ -100,7 +100,7 @@ const seoJsonLd = computed(() => [
     />
 
     <div
-        class="min-h-screen overflow-x-hidden bg-[#f8f7f2] font-sans text-[#17201f] selection:bg-primary/20 dark:bg-background dark:text-foreground"
+        class="min-h-screen overflow-x-clip bg-[#f8f7f2] font-sans text-[#17201f] selection:bg-primary/20 dark:bg-background dark:text-foreground"
     >
         <WelcomeHeader
             :can-register="props.canRegister"
@@ -122,7 +122,7 @@ const seoJsonLd = computed(() => [
                 Legal
             </p>
             <h1
-                class="mt-4 font-serif text-4xl leading-[1.05] tracking-[-0.04em] text-foreground sm:text-5xl"
+                class="mt-4 font-sans text-4xl leading-[1.05] font-semibold tracking-[-0.035em] text-foreground sm:text-5xl"
             >
                 Cookie Policy
             </h1>

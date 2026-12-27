@@ -354,7 +354,7 @@ onMounted(() => {
     />
 
     <div
-        class="shop-root min-h-screen overflow-x-hidden bg-background font-sans text-[var(--st-ink)] selection:bg-primary/20"
+        class="shop-root min-h-screen overflow-x-clip bg-background font-sans text-[var(--st-ink)] selection:bg-primary/20"
     >
         <WelcomeHeader
             :can-register="props.canRegister"

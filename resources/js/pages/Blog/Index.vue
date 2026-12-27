@@ -83,7 +83,9 @@ const jsonLd = computed(() => [
 </script>
 
 <template>
-    <div class="min-h-screen bg-background text-foreground">
+    <div
+        class="min-h-screen overflow-x-clip bg-background font-sans text-foreground selection:bg-primary/20"
+    >
         <Head title="Guides — Teaching, Study Science & IT/CS" />
         <SeoHead
             title="Guides — Teaching, Study Science & IT/CS"
@@ -116,7 +118,7 @@ const jsonLd = computed(() => [
                     LSI Library &amp; Journal
                 </p>
                 <h1
-                    class="mt-3 font-serif text-4xl leading-[1.06] tracking-[-0.04em] sm:text-5xl"
+                    class="mt-3 font-sans text-4xl leading-[1.06] font-semibold tracking-[-0.035em] sm:text-5xl"
                 >
                     Practical guides for better teaching and deeper learning.
                 </h1>
@@ -158,7 +160,7 @@ const jsonLd = computed(() => [
                         </span>
                     </div>
                     <h2
-                        class="font-serif text-2xl leading-tight tracking-[-0.03em] text-foreground transition-colors group-hover:text-brand sm:text-3xl"
+                        class="font-sans text-2xl leading-tight font-semibold tracking-[-0.03em] text-foreground transition-colors group-hover:text-brand sm:text-3xl"
                     >
                         {{ pillarArticle.title }}
                     </h2>
@@ -223,7 +225,7 @@ const jsonLd = computed(() => [
                             </span>
                         </div>
                         <h3
-                            class="font-serif text-xl leading-snug tracking-[-0.025em] text-foreground transition-colors group-hover:text-brand sm:text-2xl"
+                            class="font-sans text-xl leading-snug font-semibold tracking-[-0.025em] text-foreground transition-colors group-hover:text-brand sm:text-2xl"
                         >
                             {{ article.title }}
                         </h3>
