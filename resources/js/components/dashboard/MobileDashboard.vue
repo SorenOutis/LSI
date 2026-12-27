@@ -314,13 +314,15 @@ const seasonDateLabel = computed(() => {
                         v-if="showYearWrap"
                         type="button"
                         data-testid="open-year-wrap-button"
-                        class="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border border-blue-500/25 bg-blue-500/8 px-2.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-500/14 dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-300"
+                        class="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-card px-2.5 text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
                         aria-label="Open 2026 Wrap"
                         title="Open your 2026 Wrap"
                         @click="emit('open-year-wrap')"
                     >
-                        <Sparkles class="h-3.5 w-3.5 shrink-0" />
-                        <span>2026</span>
+                        <span
+                            class="font-mono text-[11px] font-semibold tabular-nums"
+                            >2026</span
+                        >
                     </button>
                     <button
                         v-if="!isCommunityDisabled"

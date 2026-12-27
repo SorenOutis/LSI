@@ -13,7 +13,6 @@ import {
     GraduationCap,
     MessageSquare,
     RotateCcw,
-    Sparkles,
     Trophy,
     Users,
     X,
@@ -759,10 +758,9 @@ onBeforeUnmount(() => {
                     >
                         <div class="space-y-4">
                             <div
-                                class="wrap-stagger-item inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/70 px-3 py-1 text-[12px] font-medium text-foreground/85 backdrop-blur-sm dark:border-white/12 dark:bg-white/6"
+                                class="wrap-stagger-item inline-flex items-center rounded-full border border-border/70 bg-background/70 px-3 py-1 text-[12px] font-medium text-foreground/85 backdrop-blur-sm dark:border-white/12 dark:bg-white/6"
                                 style="--stagger: 0"
                             >
-                                <Sparkles class="h-3.5 w-3.5 text-blue-500" />
                                 <span>LSI · {{ data.year }} Wrap</span>
                             </div>
 
