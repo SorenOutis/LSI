@@ -64,12 +64,30 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Stripe (Course Access Checkout)
+    | Polar Billing (Merchant of Record)
     |--------------------------------------------------------------------------
     |
-    | Supports both Stripe Sandbox (sk_test_...) and Live (sk_live_...) keys.
-    | When secret is blank, the built-in demo checkout remains active.
+    | Supports Polar production (https://api.polar.sh) and sandbox
+    | (https://sandbox-api.polar.sh). When POLAR_ACCESS_TOKEN is blank, the
+    | built-in demo checkout remains active.
     |
+    */
+
+    'polar' => [
+        'access_token' => env('POLAR_ACCESS_TOKEN'),
+        'webhook_secret' => env('POLAR_WEBHOOK_SECRET'),
+        'api_url' => env('POLAR_API_URL', 'https://api.polar.sh'),
+        'currency' => env('POLAR_CURRENCY', 'usd'),
+        'php_per_usd' => (float) env('POLAR_PHP_PER_USD', 56.0),
+        'course_access_product_id' => env('POLAR_COURSE_ACCESS_PRODUCT_ID'),
+        'certificate_release_product_id' => env('POLAR_CERTIFICATE_RELEASE_PRODUCT_ID'),
+        'workspace_seats_product_id' => env('POLAR_WORKSPACE_SEATS_PRODUCT_ID'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Stripe (Legacy fallback — kept for historical references/tests)
+    |--------------------------------------------------------------------------
     */
 
     'stripe' => [

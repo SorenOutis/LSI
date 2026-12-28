@@ -98,7 +98,7 @@
                     >
                         <x-heroicon-m-credit-card class="h-4.5 w-4.5" />
                         <span>
-                            {{ $stripeConfigured ? 'Pay ₱'.number_format($selectedSummary['totalPhp']).' via Stripe to Unlock' : 'Activate Plan (₱'.number_format($selectedSummary['totalPhp']).')' }}
+                            {{ $stripeConfigured ? 'Pay ₱'.number_format($selectedSummary['totalPhp']).' via Polar to Unlock' : 'Activate Plan (₱'.number_format($selectedSummary['totalPhp']).')' }}
                         </span>
                     </button>
                 </div>

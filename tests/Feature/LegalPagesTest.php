@@ -132,3 +132,72 @@ test('legal pages and banner use plain punctuation only', function () {
             ->and($source)->not->toContain("\u{2026}", "Ellipsis character found in {$file}");
     }
 });
+
+test('terms and privacy cover refunds, AI and certificate disclaimers, subprocessors, governing law, and RA 10173 roles', function () {
+    $terms = file_get_contents(resource_path('js/pages/Terms.vue'));
+    $privacy = file_get_contents(resource_path('js/pages/Privacy.vue'));
+
+    expect($terms)
+        ->toContain('refund policy')
+        ->toContain('not government-accredited academic degrees')
+        ->toContain('may contain mistakes or inaccuracies')
+        ->toContain('RA 8293')
+        ->toContain('Republic of the Philippines')
+        ->toContain('Personal Information Controller');
+
+    expect($privacy)
+        ->toContain('Polar')
+        ->toContain('Echo AI')
+        ->toContain('verified publicly')
+        ->toContain('RA 10173')
+        ->toContain('Personal Information Processor');
+});
+
+test('public contact links use hello@koamishin.dev instead of the school email', function () {
+    foreach ([
+        'js/components/welcome/WelcomeFooter.vue',
+        'js/components/welcome/EchoPromptCta.vue',
+        'js/pages/About.vue',
+    ] as $file) {
+        $source = file_get_contents(resource_path($file));
+
+        expect($source)
+            ->not->toContain('poweredbyrazer022@dccp.edu.ph')
+            ->toContain('hello@koamishin.dev');
+    }
+});
+
+test('educator onboarding asks for terms, privacy, and school guardian consent', function () {
+    $source = file_get_contents(resource_path('js/pages/Educator/Onboarding.vue'));
+
+    expect($source)
+        ->toContain('/terms')
+        ->toContain('/privacy')
+        ->toContain('guardian consent for learners');
+});
+
+test('lesson video embeds use youtube-nocookie.com and include a title attribute', function () {
+    $source = file_get_contents(resource_path('js/pages/Courses/Lesson.vue'));
+
+    expect($source)
+        ->toContain('https://www.youtube-nocookie.com/embed/')
+        ->not->toContain('https://www.youtube.com/embed/')
+        ->toContain(':title=');
+});
+
+test('cookie banner offers Essential only and opting out suppresses AdSense on public pages', function () {
+    $banner = file_get_contents(resource_path('js/components/CookieConsentBanner.vue'));
+
+    expect($banner)
+        ->toContain('Essential only')
+        ->toContain('lsi_ad_consent');
+
+    $html = $this->withCookie('lsi_ad_consent', 'essential')
+        ->get('/')
+        ->assertOk()
+        ->getContent();
+
+    expect($html)
+        ->not->toContain('adsbygoogle.js')
+        ->toContain('<meta name="ads-eligible" content="no">');
+});

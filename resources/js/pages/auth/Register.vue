@@ -759,6 +759,10 @@ onMounted(() => {
                                 >
                                     Privacy Policy
                                 </a>
+                                <span class="ml-1">
+                                    and confirm I am at least 18 years old or
+                                    have parent, guardian, or school permission.
+                                </span>
                             </div>
                         </div>
                         <InputError

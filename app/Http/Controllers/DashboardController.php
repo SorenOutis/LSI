@@ -16,9 +16,9 @@ use App\Services\ClaimXpService;
 use App\Services\CourseCatalogService;
 use App\Services\CourseResumeService;
 use App\Services\LeaderboardService;
+use App\Services\PolarCheckoutService;
 use App\Services\StreakRestoreService;
 use App\Services\StreakService;
-use App\Services\StripeCourseCheckoutService;
 use App\Services\UpcomingExamsService;
 use App\Services\YearWrapService;
 use App\Study\StudyOverviewService;
@@ -424,7 +424,8 @@ class DashboardController extends Controller
                 'sectionCertificatePaymentRequired' => PaymentPricing::sectionCertificatePaymentRequired(),
                 'checkoutUrl' => route('courses.access.checkout'),
                 'joinSectionUrl' => route('sections.join-by-code'),
-                'stripeEnabled' => app(StripeCourseCheckoutService::class)->isConfigured(),
+                'stripeEnabled' => app(PolarCheckoutService::class)->isConfigured(),
+                'polarEnabled' => app(PolarCheckoutService::class)->isConfigured(),
                 'latestReceipt' => $this->latestCourseAccessReceipt($user),
             ],
             'shsCourseOptIn' => $this->shsCourseOptInPayload($user),

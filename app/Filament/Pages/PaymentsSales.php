@@ -4,9 +4,12 @@ namespace App\Filament\Pages;
 
 use App\Mail\PaymentInvoiceMail;
 use App\Models\PaymentTransaction;
+use App\Services\PolarCheckoutService;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -289,13 +292,17 @@ class PaymentsSales extends Page implements HasTable
                 TextColumn::make('provider')
                     ->label('Provider')
                     ->badge()
-                    ->color(fn (string $state): string => str_contains(strtolower($state), 'stripe') ? 'primary' : 'gray'),
+                    ->color(fn (string $state): string => str_contains(strtolower($state), 'polar') || str_contains(strtolower($state), 'stripe') ? 'primary' : 'gray'),
 
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => ucfirst($state))
-                    ->color(fn (string $state): string => $state === 'paid' ? 'success' : 'warning'),
+                    ->color(fn (string $state): string => match ($state) {
+                        'paid' => 'success',
+                        'refunded' => 'danger',
+                        default => 'warning',
+                    }),
 
                 TextColumn::make('invoice_number')
                     ->label('Invoice')
@@ -346,9 +353,58 @@ class PaymentsSales extends Page implements HasTable
                             ->success()
                             ->send();
                     }),
+                Action::make('refund')
+                    ->label('Refund')
+                    ->icon(Heroicon::OutlinedArrowUturnLeft)
+                    ->color('danger')
+                    ->visible(fn (PaymentTransaction $record): bool => $record->status === 'paid')
+                    ->requiresConfirmation()
+                    ->modalHeading('Refund payment & revoke access')
+                    ->modalDescription('For Polar orders, this calls the Polar Refunds API and revokes the linked Pro access, certificate release, or workspace seat plan immediately.')
+                    ->schema([
+                        Select::make('reason')
+                            ->label('Reason')
+                            ->options([
+                                'customer_request' => 'Customer request',
+                                'duplicate' => 'Duplicate charge',
+                                'fraudulent' => 'Fraudulent / unauthorized',
+                                'service_disruption' => 'Service disruption',
+                                'satisfaction_guarantee' => 'Satisfaction guarantee',
+                                'other' => 'Other',
+                            ])
+                            ->default('customer_request')
+                            ->required(),
+                        Textarea::make('comment')
+                            ->label('Internal note (optional)')
+                            ->rows(2)
+                            ->maxLength(500),
+                    ])
+                    ->action(function (PaymentTransaction $record, array $data): void {
+                        try {
+                            $result = app(PolarCheckoutService::class)->refundTransaction(
+                                $record,
+                                (string) ($data['reason'] ?? 'customer_request'),
+                                filled($data['comment'] ?? null) ? (string) $data['comment'] : null,
+                            );
+
+                            Notification::make()
+                                ->title($result['ok'] ? 'Refund processed' : 'Refund skipped')
+                                ->body($result['message'])
+                                ->color($result['ok'] ? 'success' : 'warning')
+                                ->send();
+                        } catch (\Throwable $exception) {
+                            report($exception);
+
+                            Notification::make()
+                                ->title('Refund failed')
+                                ->body($exception->getMessage())
+                                ->danger()
+                                ->send();
+                        }
+                    }),
             ])
             ->defaultSort('paid_at', 'desc')
             ->emptyStateHeading('No payments recorded yet')
-            ->emptyStateDescription('Stripe and demo checkout payments will appear here with their full references and timestamps.');
+            ->emptyStateDescription('Polar and demo checkout payments will appear here with their full references and timestamps.');
     }
 }

@@ -51,6 +51,7 @@ use App\Http\Controllers\LibraryHubController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\PendingAiActionController;
+use App\Http\Controllers\PolarWebhookController;
 use App\Http\Controllers\PrivacyPolicyController;
 use App\Http\Controllers\ProfileKudoController;
 use App\Http\Controllers\ProfileMusicStreamController;
@@ -126,6 +127,8 @@ Route::post('/csp/report', CspReportController::class)
     ->withoutMiddleware(ValidateCsrfToken::class)
     ->middleware('throttle:csp-reports')
     ->name('csp.report');
+Route::post('webhooks/polar', PolarWebhookController::class)
+    ->name('webhooks.polar');
 Route::post('webhooks/stripe', StripeWebhookController::class)
     ->name('webhooks.stripe');
 

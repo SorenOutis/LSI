@@ -4,7 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Models\PaymentTransaction;
 use App\Models\Workspace;
-use App\Services\StripeCourseCheckoutService;
+use App\Services\PolarCheckoutService;
 use App\Support\PaymentPricing;
 use App\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
@@ -46,7 +46,7 @@ class WorkspacePricingWidget extends Widget
 
     public function mount(): void
     {
-        $this->stripeConfigured = app(StripeCourseCheckoutService::class)->isConfigured();
+        $this->stripeConfigured = app(PolarCheckoutService::class)->isConfigured();
 
         $workspace = $this->resolveWorkspace();
         if ($workspace?->preferred_billing_cycle && in_array($workspace->preferred_billing_cycle, ['monthly', 'semester'], true)) {
@@ -68,28 +68,29 @@ class WorkspacePricingWidget extends Widget
 
     public function startStripeCheckout(): void
     {
-        $stripe = app(StripeCourseCheckoutService::class);
+        $polar = app(PolarCheckoutService::class);
         $user = auth()->user();
         $workspace = $this->resolveWorkspace();
 
-        if (! $stripe->isConfigured() || ! $user || ! $workspace) {
+        if (! $polar->isConfigured() || ! $user || ! $workspace) {
             $this->showCheckoutModal = true;
 
             return;
         }
 
         $seatCount = $this->resolveSeatCount($workspace);
-        $baseSuccessUrl = route('admin.workspace-seats.checkout.success');
-        $successUrl = $baseSuccessUrl.(str_contains($baseSuccessUrl, '?') ? '&' : '?').'session_id={CHECKOUT_SESSION_ID}';
+        $successUrl = route('admin.workspace-seats.checkout.success');
         $cancelUrl = route('admin.workspace-seats.checkout.cancel');
 
-        $session = $stripe->createWorkspaceSeatCheckoutSession(
+        $session = $polar->createWorkspaceSeatCheckoutSession(
             $user,
             $workspace,
             $seatCount,
             $this->billingCycle,
             $successUrl,
             $cancelUrl,
+            null,
+            request()->ip(),
         );
 
         $this->redirect($session['url'], navigate: false);
@@ -133,7 +134,7 @@ class WorkspacePricingWidget extends Widget
         $invoiceNumber = '';
 
         if ($workspace instanceof Workspace) {
-            $transaction = app(StripeCourseCheckoutService::class)->grantWorkspaceSeatPlan(
+            $transaction = app(PolarCheckoutService::class)->grantWorkspaceSeatPlan(
                 $workspace,
                 auth()->user(),
                 $reference,

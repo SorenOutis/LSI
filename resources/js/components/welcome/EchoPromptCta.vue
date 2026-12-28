@@ -196,7 +196,7 @@ const submit = () => {
                     Sign in
                 </Link>
                 <a
-                    href="mailto:poweredbyrazer022@dccp.edu.ph?subject=LSI%20for%20our%20school"
+                    href="mailto:hello@koamishin.dev?subject=LSI%20for%20our%20school"
                     class="inline-flex min-h-12 items-center justify-center px-4 text-sm font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
                 >
                     Talk to us

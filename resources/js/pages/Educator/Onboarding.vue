@@ -122,6 +122,7 @@ const password = ref('');
 const passwordConfirmation = ref('');
 const showPassword = ref(false);
 const showPasswordConfirmation = ref(false);
+const acceptedTerms = ref(false);
 
 const workspaceName = ref('');
 const preferredBillingCycle = ref<'monthly' | 'semester'>(props.preferredCycle);
@@ -138,6 +139,7 @@ const touched = ref({
     email: false,
     password: false,
     passwordConfirmation: false,
+    terms: false,
     workspaceName: false,
     sectionName: false,
 });
@@ -176,6 +178,9 @@ const fieldErrors = computed(() => {
             : passwordConfirmation.value !== password.value
               ? 'Passwords do not match.'
               : '',
+        terms: !acceptedTerms.value
+            ? 'Please accept the Terms and Conditions and Privacy Policy to continue.'
+            : '',
         workspaceName: !trimmedWorkspace
             ? 'Please give your school or class workspace a name.'
             : '',
@@ -461,6 +466,7 @@ const continueFromAccount = (): void => {
     touched.value.email = true;
     touched.value.password = true;
     touched.value.passwordConfirmation = true;
+    touched.value.terms = true;
 
     if (fieldErrors.value.name) {
         void nextTick(() => nameInputRef.value?.focus());
@@ -476,6 +482,9 @@ const continueFromAccount = (): void => {
     }
     if (fieldErrors.value.passwordConfirmation) {
         void nextTick(() => passwordConfirmInputRef.value?.focus());
+        return;
+    }
+    if (fieldErrors.value.terms) {
         return;
     }
 
@@ -627,6 +636,7 @@ const submitOnboarding = async (subscribeNow = false): Promise<void> => {
             payload.email = email.value.trim();
             payload.password = password.value;
             payload.password_confirmation = passwordConfirmation.value;
+            payload.terms = acceptedTerms.value;
         }
 
         const { data } = await axios.post<ProvisionedResult>(
@@ -1602,6 +1612,53 @@ onBeforeUnmount(() => {
                             </p>
                         </div>
                     </div>
+                    <div
+                        class="rounded-2xl bg-white/80 p-3 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.06)] dark:bg-zinc-900/90 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.08)]"
+                    >
+                        <div class="flex items-start gap-2.5">
+                            <input
+                                id="educator-terms"
+                                v-model="acceptedTerms"
+                                name="terms"
+                                type="checkbox"
+                                data-testid="educator-terms-checkbox"
+                                class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-zinc-400 text-zinc-900 accent-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:outline-none dark:border-zinc-600 dark:accent-white"
+                                @change="touched.terms = true"
+                            />
+                            <label
+                                for="educator-terms"
+                                class="cursor-pointer text-[12px] leading-relaxed text-zinc-600 dark:text-zinc-300"
+                            >
+                                I accept the
+                                <a
+                                    href="/terms"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="font-medium text-zinc-900 underline underline-offset-2 hover:opacity-80 dark:text-white"
+                                >
+                                    Terms and Conditions
+                                </a>
+                                and
+                                <a
+                                    href="/privacy"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="font-medium text-zinc-900 underline underline-offset-2 hover:opacity-80 dark:text-white"
+                                >
+                                    Privacy Policy </a
+                                >, and confirm I have authority to enroll my
+                                school and obtain guardian consent for learners
+                                under 18.
+                            </label>
+                        </div>
+                        <p
+                            v-if="visibleError('terms')"
+                            data-testid="educator-terms-error"
+                            class="mt-1.5 pl-6 text-[11.5px] font-medium text-rose-500 dark:text-rose-400"
+                        >
+                            {{ visibleError('terms') }}
+                        </p>
+                    </div>
                     <p
                         v-if="stepError"
                         class="text-right text-xs font-medium text-rose-500 dark:text-rose-400"
@@ -2051,7 +2108,7 @@ onBeforeUnmount(() => {
                                 <span v-else>
                                     {{
                                         stripeConfigured
-                                            ? `Pay ${formatPhp(selectedDurationSummary.totalPhp)} via Stripe`
+                                            ? `Pay ${formatPhp(selectedDurationSummary.totalPhp)} via Polar`
                                             : `Checkout (${formatPhp(selectedDurationSummary.totalPhp)})`
                                     }}
                                 </span>

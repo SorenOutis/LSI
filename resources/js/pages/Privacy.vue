@@ -19,43 +19,43 @@ const props = withDefaults(
 const sections = [
     {
         id: 'who-we-are',
-        title: '1. Who we are',
-        body: 'LSI (Learning Systems Intelligence) is built by KOAMISHIN for schools that want assessment to drive the next lesson. For privacy questions, contact us at hello@koamishin.dev. Your school may also have its own data protection contact, and school policies apply alongside this policy.',
+        title: '1. Who we are and Data Protection Contact',
+        body: 'LSI (Learning Systems Intelligence) is operated by Ortiz P. Bugtong Jr. (KOAMISHIN) in the Philippines for schools that want assessment to drive the next lesson. For privacy requests or Data Protection Officer (DPO) inquiries under the Philippine Data Privacy Act of 2012 (RA 10173), contact hello@koamishin.dev. Your school may also have its own data protection officer, and school policies apply alongside this policy.',
     },
     {
         id: 'data-we-collect',
         title: '2. Data we collect',
-        body: 'We collect only what the platform needs to work. Account data: your first name, last name, optional middle name, email address, and password (stored hashed). Profile data you choose to add: bio, avatar, cover photo, and profile visibility settings. Learning data: sections, courses, exams, assignments, answers, grades, feedback, XP, streaks, leaderboard entries, and chat conversations with the learning assistant. Support data: tickets, replies, and files you attach. Technical data: login records, device appearance preferences, and standard server logs needed for security.',
+        body: 'We collect only what the platform needs to work. Account data: your first name, last name, optional middle name, email address, and password (stored hashed). Profile data you choose to add: bio, avatar, cover photo, and profile visibility settings. Learning data: sections, courses, exams, assignments, answers, grades, feedback, XP, streaks, leaderboard entries, and Echo AI tutor conversations. Payment and billing data: payment status, receipt reference, billing email, and plan details. Card numbers are processed directly by Polar (our Merchant of Record) and are never stored on LSI servers. Support data: tickets, replies, and files you attach. Technical data: login records, device appearance preferences, and standard server logs needed for security.',
     },
     {
         id: 'how-we-use',
         title: '3. How we use your data',
-        body: 'We use your data to run your account, show your progress and grades, give feedback on your work, keep the platform secure, and answer support requests. We do not sell your data. We do not use learner data for advertising or for profiling unrelated to learning.',
+        body: 'We use your data to run your account, show your progress and grades, process payments and issue receipts, give feedback on your work, keep the platform secure, and answer support requests. We do not sell your data. We do not use learner data for advertising or for profiling unrelated to learning.',
     },
     {
         id: 'sharing',
-        title: '4. Who can see your data',
-        body: 'Teachers see the work of learners in their own sections. School workspaces are isolated, so one school cannot see another school data. Service providers process data only to run the platform: realtime updates, fonts, social sign in through Google or GitHub when you choose it, and AI providers that draft essay feedback for teacher review. Every AI draft must be approved by a teacher before it reaches a learner.',
+        title: '4. Who can see your data and subprocessors',
+        body: 'Teachers see the work of learners in their own sections. School workspaces are isolated, so one school cannot see another school data. Issued certificates can be verified publicly using a verification link or code, which shows the learner name, course title, and issue date. Subprocessors that process data solely to operate the platform include Polar (payments and Merchant of Record), Pusher (realtime updates), Bunny Fonts (typography), Google or GitHub (optional social sign in), third-party AI API providers (Echo AI replies and teacher-reviewed essay feedback drafts), YouTube or Vimeo (embedded lesson videos), and Google AdSense (public marketing pages only, never inside student workspaces). Every AI grade or feedback draft must be approved by a teacher before it reaches a learner.',
     },
     {
         id: 'cookies',
         title: '5. Cookies and local storage',
-        body: 'We use strictly necessary cookies for sign in and security, plus functional storage for preferences such as theme and sidebar state. Some public pages show ads served by Google AdSense. Google and its partners may use cookies or similar identifiers to measure and personalize those ads; you can manage ad personalization in Google Ad Settings. Details and opt-out links are listed in the Cookie Policy.',
+        body: 'We use strictly necessary cookies for sign in and security, plus functional storage for preferences such as theme and sidebar state. Some public pages show ads served by Google AdSense. You can choose Essential only in Cookie settings to disable Google AdSense scripts on public pages. Google and its partners may use cookies or similar identifiers when ads are enabled; you can also manage ad personalization in Google Ad Settings. Details and opt-out links are listed in the Cookie Policy.',
     },
     {
         id: 'retention',
         title: '6. Retention and deletion',
-        body: 'We keep your data while your account is active and as long as your school needs learning records. You can delete your account at any time from Settings, Profile, under Delete account. Deletion removes your account and its resources permanently and cannot be undone.',
+        body: 'We keep your data while your account is active and as long as your school needs learning records. You can delete your account at any time from Settings, Profile, under Delete account. Deletion removes your account and its resources permanently and cannot be undone. Locked school workspace retention and deletion timelines are listed in the Terms and Conditions.',
     },
     {
         id: 'your-rights',
         title: '7. Your rights',
-        body: 'You can review and update your profile in Settings, control who sees your public profile activity, ask for a copy or correction of your data, and ask for deletion. To exercise these rights, use the Support page inside the app or email hello@koamishin.dev.',
+        body: 'Under RA 10173, you can review and update your profile in Settings, control who sees your public profile activity, ask for a copy or correction of your data, withdraw optional consent, and ask for deletion. To exercise these rights, use the Support page inside the app or email hello@koamishin.dev.',
     },
     {
         id: 'learners',
-        title: '8. Learners and schools',
-        body: 'LSI is used in schools, so many accounts belong to learners. Schools decide who gets an account and which sections a learner joins. If you are a parent or guardian with a question about a learner account, please contact the school first, then us if needed.',
+        title: '8. Minors, schools, and parental consent',
+        body: 'LSI is used in schools, so many accounts belong to learners under 18. For school workspaces, the school is the Personal Information Controller (PIC) and LSI is the Personal Information Processor (PIP) under RA 10173. Schools decide who gets an account, which sections a learner joins, and handle parent or guardian consent. Learners under 18 signing up outside a school need parent or guardian permission. If you are a parent or guardian with a question about a learner account, please contact the school first, then email hello@koamishin.dev if needed.',
     },
     {
         id: 'changes',
@@ -129,7 +129,7 @@ const seoJsonLd = computed(() => [
                 Privacy Policy
             </h1>
             <p class="mt-4 text-sm text-muted-foreground">
-                Effective date: December 3, 2026.
+                Effective date: December 27, 2026.
             </p>
             <p
                 class="mt-6 text-sm leading-relaxed text-muted-foreground sm:text-base"

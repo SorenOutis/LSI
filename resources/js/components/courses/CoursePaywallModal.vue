@@ -257,7 +257,7 @@ const submitCheckout = (): void => {
                     checkoutError.value =
                         (errors.voucher_code as string) ||
                         (errors.course_uuid as string) ||
-                        'Could not start Stripe checkout. Please try again.';
+                        'Could not start Polar checkout. Please try again.';
                 },
                 onFinish: () => {
                     checkoutLoading.value = false;
@@ -542,7 +542,7 @@ const submitJoinSection = async (): Promise<void> => {
                         <ShieldCheck
                             class="h-3.5 w-3.5 shrink-0 text-emerald-600"
                         />
-                        Secured by Stripe &middot; No recurring subscription
+                        Secured by Polar &middot; No recurring subscription
                     </p>
                 </template>
                 <template v-else>
@@ -714,7 +714,7 @@ const submitJoinSection = async (): Promise<void> => {
                         Unlock Free with Voucher ({{ appliedVoucher.code }})
                     </span>
                     <span v-else-if="isStripeEnabled">
-                        Continue to Stripe Checkout — {{ effectivePriceLabel }}
+                        Continue to Polar Checkout — {{ effectivePriceLabel }}
                     </span>
                     <span v-else>
                         Pay {{ effectivePriceLabel }} &amp; Unlock Full Access

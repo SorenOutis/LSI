@@ -4,7 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\PaymentTransaction;
 use App\Models\Workspace;
-use App\Services\StripeCourseCheckoutService;
+use App\Services\PolarCheckoutService;
 use App\Support\PaymentPricing;
 use App\Support\WorkspaceContext;
 use BackedEnum;
@@ -46,7 +46,7 @@ class WorkspaceBilling extends Page
 
     public function mount(): void
     {
-        $this->stripeConfigured = app(StripeCourseCheckoutService::class)->isConfigured();
+        $this->stripeConfigured = app(PolarCheckoutService::class)->isConfigured();
 
         $flashed = session()->pull('workspacePaymentConfirmation');
         if (is_array($flashed)) {
@@ -66,7 +66,7 @@ class WorkspaceBilling extends Page
 
     public function startCheckout(): void
     {
-        $stripe = app(StripeCourseCheckoutService::class);
+        $polar = app(PolarCheckoutService::class);
         $user = auth()->user();
         $workspace = $this->resolveWorkspace();
 
@@ -74,18 +74,17 @@ class WorkspaceBilling extends Page
             return;
         }
 
-        if (! $stripe->isConfigured()) {
+        if (! $polar->isConfigured()) {
             $this->showCheckoutModal = true;
 
             return;
         }
 
         $seatCount = $this->resolveSeatCount($workspace);
-        $baseSuccessUrl = route('admin.workspace-seats.checkout.success');
-        $successUrl = $baseSuccessUrl.(str_contains($baseSuccessUrl, '?') ? '&' : '?').'session_id={CHECKOUT_SESSION_ID}';
+        $successUrl = route('admin.workspace-seats.checkout.success');
         $cancelUrl = route('admin.workspace-seats.checkout.cancel');
 
-        $session = $stripe->createWorkspaceSeatCheckoutSession(
+        $session = $polar->createWorkspaceSeatCheckoutSession(
             $user,
             $workspace,
             $seatCount,
@@ -93,6 +92,7 @@ class WorkspaceBilling extends Page
             $successUrl,
             $cancelUrl,
             $this->selectedMonths,
+            request()->ip(),
         );
 
         $this->redirect($session['url'], navigate: false);
@@ -126,7 +126,7 @@ class WorkspaceBilling extends Page
         $now = CarbonImmutable::now();
         $reference = 'WS-'.$now->format('Y').'-'.strtoupper(Str::random(8));
 
-        $transaction = app(StripeCourseCheckoutService::class)->grantWorkspaceSeatPlan(
+        $transaction = app(PolarCheckoutService::class)->grantWorkspaceSeatPlan(
             $workspace,
             auth()->user(),
             $reference,

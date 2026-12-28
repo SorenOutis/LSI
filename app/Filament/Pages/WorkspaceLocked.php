@@ -4,7 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Grade;
 use App\Models\Workspace;
-use App\Services\StripeCourseCheckoutService;
+use App\Services\PolarCheckoutService;
 use App\Support\PaymentPricing;
 use App\Support\WorkspaceContext;
 use BackedEnum;
@@ -39,7 +39,7 @@ class WorkspaceLocked extends Page
 
     public function mount(): void
     {
-        $this->stripeConfigured = app(StripeCourseCheckoutService::class)->isConfigured();
+        $this->stripeConfigured = app(PolarCheckoutService::class)->isConfigured();
     }
 
     public function selectMonths(int $months): void
@@ -51,7 +51,7 @@ class WorkspaceLocked extends Page
     {
         $workspace = $this->resolveWorkspace();
         $user = auth()->user();
-        $stripe = app(StripeCourseCheckoutService::class);
+        $polar = app(PolarCheckoutService::class);
 
         if (! $workspace || ! $user) {
             return;
@@ -60,12 +60,11 @@ class WorkspaceLocked extends Page
         $seatCount = $workspace->billableSeatCount();
         $summary = PaymentPricing::workspaceDurationSummary($seatCount, $this->selectedMonths);
 
-        if ($stripe->isConfigured()) {
-            $baseSuccessUrl = route('admin.workspace-seats.checkout.success');
-            $successUrl = $baseSuccessUrl.(str_contains($baseSuccessUrl, '?') ? '&' : '?').'session_id={CHECKOUT_SESSION_ID}';
+        if ($polar->isConfigured()) {
+            $successUrl = route('admin.workspace-seats.checkout.success');
             $cancelUrl = route('admin.workspace-seats.checkout.cancel');
 
-            $session = $stripe->createWorkspaceSeatCheckoutSession(
+            $session = $polar->createWorkspaceSeatCheckoutSession(
                 $user,
                 $workspace,
                 $seatCount,
@@ -73,6 +72,7 @@ class WorkspaceLocked extends Page
                 $successUrl,
                 $cancelUrl,
                 $this->selectedMonths,
+                request()->ip(),
             );
 
             $this->redirect($session['url'], navigate: false);
@@ -83,7 +83,7 @@ class WorkspaceLocked extends Page
         $now = CarbonImmutable::now();
         $reference = 'WS-'.$now->format('Y').'-'.strtoupper(Str::random(8));
 
-        $stripe->grantWorkspaceSeatPlan(
+        $polar->grantWorkspaceSeatPlan(
             $workspace,
             $user,
             $reference,

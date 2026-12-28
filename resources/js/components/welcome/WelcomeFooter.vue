@@ -97,10 +97,10 @@ const scrollTop = () => {
                     </Link>
 
                     <a
-                        href="mailto:poweredbyrazer022@dccp.edu.ph"
+                        href="mailto:hello@koamishin.dev"
                         class="w-fit text-sm text-muted-foreground transition-colors hover:text-brand focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     >
-                        poweredbyrazer022@dccp.edu.ph
+                        hello@koamishin.dev
                     </a>
                 </div>
 
@@ -144,7 +144,10 @@ const scrollTop = () => {
             <div
                 class="mt-12 flex flex-col gap-4 border-t border-border/70 pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between"
             >
-                <p>© {{ year }} Koamishin. All rights reserved.</p>
+                <p>
+                    © {{ year }} Ortiz P. Bugtong Jr. (KOAMISHIN). All rights
+                    reserved.
+                </p>
                 <button
                     type="button"
                     @click="scrollTop"

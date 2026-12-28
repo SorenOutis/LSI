@@ -605,11 +605,11 @@ const itemEmbedUrl = computed(() => {
 
     if (!url) return null;
 
-    // YouTube
+    // YouTube (privacy-enhanced domain avoids tracking cookies before playback)
     const ytMatch = url.match(
         /(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]+)/,
     );
-    if (ytMatch) return `https://www.youtube.com/embed/${ytMatch[1]}`;
+    if (ytMatch) return `https://www.youtube-nocookie.com/embed/${ytMatch[1]}`;
 
     // Vimeo
     const vimeoMatch = url.match(/vimeo\.com\/(\d+)/);
@@ -1442,6 +1442,11 @@ watch(showResult, (val) => {
                                                 <div class="aspect-video">
                                                     <iframe
                                                         :src="itemEmbedUrl"
+                                                        :title="
+                                                            activeItem?.title
+                                                                ? `${activeItem.title} video`
+                                                                : `${props.lesson.title} video`
+                                                        "
                                                         class="h-full w-full"
                                                         allowfullscreen
                                                         allow="
@@ -2065,6 +2070,11 @@ watch(showResult, (val) => {
                                             <div class="aspect-video">
                                                 <iframe
                                                     :src="itemEmbedUrl"
+                                                    :title="
+                                                        activeItem?.title
+                                                            ? `${activeItem.title} video`
+                                                            : `${props.lesson.title} video`
+                                                    "
                                                     class="h-full w-full"
                                                     allowfullscreen
                                                     allow="

@@ -37,7 +37,7 @@
                     {{ number_format($summary['totalCount']) }}
                 </p>
                 <p class="mt-1 text-xs text-stone-500 dark:text-stone-400">
-                    Includes Stripe &amp; demo receipts
+                    Includes Polar &amp; demo receipts
                 </p>
             </div>
 

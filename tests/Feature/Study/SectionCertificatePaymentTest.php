@@ -10,7 +10,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\CertificateImageRenderer;
-use App\Services\StripeCourseCheckoutService;
+use App\Services\PolarCheckoutService;
 use App\Support\PaymentPricing;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -118,26 +118,28 @@ it('creates Stripe checkout session for certificate release, verifies success, h
     $this->post(route('courses.lesson.complete', [$this->course, $this->lesson]))->assertRedirect();
     $cert = CourseCertificate::firstOrFail();
 
-    $expectedUrl = 'https://checkout.stripe.com/c/pay/cs_cert_123';
+    $expectedUrl = 'https://sandbox.polar.sh/checkout/chk_cert_123';
 
-    $this->mock(StripeCourseCheckoutService::class, function (MockInterface $mock) use ($cert, $expectedUrl): void {
+    $this->mock(PolarCheckoutService::class, function (MockInterface $mock) use ($cert, $expectedUrl): void {
         $mock->makePartial();
+        $mock->shouldReceive('isConfigured')->andReturn(true);
         $mock->shouldReceive('createCertificateCheckoutSession')
             ->once()
-            ->andReturn(['id' => 'cs_cert_123', 'url' => $expectedUrl]);
+            ->andReturn(['id' => 'chk_cert_123', 'url' => $expectedUrl]);
         $mock->shouldReceive('retrieveCheckoutSession')
-            ->with('cs_cert_paid')
+            ->with('chk_cert_paid')
             ->once()
-            ->andReturn((object) [
-                'id' => 'cs_cert_paid',
-                'payment_status' => 'paid',
-                'payment_intent' => 'pi_cert_999',
-                'amount_total' => 19900,
-                'client_reference_id' => (string) $this->student->id,
-                'metadata' => (object) [
+            ->andReturn([
+                'id' => 'chk_cert_paid',
+                'status' => 'succeeded',
+                'total_amount' => 355,
+                'currency' => 'usd',
+                'external_customer_id' => (string) $this->student->id,
+                'metadata' => [
                     'purpose' => 'certificate_release',
                     'user_id' => (string) $this->student->id,
                     'certificate_uuid' => (string) $cert->uuid,
+                    'expected_amount_centavos' => '19900',
                 ],
             ]);
     });
@@ -155,11 +157,11 @@ it('creates Stripe checkout session for certificate release, verifies success, h
     // Success verifies session, unlocks certificate, flashes confirmation, and sends 1 notification.
     $this->get(route('study.certificates.checkout.success', [
         'certificate' => $cert->uuid,
-        'session_id' => 'cs_cert_paid',
+        'checkout_id' => 'chk_cert_paid',
     ]))
         ->assertRedirect(route('study.certificates', ['preview' => $cert->id]))
         ->assertSessionHas('paymentConfirmation', fn (array $c): bool => $c['badgeLabel'] === 'CERTIFICATE RELEASED'
-            && $c['reference'] === 'pi_cert_999'
+            && $c['reference'] === 'chk_cert_paid'
             && $c['amountLabel'] === '₱199');
 
     $cert->refresh();

@@ -134,7 +134,7 @@
                             class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-stone-950 px-5 text-xs font-semibold text-white shadow-sm transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-amber-500/40 focus-visible:outline-none disabled:opacity-60 dark:bg-white dark:text-stone-950"
                         >
                             <x-heroicon-m-credit-card class="h-4 w-4" />
-                            <span>Pay {{ $activeTotalLabel }} via Stripe</span>
+                            <span>Pay {{ $activeTotalLabel }} via Polar</span>
                         </button>
                     @else
                         <button
@@ -433,7 +433,7 @@
                     ['Seats', receipt.seatsLabel || '—'],
                     ['Billing Cycle', receipt.cycleLabel || '—'],
                     ['Amount Paid', receipt.amountLabel || '—'],
-                    ['Payment Method', receipt.provider || 'Stripe'],
+                    ['Payment Method', receipt.provider || 'Polar'],
                     ['Status', 'Paid'],
                     ['Invoice Number', receipt.invoiceNumber || '—'],
                     ['Reference', receipt.reference || '—'],
