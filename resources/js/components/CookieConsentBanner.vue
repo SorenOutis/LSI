@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
 const STORAGE_KEY = 'lsi-cookie-consent';
+const AD_CONSENT_COOKIE = 'lsi_ad_consent';
 
 const visible = ref(false);
 
@@ -14,12 +15,20 @@ const hasStoredChoice = (): boolean => {
     }
 };
 
-const saveChoice = (): void => {
+const writeConsentCookie = (choice: 'accepted' | 'essential'): void => {
+    if (typeof document === 'undefined') {
+        return;
+    }
+
+    document.cookie = `${AD_CONSENT_COOKIE}=${choice}; path=/; max-age=31536000; SameSite=Lax`;
+};
+
+const saveChoice = (choice: 'accepted' | 'essential' = 'accepted'): void => {
     try {
         localStorage.setItem(
             STORAGE_KEY,
             JSON.stringify({
-                choice: 'acknowledged',
+                choice,
                 at: new Date().toISOString(),
             }),
         );
@@ -27,6 +36,7 @@ const saveChoice = (): void => {
         // Storage may be blocked. The notice simply hides for this visit.
     }
 
+    writeConsentCookie(choice);
     visible.value = false;
 };
 
@@ -76,11 +86,20 @@ onBeforeUnmount(() => {
                     for details and ad settings.
                 </p>
             </div>
-            <div class="flex justify-end">
+            <div class="flex flex-wrap items-center justify-end gap-2.5">
                 <button
                     type="button"
-                    class="inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-                    @click="saveChoice"
+                    data-testid="cookie-essential-only"
+                    class="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+                    @click="saveChoice('essential')"
+                >
+                    Essential only
+                </button>
+                <button
+                    type="button"
+                    data-testid="cookie-accept-all"
+                    class="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                    @click="saveChoice('accepted')"
                 >
                     Got it
                 </button>

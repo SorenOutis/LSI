@@ -5,22 +5,22 @@ use App\Mail\PaymentInvoiceMail;
 use App\Models\PaymentTransaction;
 use App\Models\User;
 use App\Models\Workspace;
-use App\Services\StripeCourseCheckoutService;
+use App\Services\PolarCheckoutService;
 use App\Support\PaymentPricing;
 use App\Support\WorkspaceContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
 use Mockery\MockInterface;
-use Stripe\Event;
 
 uses(RefreshDatabase::class);
 
-it('initiates Stripe Checkout for workspace seats and activates plan via webhook', function () {
+it('initiates Polar Checkout for workspace seats and activates plan via webhook', function () {
     Mail::fake();
     config([
-        'services.stripe.secret' => 'sk_test_ws',
-        'services.stripe.webhook_secret' => 'whsec_test_ws',
+        'services.polar.access_token' => 'polar_oat_ws',
+        'services.polar.webhook_secret' => 'whsec_test_ws',
+        'services.polar.workspace_seats_product_id' => 'prod_ws_test',
     ]);
 
     $workspace = Workspace::factory()->create(['name' => 'Alpha Academy']);
@@ -37,7 +37,7 @@ it('initiates Stripe Checkout for workspace seats and activates plan via webhook
 
     $expectedTotalCentavos = PaymentPricing::workspaceSeatTotalPhp(2, 'semester') * 100;
 
-    $this->mock(StripeCourseCheckoutService::class, function (MockInterface $mock) use ($admin, $workspace, $expectedTotalCentavos): void {
+    $this->mock(PolarCheckoutService::class, function (MockInterface $mock) use ($admin, $workspace, $expectedTotalCentavos): void {
         $mock->makePartial();
         $mock->shouldReceive('isConfigured')->andReturn(true);
         $mock->shouldReceive('createWorkspaceSeatCheckoutSession')
@@ -46,51 +46,54 @@ it('initiates Stripe Checkout for workspace seats and activates plan via webhook
                 && $w->id === $workspace->id
                 && $seats === 2
                 && $cycle === 'semester')
-            ->andReturn(['id' => 'cs_ws_123', 'url' => 'https://checkout.stripe.com/pay/cs_ws_123']);
+            ->andReturn(['id' => 'chk_ws_123', 'url' => 'https://sandbox.polar.sh/checkout/chk_ws_123']);
 
-        $event = Event::constructFrom([
-            'type' => 'checkout.session.completed',
+        $event = [
+            'type' => 'order.paid',
             'data' => [
-                'object' => [
-                    'id' => 'cs_ws_123',
-                    'payment_intent' => 'pi_ws_123',
-                    'payment_status' => 'paid',
-                    'amount_total' => $expectedTotalCentavos,
-                    'client_reference_id' => (string) $admin->id,
-                    'metadata' => [
-                        'purpose' => 'workspace_seats',
-                        'user_id' => (string) $admin->id,
-                        'workspace_id' => (string) $workspace->id,
-                        'seats' => '2',
-                        'cycle' => 'semester',
-                    ],
+                'id' => 'ord_ws_123',
+                'checkout_id' => 'chk_ws_123',
+                'total_amount' => 711,
+                'currency' => 'usd',
+                'customer' => [
+                    'external_id' => (string) $admin->id,
+                ],
+                'metadata' => [
+                    'purpose' => 'workspace_seats',
+                    'user_id' => (string) $admin->id,
+                    'workspace_id' => (string) $workspace->id,
+                    'seats' => '2',
+                    'cycle' => 'semester',
+                    'expected_amount_centavos' => (string) $expectedTotalCentavos,
                 ],
             ],
-        ]);
+        ];
 
-        $mock->shouldReceive('constructWebhookEvent')->once()->andReturn($event);
+        $mock->shouldReceive('verifyWebhook')->once()->andReturn($event);
     });
 
     $this->actingAs($admin)
         ->post(route('admin.workspace-seats.checkout'), ['billing_cycle' => 'semester'])
-        ->assertRedirect('https://checkout.stripe.com/pay/cs_ws_123');
+        ->assertRedirect('https://sandbox.polar.sh/checkout/chk_ws_123');
 
-    $this->postJson('/webhooks/stripe', ['type' => 'checkout.session.completed'], [
-        'Stripe-Signature' => 'sig_test',
-    ])->assertSuccessful();
+    $this->postJson('/webhooks/polar', ['type' => 'order.paid'], [
+        'webhook-id' => 'msg_ws_123',
+        'webhook-timestamp' => (string) time(),
+        'webhook-signature' => 'v1,sig_test',
+    ])->assertStatus(202);
 
     $workspace->refresh();
     expect($workspace->paid_seats)->toBe(2)
         ->and($workspace->billing_cycle)->toBe('semester')
         ->and($workspace->plan_expires_at)->not->toBeNull()
-        ->and($workspace->last_payment_reference)->toBe('pi_ws_123');
+        ->and($workspace->last_payment_reference)->toBe('ord_ws_123');
 
     $this->assertDatabaseHas('payment_transactions', [
-        'reference' => 'pi_ws_123',
+        'reference' => 'ord_ws_123',
         'workspace_id' => $workspace->id,
         'type' => PaymentTransaction::TYPE_WORKSPACE_SEATS,
         'amount_centavos' => $expectedTotalCentavos,
-        'provider' => 'Stripe',
+        'provider' => 'Polar',
     ]);
 
     Mail::assertQueued(PaymentInvoiceMail::class);

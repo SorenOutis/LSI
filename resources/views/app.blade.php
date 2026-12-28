@@ -237,7 +237,7 @@
             <meta name="google-adsense-account" content="{{ $adsenseClient }}">
         @endif
 
-        @if ($adsense !== null)
+        @if ($adsense !== null && request()->cookie('lsi_ad_consent') !== 'essential')
             <meta name="ads-eligible" content="yes">
             <script async crossorigin="anonymous"
                     src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ urlencode($adsense['client']) }}"

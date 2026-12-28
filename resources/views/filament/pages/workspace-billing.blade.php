@@ -240,12 +240,12 @@
                     >
                         <x-heroicon-m-credit-card class="h-4.5 w-4.5" />
                         <span>
-                            {{ $stripeConfigured ? 'Pay ₱'.number_format($selectedSummary['totalPhp']).' via Stripe' : 'Activate Plan · ₱'.number_format($selectedSummary['totalPhp']) }}
+                            {{ $stripeConfigured ? 'Pay ₱'.number_format($selectedSummary['totalPhp']).' via Polar' : 'Activate Plan · ₱'.number_format($selectedSummary['totalPhp']) }}
                         </span>
                     </button>
                     <p class="flex items-center justify-center gap-1.5 text-[11px] text-stone-500 dark:text-stone-400">
                         <x-heroicon-m-shield-check class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                        {{ $stripeConfigured ? 'Secured by Stripe Sandbox' : 'Demo checkout mode' }} &middot; Instant activation
+                        {{ $stripeConfigured ? 'Secured by Polar' : 'Demo checkout mode' }} &middot; Instant activation
                     </p>
                 </div>
             </aside>
@@ -477,7 +477,7 @@
                     ['Seats', receipt.seatsLabel || '—'],
                     ['Duration', receipt.cycleLabel || '—'],
                     ['Amount Paid', receipt.amountLabel || '—'],
-                    ['Payment Method', receipt.provider || 'Stripe'],
+                    ['Payment Method', receipt.provider || 'Polar'],
                     ['Status', 'Paid'],
                     ['Invoice Number', receipt.invoiceNumber || '—'],
                     ['Reference', receipt.reference || '—'],

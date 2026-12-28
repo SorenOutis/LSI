@@ -10,17 +10,18 @@ use App\Models\StudyDeck;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\LeaderboardService;
-use App\Services\StripeCourseCheckoutService;
+use App\Services\PolarCheckoutService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery\MockInterface;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    config()->set('services.stripe.secret', 'sk_test_example_secret');
-    config()->set('services.stripe.webhook_secret', 'whsec_test_secret');
-    config()->set('services.stripe.currency', 'php');
-    config()->set('services.stripe.course_access_amount', 49900);
+    config()->set('services.polar.access_token', 'polar_oat_test_secret');
+    config()->set('services.polar.webhook_secret', 'whsec_test_secret');
+    config()->set('services.polar.course_access_product_id', 'prod_course_test');
+    config()->set('services.polar.currency', 'usd');
+    config()->set('services.polar.php_per_usd', 56);
 
     $this->workspace = Workspace::factory()->create();
 
@@ -51,22 +52,21 @@ beforeEach(function (): void {
     $this->withoutVite();
 });
 
-it('creates a Stripe Checkout session and returns Inertia location redirect when Stripe is configured', function (): void {
-    $expectedUrl = 'https://checkout.stripe.com/c/pay/cs_test_123';
+it('creates a Polar Checkout session and returns Inertia location redirect when Polar is configured', function (): void {
+    $expectedUrl = 'https://sandbox.polar.sh/checkout/chk_test_123';
 
-    $this->mock(StripeCourseCheckoutService::class, function (MockInterface $mock) use ($expectedUrl): void {
+    $this->mock(PolarCheckoutService::class, function (MockInterface $mock) use ($expectedUrl): void {
         $mock->shouldReceive('isConfigured')->twice()->andReturn(true);
         $mock->shouldReceive('createCheckoutSession')
             ->twice()
             ->withArgs(function (User $user, string $successUrl, string $cancelUrl, ?string $courseUuid): bool {
                 return $user->is($this->guest)
-                    && str_contains($successUrl, 'session_id={CHECKOUT_SESSION_ID}')
                     && str_contains($successUrl, $this->course->uuid)
                     && str_contains($cancelUrl, $this->course->uuid)
                     && $courseUuid === $this->course->uuid;
             })
             ->andReturn([
-                'id' => 'cs_test_123',
+                'id' => 'chk_test_123',
                 'url' => $expectedUrl,
             ]);
     });
@@ -83,50 +83,52 @@ it('creates a Stripe Checkout session and returns Inertia location redirect when
         ->assertOk()
         ->assertJson([
             'checkout_url' => $expectedUrl,
-            'session_id' => 'cs_test_123',
+            'session_id' => 'chk_test_123',
         ]);
 });
 
-it('unlocks course access on verified Stripe success redirect and rejects mismatched or unpaid sessions', function (): void {
-    $this->mock(StripeCourseCheckoutService::class, function (MockInterface $mock): void {
+it('unlocks course access on verified Polar success redirect and rejects mismatched or unpaid sessions', function (): void {
+    $this->mock(PolarCheckoutService::class, function (MockInterface $mock): void {
         $mock->makePartial();
         $mock->shouldReceive('retrieveCheckoutSession')
-            ->with('cs_test_unpaid')
+            ->with('chk_test_unpaid')
             ->once()
-            ->andReturn((object) [
-                'id' => 'cs_test_unpaid',
-                'payment_status' => 'unpaid',
-                'client_reference_id' => (string) $this->guest->id,
-                'payment_intent' => null,
-                'metadata' => (object) ['user_id' => (string) $this->guest->id],
+            ->andReturn([
+                'id' => 'chk_test_unpaid',
+                'status' => 'open',
+                'external_customer_id' => (string) $this->guest->id,
+                'metadata' => ['user_id' => (string) $this->guest->id],
             ]);
 
         $mock->shouldReceive('retrieveCheckoutSession')
-            ->with('cs_test_other_user')
+            ->with('chk_test_other_user')
             ->once()
-            ->andReturn((object) [
-                'id' => 'cs_test_other_user',
-                'payment_status' => 'paid',
-                'client_reference_id' => (string) ($this->guest->id + 999),
-                'payment_intent' => 'pi_other',
-                'metadata' => (object) ['user_id' => (string) ($this->guest->id + 999)],
+            ->andReturn([
+                'id' => 'chk_test_other_user',
+                'status' => 'succeeded',
+                'external_customer_id' => (string) ($this->guest->id + 999),
+                'metadata' => ['user_id' => (string) ($this->guest->id + 999)],
             ]);
 
         $mock->shouldReceive('retrieveCheckoutSession')
-            ->with('cs_test_paid')
+            ->with('chk_test_paid')
             ->once()
-            ->andReturn((object) [
-                'id' => 'cs_test_paid',
-                'payment_status' => 'paid',
-                'client_reference_id' => (string) $this->guest->id,
-                'payment_intent' => 'pi_test_999',
-                'metadata' => (object) ['user_id' => (string) $this->guest->id],
+            ->andReturn([
+                'id' => 'chk_test_paid',
+                'status' => 'succeeded',
+                'external_customer_id' => (string) $this->guest->id,
+                'total_amount' => 891,
+                'currency' => 'usd',
+                'metadata' => [
+                    'user_id' => (string) $this->guest->id,
+                    'expected_amount_centavos' => '49900',
+                ],
             ]);
     });
 
     $this->get(route('courses.access.checkout.success', [
         'course' => $this->course->uuid,
-        'session_id' => 'cs_test_unpaid',
+        'checkout_id' => 'chk_test_unpaid',
     ]))
         ->assertRedirect(route('courses.show', $this->course))
         ->assertSessionHas('error')
@@ -136,7 +138,7 @@ it('unlocks course access on verified Stripe success redirect and rejects mismat
 
     $this->get(route('courses.access.checkout.success', [
         'course' => $this->course->uuid,
-        'session_id' => 'cs_test_other_user',
+        'checkout_id' => 'chk_test_other_user',
     ]))
         ->assertRedirect(route('courses.show', $this->course))
         ->assertSessionHas('error')
@@ -146,20 +148,20 @@ it('unlocks course access on verified Stripe success redirect and rejects mismat
 
     $this->get(route('courses.access.checkout.success', [
         'course' => $this->course->uuid,
-        'session_id' => 'cs_test_paid',
+        'checkout_id' => 'chk_test_paid',
     ]))
         ->assertRedirect(route('courses.show', $this->course))
         ->assertSessionHas('success')
         ->assertSessionHas('paymentConfirmation', fn (array $confirmation): bool => $confirmation['status'] === 'succeeded'
-            && $confirmation['provider'] === 'Stripe'
+            && $confirmation['provider'] === 'Polar'
             && $confirmation['amountLabel'] === '₱499'
-            && $confirmation['reference'] === 'pi_test_999');
+            && $confirmation['reference'] === 'chk_test_paid');
 
     $this->guest->refresh();
 
     expect($this->guest->has_paid_course_access)->toBeTrue()
         ->and($this->guest->course_access_paid_at)->not->toBeNull()
-        ->and($this->guest->course_access_payment_reference)->toBe('pi_test_999');
+        ->and($this->guest->course_access_payment_reference)->toBe('chk_test_paid');
 
     $proNotifications = $this->guest->notifications()
         ->where('data->type', 'course_access_unlocked')
@@ -195,8 +197,8 @@ it('unlocks Modules 2+ across other courses and exposes PRO status on profile an
         ->assertRedirect(route('courses.show', $secondCourse))
         ->assertSessionHas('openPaywall', true);
 
-    // Grant access via service (same path as Stripe success & webhook).
-    app(StripeCourseCheckoutService::class)->grantCourseAccess($this->guest, 'pi_multi_course_1');
+    // Grant access via service (same path as Polar success & webhook).
+    app(PolarCheckoutService::class)->grantCourseAccess($this->guest, 'ord_multi_course_1');
     $this->guest->refresh();
 
     // After paying: Module 2 is unlocked on both the first and second course.
@@ -216,7 +218,7 @@ it('unlocks Modules 2+ across other courses and exposes PRO status on profile an
         ->assertInertia(fn ($page) => $page
             ->where('auth.user.is_pro', true)
             ->where('auth.user.has_paid_course_access', true)
-            ->where('auth.user.course_access_payment_reference', 'pi_multi_course_1'));
+            ->where('auth.user.course_access_payment_reference', 'ord_multi_course_1'));
 });
 
 it('redirects back to course with ?unlock=1 on Stripe cancel', function (): void {
@@ -228,87 +230,92 @@ it('redirects back to course with ?unlock=1 on Stripe cancel', function (): void
         ->assertSessionHas('paymentNotice', fn (array $notice): bool => $notice['tone'] === 'neutral');
 });
 
-it('unlocks course access on valid Stripe webhook signature and is idempotent', function (): void {
+it('unlocks course access on valid Polar webhook signature and is idempotent', function (): void {
     $webhookSecret = 'whsec_test_secret';
     $payload = json_encode([
-        'id' => 'evt_test_1',
-        'object' => 'event',
-        'type' => 'checkout.session.completed',
+        'type' => 'order.paid',
         'data' => [
-            'object' => [
-                'id' => 'cs_test_webhook_1',
-                'object' => 'checkout.session',
-                'payment_status' => 'paid',
-                'payment_intent' => 'pi_test_webhook_1',
-                'client_reference_id' => (string) $this->guest->id,
-                'metadata' => [
-                    'user_id' => (string) $this->guest->id,
-                    'purpose' => 'course_access',
-                ],
+            'id' => 'ord_test_webhook_1',
+            'checkout_id' => 'chk_test_webhook_1',
+            'total_amount' => 891,
+            'currency' => 'usd',
+            'customer' => [
+                'external_id' => (string) $this->guest->id,
+            ],
+            'metadata' => [
+                'user_id' => (string) $this->guest->id,
+                'purpose' => 'course_access',
+                'expected_amount_centavos' => '49900',
             ],
         ],
     ], JSON_THROW_ON_ERROR);
 
-    $timestamp = time();
-    $signedPayload = "{$timestamp}.{$payload}";
-    $signature = hash_hmac('sha256', $signedPayload, $webhookSecret);
-    $header = "t={$timestamp},v1={$signature}";
+    $webhookId = 'msg_test_webhook_1';
+    $timestamp = (string) time();
+    $signedContent = "{$webhookId}.{$timestamp}.{$payload}";
+    $signature = base64_encode(hash_hmac('sha256', $signedContent, $webhookSecret, true));
 
     // Invalid signature is rejected.
     $this->call(
         'POST',
-        route('webhooks.stripe'),
+        route('webhooks.polar'),
         [],
         [],
         [],
         [
             'CONTENT_TYPE' => 'application/json',
-            'HTTP_STRIPE_SIGNATURE' => "t={$timestamp},v1=invalid",
+            'HTTP_WEBHOOK_ID' => $webhookId,
+            'HTTP_WEBHOOK_TIMESTAMP' => $timestamp,
+            'HTTP_WEBHOOK_SIGNATURE' => 'v1,invalid',
         ],
         $payload,
-    )->assertStatus(400);
+    )->assertStatus(403);
 
     expect($this->guest->fresh()->has_paid_course_access)->toBeFalse();
 
     // Valid signature unlocks access.
     $this->call(
         'POST',
-        route('webhooks.stripe'),
+        route('webhooks.polar'),
         [],
         [],
         [],
         [
             'CONTENT_TYPE' => 'application/json',
-            'HTTP_STRIPE_SIGNATURE' => $header,
+            'HTTP_WEBHOOK_ID' => $webhookId,
+            'HTTP_WEBHOOK_TIMESTAMP' => $timestamp,
+            'HTTP_WEBHOOK_SIGNATURE' => "v1,{$signature}",
         ],
         $payload,
-    )->assertOk()->assertJson(['received' => true]);
+    )->assertStatus(202)->assertJson(['received' => true]);
 
     $this->guest->refresh();
     $firstPaidAt = $this->guest->course_access_paid_at;
 
     expect($this->guest->has_paid_course_access)->toBeTrue()
         ->and($firstPaidAt)->not->toBeNull()
-        ->and($this->guest->course_access_payment_reference)->toBe('pi_test_webhook_1');
+        ->and($this->guest->course_access_payment_reference)->toBe('ord_test_webhook_1');
 
     // Replaying the webhook is idempotent and does not overwrite course_access_paid_at.
     $this->travel(5)->minutes();
 
-    $newTimestamp = time();
-    $newSignature = hash_hmac('sha256', "{$newTimestamp}.{$payload}", $webhookSecret);
+    $newTimestamp = (string) time();
+    $newSignature = base64_encode(hash_hmac('sha256', "{$webhookId}.{$newTimestamp}.{$payload}", $webhookSecret, true));
 
     $this->call(
         'POST',
-        route('webhooks.stripe'),
+        route('webhooks.polar'),
         [],
         [],
         [],
         [
             'CONTENT_TYPE' => 'application/json',
-            'HTTP_STRIPE_SIGNATURE' => "t={$newTimestamp},v1={$newSignature}",
+            'HTTP_WEBHOOK_ID' => $webhookId,
+            'HTTP_WEBHOOK_TIMESTAMP' => $newTimestamp,
+            'HTTP_WEBHOOK_SIGNATURE' => "v1,{$newSignature}",
         ],
         $payload,
-    )->assertOk()->assertJson(['received' => true]);
+    )->assertStatus(202)->assertJson(['received' => true]);
 
     $this->guest->refresh();
 
@@ -324,7 +331,7 @@ it('exposes isPro on section and self-study community leaderboards', function ()
     ]);
     $unpaidPeer->workspaces()->attach($this->workspace->id, ['role' => Workspace::ROLE_STUDENT]);
 
-    app(StripeCourseCheckoutService::class)->grantCourseAccess($this->guest, 'pi_lb_pro_1');
+    app(PolarCheckoutService::class)->grantCourseAccess($this->guest, 'ord_lb_pro_1');
     $this->guest->refresh();
 
     // Self-study community leaderboard (no sections joined).

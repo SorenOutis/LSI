@@ -196,7 +196,7 @@ class CourseCertificateService
 
             if ($certificate->paid_at === null) {
                 $reference = 'ADMIN-WAIVED-'.strtoupper(Str::random(6));
-                app(StripeCourseCheckoutService::class)->grantCertificateRelease($certificate, $reference, 0);
+                app(PolarCheckoutService::class)->grantCertificateRelease($certificate, $reference, 0);
             }
         } else {
             $certificate->forceFill([
@@ -265,7 +265,8 @@ class CourseCertificateService
             'requires_payment' => ! $isReleased,
             'release_price_label' => PaymentPricing::certificateReleasePriceLabel($course),
             'checkout_url' => route('study.certificates.checkout', ['certificate' => $certificateUuid]),
-            'stripe_enabled' => filled(config('services.stripe.secret')),
+            'stripe_enabled' => app(PolarCheckoutService::class)->isConfigured(),
+            'polar_enabled' => app(PolarCheckoutService::class)->isConfigured(),
             'watermark_text' => PaymentPricing::watermarkText(),
             'issued_at' => $certificate->issued_at->toIso8601String(),
             'issued_date_label' => $certificate->issued_at->format('F j, Y'),

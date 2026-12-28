@@ -6,7 +6,7 @@ use App\Models\Exam;
 use App\Models\Section;
 use App\Models\User;
 use App\Models\Workspace;
-use App\Services\StripeCourseCheckoutService;
+use App\Services\PolarCheckoutService;
 use App\Support\PaymentPricing;
 use App\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
@@ -55,7 +55,8 @@ class EducatorOnboardingController extends Controller
         return Inertia::render('Educator/Onboarding', [
             'preferredCycle' => $preferredCycle,
             'initialMonths' => $initialMonths,
-            'stripeConfigured' => app(StripeCourseCheckoutService::class)->isConfigured(),
+            'stripeConfigured' => app(PolarCheckoutService::class)->isConfigured(),
+            'polarConfigured' => app(PolarCheckoutService::class)->isConfigured(),
             'trialDays' => PaymentPricing::workspaceTrialDays(),
             'trialMaxStudents' => PaymentPricing::workspaceTrialMaxStudents(),
             'pricing' => PaymentPricing::welcomeSummary(),
@@ -67,7 +68,7 @@ class EducatorOnboardingController extends Controller
         ])->toResponse($request)->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 
-    public function store(Request $request, WorkspaceContext $context, StripeCourseCheckoutService $stripe): JsonResponse
+    public function store(Request $request, WorkspaceContext $context, PolarCheckoutService $polar): JsonResponse
     {
         $existingUser = $request->user();
         $pending = $this->resolvePendingCheckout($request, $existingUser);
@@ -107,6 +108,7 @@ class EducatorOnboardingController extends Controller
                 $rules['name'] = ['required', 'string', 'max:120'];
                 $rules['email'] = ['required', 'string', 'email', 'max:255', 'unique:users,email'];
                 $rules['password'] = ['required', 'confirmed', Password::min(8)];
+                $rules['terms'] = ['sometimes', 'accepted'];
             }
 
             $validated = $request->validate($rules);
@@ -175,7 +177,7 @@ class EducatorOnboardingController extends Controller
                 'preferred_billing_cycle' => $billingCycle,
             ])->save();
 
-            if ($stripe->isConfigured()) {
+            if ($polar->isConfigured()) {
                 $request->session()->put(self::PENDING_CHECKOUT_SESSION_KEY, [
                     'workspace_id' => $workspace->id,
                     'section_id' => $section->id,
@@ -183,14 +185,13 @@ class EducatorOnboardingController extends Controller
                     'sample_seeded' => $seedSample,
                 ]);
 
-                $baseSuccessUrl = route('admin.workspace-seats.checkout.success');
-                $successUrl = $baseSuccessUrl.(str_contains($baseSuccessUrl, '?') ? '&' : '?').'session_id={CHECKOUT_SESSION_ID}';
+                $successUrl = route('admin.workspace-seats.checkout.success');
                 $cancelUrl = route('educator.onboarding', [
                     'months' => $months,
                     'checkout' => 'canceled',
                 ]);
 
-                $session = $stripe->createWorkspaceSeatCheckoutSession(
+                $session = $polar->createWorkspaceSeatCheckoutSession(
                     $user,
                     $workspace,
                     $seatCount,
@@ -198,12 +199,13 @@ class EducatorOnboardingController extends Controller
                     $successUrl,
                     $cancelUrl,
                     $months,
+                    $request->ip(),
                 );
 
                 $checkoutUrl = $session['url'];
             } else {
                 $reference = 'WS-'.CarbonImmutable::now()->format('Y').'-'.strtoupper(Str::random(8));
-                $transaction = $stripe->grantWorkspaceSeatPlan(
+                $transaction = $polar->grantWorkspaceSeatPlan(
                     $workspace,
                     $user,
                     $reference,

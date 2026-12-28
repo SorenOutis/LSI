@@ -19,15 +19,14 @@ type Stat = {
 
 const stats: Stat[] = [
     {
-        value: 50,
-        suffix: '%+',
-        label: 'Less time spent grading objective items',
+        value: 35,
+        suffix: '',
+        label: 'Students included per educator seat',
     },
     {
-        value: 2,
-        prefix: '< ',
-        suffix: ' hrs',
-        label: 'From submission to feedback',
+        value: 14,
+        suffix: 'd',
+        label: 'Free school trial, no card needed',
     },
     {
         value: 100,

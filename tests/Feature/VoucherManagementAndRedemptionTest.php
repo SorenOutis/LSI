@@ -12,7 +12,7 @@ use App\Models\User;
 use App\Models\Voucher;
 use App\Models\VoucherRedemption;
 use App\Models\Workspace;
-use App\Services\StripeCourseCheckoutService;
+use App\Services\PolarCheckoutService;
 use App\Support\PaymentPricing;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,14 +20,13 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Mockery\MockInterface;
-use Stripe\Event;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
     config([
-        'services.stripe.secret' => '',
-        'services.stripe.webhook_secret' => 'whsec_test_voucher',
+        'services.polar.access_token' => '',
+        'services.polar.webhook_secret' => 'whsec_test_voucher',
     ]);
 });
 
@@ -210,11 +209,12 @@ it('immediately releases a certificate with a 100%-free voucher', function () {
     Mail::assertQueued(PaymentInvoiceMail::class);
 });
 
-it('passes the discounted amount to Stripe checkout and records voucher redemption via webhook', function () {
+it('passes the discounted amount to Polar checkout and records voucher redemption via webhook', function () {
     Mail::fake();
     config([
-        'services.stripe.secret' => 'sk_test_mock',
-        'services.stripe.webhook_secret' => 'whsec_test_voucher',
+        'services.polar.access_token' => 'polar_oat_mock',
+        'services.polar.webhook_secret' => 'whsec_test_voucher',
+        'services.polar.course_access_product_id' => 'prod_course_test',
     ]);
 
     $student = User::factory()->create(['has_paid_course_access' => false]);
@@ -222,7 +222,7 @@ it('passes the discounted amount to Stripe checkout and records voucher redempti
     $originalCentavos = PaymentPricing::courseAccessAmountCentavos();
     $expectedDiscounted = (int) round($originalCentavos * 0.5);
 
-    $this->mock(StripeCourseCheckoutService::class, function (MockInterface $mock) use ($student, $voucher, $expectedDiscounted, $originalCentavos): void {
+    $this->mock(PolarCheckoutService::class, function (MockInterface $mock) use ($student, $voucher, $expectedDiscounted, $originalCentavos): void {
         $mock->makePartial();
         $mock->shouldReceive('isConfigured')->andReturn(true);
         $mock->shouldReceive('createCheckoutSession')
@@ -230,47 +230,50 @@ it('passes the discounted amount to Stripe checkout and records voucher redempti
             ->withArgs(fn ($u, $s, $c, $courseUuid, $override, $v): bool => $u->id === $student->id
                 && $override === $expectedDiscounted
                 && $v?->id === $voucher->id)
-            ->andReturn(['id' => 'cs_test_half', 'url' => 'https://checkout.stripe.com/pay/cs_test_half']);
+            ->andReturn(['id' => 'chk_test_half', 'url' => 'https://sandbox.polar.sh/checkout/chk_test_half']);
 
-        $event = Event::constructFrom([
-            'type' => 'checkout.session.completed',
+        $event = [
+            'type' => 'order.paid',
             'data' => [
-                'object' => [
-                    'id' => 'cs_test_half',
-                    'payment_intent' => 'pi_test_half',
-                    'payment_status' => 'paid',
-                    'amount_total' => $expectedDiscounted,
-                    'client_reference_id' => (string) $student->id,
-                    'metadata' => [
-                        'purpose' => 'course_access',
-                        'user_id' => (string) $student->id,
-                        'voucher_id' => (string) $voucher->id,
-                        'voucher_code' => $voucher->code,
-                        'original_amount_centavos' => (string) $originalCentavos,
-                    ],
+                'id' => 'ord_test_half',
+                'checkout_id' => 'chk_test_half',
+                'total_amount' => 446,
+                'currency' => 'usd',
+                'customer' => [
+                    'external_id' => (string) $student->id,
+                ],
+                'metadata' => [
+                    'purpose' => 'course_access',
+                    'user_id' => (string) $student->id,
+                    'voucher_id' => (string) $voucher->id,
+                    'voucher_code' => $voucher->code,
+                    'original_amount_centavos' => (string) $originalCentavos,
+                    'expected_amount_centavos' => (string) $expectedDiscounted,
                 ],
             ],
-        ]);
+        ];
 
-        $mock->shouldReceive('constructWebhookEvent')->once()->andReturn($event);
+        $mock->shouldReceive('verifyWebhook')->once()->andReturn($event);
     });
 
     $this->actingAs($student)
         ->postJson(route('courses.access.checkout'), ['voucher_code' => 'HALFPRO'])
         ->assertSuccessful()
-        ->assertJson(['checkout_url' => 'https://checkout.stripe.com/pay/cs_test_half']);
+        ->assertJson(['checkout_url' => 'https://sandbox.polar.sh/checkout/chk_test_half']);
 
-    $this->postJson('/webhooks/stripe', ['type' => 'checkout.session.completed'], [
-        'Stripe-Signature' => 'sig_test',
-    ])->assertSuccessful();
+    $this->postJson('/webhooks/polar', ['type' => 'order.paid'], [
+        'webhook-id' => 'msg_test_half',
+        'webhook-timestamp' => (string) time(),
+        'webhook-signature' => 'v1,sig_test',
+    ])->assertStatus(202);
 
     expect($student->fresh()->has_paid_course_access)->toBeTrue()
         ->and($voucher->fresh()->uses_count)->toBe(1);
 
     $this->assertDatabaseHas('payment_transactions', [
-        'reference' => 'pi_test_half',
+        'reference' => 'ord_test_half',
         'amount_centavos' => $expectedDiscounted,
-        'provider' => 'Stripe · HALFPRO',
+        'provider' => 'Polar · HALFPRO',
     ]);
     $this->assertDatabaseHas('voucher_redemptions', [
         'voucher_id' => $voucher->id,

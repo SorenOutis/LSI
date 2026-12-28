@@ -9,6 +9,7 @@ use App\Models\Section;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\PolarCheckoutService;
 use App\Services\StripeCourseCheckoutService;
 use App\Support\PaymentPricing;
 use App\Support\WorkspaceContext;
@@ -340,15 +341,15 @@ it('activates paid plan immediately in demo mode when subscribe_now is true and 
 });
 
 it('returns a Stripe checkoutUrl when subscribe_now is true and Stripe is configured', function (): void {
-    config(['services.stripe.secret' => 'sk_test_onboarding']);
+    config(['services.polar.access_token' => 'polar_oat_onboarding']);
 
-    $this->mock(StripeCourseCheckoutService::class, function (MockInterface $mock): void {
+    $this->mock(PolarCheckoutService::class, function (MockInterface $mock): void {
         $mock->makePartial();
         $mock->shouldReceive('isConfigured')->andReturn(true);
         $mock->shouldReceive('createWorkspaceSeatCheckoutSession')
             ->once()
             ->withArgs(fn ($user, $workspace, $seats, $cycle, $success, $cancel, $months): bool => $seats === 1 && $months === 12)
-            ->andReturn(['id' => 'cs_onboard_12', 'url' => 'https://checkout.stripe.com/pay/cs_onboard_12']);
+            ->andReturn(['id' => 'chk_onboard_12', 'url' => 'https://sandbox.polar.sh/checkout/chk_onboard_12']);
     });
 
     $response = $this->postJson(route('educator.onboarding.store'), [
@@ -367,14 +368,14 @@ it('returns a Stripe checkoutUrl when subscribe_now is true and Stripe is config
         ->assertJson([
             'ok' => true,
             'subscribed' => false,
-            'checkoutUrl' => 'https://checkout.stripe.com/pay/cs_onboard_12',
+            'checkoutUrl' => 'https://sandbox.polar.sh/checkout/chk_onboard_12',
         ]);
 });
 
 it('resumes pending onboarding checkout on browser back without redirecting to /admin and avoids duplicate workspaces', function (): void {
-    config(['services.stripe.secret' => 'sk_test_onboarding_back']);
+    config(['services.polar.access_token' => 'polar_oat_onboarding_back']);
 
-    $this->mock(StripeCourseCheckoutService::class, function (MockInterface $mock): void {
+    $this->mock(PolarCheckoutService::class, function (MockInterface $mock): void {
         $mock->makePartial();
         $mock->shouldReceive('isConfigured')->andReturn(true);
         $mock->shouldReceive('createWorkspaceSeatCheckoutSession')
@@ -383,14 +384,14 @@ it('resumes pending onboarding checkout on browser back without redirecting to /
                 && $months === 12
                 && str_contains($cancel, '/educator/onboarding')
                 && str_contains($cancel, 'checkout=canceled'))
-            ->andReturn(['id' => 'cs_back_12', 'url' => 'https://checkout.stripe.com/pay/cs_back_12']);
+            ->andReturn(['id' => 'chk_back_12', 'url' => 'https://sandbox.polar.sh/checkout/chk_back_12']);
         $mock->shouldReceive('createWorkspaceSeatCheckoutSession')
             ->once()
             ->withArgs(fn ($user, $workspace, $seats, $cycle, $success, $cancel, $months): bool => $seats === 1 && $months === 6)
-            ->andReturn(['id' => 'cs_back_6', 'url' => 'https://checkout.stripe.com/pay/cs_back_6']);
+            ->andReturn(['id' => 'chk_back_6', 'url' => 'https://sandbox.polar.sh/checkout/chk_back_6']);
     });
 
-    // Step 1: initial signup chooses subscribe_now (12 mo) -> redirected to Stripe
+    // Step 1: initial signup chooses subscribe_now (12 mo) -> redirected to Polar
     $this->postJson(route('educator.onboarding.store'), [
         'name' => 'Prof. Back Button',
         'email' => 'back.button@school.edu.ph',
@@ -402,7 +403,7 @@ it('resumes pending onboarding checkout on browser back without redirecting to /
         'subscribe_now' => true,
         'months' => 12,
     ])->assertSuccessful()
-        ->assertJsonPath('checkoutUrl', 'https://checkout.stripe.com/pay/cs_back_12');
+        ->assertJsonPath('checkoutUrl', 'https://sandbox.polar.sh/checkout/chk_back_12');
 
     // Step 2: user presses browser Back to /educator/onboarding -> must NOT redirect to /admin
     $this->get('/educator/onboarding')
@@ -419,7 +420,7 @@ it('resumes pending onboarding checkout on browser back without redirecting to /
         'subscribe_now' => true,
         'months' => 6,
     ])->assertSuccessful()
-        ->assertJsonPath('checkoutUrl', 'https://checkout.stripe.com/pay/cs_back_6');
+        ->assertJsonPath('checkoutUrl', 'https://sandbox.polar.sh/checkout/chk_back_6');
 
     expect(User::query()->where('email', 'back.button@school.edu.ph')->count())->toBe(1)
         ->and(Workspace::query()->where('name', 'Back Button Academy')->count())->toBe(1);

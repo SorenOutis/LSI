@@ -13,6 +13,7 @@ use App\Models\LessonUserProgress;
 use App\Models\StudyDeck;
 use App\Services\AiQuestionGeneratorService;
 use App\Services\CourseProgressService;
+use App\Services\PolarCheckoutService;
 use App\Study\StudyDeckPath;
 use App\Study\StudyPracticeService;
 use App\Support\PaymentPricing;
@@ -996,7 +997,8 @@ class CourseController extends Controller
             'sectionCertificatePaymentRequired' => PaymentPricing::sectionCertificatePaymentRequired(),
             'checkoutUrl' => route('courses.access.checkout'),
             'joinSectionUrl' => route('sections.join-by-code'),
-            'stripeEnabled' => filled(config('services.stripe.secret')),
+            'stripeEnabled' => app(PolarCheckoutService::class)->isConfigured(),
+            'polarEnabled' => app(PolarCheckoutService::class)->isConfigured(),
             'courseUuid' => (string) $course->uuid,
         ];
     }

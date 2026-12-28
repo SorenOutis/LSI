@@ -6,7 +6,7 @@ use App\Models\PaymentTransaction;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\Workspace;
-use App\Services\StripeCourseCheckoutService;
+use App\Services\PolarCheckoutService;
 use App\Support\PaymentPricing;
 use App\Support\WorkspaceContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -144,7 +144,7 @@ it('lets workspace admins switch durations, view receipts, and initiate multi-mo
         ->assertSee('Official Payment Receipt')
         ->assertSee('Download PDF Receipt');
 
-    $this->mock(StripeCourseCheckoutService::class, function (MockInterface $mock) use ($wsAdmin, $workspace): void {
+    $this->mock(PolarCheckoutService::class, function (MockInterface $mock) use ($wsAdmin, $workspace): void {
         $mock->makePartial();
         $mock->shouldReceive('isConfigured')->andReturn(true);
         $mock->shouldReceive('createWorkspaceSeatCheckoutSession')
@@ -153,13 +153,13 @@ it('lets workspace admins switch durations, view receipts, and initiate multi-mo
                 && $w->id === $workspace->id
                 && $seats === 1
                 && $months === 12)
-            ->andReturn(['id' => 'cs_12m', 'url' => 'https://checkout.stripe.com/pay/cs_12m']);
+            ->andReturn(['id' => 'chk_12m', 'url' => 'https://sandbox.polar.sh/checkout/chk_12m']);
     });
 
     Livewire::test(WorkspaceBilling::class)
         ->call('selectMonths', 12)
         ->call('startCheckout')
-        ->assertRedirect('https://checkout.stripe.com/pay/cs_12m');
+        ->assertRedirect('https://sandbox.polar.sh/checkout/chk_12m');
 });
 
 it('allows super admin to view pre-filled pricing & trial settings under Billing & Revenue and save updates', function (): void {

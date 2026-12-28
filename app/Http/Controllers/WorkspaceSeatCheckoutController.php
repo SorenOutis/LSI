@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Workspace;
-use App\Services\StripeCourseCheckoutService;
+use App\Services\PolarCheckoutService;
 use App\Support\PaymentPricing;
 use App\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
@@ -18,7 +18,7 @@ class WorkspaceSeatCheckoutController extends Controller
 {
     public function __invoke(
         Request $request,
-        StripeCourseCheckoutService $stripe,
+        PolarCheckoutService $polar,
         WorkspaceContext $context,
     ): RedirectResponse|Response {
         $user = $request->user();
@@ -41,7 +41,7 @@ class WorkspaceSeatCheckoutController extends Controller
         $billingCycle = $validated['billing_cycle'] ?? ($months === 6 ? 'semester' : 'monthly');
         $seatCount = $workspace->billableSeatCount();
 
-        if (! $stripe->isConfigured()) {
+        if (! $polar->isConfigured()) {
             $now = CarbonImmutable::now();
             $reference = 'WS-'.$now->format('Y').'-'.strtoupper(Str::random(8));
             $totalPhp = $months !== null
@@ -49,7 +49,7 @@ class WorkspaceSeatCheckoutController extends Controller
                 : PaymentPricing::workspaceSeatTotalPhp($seatCount, $billingCycle);
             $totalCentavos = $totalPhp * 100;
 
-            $transaction = $stripe->grantWorkspaceSeatPlan(
+            $transaction = $polar->grantWorkspaceSeatPlan(
                 $workspace,
                 $user,
                 $reference,
@@ -66,11 +66,10 @@ class WorkspaceSeatCheckoutController extends Controller
             );
         }
 
-        $baseSuccessUrl = route('admin.workspace-seats.checkout.success');
-        $successUrl = $baseSuccessUrl.(str_contains($baseSuccessUrl, '?') ? '&' : '?').'session_id={CHECKOUT_SESSION_ID}';
+        $successUrl = route('admin.workspace-seats.checkout.success');
         $cancelUrl = route('admin.workspace-seats.checkout.cancel');
 
-        $session = $stripe->createWorkspaceSeatCheckoutSession(
+        $session = $polar->createWorkspaceSeatCheckoutSession(
             $user,
             $workspace,
             $seatCount,
@@ -78,6 +77,7 @@ class WorkspaceSeatCheckoutController extends Controller
             $successUrl,
             $cancelUrl,
             $months,
+            $request->ip(),
         );
 
         return redirect()->away($session['url']);
@@ -85,7 +85,7 @@ class WorkspaceSeatCheckoutController extends Controller
 
     public function success(
         Request $request,
-        StripeCourseCheckoutService $stripe,
+        PolarCheckoutService $polar,
     ): RedirectResponse {
         $user = $request->user();
 
@@ -93,20 +93,21 @@ class WorkspaceSeatCheckoutController extends Controller
             abort(403);
         }
 
-        $sessionId = (string) $request->query('session_id', '');
-        if (! $stripe->isConfigured() || $sessionId === '') {
-            return redirect('/admin')->with('error', 'Could not verify workspace Stripe checkout session.');
+        $checkoutId = (string) ($request->query('checkout_id') ?: $request->query('session_id', ''));
+        if (! $polar->isConfigured() || $checkoutId === '') {
+            return redirect('/admin')->with('error', 'Could not verify workspace Polar checkout session.');
         }
 
         try {
-            $session = $stripe->retrieveCheckoutSession($sessionId);
+            $session = $polar->retrieveCheckoutSession($checkoutId);
         } catch (Throwable) {
-            return redirect('/admin')->with('error', 'Could not verify workspace Stripe checkout session.');
+            return redirect('/admin')->with('error', 'Could not verify workspace Polar checkout session.');
         }
 
-        $isPaid = ($session->payment_status ?? null) === 'paid';
-        $workspaceId = (int) ($session->metadata->workspace_id ?? 0);
-        $expectedUserId = (string) ($session->client_reference_id ?? $session->metadata->user_id ?? '');
+        $metadata = is_array($session['metadata'] ?? null) ? $session['metadata'] : [];
+        $isPaid = ($session['status'] ?? '') === 'succeeded';
+        $workspaceId = (int) ($metadata['workspace_id'] ?? 0);
+        $expectedUserId = (string) ($metadata['user_id'] ?? $session['external_customer_id'] ?? '');
         $matchesUser = $expectedUserId !== '' && $expectedUserId === (string) $user->id;
 
         $workspace = $workspaceId > 0 ? Workspace::query()->find($workspaceId) : null;
@@ -115,29 +116,36 @@ class WorkspaceSeatCheckoutController extends Controller
             return redirect('/admin')->with('error', 'Workspace payment has not been completed yet.');
         }
 
-        $seatCount = max(1, (int) ($session->metadata->seats ?? $workspace->billableSeatCount()));
-        $billingCycle = in_array((string) ($session->metadata->cycle ?? 'monthly'), ['monthly', 'semester'], true)
-            ? (string) $session->metadata->cycle
+        $seatCount = max(1, (int) ($metadata['seats'] ?? $workspace->billableSeatCount()));
+        $billingCycle = in_array((string) ($metadata['cycle'] ?? 'monthly'), ['monthly', 'semester'], true)
+            ? (string) $metadata['cycle']
             : 'monthly';
-        $months = isset($session->metadata->months) && is_numeric($session->metadata->months)
-            ? PaymentPricing::normalizeWorkspaceMonths((int) $session->metadata->months)
+        $months = isset($metadata['months']) && is_numeric($metadata['months'])
+            ? PaymentPricing::normalizeWorkspaceMonths((int) $metadata['months'])
             : null;
-        $amountCentavos = isset($session->amount_total) && is_numeric($session->amount_total)
-            ? (int) $session->amount_total
+        $amountCentavos = isset($metadata['expected_amount_centavos']) && is_numeric($metadata['expected_amount_centavos'])
+            ? (int) $metadata['expected_amount_centavos']
             : (($months !== null
                 ? PaymentPricing::workspaceDurationSummary($seatCount, $months)['totalPhp']
                 : PaymentPricing::workspaceSeatTotalPhp($seatCount, $billingCycle)) * 100);
-        $reference = (string) (($session->payment_intent ?? null) ?: ($session->id ?? $sessionId));
+        $reference = (string) (($session['id'] ?? null) ?: $checkoutId);
 
-        $transaction = $stripe->grantWorkspaceSeatPlan(
+        $extraMeta = array_filter([
+            'polar_checkout_id' => $reference,
+            'polar_amount' => isset($session['total_amount']) ? (int) $session['total_amount'] : null,
+            'polar_currency' => $session['currency'] ?? $polar->currency(),
+        ], fn (mixed $v): bool => $v !== null);
+
+        $transaction = $polar->grantWorkspaceSeatPlan(
             $workspace,
             $user,
             $reference,
             $seatCount,
             $billingCycle,
             $amountCentavos,
-            'Stripe',
+            'Polar',
             $months,
+            $extraMeta,
         );
 
         $request->session()->forget(EducatorOnboardingController::PENDING_CHECKOUT_SESSION_KEY);
@@ -149,7 +157,7 @@ class WorkspaceSeatCheckoutController extends Controller
                 $seatCount,
                 $billingCycle,
                 $amountCentavos,
-                'Stripe',
+                'Polar',
                 $transaction->invoiceNumber(),
                 $transaction->reference,
                 $transaction->paid_at ?? CarbonImmutable::now(),

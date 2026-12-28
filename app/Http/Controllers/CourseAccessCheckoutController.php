@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Course;
 use App\Models\PaymentTransaction;
 use App\Models\Voucher;
-use App\Services\StripeCourseCheckoutService;
+use App\Services\PolarCheckoutService;
 use App\Services\VoucherService;
 use App\Support\PaymentPricing;
 use Carbon\CarbonImmutable;
@@ -20,12 +20,12 @@ use Throwable;
 class CourseAccessCheckoutController extends Controller
 {
     /**
-     * Unlock full course access (Modules 2+) via voucher, Stripe Checkout when configured,
+     * Unlock full course access (Modules 2+) via voucher, Polar Checkout when configured,
      * falling back to the built-in demo checkout otherwise.
      */
     public function __invoke(
         Request $request,
-        StripeCourseCheckoutService $stripe,
+        PolarCheckoutService $polar,
         VoucherService $vouchers,
     ): JsonResponse|RedirectResponse|Response {
         $user = $request->user();
@@ -48,7 +48,7 @@ class CourseAccessCheckoutController extends Controller
                 $reference = 'VCH-'.$now->format('Y').'-'.strtoupper(Str::random(8));
                 $provider = 'Voucher · '.$voucher->code;
 
-                $stripe->grantCourseAccess(
+                $polar->grantCourseAccess(
                     $user,
                     $reference,
                     0,
@@ -104,7 +104,7 @@ class CourseAccessCheckoutController extends Controller
         /** @var Voucher|null $appliedVoucher */
         $appliedVoucher = $voucherResult['voucher'] ?? null;
 
-        if ($stripe->isConfigured()) {
+        if ($polar->isConfigured()) {
             $validated = $request->validate([
                 'course_uuid' => ['nullable', 'string', 'max:64'],
                 'return_to' => ['nullable', 'string', 'in:dashboard,study'],
@@ -116,17 +116,17 @@ class CourseAccessCheckoutController extends Controller
                 'course' => $courseUuid,
                 'return_to' => $courseUuid ? null : $returnTo,
             ], fn ($value): bool => filled($value));
-            $baseSuccessUrl = route('courses.access.checkout.success', $routeParams);
-            $successUrl = $baseSuccessUrl.(str_contains($baseSuccessUrl, '?') ? '&' : '?').'session_id={CHECKOUT_SESSION_ID}';
+            $successUrl = route('courses.access.checkout.success', $routeParams);
             $cancelUrl = route('courses.access.checkout.cancel', $routeParams);
 
-            $session = $stripe->createCheckoutSession(
+            $session = $polar->createCheckoutSession(
                 $user,
                 $successUrl,
                 $cancelUrl,
                 $courseUuid,
                 $appliedVoucher ? $effectiveCentavos : null,
                 $appliedVoucher,
+                $request->ip(),
             );
 
             if ($request->header('X-Inertia')) {
@@ -152,7 +152,7 @@ class CourseAccessCheckoutController extends Controller
         $reference = 'PAY-'.$now->format('Y').'-'.strtoupper(Str::random(8));
         $provider = $appliedVoucher ? 'Demo Checkout · '.$appliedVoucher->code : 'Demo Checkout';
 
-        $stripe->grantCourseAccess(
+        $polar->grantCourseAccess(
             $user,
             $reference,
             $effectiveCentavos,
@@ -207,14 +207,14 @@ class CourseAccessCheckoutController extends Controller
     }
 
     /**
-     * Handle return from a completed Stripe Checkout session and verify payment server-side.
+     * Handle return from a completed Polar Checkout session and verify payment server-side.
      */
     public function success(
         Request $request,
-        StripeCourseCheckoutService $stripe,
+        PolarCheckoutService $polar,
         VoucherService $vouchers,
     ): RedirectResponse {
-        $sessionId = (string) $request->query('session_id', '');
+        $checkoutId = (string) ($request->query('checkout_id') ?: $request->query('session_id', ''));
         $course = $this->resolveCourse($request->query('course'));
         $target = match (true) {
             $course !== null => route('courses.show', $course),
@@ -228,22 +228,23 @@ class CourseAccessCheckoutController extends Controller
             'message' => 'We could not confirm this payment yet. If you were charged, refresh in a moment or contact support.',
         ];
 
-        if (! $stripe->isConfigured() || $sessionId === '') {
+        if (! $polar->isConfigured() || $checkoutId === '') {
             return redirect($target)
-                ->with('error', 'Could not verify Stripe checkout session.')
+                ->with('error', 'Could not verify Polar checkout session.')
                 ->with('paymentNotice', $unverifiedNotice);
         }
 
         try {
-            $session = $stripe->retrieveCheckoutSession($sessionId);
+            $session = $polar->retrieveCheckoutSession($checkoutId);
         } catch (Throwable) {
             return redirect($target)
-                ->with('error', 'Could not verify Stripe checkout session.')
+                ->with('error', 'Could not verify Polar checkout session.')
                 ->with('paymentNotice', $unverifiedNotice);
         }
 
-        $expectedUserId = (string) ($session->client_reference_id ?? $session->metadata->user_id ?? '');
-        $isPaid = ($session->payment_status ?? null) === 'paid';
+        $metadata = is_array($session['metadata'] ?? null) ? $session['metadata'] : [];
+        $expectedUserId = (string) ($metadata['user_id'] ?? $session['external_customer_id'] ?? '');
+        $isPaid = ($session['status'] ?? '') === 'succeeded';
         $matchesUser = $expectedUserId !== '' && $expectedUserId === (string) $request->user()->id;
 
         if (! $isPaid || ! $matchesUser) {
@@ -252,28 +253,33 @@ class CourseAccessCheckoutController extends Controller
                 ->with('paymentNotice', $unverifiedNotice);
         }
 
-        $reference = (string) (($session->payment_intent ?? null) ?: ($session->id ?? $sessionId));
-        $amountCentavos = isset($session->amount_total) && is_numeric($session->amount_total)
-            ? (int) $session->amount_total
+        $reference = (string) (($session['id'] ?? null) ?: $checkoutId);
+        $amountCentavos = isset($metadata['expected_amount_centavos']) && is_numeric($metadata['expected_amount_centavos'])
+            ? (int) $metadata['expected_amount_centavos']
             : PaymentPricing::courseAccessAmountCentavos();
-        $voucherId = (int) ($session->metadata->voucher_id ?? 0);
-        $voucherCode = (string) ($session->metadata->voucher_code ?? '');
-        $originalCentavos = isset($session->metadata->original_amount_centavos) && is_numeric($session->metadata->original_amount_centavos)
-            ? (int) $session->metadata->original_amount_centavos
+        $voucherId = (int) ($metadata['voucher_id'] ?? 0);
+        $voucherCode = (string) ($metadata['voucher_code'] ?? '');
+        $originalCentavos = isset($metadata['original_amount_centavos']) && is_numeric($metadata['original_amount_centavos'])
+            ? (int) $metadata['original_amount_centavos']
             : PaymentPricing::courseAccessAmountCentavos();
-        $provider = $voucherCode !== '' ? 'Stripe · '.$voucherCode : 'Stripe';
+        $provider = $voucherCode !== '' ? 'Polar · '.$voucherCode : 'Polar';
+
+        $extraMeta = array_filter([
+            'polar_checkout_id' => $reference,
+            'polar_amount' => isset($session['total_amount']) ? (int) $session['total_amount'] : null,
+            'polar_currency' => $session['currency'] ?? $polar->currency(),
+            'voucher_id' => $voucherId > 0 ? $voucherId : null,
+            'voucher_code' => $voucherCode !== '' ? $voucherCode : null,
+            'original_amount_centavos' => $voucherId > 0 ? $originalCentavos : null,
+        ], fn (mixed $v): bool => $v !== null);
 
         $user = $request->user();
-        $stripe->grantCourseAccess(
+        $polar->grantCourseAccess(
             $user,
             $reference,
             $amountCentavos,
             $provider,
-            $voucherId > 0 ? [
-                'voucher_id' => $voucherId,
-                'voucher_code' => $voucherCode,
-                'original_amount_centavos' => $originalCentavos,
-            ] : [],
+            $extraMeta,
         );
         $user->refresh();
 

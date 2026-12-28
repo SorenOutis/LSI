@@ -6,7 +6,7 @@ use App\Models\CourseCertificate;
 use App\Models\PaymentTransaction;
 use App\Models\User;
 use App\Models\Voucher;
-use App\Services\StripeCourseCheckoutService;
+use App\Services\PolarCheckoutService;
 use App\Services\VoucherService;
 use App\Support\PaymentPricing;
 use Carbon\CarbonImmutable;
@@ -26,7 +26,7 @@ class CertificateReleaseCheckoutController extends Controller
     public function __invoke(
         Request $request,
         string $certificate,
-        StripeCourseCheckoutService $stripe,
+        PolarCheckoutService $polar,
         VoucherService $vouchers,
     ): JsonResponse|RedirectResponse|Response {
         $user = $request->user();
@@ -65,7 +65,7 @@ class CertificateReleaseCheckoutController extends Controller
                 $reference = 'VCH-CERT-'.$now->format('Y').'-'.strtoupper(Str::random(6));
                 $provider = 'Voucher · '.$voucher->code;
 
-                $stripe->grantCertificateRelease(
+                $polar->grantCertificateRelease(
                     $record,
                     $reference,
                     0,
@@ -110,18 +110,18 @@ class CertificateReleaseCheckoutController extends Controller
         /** @var Voucher|null $appliedVoucher */
         $appliedVoucher = $voucherResult['voucher'] ?? null;
 
-        if ($stripe->isConfigured()) {
-            $baseSuccessUrl = route('study.certificates.checkout.success', ['certificate' => $record->uuid]);
-            $successUrl = $baseSuccessUrl.(str_contains($baseSuccessUrl, '?') ? '&' : '?').'session_id={CHECKOUT_SESSION_ID}';
+        if ($polar->isConfigured()) {
+            $successUrl = route('study.certificates.checkout.success', ['certificate' => $record->uuid]);
             $cancelUrl = route('study.certificates.checkout.cancel', ['certificate' => $record->uuid]);
 
-            $session = $stripe->createCertificateCheckoutSession(
+            $session = $polar->createCertificateCheckoutSession(
                 $user,
                 $record,
                 $successUrl,
                 $cancelUrl,
                 $appliedVoucher ? $effectiveCentavos : null,
                 $appliedVoucher,
+                $request->ip(),
             );
 
             if ($request->header('X-Inertia')) {
@@ -142,7 +142,7 @@ class CertificateReleaseCheckoutController extends Controller
         $reference = 'CERT-'.$now->format('Y').'-'.strtoupper(Str::random(8));
         $provider = $appliedVoucher ? 'Demo Checkout · '.$appliedVoucher->code : 'Demo Checkout';
 
-        $stripe->grantCertificateRelease(
+        $polar->grantCertificateRelease(
             $record,
             $reference,
             $effectiveCentavos,
@@ -186,32 +186,33 @@ class CertificateReleaseCheckoutController extends Controller
     }
 
     /**
-     * Handle return from a completed Stripe certificate release checkout session.
+     * Handle return from a completed Polar certificate release checkout session.
      */
     public function success(
         Request $request,
         string $certificate,
-        StripeCourseCheckoutService $stripe,
+        PolarCheckoutService $polar,
         VoucherService $vouchers,
     ): RedirectResponse {
         $user = $request->user();
         $record = $this->resolveOwnedCertificate($user, $certificate);
-        $sessionId = (string) $request->query('session_id', '');
+        $checkoutId = (string) ($request->query('checkout_id') ?: $request->query('session_id', ''));
         $target = route('study.certificates', ['preview' => $record->id]);
 
-        if (! $stripe->isConfigured() || $sessionId === '') {
+        if (! $polar->isConfigured() || $checkoutId === '') {
             return redirect($target)->with('error', 'Could not verify certificate checkout session.');
         }
 
         try {
-            $session = $stripe->retrieveCheckoutSession($sessionId);
+            $session = $polar->retrieveCheckoutSession($checkoutId);
         } catch (Throwable) {
             return redirect($target)->with('error', 'Could not verify certificate checkout session.');
         }
 
-        $expectedUserId = (string) ($session->client_reference_id ?? $session->metadata->user_id ?? '');
-        $expectedCertUuid = (string) ($session->metadata->certificate_uuid ?? '');
-        $isPaid = ($session->payment_status ?? null) === 'paid';
+        $metadata = is_array($session['metadata'] ?? null) ? $session['metadata'] : [];
+        $expectedUserId = (string) ($metadata['user_id'] ?? $session['external_customer_id'] ?? '');
+        $expectedCertUuid = (string) ($metadata['certificate_uuid'] ?? '');
+        $isPaid = ($session['status'] ?? '') === 'succeeded';
         $matchesUser = $expectedUserId !== '' && $expectedUserId === (string) $user->id;
         $matchesCert = $expectedCertUuid === '' || $expectedCertUuid === (string) $record->uuid;
 
@@ -219,27 +220,32 @@ class CertificateReleaseCheckoutController extends Controller
             return redirect($target)->with('error', 'Payment has not been completed yet. Please try again.');
         }
 
-        $reference = (string) (($session->payment_intent ?? null) ?: ($session->id ?? $sessionId));
-        $amountCentavos = isset($session->amount_total) && is_numeric($session->amount_total)
-            ? (int) $session->amount_total
+        $reference = (string) (($session['id'] ?? null) ?: $checkoutId);
+        $amountCentavos = isset($metadata['expected_amount_centavos']) && is_numeric($metadata['expected_amount_centavos'])
+            ? (int) $metadata['expected_amount_centavos']
             : PaymentPricing::certificateReleaseAmountCentavos($record->course);
-        $voucherId = (int) ($session->metadata->voucher_id ?? 0);
-        $voucherCode = (string) ($session->metadata->voucher_code ?? '');
-        $originalCentavos = isset($session->metadata->original_amount_centavos) && is_numeric($session->metadata->original_amount_centavos)
-            ? (int) $session->metadata->original_amount_centavos
+        $voucherId = (int) ($metadata['voucher_id'] ?? 0);
+        $voucherCode = (string) ($metadata['voucher_code'] ?? '');
+        $originalCentavos = isset($metadata['original_amount_centavos']) && is_numeric($metadata['original_amount_centavos'])
+            ? (int) $metadata['original_amount_centavos']
             : PaymentPricing::certificateReleaseAmountCentavos($record->course);
-        $provider = $voucherCode !== '' ? 'Stripe · '.$voucherCode : 'Stripe';
+        $provider = $voucherCode !== '' ? 'Polar · '.$voucherCode : 'Polar';
 
-        $stripe->grantCertificateRelease(
+        $extraMeta = array_filter([
+            'polar_checkout_id' => $reference,
+            'polar_amount' => isset($session['total_amount']) ? (int) $session['total_amount'] : null,
+            'polar_currency' => $session['currency'] ?? $polar->currency(),
+            'voucher_id' => $voucherId > 0 ? $voucherId : null,
+            'voucher_code' => $voucherCode !== '' ? $voucherCode : null,
+            'original_amount_centavos' => $voucherId > 0 ? $originalCentavos : null,
+        ], fn (mixed $v): bool => $v !== null);
+
+        $polar->grantCertificateRelease(
             $record,
             $reference,
             $amountCentavos,
             $provider,
-            $voucherId > 0 ? [
-                'voucher_id' => $voucherId,
-                'voucher_code' => $voucherCode,
-                'original_amount_centavos' => $originalCentavos,
-            ] : [],
+            $extraMeta,
         );
         $record->refresh();
 

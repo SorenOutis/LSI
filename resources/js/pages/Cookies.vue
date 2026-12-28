@@ -38,6 +38,12 @@ const cookieRows = [
         purpose: 'Remember whether the sidebar is open or collapsed.',
         expiry: '7 days',
     },
+    {
+        name: 'lsi_ad_consent',
+        purpose:
+            'Records whether you chose Essential only or accepted ads on public pages.',
+        expiry: 'Up to 1 year',
+    },
 ];
 
 const storageRows = [
@@ -127,7 +133,7 @@ const seoJsonLd = computed(() => [
                 Cookie Policy
             </h1>
             <p class="mt-4 text-sm text-muted-foreground">
-                Effective date: December 3, 2026.
+                Effective date: December 27, 2026.
             </p>
             <p
                 class="mt-6 text-sm leading-relaxed text-muted-foreground sm:text-base"
@@ -244,8 +250,10 @@ const seoJsonLd = computed(() => [
                 <p
                     class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground"
                 >
-                    Use the Cookie settings button in the footer to review this
-                    notice. Google Ad Settings lets you turn off personalized
+                    Use the Cookie settings button in the footer to choose
+                    Essential only or accept cookies on public pages. Choosing
+                    Essential only disables Google AdSense scripts on public
+                    pages. Google Ad Settings lets you turn off personalized
                     advertising. You can also block cookies in your browser
                     settings, but sign in and core features will stop working
                     because they depend on strictly necessary cookies. Signing

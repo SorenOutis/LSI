@@ -802,7 +802,7 @@ const revealTransition = (delay = 0) =>
                             <ArrowRight class="h-4 w-4" aria-hidden="true" />
                         </Link>
                         <a
-                            href="mailto:poweredbyrazer022@dccp.edu.ph?subject=LSI%20school%20pricing"
+                            href="mailto:hello@koamishin.dev?subject=LSI%20school%20pricing"
                             class="inline-flex min-h-12 items-center justify-center rounded-full border border-border/80 bg-card px-6 text-sm font-medium text-foreground transition-all hover:border-foreground/30 active:scale-[0.98]"
                         >
                             Talk to us →
