@@ -26,7 +26,6 @@ class RobotsController extends Controller
                 '/exams',
                 '/grades',
                 '/leaderboard',
-                '/games',
                 '/assignments',
                 '/library',
                 '/library/',

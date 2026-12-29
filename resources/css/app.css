@@ -1577,6 +1577,22 @@ html.dark.theme-christmas {
     backdrop-filter: none;
 }
 
+@media (min-width: 768px) {
+    .student-ui .surface-card,
+    .student-ui [data-slot='card'] {
+        border-radius: 1.5rem;
+    }
+}
+
+.dark .student-ui .surface-card,
+.dark .student-ui [data-slot='card'] {
+    background-color: #111113;
+    border-color: rgb(255 255 255 / 0.08);
+    box-shadow:
+        0 1px 0 rgb(255 255 255 / 0.04) inset,
+        0 12px 32px -18px rgb(0 0 0 / 0.55);
+}
+
 .dashboard-ui .dash-label,
 .student-ui .dash-label {
     font-size: 0.8125rem;

@@ -41,8 +41,6 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EducatorOnboardingController;
 use App\Http\Controllers\ExamController;
 use App\Http\Controllers\FaviconController;
-use App\Http\Controllers\Games\GamesController;
-use App\Http\Controllers\Games\TowerDefenseController;
 use App\Http\Controllers\GradeController;
 use App\Http\Controllers\HowItWorksController;
 use App\Http\Controllers\LeaderboardController as LeaderboardPageController;
@@ -449,10 +447,6 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
         ->middleware('throttle:chats')
         ->name('chats.transcribe');
 
-    // Games hub
-    Route::get('games', [GamesController::class, 'index'])->middleware('student.page:games')->name('games.index');
-
-    // Tower Defense game routes
     // ─────────────────────────────────────────────
     // Courses (LMS Learning Portal)
     // ─────────────────────────────────────────────
@@ -572,14 +566,6 @@ Route::middleware(['auth', 'verified', 'banned.redirect'])->group(function () {
     Route::post('study/practice/{session}/retry', [StudyPracticeController::class, 'retry'])
         ->middleware(['student.page:study', 'throttle:30,1'])
         ->name('study.practice.retry');
-
-    Route::prefix('games/tower-defense')->name('games.tower-defense.')->group(function () {
-        Route::get('/', [TowerDefenseController::class, 'index'])->middleware('student.page:games')->name('index');
-        Route::get('/play/{level}', [TowerDefenseController::class, 'play'])->middleware('student.page:games')->name('play');
-        Route::post('/runs', [TowerDefenseController::class, 'startRun'])->middleware(['student.page:games', 'throttle:30,1'])->name('runs.start');
-        Route::post('/runs/{run}/finish', [TowerDefenseController::class, 'finishRun'])->middleware(['student.page:games', 'throttle:30,1'])->name('runs.finish');
-        Route::get('/leaderboard/{level}', [TowerDefenseController::class, 'leaderboard'])->middleware('student.page:games')->name('leaderboard');
-    });
 
     // Support — submit concerns, track status and replies.
     Route::get('support', [SupportTicketController::class, 'index'])->name('support.index');

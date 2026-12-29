@@ -168,12 +168,12 @@ onBeforeUnmount(() => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div
-            class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
+            class="student-ui mobile-ui-page w-full min-w-0 overflow-x-hidden bg-background p-3 sm:p-6 md:p-8"
         >
-            <div class="w-full space-y-8">
+            <div class="w-full min-w-0 space-y-8">
                 <!-- Header -->
                 <header
-                    class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"
+                    class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"
                 >
                     <div>
                         <Link

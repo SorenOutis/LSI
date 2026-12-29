@@ -203,7 +203,7 @@ onBeforeUnmount(() => {
     <AppLayout :breadcrumbs="breadcrumbs">
         <template v-if="!isBooted">
             <div
-                class="mobile-ui-page relative flex h-full flex-1 flex-col gap-5 overflow-hidden bg-background p-4 sm:gap-6 sm:p-6 md:gap-8 md:p-8"
+                class="student-ui mobile-ui-page relative flex h-full flex-1 flex-col gap-5 overflow-hidden bg-background p-4 sm:gap-6 sm:p-6 md:gap-8 md:p-8"
             >
                 <PageSkeleton
                     :hero="true"
@@ -217,7 +217,7 @@ onBeforeUnmount(() => {
                     <div
                         v-for="i in 6"
                         :key="i"
-                        class="h-64 animate-pulse rounded-xl border border-border/10 bg-card/30"
+                        class="h-64 animate-pulse rounded-[24px] border border-border/60 bg-card/50 dark:border-white/[0.08] dark:bg-[#111113]"
                     ></div>
                 </div>
             </div>
@@ -225,14 +225,14 @@ onBeforeUnmount(() => {
 
         <template v-if="isBooted">
             <div
-                class="mobile-ui-page relative flex h-full flex-1 flex-col gap-5 overflow-hidden bg-background p-4 sm:gap-6 sm:p-6 md:gap-8 md:p-8"
+                class="student-ui mobile-ui-page relative flex h-full flex-1 flex-col gap-5 overflow-hidden bg-background p-4 sm:gap-6 sm:p-6 md:gap-8 md:p-8"
             >
                 <!-- Hero — hidden on mobile, mobile heading lives in catalog -->
                 <Motion
                     :initial="{ opacity: 0, y: 20 }"
                     :animate="{ opacity: 1, y: 0 }"
                     :transition="{ duration: 0.6, easing: [0.16, 1, 0.3, 1] }"
-                    class="relative z-10 hidden overflow-hidden rounded-2xl border border-border/20 bg-gradient-to-br from-primary/[0.06] via-muted/[0.03] to-transparent p-6 md:block md:p-8"
+                    class="surface-card relative z-10 hidden overflow-hidden rounded-[24px] border border-border/80 bg-card p-6 md:block md:p-8 dark:border-white/[0.08] dark:bg-[#111113]"
                 >
                     <div
                         class="pointer-events-none absolute -top-20 -right-20 h-40 w-40 rounded-full bg-primary/5 blur-[60px]"

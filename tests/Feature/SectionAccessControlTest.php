@@ -17,7 +17,7 @@ it('restricts class-only routes to students with an enrolled section while allow
     $this->actingAs($student)->get('/dashboard')->assertSuccessful();
     $this->actingAs($student)->get('/study')->assertSuccessful();
 
-    foreach (['/activities', '/calendar', '/library', '/grades', '/chats', '/games'] as $classRoute) {
+    foreach (['/activities', '/calendar', '/library', '/grades', '/chats'] as $classRoute) {
         $this->actingAs($student)
             ->get($classRoute)
             ->assertRedirect(route('dashboard'));

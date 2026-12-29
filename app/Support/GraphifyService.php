@@ -191,14 +191,6 @@ class GraphifyService
                 'color' => 'purple',
                 'description' => 'Vue 3 / Reka UI primitives, Tailwind design tokens, layouts, alerts, dialogs, and animations.',
             ],
-            'interactive_games' => [
-                'slug' => 'interactive_games',
-                'name' => 'Interactive Games & Modules',
-                'icon' => 'heroicon-o-puzzle-piece',
-                'badge' => 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-400 border-orange-200 dark:border-orange-500/20',
-                'color' => 'orange',
-                'description' => 'Tower defense gamified learning engine, wave controllers, balance stats, and Pixi/Canvas graphics.',
-            ],
             'core_infrastructure' => [
                 'slug' => 'core_infrastructure',
                 'name' => 'Data Layer & Infrastructure',
@@ -282,9 +274,7 @@ class GraphifyService
                     $dir = dirname($sf);
                     $dirCounts[$dir] = ($dirCounts[$dir] ?? 0) + 1;
 
-                    if (str_contains($sf, 'TowerDefense') || str_contains($sf, 'Games/')) {
-                        $domainScores['interactive_games'] += 5;
-                    } elseif (str_contains($sf, 'app/Ai/') || str_contains($sf, 'AiAction') || str_contains($sf, 'Chats.vue') || str_contains($sf, 'AiSettings') || str_contains($sf, 'AdminAiChat') || str_contains($sf, 'AiQuestionDraft') || str_contains($sf, 'PlatformKnowledge')) {
+                    if (str_contains($sf, 'app/Ai/') || str_contains($sf, 'AiAction') || str_contains($sf, 'Chats.vue') || str_contains($sf, 'AiSettings') || str_contains($sf, 'AdminAiChat') || str_contains($sf, 'AiQuestionDraft') || str_contains($sf, 'PlatformKnowledge')) {
                         $domainScores['ai_studio'] += 5;
                     } elseif (str_contains($sf, 'Exam') || str_contains($sf, 'Grade') || str_contains($sf, 'Scores') || str_contains($sf, 'Quiz') || str_contains($sf, 'ActivityTask') || str_contains($sf, 'Rubric')) {
                         $domainScores['academic_assessments'] += 4;

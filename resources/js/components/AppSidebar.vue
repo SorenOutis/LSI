@@ -3,7 +3,6 @@ import { Link, usePage } from '@inertiajs/vue3';
 import {
     LayoutGrid,
     GraduationCap,
-    Gamepad2,
     Award,
     MessageSquareText,
     CalendarDays,
@@ -77,12 +76,6 @@ const mainNavItems = computed<NavItem[]>(() =>
             href: '/calendar',
             icon: CalendarDays,
             studentPageKey: 'calendar',
-        },
-        {
-            title: 'Games',
-            href: '/games',
-            icon: Gamepad2,
-            studentPageKey: 'games',
         },
         {
             title: 'Library Hub',

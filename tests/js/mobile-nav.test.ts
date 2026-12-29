@@ -25,7 +25,6 @@ describe('mobile navigation', () => {
             'Assignments',
             'Library',
             'Grades',
-            'Games',
         ]);
 
         expect(source).toContain("href: '/activities'");

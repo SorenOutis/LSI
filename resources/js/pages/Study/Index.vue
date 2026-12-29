@@ -431,7 +431,9 @@ const hasCourseFilterVariety = computed(
                         >Plan</span
                     >
                     <span aria-hidden="true" class="text-border">·</span>
-                    <span class="whitespace-nowrap">{{ planSummary }}</span>
+                    <span class="max-w-full min-w-0 truncate">{{
+                        planSummary
+                    }}</span>
                     <button
                         type="button"
                         class="cursor-pointer whitespace-nowrap underline decoration-border underline-offset-2 hover:text-foreground"

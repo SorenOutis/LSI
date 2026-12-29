@@ -479,10 +479,6 @@ class BackupRestore extends Page implements HasActions, HasSchemas, HasTable
             'announcements',
             'ai_question_drafts',
             'anonymous_messages',
-            'td_maps',
-            'td_enemies',
-            'td_towers',
-            'td_difficulties',
         ];
 
         foreach ($tables as $table) {

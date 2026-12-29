@@ -17,30 +17,30 @@ export interface ChangelogRelease {
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
         version: 'v6.4.0',
-        title: 'Obsidian Bento Dashboard & Metallic LSI Pro Card',
+        title: 'Obsidian Bento Redesign & Metallic LSI Pro Card',
         date: 'December 2026',
         isCurrent: true,
         summary:
-            'A sharper 3-column desktop dashboard with quick actions, a live XP activity ledger, and a brushed-metal LSI Pro member card.',
+            'A unified obsidian bento look across Dashboard, Grades, Calendar, Activity Hub, Study, Library, Leaderboard, Chats, and Billing.',
         features: [
             {
                 title: 'Metallic LSI Pro Member Card',
                 description:
-                    'View your personalized LSI Learner and LSI Pro card with a subtle metallic sheen, member ID, and instant perks switcher.',
+                    'View your personalized LSI Learner and LSI Pro card with a subtle metallic sheen, section badge, member ID, and instant perks switcher.',
                 tag: 'New',
                 icon: 'CreditCard',
             },
             {
                 title: 'Quick Actions & XP Activity Ledger',
                 description:
-                    'Jump straight to Study, Courses, Exams, Grades, or Daily XP from the hero card, and filter your recent XP history by Claims or Earned.',
+                    'Jump straight to Daily Goal, Streak Map, Activity, Calendar, or Daily XP from the hero card, and filter your recent XP history by Claims or Earned.',
                 tag: 'New',
                 icon: 'LayoutGrid',
             },
             {
-                title: 'Dynamic Year Wrap',
+                title: 'Unified Student Pages',
                 description:
-                    'Returning students automatically receive their Year Wrap each December and January while brand-new December signups start cleanly.',
+                    'Consistent obsidian surfaces, hairline borders, and balanced tablet and desktop grids across every core student page.',
                 tag: 'Improved',
                 icon: 'Sparkles',
             },

@@ -467,9 +467,9 @@ test('local echo handles direct help, join section, settings, support, and featu
     expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'I found a bug'])->json('response'))
         ->toContain('[Open Support](/support)');
 
-    expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'how do games work?'])->json('response'))
-        ->toContain('[Open Games](/games)')
-        ->toContain('[Open Rewards Shop](/shop)');
+    expect($this->actingAs($student)->postJson(route('chat'), ['message' => 'rewards shop'])->json('response'))
+        ->toContain('[Open Rewards Shop](/shop)')
+        ->toContain('[Open Community](/community)');
 
     expect(EchoUnmatchedPrompt::query()->count())->toBe(0);
 });

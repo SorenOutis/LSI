@@ -1321,7 +1321,7 @@ const activitiesTourSteps: TourStep[] = [
                         v-if="activityRecordEnabled !== false"
                         type="button"
                         variant="outline"
-                        class="h-11 shrink-0 items-center gap-2 rounded-full border-border/50 bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted sm:h-10 sm:px-5"
+                        class="h-11 shrink-0 items-center gap-2 rounded-full border-border/80 bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted sm:h-10 sm:px-5 dark:border-white/10 dark:bg-[#111113] dark:hover:bg-white/[0.06]"
                         @click="showScoresDrawer = true"
                     >
                         <FileSpreadsheet class="h-4 w-4 text-brand" />
@@ -1340,18 +1340,18 @@ const activitiesTourSteps: TourStep[] = [
                     class="dash-btn inline-flex items-center gap-2 border px-4 py-2 text-sm font-semibold transition"
                     :class="
                         activeTab === 'exams'
-                            ? 'border-transparent bg-brand text-white shadow-xs'
-                            : 'border-border/50 bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+                            ? 'border-transparent bg-foreground text-background shadow-xs'
+                            : 'border-border/80 bg-card text-muted-foreground hover:bg-muted hover:text-foreground dark:border-white/[0.08] dark:bg-[#111113] dark:hover:bg-white/[0.06]'
                     "
                 >
                     <GraduationCap class="h-4 w-4" />
                     <span>Exams</span>
                     <span
-                        class="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold"
+                        class="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums"
                         :class="
                             activeTab === 'exams'
-                                ? 'bg-white/20 text-white'
-                                : 'bg-muted text-muted-foreground'
+                                ? 'bg-background/20 text-background'
+                                : 'bg-muted text-muted-foreground dark:bg-white/[0.08]'
                         "
                     >
                         {{ props.hubStats.exams.total }}
@@ -1364,19 +1364,19 @@ const activitiesTourSteps: TourStep[] = [
                     class="dash-btn inline-flex items-center gap-2 border px-4 py-2 text-sm font-semibold transition"
                     :class="
                         activeTab === 'assignments'
-                            ? 'border-transparent bg-brand text-white shadow-xs'
-                            : 'border-border/50 bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+                            ? 'border-transparent bg-foreground text-background shadow-xs'
+                            : 'border-border/80 bg-card text-muted-foreground hover:bg-muted hover:text-foreground dark:border-white/[0.08] dark:bg-[#111113] dark:hover:bg-white/[0.06]'
                     "
                 >
                     <ClipboardList class="h-4 w-4" />
                     <span>Assignments</span>
                     <span
                         v-if="assignments && assignments.length > 0"
-                        class="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold"
+                        class="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums"
                         :class="
                             activeTab === 'assignments'
-                                ? 'bg-white/20 text-white'
-                                : 'bg-muted text-muted-foreground'
+                                ? 'bg-background/20 text-background'
+                                : 'bg-muted text-muted-foreground dark:bg-white/[0.08]'
                         "
                     >
                         {{ assignments.length }}

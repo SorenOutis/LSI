@@ -49,11 +49,6 @@ class AdminCommandCenterWidget extends Widget
         // Total XP across all students
         $totalXpEarned = (clone $students)->sum('exp');
 
-        // Games played this week (tower defense runs)
-        $gamesPlayedWeek = DB::table('td_runs')
-            ->where('created_at', '>=', now()->subDays(7))
-            ->count();
-
         // Average score across all exam submissions this week
         $avgScore = ExamSubmission::query()
             ->whereHas('exam')
@@ -120,7 +115,6 @@ class AdminCommandCenterWidget extends Widget
                 ->limit(3)
                 ->get(),
             'totalXpEarned' => $totalXpEarned,
-            'gamesPlayedWeek' => $gamesPlayedWeek,
             'avgScore' => $avgScore ? round((float) $avgScore, 1) : 0,
             'newStudentsThisWeek' => $newStudentsThisWeek,
             'streakLeaders' => $streakLeaders,

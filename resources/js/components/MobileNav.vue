@@ -12,7 +12,6 @@ import {
     Library,
     Layers,
     Ellipsis,
-    Gamepad2,
 } from 'lucide-vue-next';
 import type { Component } from 'vue';
 import { computed, ref, onMounted, watch, nextTick } from 'vue';
@@ -125,12 +124,6 @@ const navItems = computed<MobileNavItem[]>(() =>
             href: grades().url,
             icon: Award,
             studentPageKey: 'grades',
-        },
-        {
-            label: 'Games',
-            href: '/games',
-            icon: Gamepad2,
-            studentPageKey: 'games',
         },
     ].filter((item) => isPageVisible(item.studentPageKey)),
 );
