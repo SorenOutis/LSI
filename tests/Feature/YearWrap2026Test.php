@@ -350,10 +350,69 @@ it('strictly isolates 2026 wrap data per user', function (): void {
         ->assertJsonPath('gamification.xpEarned', 0);
 });
 
+it('rolls over automatically to 2027 in Dec 2027 and Jan 2028 and excludes December signups', function (): void {
+    // Dec 27, 2026: student joined Dec 5, 2026 (> 24h ago) must NOT see 2026 Wrap
+    $decStudent2026 = User::factory()->create([
+        'email_verified_at' => now(),
+        'created_at' => CarbonImmutable::create(2026, 12, 5, 10, 0, 0),
+    ]);
+    $this->actingAs($decStudent2026)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('yearWrap.available', false)
+            ->where('yearWrap.year', 2026));
+
+    // Travel to Dec 28, 2027: auto-activates 2027 Wrap for pre-Dec-2027 users only
+    $this->travelTo(CarbonImmutable::create(2027, 12, 28, 12, 0, 0, config('app.timezone')));
+
+    $returning2027 = User::factory()->create([
+        'email_verified_at' => now(),
+        'created_at' => CarbonImmutable::create(2027, 6, 15, 10, 0, 0),
+    ]);
+    $decStudent2027 = User::factory()->create([
+        'email_verified_at' => now(),
+        'created_at' => CarbonImmutable::create(2027, 12, 10, 10, 0, 0),
+    ]);
+
+    $this->actingAs($returning2027)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('yearWrap.available', true)
+            ->where('yearWrap.year', 2027)
+            ->where('yearWrap.tourId', 'year-wrap-2027'));
+
+    $this->actingAs($returning2027)
+        ->getJson(route('api.year-wrap', ['year' => 2027]))
+        ->assertOk();
+
+    $this->actingAs($returning2027)
+        ->getJson(route('api.year-wrap', ['year' => 2026]))
+        ->assertNotFound();
+
+    $this->actingAs($decStudent2027)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('yearWrap.available', false)
+            ->where('yearWrap.year', 2027));
+
+    // Travel to Jan 15, 2028: 2027 Wrap stays active through Jan 31, 2028
+    $this->travelTo(CarbonImmutable::create(2028, 1, 15, 12, 0, 0, config('app.timezone')));
+
+    $this->actingAs($returning2027)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('yearWrap.available', true)
+            ->where('yearWrap.year', 2027));
+});
+
 it('persists seen state via onboarding tour endpoint and exposes it on the dashboard prop', function (): void {
     $user = User::factory()->create([
         'email_verified_at' => now(),
-        'created_at' => now()->subDays(10),
+        'created_at' => CarbonImmutable::create(2026, 10, 15, 9, 0, 0),
     ]);
 
     $this->actingAs($user)
@@ -382,7 +441,7 @@ it('rejects unauthenticated requests and unsupported years', function (): void {
 
     $user = User::factory()->create([
         'email_verified_at' => now(),
-        'created_at' => now()->subDays(10),
+        'created_at' => CarbonImmutable::create(2026, 10, 15, 9, 0, 0),
     ]);
 
     $this->actingAs($user)
