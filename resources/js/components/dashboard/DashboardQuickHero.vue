@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import {
+    Activity,
     BookOpen,
-    ClipboardCheck,
+    CalendarDays,
     Flame,
     Gift,
-    GraduationCap,
-    Sparkles,
+    Target,
 } from 'lucide-vue-next';
 import { computed } from 'vue';
 
@@ -24,6 +24,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     claim: [];
+    'open-daily-goal': [];
+    'open-streak-map': [];
+    'open-activity': [];
+    'open-calendar': [];
 }>();
 
 const levelPercent = computed(() => {
@@ -42,32 +46,54 @@ const formattedTotalXp = computed(() =>
     new Intl.NumberFormat('en-US').format(Math.round(props.totalXp)),
 );
 
-const actionTiles = computed(() => [
+const quickButtons = [
     {
-        key: 'study',
-        label: 'Study',
-        href: '/study',
-        icon: BookOpen,
+        key: 'daily-goal',
+        label: 'Daily Goal',
+        icon: Target,
+        testId: 'quick-hero-daily-goal',
+        event: 'open-daily-goal' as const,
     },
     {
-        key: 'courses',
-        label: 'Courses',
-        href: props.primaryCourseUrl || '/study',
-        icon: GraduationCap,
+        key: 'streak-map',
+        label: 'Streak Map',
+        icon: Flame,
+        testId: 'quick-hero-streak-map',
+        event: 'open-streak-map' as const,
     },
     {
-        key: 'exams',
-        label: 'Exams',
-        href: '/activities?tab=exams',
-        icon: ClipboardCheck,
+        key: 'activity',
+        label: 'Activity',
+        icon: Activity,
+        testId: 'quick-hero-activity',
+        event: 'open-activity' as const,
     },
     {
-        key: 'grades',
-        label: 'Grades',
-        href: '/grades',
-        icon: Sparkles,
+        key: 'calendar',
+        label: 'Calendar',
+        icon: CalendarDays,
+        testId: 'quick-hero-calendar',
+        event: 'open-calendar' as const,
     },
-]);
+];
+
+const handleQuickAction = (
+    eventName:
+        | 'open-daily-goal'
+        | 'open-streak-map'
+        | 'open-activity'
+        | 'open-calendar',
+): void => {
+    if (eventName === 'open-daily-goal') {
+        emit('open-daily-goal');
+    } else if (eventName === 'open-streak-map') {
+        emit('open-streak-map');
+    } else if (eventName === 'open-activity') {
+        emit('open-activity');
+    } else {
+        emit('open-calendar');
+    }
+};
 </script>
 
 <template>
@@ -97,33 +123,38 @@ const actionTiles = computed(() => [
                 </div>
             </div>
 
-            <span
-                class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700 tabular-nums dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300"
+            <button
+                type="button"
+                data-testid="quick-hero-streak-pill"
+                class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700 tabular-nums transition hover:bg-amber-500/15 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300"
+                @click="emit('open-calendar')"
             >
                 <Flame class="h-3.5 w-3.5" />
                 {{ props.streak }}d streak
-            </span>
+            </button>
         </div>
 
-        <!-- 5 Quick Action Squircle Row (inspired by Image 1) -->
+        <!-- 5 Quick Action Squircle Buttons (Daily Goal, Streak Map, Activity, Calendar + Primary) -->
         <div class="grid grid-cols-5 gap-2">
-            <Link
-                v-for="tile in actionTiles"
-                :key="tile.key"
-                :href="tile.href"
-                class="group flex flex-col items-center gap-1.5 text-center"
+            <button
+                v-for="btn in quickButtons"
+                :key="btn.key"
+                type="button"
+                :data-testid="btn.testId"
+                class="group flex cursor-pointer flex-col items-center gap-1.5 text-center"
+                @click="handleQuickAction(btn.event)"
             >
                 <span
                     class="flex h-11 w-full items-center justify-center rounded-2xl border border-border/70 bg-muted/45 text-foreground transition-all group-hover:-translate-y-0.5 group-hover:bg-muted motion-reduce:transform-none dark:border-white/[0.08] dark:bg-white/[0.06] dark:group-hover:bg-white/[0.11]"
                 >
-                    <component :is="tile.icon" class="h-4.5 w-4.5" />
+                    <component :is="btn.icon" class="h-4.5 w-4.5" />
                 </span>
                 <span
-                    class="truncate text-[11px] font-medium text-muted-foreground group-hover:text-foreground"
+                    class="truncate text-[10.5px] font-medium text-muted-foreground group-hover:text-foreground sm:text-[11px]"
                 >
-                    {{ tile.label }}
+                    {{ btn.label }}
                 </span>
-            </Link>
+            </button>
 
             <!-- Primary high-contrast action tile -->
             <button
@@ -139,14 +170,14 @@ const actionTiles = computed(() => [
                     <Gift class="h-4.5 w-4.5" />
                 </span>
                 <span
-                    class="truncate text-[11px] font-semibold text-foreground"
+                    class="truncate text-[10.5px] font-semibold text-foreground sm:text-[11px]"
                 >
                     +{{ props.claimAmount ?? 1 }} XP
                 </span>
             </button>
             <Link
                 v-else
-                href="/study"
+                :href="props.primaryCourseUrl || '/study'"
                 class="group flex flex-col items-center gap-1.5 text-center"
             >
                 <span
@@ -155,14 +186,14 @@ const actionTiles = computed(() => [
                     <BookOpen class="h-4.5 w-4.5" />
                 </span>
                 <span
-                    class="truncate text-[11px] font-semibold text-foreground"
+                    class="truncate text-[10.5px] font-semibold text-foreground sm:text-[11px]"
                 >
                     Resume
                 </span>
             </Link>
         </div>
 
-        <!-- Dual-tone Level Progress Split Bar (inspired by Image 1 "Spendings") -->
+        <!-- Dual-tone Level Progress Split Bar -->
         <div
             class="space-y-2 border-t border-border/60 pt-4 dark:border-white/[0.07]"
         >

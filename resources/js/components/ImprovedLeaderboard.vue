@@ -752,9 +752,9 @@ const changeSeason = async (seasonId: number) => {
         <!-- Header -->
         <div
             v-if="!podiumOnly"
-            class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"
+            class="flex flex-col justify-between gap-4 xl:flex-row xl:items-end"
         >
-            <div>
+            <div class="min-w-0">
                 <div class="mb-1 flex items-center gap-2">
                     <span class="lb-label">
                         {{
@@ -772,7 +772,7 @@ const changeSeason = async (seasonId: number) => {
                 </h2>
             </div>
             <div
-                class="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end"
+                class="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center xl:w-auto xl:justify-end"
             >
                 <!-- Ranking period: all-time vs this week (client-side re-rank) -->
                 <div
