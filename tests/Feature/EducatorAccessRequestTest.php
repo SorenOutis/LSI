@@ -232,7 +232,7 @@ it('defers Year Wrap and Daily XP popup for newly registered Day-1 students only
     ]);
     $olderStudent = User::factory()->create([
         'email_verified_at' => now(),
-        'created_at' => now()->subDays(10),
+        'created_at' => CarbonImmutable::create(2026, 10, 15, 10, 0, 0),
     ]);
 
     foreach ([$newStudent, $olderStudent] as $student) {

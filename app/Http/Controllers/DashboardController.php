@@ -445,12 +445,18 @@ class DashboardController extends Controller
             ] : null,
             'sectionName' => $user->sections->pluck('name')->join(', '),
             'availableSeasons' => $availableSeasons,
-            'yearWrap' => [
-                'available' => $this->yearWrapService->isAvailable() && ! $isNewlyRegistered,
-                'year' => YearWrapService::DEFAULT_YEAR,
-                'tourId' => $this->yearWrapService->tourId(),
-                'seen' => isset($user->onboardingTours()[$this->yearWrapService->tourId()]),
-            ],
+            'yearWrap' => (function () use ($user): array {
+                $wrapYear = $this->yearWrapService->activeYear() ?? YearWrapService::DEFAULT_YEAR;
+                $tourId = $this->yearWrapService->tourId($wrapYear);
+
+                return [
+                    'available' => $this->yearWrapService->isAvailable($wrapYear)
+                        && $this->yearWrapService->isEligibleUser($user, $wrapYear),
+                    'year' => $wrapYear,
+                    'tourId' => $tourId,
+                    'seen' => isset($user->onboardingTours()[$tourId]),
+                ];
+            })(),
         ]);
     }
 

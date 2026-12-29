@@ -46,17 +46,47 @@ class YearWrapService
         12 => 'Dec',
     ];
 
-    public function tourId(int $year = self::DEFAULT_YEAR): string
+    public function activeYear(): ?int
     {
-        return self::TOUR_ID_PREFIX.$year;
+        $now = now();
+
+        if ($now->month === 12) {
+            return $now->year;
+        }
+
+        if ($now->month === 1) {
+            return $now->year - 1;
+        }
+
+        return null;
     }
 
-    public function isAvailable(int $year = self::DEFAULT_YEAR): bool
+    public function tourId(?int $year = null): string
     {
+        return self::TOUR_ID_PREFIX.($year ?? $this->activeYear() ?? self::DEFAULT_YEAR);
+    }
+
+    public function isAvailable(?int $year = null): bool
+    {
+        if ($year === null) {
+            return $this->activeYear() !== null;
+        }
+
         $windowStart = CarbonImmutable::create($year, 12, 1)->startOfDay();
         $windowEnd = CarbonImmutable::create($year + 1, 1, 31)->endOfDay();
 
         return now()->between($windowStart, $windowEnd);
+    }
+
+    public function isEligibleUser(User $user, int $year): bool
+    {
+        if ($user->created_at === null) {
+            return false;
+        }
+
+        $cutoff = CarbonImmutable::create($year, 12, 1)->startOfDay();
+
+        return $user->created_at->lt($cutoff);
     }
 
     /**

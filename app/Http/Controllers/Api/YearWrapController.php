@@ -11,7 +11,7 @@ class YearWrapController extends Controller
 {
     public function __invoke(Request $request, int $year, YearWrapService $service): JsonResponse
     {
-        abort_unless($year === YearWrapService::DEFAULT_YEAR, 404);
+        abort_unless($service->isAvailable($year), 404);
 
         return response()->json($service->forUser($request->user(), $year));
     }
