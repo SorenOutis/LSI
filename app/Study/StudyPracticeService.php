@@ -55,6 +55,8 @@ class StudyPracticeService
 
     public const COURSE_TEST_PASS_PERCENT = 60;
 
+    public const MAX_HINTS_PER_SESSION = 2;
+
     /** The student's finished drill for this deck, if one exists. */
     public function completedAttempt(StudyDeck $deck, User $user): ?StudySession
     {
@@ -486,14 +488,32 @@ class StudyPracticeService
         return null;
     }
 
+    public function sessionHintsUsed(StudySession $session): int
+    {
+        return (int) $this->items($session)->sum(function ($item): int {
+            $response = is_array($item->response) ? $item->response : [];
+
+            return max(0, (int) ($response['hints_used'] ?? 0));
+        });
+    }
+
+    public function hintsRemaining(StudySession $session): int
+    {
+        return max(0, self::MAX_HINTS_PER_SESSION - $this->sessionHintsUsed($session));
+    }
+
     /**
      * One wrong option index to strike for a hint, at random. Null when the
-     * question is not a choice question or no wrong option remains.
+     * question is not a choice question, no hints remain, or no wrong option remains.
      *
      * @param  array<int, int>  $excludedIndexes
      */
     public function hintOption(StudySession $session, int $itemId, array $excludedIndexes): ?int
     {
+        if ($this->hintsRemaining($session) <= 0) {
+            return null;
+        }
+
         $this->rebuildStaleOptions($session);
 
         $item = $this->items($session)->firstWhere('id', $itemId);

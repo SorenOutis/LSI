@@ -569,13 +569,13 @@ const hasCourseFilterVariety = computed(
                                             ),
                                         ).url
                                     "
-                                    class="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-border bg-card px-3.5 text-xs font-semibold whitespace-nowrap text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.98] sm:w-auto sm:flex-none sm:px-4"
+                                    class="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-border/80 bg-card px-4 text-xs font-semibold whitespace-nowrap text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.98] sm:w-auto sm:flex-none sm:px-5 dark:border-white/[0.1] dark:bg-[#111113] dark:hover:bg-white/[0.06]"
                                 >
                                     Syllabus
                                 </Link>
                                 <Link
                                     :href="props.resume.lesson.url"
-                                    class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-sm font-semibold whitespace-nowrap text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97] sm:w-auto sm:flex-none sm:px-5"
+                                    class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold whitespace-nowrap text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97] sm:w-auto sm:flex-none sm:px-6"
                                 >
                                     Continue lesson
                                     <ArrowRight class="h-4 w-4 shrink-0" />
@@ -622,7 +622,7 @@ const hasCourseFilterVariety = computed(
                             <!-- Compact 7-day spaced-repetition rhythm strip -->
                             <div
                                 v-if="props.forecast.length > 0"
-                                class="mt-4 grid grid-cols-7 gap-1.5 rounded-xl bg-muted/45 p-2.5"
+                                class="mt-4 grid grid-cols-7 gap-1.5 rounded-2xl border border-border/60 bg-muted/35 p-2.5 dark:border-white/[0.06] dark:bg-white/[0.03]"
                                 aria-label="7-day upcoming card forecast"
                             >
                                 <div
@@ -689,7 +689,7 @@ const hasCourseFilterVariety = computed(
                                     studySession(focusDeck.active_session_id)
                                         .url
                                 "
-                                class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
+                                class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
                             >
                                 Continue review
                                 <ArrowRight class="h-4 w-4" />
@@ -697,7 +697,7 @@ const hasCourseFilterVariety = computed(
                             <button
                                 v-else-if="focusDeck && focusDeck.due_count > 0"
                                 type="button"
-                                class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
+                                class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
                                 @click="
                                     router.post(studyStart(focusDeck.id).url)
                                 "
@@ -708,7 +708,7 @@ const hasCourseFilterVariety = computed(
                             <button
                                 v-else-if="focusDeck && focusDeck.new_count > 0"
                                 type="button"
-                                class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
+                                class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
                                 @click="
                                     router.post(
                                         studyLearnStart(focusDeck.id).url,
@@ -721,7 +721,7 @@ const hasCourseFilterVariety = computed(
                             <Link
                                 v-else-if="focusDeck"
                                 :href="studyShow(focusDeck.id).url"
-                                class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-5 text-sm font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.98]"
+                                class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-border/80 bg-card px-5 text-sm font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.98] dark:border-white/[0.1] dark:bg-[#111113] dark:hover:bg-white/[0.06]"
                             >
                                 Explore deck &amp; practice
                                 <ArrowRight class="h-4 w-4" />
@@ -1041,13 +1041,13 @@ const hasCourseFilterVariety = computed(
                                                 ),
                                             ).url
                                         "
-                                        class="inline-flex min-h-10 items-center rounded-xl border border-border/70 bg-card px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        class="inline-flex min-h-10 items-center rounded-full border border-border/80 bg-card px-3.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:border-white/[0.1] dark:bg-white/[0.03] dark:hover:bg-white/[0.08]"
                                     >
                                         Syllabus
                                     </Link>
                                     <Link
                                         :href="coursePrimaryHref(course)"
-                                        class="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-foreground px-3.5 text-xs font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
+                                        class="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-full bg-foreground px-4 text-xs font-semibold text-background transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-90 active:scale-[0.97]"
                                     >
                                         {{ courseActionLabel(course) }}
                                         <ArrowRight class="h-3.5 w-3.5" />

@@ -82,6 +82,8 @@ const props = defineProps<{
         deck: { id: number | null; title: string };
         explain_with_echo?: boolean;
         total: number;
+        hints_used?: number;
+        hints_limit?: number;
     };
     questions: CheckQuestion[];
     results: Results | null;
@@ -94,7 +96,11 @@ const feedback = ref<CheckPick | null>(null);
 const checking = ref(false);
 const submitting = ref(false);
 const struck = ref<number[]>([]);
-const hintsUsed = ref(0);
+const hintsUsed = ref(props.session.hints_used ?? 0);
+const hintsLimit = computed(() => props.session.hints_limit ?? 2);
+const hintsRemaining = computed(() =>
+    Math.max(0, hintsLimit.value - hintsUsed.value),
+);
 const picks = ref<boolean[]>([]);
 const startedAt = ref<number | null>(null);
 const elapsedSeconds = ref(0);
@@ -148,6 +154,7 @@ const canUseHint = computed(
         isChoice.value &&
         !feedback.value &&
         !checking.value &&
+        hintsRemaining.value > 0 &&
         (current.value?.options?.length ?? 0) > struck.value.length + 1,
 );
 const optionClasses = (optionIndex: number): string => {
@@ -204,7 +211,7 @@ watch(
         index.value = 0;
         resetQuestion();
         submitting.value = false;
-        hintsUsed.value = 0;
+        hintsUsed.value = props.session.hints_used ?? 0;
         picks.value = [];
         recordedPicks.value = [];
         elapsedSeconds.value = 0;
@@ -226,7 +233,12 @@ const pick = (optionIndex: number): void => {
 };
 
 const useHintBeforeCheck = async (): Promise<void> => {
-    if (!current.value?.options || feedback.value || checking.value) {
+    if (
+        !current.value?.options ||
+        feedback.value ||
+        checking.value ||
+        hintsRemaining.value <= 0
+    ) {
         return;
     }
 
@@ -238,13 +250,20 @@ const useHintBeforeCheck = async (): Promise<void> => {
     checking.value = true;
 
     try {
-        const { data } = await axios.post<{ strike_index: number }>(
-            studyPracticeHint(props.session.id).url,
-            { item_id: current.value.id, excluded },
-        );
+        const { data } = await axios.post<{
+            strike_index: number;
+            hints_used?: number;
+            hints_remaining?: number;
+        }>(studyPracticeHint(props.session.id).url, {
+            item_id: current.value.id,
+            excluded,
+        });
 
         struck.value = [...struck.value, data.strike_index];
-        hintsUsed.value += 1;
+        hintsUsed.value =
+            typeof data.hints_used === 'number'
+                ? data.hints_used
+                : hintsUsed.value + 1;
     } catch {
         // No hint for this question; the student can still check.
     } finally {
@@ -1068,17 +1087,21 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                                 v-if="isChoice"
                                 type="button"
                                 data-testid="check-hint"
-                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground hover:bg-muted disabled:opacity-40"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border/80 bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-40 dark:border-white/[0.1] dark:bg-[#111113] dark:hover:bg-white/[0.06]"
                                 :disabled="!canUseHint"
                                 @click="useHintBeforeCheck"
                             >
                                 <Lightbulb class="h-4 w-4 text-amber-500" />
-                                Hint
+                                {{
+                                    hintsRemaining > 0
+                                        ? `Hint · ${hintsRemaining} left`
+                                        : 'No hints left'
+                                }}
                             </button>
                             <button
                                 type="button"
                                 data-testid="check-button"
-                                class="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-40 sm:flex-none sm:px-6"
+                                class="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-40 sm:flex-none sm:px-6"
                                 :disabled="picked === null || checking"
                                 @click="checkCurrent"
                             >
@@ -1090,7 +1113,7 @@ const toggleEchoExplain = async (cardId: number): Promise<void> => {
                             <button
                                 type="button"
                                 data-testid="check-continue"
-                                class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90 active:scale-[0.98] sm:px-6"
+                                class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 active:scale-[0.98] sm:px-6"
                                 :disabled="submitting"
                                 @click="onContinue"
                             >

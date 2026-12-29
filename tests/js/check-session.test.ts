@@ -81,6 +81,8 @@ describe('check session page', () => {
         expect(checkPage).not.toContain('CHECK_HINT_COST_XP');
         expect(checkPage).toContain('studyPracticeHint');
         expect(checkPage).toContain('data-testid="check-hint"');
+        expect(checkPage).toContain('hintsRemaining');
+        expect(checkPage).toContain('hints_limit');
     });
 
     it('shows Correct feedback with streak and explanation', () => {

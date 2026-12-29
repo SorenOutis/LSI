@@ -248,6 +248,48 @@ it('strikes one wrong option for a hint and never the correct one', function ():
         ->and($response->json('strike_index'))->toBeIn([0, 1, 2]);
 });
 
+it('limits hints to 2 per check session and exposes remaining counts', function (): void {
+    $deck = checkDeck($this->workspace);
+    checkCard($deck, [
+        'front' => 'Hint limit question?',
+        'options' => [
+            ['text' => 'Right', 'is_correct' => true],
+            ['text' => 'Wrong 1', 'is_correct' => false],
+            ['text' => 'Wrong 2', 'is_correct' => false],
+            ['text' => 'Wrong 3', 'is_correct' => false],
+        ],
+    ]);
+    $session = startCheck($deck);
+    $itemId = $session->items()->firstOrFail()->id;
+
+    $first = $this->postJson(route('study.practice.hint', $session), [
+        'item_id' => $itemId,
+        'excluded' => [],
+    ])->assertOk()
+        ->assertJsonPath('hints_used', 1)
+        ->assertJsonPath('hints_remaining', 1);
+
+    $second = $this->postJson(route('study.practice.hint', $session), [
+        'item_id' => $itemId,
+        'excluded' => [$first->json('strike_index')],
+    ])->assertOk()
+        ->assertJsonPath('hints_used', 2)
+        ->assertJsonPath('hints_remaining', 0);
+
+    $this->postJson(route('study.practice.hint', $session), [
+        'item_id' => $itemId,
+        'excluded' => [$first->json('strike_index'), $second->json('strike_index')],
+    ])->assertStatus(422)
+        ->assertJsonPath('message', 'No hints remaining for this check.');
+
+    $this->get(route('study.practice.show', $session))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('session.hints_used', 2)
+            ->where('session.hints_limit', 2)
+        );
+});
+
 it('requires a pick to check and rejects checks after finish', function (): void {
     $deck = checkDeck($this->workspace);
     checkCard($deck);
