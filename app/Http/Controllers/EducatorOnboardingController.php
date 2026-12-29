@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Filament\Pages\EducatorRequests;
+use App\Mail\EducatorAccessRequestedMail;
 use App\Models\EducatorAccessRequest;
 use App\Models\Exam;
 use App\Models\Section;
@@ -20,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
@@ -143,6 +145,14 @@ class EducatorOnboardingController extends Controller
 
             foreach ($superAdmins as $superAdmin) {
                 $superAdmin->notifyNow($notification);
+
+                if (filled($superAdmin->email)) {
+                    try {
+                        Mail::to($superAdmin->email)->queue(new EducatorAccessRequestedMail($record));
+                    } catch (Throwable) {
+                        // Never block an educator access request if mail fails to queue.
+                    }
+                }
             }
         }
 

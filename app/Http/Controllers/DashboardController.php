@@ -209,15 +209,13 @@ class DashboardController extends Controller
         $bonusNextClaimAt = $this->bonusXpService->nextClaimAt($user);
         $bonusLastClaimedAt = $this->bonusXpService->lastClaimedAt($user);
 
+        $isNewlyRegistered = $user->created_at !== null && $user->created_at->greaterThan(now()->subHours(24));
+
         // Offer the claim popup once per calendar day instead of once per
-        // session. A boolean flag set on the first dashboard visit never resets
-        // for sessions that span multiple days (remember-me cookie, tab left
-        // open), so on later logins/visits with a fresh daily XP available only
-        // the inline claim card would render — the popup would never show again.
-        // Keying the flag by date re-offers the popup on every new day (i.e. on
-        // the next login) while the reward is still unclaimed.
+        // session. Newly registered Day-1 accounts skip the blocking popup
+        // (they still see the inline Daily XP card) so onboarding stays calm.
         $promptShownOn = $request->session()->get('daily_claim_prompt_shown_on');
-        $showClaimPrompt = $canClaim && $promptShownOn !== now()->toDateString();
+        $showClaimPrompt = $canClaim && ! $isNewlyRegistered && $promptShownOn !== now()->toDateString();
 
         // Consume the per-day flag only when the prompt is actually delivered
         // now. Users without a section see the section-selection modal first,
@@ -448,7 +446,7 @@ class DashboardController extends Controller
             'sectionName' => $user->sections->pluck('name')->join(', '),
             'availableSeasons' => $availableSeasons,
             'yearWrap' => [
-                'available' => $this->yearWrapService->isAvailable(),
+                'available' => $this->yearWrapService->isAvailable() && ! $isNewlyRegistered,
                 'year' => YearWrapService::DEFAULT_YEAR,
                 'tourId' => $this->yearWrapService->tourId(),
                 'seen' => isset($user->onboardingTours()[$this->yearWrapService->tourId()]),
