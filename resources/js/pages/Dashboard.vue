@@ -28,8 +28,10 @@ import type {
 } from '@/components/dashboard/CoursesShelfCard.vue';
 import DailyGoalCard from '@/components/dashboard/DailyGoalCard.vue';
 import type { DailyGoalData } from '@/components/dashboard/DailyGoalCard.vue';
+import DashboardActivityLedger from '@/components/dashboard/DashboardActivityLedger.vue';
 import DashboardPricingCard from '@/components/dashboard/DashboardPricingCard.vue';
 import type { DashboardPricingData } from '@/components/dashboard/DashboardPricingCard.vue';
+import DashboardQuickHero from '@/components/dashboard/DashboardQuickHero.vue';
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue';
 import MobileDashboard from '@/components/dashboard/MobileDashboard.vue';
 import ProgressCard from '@/components/dashboard/ProgressCard.vue';
@@ -1838,11 +1840,31 @@ const handleLogout = () => {
                     @prompt-close="handleClaimPromptClose"
                 />
 
-                <!-- Hero Bento Row: Continue Learning focal card + live Daily Goal Ring -->
+                <!-- Hero Bento Row: 3-column Obsidian Bento on xl, 2-column on lg, 1-column on tablet portrait -->
                 <div
-                    class="grid min-w-0 grid-cols-1 items-stretch gap-3 sm:gap-4 lg:grid-cols-12"
+                    class="grid min-w-0 grid-cols-1 items-start gap-3 sm:gap-4 lg:grid-cols-12"
                 >
-                    <div class="min-w-0 lg:col-span-8">
+                    <!-- Left Column: XP Quick Hero + Resume Learning + Courses + Leaderboard -->
+                    <div
+                        class="flex min-w-0 flex-col gap-3 sm:gap-4 lg:col-span-7 xl:col-span-5"
+                    >
+                        <DashboardQuickHero
+                            :total-xp="userStats.totalXP"
+                            :level="userStats.level"
+                            :current-xp="userStats.currentXP"
+                            :max-xp-for-level="userStats.maxXPForLevel"
+                            :streak="userStats.streak"
+                            :season-name="activeSeason?.name ?? null"
+                            :can-claim-xp="claimXpForPrompt.canClaim"
+                            :claim-amount="claimXpForPrompt.amount"
+                            :primary-course-url="
+                                props.resumeLearning?.lesson?.url ??
+                                props.courseCatalog?.[0]?.url ??
+                                '/study'
+                            "
+                            @claim="manualRefresh"
+                        />
+
                         <ResumeLearningCard
                             v-if="props.resumeLearning"
                             data-testid="resume-learning-card"
@@ -1851,7 +1873,7 @@ const handleLogout = () => {
                         <section
                             v-else
                             data-testid="resume-learning-empty"
-                            class="surface-card relative flex h-full w-full min-w-0 flex-col justify-between gap-4 overflow-hidden border border-border/80 bg-card p-5 shadow-sm sm:p-6 dark:border-white/[0.11] dark:bg-[#111111]"
+                            class="surface-card relative flex w-full min-w-0 flex-col justify-between gap-4 overflow-hidden rounded-[24px] border border-border/80 bg-card p-5 shadow-sm sm:p-6 dark:border-white/[0.08] dark:bg-[#111113]"
                         >
                             <div
                                 class="pointer-events-none absolute -top-20 -right-16 h-52 w-52 rounded-full bg-brand/[0.08] blur-3xl dark:bg-white/[0.04]"
@@ -1935,29 +1957,7 @@ const handleLogout = () => {
                                 </button>
                             </div>
                         </section>
-                    </div>
 
-                    <div
-                        class="min-w-0 lg:col-span-4"
-                        data-tour="dashboard-study"
-                    >
-                        <DailyGoalCard
-                            :goal="props.dailyGoal ?? null"
-                            :study="props.studyToday ?? null"
-                            :streak="userStats.streak"
-                            :needs-course-first="shsNeedsCourseFirst"
-                            @choose-course="openShsCoursePicker"
-                        />
-                    </div>
-                </div>
-
-                <!-- Lower workspace: two independent vertical columns so short cards never create blank row gaps -->
-                <div
-                    class="grid min-w-0 grid-cols-1 items-start gap-3 sm:gap-4 lg:grid-cols-3"
-                >
-                    <div
-                        class="flex min-w-0 flex-col gap-3 sm:gap-4 lg:col-span-2"
-                    >
                         <CoursesShelfCard
                             :courses="props.courseCatalog ?? []"
                             :certificate-summary="
@@ -1980,7 +1980,7 @@ const handleLogout = () => {
                         <!-- Single consolidated Leaderboard (podium + full rankings in one card) -->
                         <div
                             id="dashboard-leaderboard-card"
-                            class="surface-card min-w-0 p-3 sm:p-4 dark:border-white/[0.09] dark:bg-[#0c0c0c]"
+                            class="surface-card min-w-0 rounded-[24px] p-3 sm:p-4 dark:border-white/[0.08] dark:bg-[#111113]"
                             data-tour="dashboard-leaderboard"
                         >
                             <div
@@ -2015,13 +2015,26 @@ const handleLogout = () => {
                         </div>
                     </div>
 
-                    <div class="flex min-w-0 flex-col gap-3 sm:gap-4">
+                    <!-- Center Column: Metallic LSI Pro Member Card + Daily Goal + Progress -->
+                    <div
+                        class="flex min-w-0 flex-col gap-3 sm:gap-4 lg:col-span-5 xl:col-span-4"
+                    >
                         <DashboardPricingCard
                             v-if="props.pricing"
                             :pricing="props.pricing"
                             @open-paywall="openDashboardPaywall"
                             @view-receipt="openLatestReceipt"
                         />
+
+                        <div class="min-w-0" data-tour="dashboard-study">
+                            <DailyGoalCard
+                                :goal="props.dailyGoal ?? null"
+                                :study="props.studyToday ?? null"
+                                :streak="userStats.streak"
+                                :needs-course-first="shsNeedsCourseFirst"
+                                @choose-course="openShsCoursePicker"
+                            />
+                        </div>
 
                         <ProgressCard
                             ref="progressCardRef"
@@ -2038,9 +2051,19 @@ const handleLogout = () => {
                             :season-start-date="activeSeason?.startDate ?? null"
                             :season-end-date="activeSeason?.endDate ?? null"
                         />
+                    </div>
+
+                    <!-- Right Column: Tall Activity Ledger + Streak Heatmap -->
+                    <div
+                        class="flex min-w-0 flex-col gap-3 sm:gap-4 lg:col-span-12 xl:col-span-3"
+                    >
+                        <DashboardActivityLedger
+                            :items="props.xpHistory ?? []"
+                            @open-calendar="showStreakCalendar = true"
+                        />
 
                         <section
-                            class="surface-card w-full min-w-0 p-4 sm:p-5"
+                            class="surface-card w-full min-w-0 rounded-[24px] p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#111113]"
                             aria-label="Activity"
                             data-tour="dashboard-activity"
                         >
@@ -2050,26 +2073,23 @@ const handleLogout = () => {
                             >
                                 <div class="min-w-0">
                                     <h3
-                                        class="dash-title text-[17px] text-foreground sm:text-lg"
+                                        class="dash-title text-[16px] text-foreground"
                                     >
-                                        Activity
+                                        Streak map
                                     </h3>
                                     <p
-                                        class="mt-0.5 text-[13px] text-muted-foreground"
+                                        class="mt-0.5 text-[12px] text-muted-foreground"
                                     >
-                                        Your last 4 weeks at a glance.
+                                        Your last 4 weeks.
                                     </p>
                                 </div>
                                 <button
                                     type="button"
-                                    class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:border-white/10 dark:bg-white/[0.04]"
                                     title="Open your streak calendar"
                                     @click="showStreakCalendar = true"
                                 >
                                     <CalendarDays class="h-3.5 w-3.5" />
-                                    <span class="max-2xl:hidden"
-                                        >Streak calendar</span
-                                    >
                                 </button>
                             </div>
                             <StreakHeatmap :login-dates="streak.loginDates" />
