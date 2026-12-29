@@ -3,6 +3,7 @@
 use App\Filament\Pages\PaymentsSales;
 use App\Models\Course;
 use App\Models\CourseCertificate;
+use App\Models\EducatorAccessRequest;
 use App\Models\PaymentTransaction;
 use App\Models\Section;
 use App\Models\Setting;
@@ -22,6 +23,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     Setting::flushAllCaches();
+    Setting::setGlobal(EducatorAccessRequest::SETTING_APPROVAL_REQUIRED, '0');
     Mail::fake();
 
     config([

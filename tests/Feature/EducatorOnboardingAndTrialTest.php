@@ -5,6 +5,7 @@ use App\Filament\Pages\WorkspaceLocked;
 use App\Filament\Resources\Workspaces\Pages\ListWorkspaces;
 use App\Filament\Widgets\WorkspacePricingWidget;
 use App\Mail\WorkspaceTrialReminderMail;
+use App\Models\EducatorAccessRequest;
 use App\Models\Section;
 use App\Models\Setting;
 use App\Models\User;
@@ -24,6 +25,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     Setting::flushAllCaches();
+    Setting::setGlobal(EducatorAccessRequest::SETTING_APPROVAL_REQUIRED, '0');
 });
 
 it('onboards a new educator with a 14-day free trial, workspace, section, and sample content', function (): void {

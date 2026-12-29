@@ -27,6 +27,7 @@ import {
     ref,
     watch,
 } from 'vue';
+import EducatorAccessRequestCard from '@/components/educator/EducatorAccessRequestCard.vue';
 import type { WelcomePricingData } from '@/components/welcome/PricingSection.vue';
 import {
     playIncomingMessagePop,
@@ -45,6 +46,17 @@ const props = withDefaults(
             name: string;
             email: string;
         } | null;
+        isLoggedInStudent?: boolean;
+        approvalRequired?: boolean;
+        invite?: {
+            token: string;
+            name: string;
+            email: string;
+            workspaceName: string;
+            schoolLevel: 'senior_high' | 'college';
+            expiresAtLabel: string | null;
+        } | null;
+        inviteError?: string | null;
         pendingCheckout?: {
             workspaceName: string;
             sectionName: string;
@@ -56,6 +68,10 @@ const props = withDefaults(
     {
         initialMonths: 6,
         stripeConfigured: false,
+        isLoggedInStudent: false,
+        approvalRequired: false,
+        invite: null,
+        inviteError: null,
         pendingCheckout: null,
     },
 );
@@ -116,17 +132,19 @@ const sectionPromptVisible = ref(false);
 const subscribePromptVisible = ref(false);
 const monthsPromptVisible = ref(false);
 
-const name = ref(props.currentUser?.name ?? '');
-const email = ref(props.currentUser?.email ?? '');
+const name = ref(props.currentUser?.name ?? props.invite?.name ?? '');
+const email = ref(props.currentUser?.email ?? props.invite?.email ?? '');
 const password = ref('');
 const passwordConfirmation = ref('');
 const showPassword = ref(false);
 const showPasswordConfirmation = ref(false);
 const acceptedTerms = ref(false);
 
-const workspaceName = ref('');
+const workspaceName = ref(props.invite?.workspaceName ?? '');
 const preferredBillingCycle = ref<'monthly' | 'semester'>(props.preferredCycle);
-const schoolLevel = ref<'senior_high' | 'college'>('senior_high');
+const schoolLevel = ref<'senior_high' | 'college'>(
+    props.invite?.schoolLevel ?? 'senior_high',
+);
 const sectionName = ref('');
 const seedSampleContent = ref(true);
 const wantsToSubscribe = ref<boolean | null>(null);
@@ -639,6 +657,10 @@ const submitOnboarding = async (subscribeNow = false): Promise<void> => {
             payload.terms = acceptedTerms.value;
         }
 
+        if (props.invite?.token) {
+            payload.invite_token = props.invite.token;
+        }
+
         const { data } = await axios.post<ProvisionedResult>(
             '/educator/onboarding',
             payload,
@@ -770,6 +792,13 @@ onBeforeUnmount(() => {
             aria-hidden="true"
         />
 
+        <!-- Approval-gate Request Access view (when no valid invite link is present) -->
+        <EducatorAccessRequestCard
+            v-if="approvalRequired && !invite && !pendingCheckout"
+            :invite-error="inviteError"
+            :is-logged-in-student="isLoggedInStudent"
+        />
+
         <!-- Floating top-left back pill -->
         <div class="fixed top-4 left-4 z-20" @click.stop>
             <Link
@@ -783,6 +812,7 @@ onBeforeUnmount(() => {
 
         <!-- Floating top-right controls (Skip intro + Sound toggle) -->
         <div
+            v-if="!(approvalRequired && !invite && !pendingCheckout)"
             class="fixed top-4 right-4 z-20 flex items-center gap-2"
             @click.stop
         >
@@ -812,7 +842,11 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Centered Chat Column -->
-        <div class="relative z-10 my-auto w-full max-w-[468px]" @click.stop>
+        <div
+            v-if="!(approvalRequired && !invite && !pendingCheckout)"
+            class="relative z-10 my-auto w-full max-w-[468px]"
+            @click.stop
+        >
             <!-- Sender header -->
             <div
                 class="mb-2.5 flex items-center justify-between pr-1 pl-11 text-[12.5px] tracking-[-0.005em]"
@@ -1432,6 +1466,7 @@ onBeforeUnmount(() => {
                                 spellcheck="false"
                                 autocapitalize="off"
                                 required
+                                :readonly="Boolean(invite)"
                                 autocomplete="username"
                                 enterkeyhint="next"
                                 placeholder="Work / school email"
@@ -1452,6 +1487,13 @@ onBeforeUnmount(() => {
                                 "
                                 @blur="touched.email = true"
                             />
+                            <p
+                                v-if="invite"
+                                data-testid="educator-email-verified-hint"
+                                class="mt-1 pl-3 text-[11.5px] font-medium text-emerald-600 dark:text-emerald-400"
+                            >
+                                Email verified via invite link
+                            </p>
                             <p
                                 v-if="visibleError('email')"
                                 id="educator-email-error"
