@@ -86,6 +86,9 @@ Route::get('/privacy', PrivacyPolicyController::class)->name('privacy');
 Route::get('/terms', TermsController::class)->name('terms');
 Route::get('/cookies', CookiePolicyController::class)->name('cookies');
 Route::get('/educator/onboarding', [EducatorOnboardingController::class, 'show'])->name('educator.onboarding');
+Route::post('/educator/onboarding/request', [EducatorOnboardingController::class, 'requestAccess'])
+    ->middleware('throttle:6,1')
+    ->name('educator.onboarding.request');
 Route::post('/educator/onboarding', [EducatorOnboardingController::class, 'store'])
     ->middleware('throttle:10,1')
     ->name('educator.onboarding.store');

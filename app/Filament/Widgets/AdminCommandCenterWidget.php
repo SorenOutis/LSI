@@ -9,6 +9,8 @@ use App\Models\ExamSubmission;
 use App\Models\Season;
 use App\Models\Section;
 use App\Models\User;
+use App\Models\Workspace;
+use App\Support\WorkspaceContext;
 use Filament\Widgets\Widget;
 use Illuminate\Support\Facades\DB;
 
@@ -79,16 +81,32 @@ class AdminCommandCenterWidget extends Widget
                 'streak' => $u->current_streak,
             ]);
 
+        $totalStudents = (clone $students)->count();
+        $liveExamsCount = Exam::query()->where('status', 'published')->count();
+        $workspaceId = app(WorkspaceContext::class)->id() ?? auth()->user()?->current_workspace_id;
+        $workspace = $workspaceId ? Workspace::query()->find($workspaceId) : null;
+        $firstSection = Section::query()->oldest()->first();
+        $joinCode = (string) ($firstSection?->join_code ?? '');
+        $isSuperAdmin = (bool) auth()->user()?->isSuperAdmin();
+
         return [
             'adminName' => auth()->user()?->name ?? 'Admin',
+            'workspaceId' => $workspace?->id,
+            'workspaceName' => $workspace?->name,
+            'showQuickStart' => ! $isSuperAdmin && ($totalStudents === 0 || $liveExamsCount === 0),
+            'firstSectionName' => $firstSection?->name,
+            'formattedJoinCode' => $joinCode !== '' ? Section::formatJoinCode($joinCode) : null,
+            'joinShareUrl' => $joinCode !== '' ? url('/register?code='.$joinCode) : null,
+            'hasStudents' => $totalStudents > 0,
+            'hasPublishedExam' => $liveExamsCount > 0,
             'activeSeason' => $activeSeason,
-            'totalStudents' => (clone $students)->count(),
+            'totalStudents' => $totalStudents,
             'activeToday' => (clone $students)
                 ->whereNotNull('last_login_at')
                 ->where('last_login_at', '>=', now()->startOfDay())
                 ->count(),
             'sectionsCount' => Section::query()->count(),
-            'liveExamsCount' => Exam::query()->where('status', 'published')->count(),
+            'liveExamsCount' => $liveExamsCount,
             'pendingAssignments' => max($totalAssignmentTargets - $submittedAssignments, 0),
             'submissionsToday' => ExamSubmission::query()
                 ->whereHas('exam')

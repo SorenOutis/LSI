@@ -351,7 +351,10 @@ it('strictly isolates 2026 wrap data per user', function (): void {
 });
 
 it('persists seen state via onboarding tour endpoint and exposes it on the dashboard prop', function (): void {
-    $user = User::factory()->create(['email_verified_at' => now()]);
+    $user = User::factory()->create([
+        'email_verified_at' => now(),
+        'created_at' => now()->subDays(10),
+    ]);
 
     $this->actingAs($user)
         ->get(route('dashboard'))
@@ -377,7 +380,10 @@ it('rejects unauthenticated requests and unsupported years', function (): void {
     $this->getJson(route('api.year-wrap', ['year' => 2026]))
         ->assertUnauthorized();
 
-    $user = User::factory()->create(['email_verified_at' => now()]);
+    $user = User::factory()->create([
+        'email_verified_at' => now(),
+        'created_at' => now()->subDays(10),
+    ]);
 
     $this->actingAs($user)
         ->getJson(route('api.year-wrap', ['year' => 2024]))
