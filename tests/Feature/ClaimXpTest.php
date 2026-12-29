@@ -22,7 +22,7 @@ function claimContext(): array
 {
     $season = Season::factory()->active()->create();
     $section = Section::factory()->forSeason($season)->create();
-    $student = User::factory()->create();
+    $student = User::factory()->create(['created_at' => now()->subDays(10)]);
     $student->sections()->attach($section->id, ['season_id' => $season->id]);
 
     return [$student, $section, $season];
@@ -347,7 +347,7 @@ function dashboardClaimPrompt(TestResponse $response): bool
 
 it('keeps the claim prompt available for section-less users until it is shown', function () {
     $season = Season::factory()->active()->create();
-    $user = User::factory()->create(['last_claimed_at' => null]);
+    $user = User::factory()->create(['last_claimed_at' => null, 'created_at' => now()->subDays(10)]);
 
     // No section yet — the prompt is deferred, so the per-day flag
     // must NOT be consumed server-side on this first visit.

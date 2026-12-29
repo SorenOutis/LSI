@@ -3,7 +3,7 @@
         <div class="admin-command-center__content">
             <div class="admin-command-center__eyebrow">
                 <span class="admin-command-center__status-dot"></span>
-                {{ $workspaceName ?: 'Admin control center' }}
+                Admin control center{{ $workspaceName ? ' · '.$workspaceName : '' }}
             </div>
 
             <h2 class="admin-command-center__title">
