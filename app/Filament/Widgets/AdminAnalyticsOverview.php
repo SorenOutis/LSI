@@ -70,11 +70,6 @@ class AdminAnalyticsOverview extends StatsOverviewWidget
         // Total XP across all students
         $totalXpAll = User::query()->where('is_admin', false)->forWorkspace()->sum('exp');
 
-        // Games played this week (tower defense runs)
-        $gamesPlayedWeek = DB::table('td_runs')
-            ->where('created_at', '>=', now()->subDays(7)->startOfDay())
-            ->count();
-
         // Anonymous messages this week (engagement signal)
         $anonymousMessagesWeek = AnonymousMessage::query()
             ->where('created_at', '>=', now()->subDays(7)->startOfDay())
@@ -104,7 +99,7 @@ class AdminAnalyticsOverview extends StatsOverviewWidget
                 ->color('info'),
 
             Stat::make('Total XP Earned', number_format($totalXpAll))
-                ->description(number_format($gamesPlayedWeek).' game plays this week')
+                ->description('Across all enrolled students')
                 ->descriptionIcon('heroicon-m-trophy', IconPosition::Before)
                 ->icon('heroicon-o-fire')
                 ->chart($this->weeklyXpDistribution())

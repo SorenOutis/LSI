@@ -221,7 +221,7 @@ const eventTooltip = (event: CalendarEvent) => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div
-            class="mobile-ui-page w-full space-y-5 p-4 pb-24 sm:space-y-6 sm:p-6 sm:pb-12 lg:p-8"
+            class="student-ui mobile-ui-page w-full space-y-5 p-4 pb-24 sm:space-y-6 sm:p-6 sm:pb-12 lg:p-8"
         >
             <section
                 class="mobile-calendar-agenda md:hidden"
@@ -376,7 +376,9 @@ const eventTooltip = (event: CalendarEvent) => {
             <div
                 class="calendar-desktop-only grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]"
             >
-                <Card class="border-border/60 bg-card/40">
+                <Card
+                    class="rounded-[24px] border-border/80 bg-card dark:border-white/[0.08] dark:bg-[#111113]"
+                >
                     <CardHeader class="gap-4">
                         <div
                             class="flex flex-wrap items-center justify-between gap-3"
@@ -491,13 +493,15 @@ const eventTooltip = (event: CalendarEvent) => {
                     </CardHeader>
                     <CardContent>
                         <div
-                            class="overflow-hidden rounded-lg border border-border"
+                            class="overflow-hidden rounded-2xl border border-border/80 dark:border-white/[0.08]"
                         >
-                            <div class="grid grid-cols-7 bg-muted/50">
+                            <div
+                                class="grid grid-cols-7 bg-muted/50 dark:bg-white/[0.03]"
+                            >
                                 <div
                                     v-for="label in weekdayLabels"
                                     :key="label"
-                                    class="px-1 py-2 text-center text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                                    class="px-1 py-2.5 text-center text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
                                 >
                                     {{ label }}
                                 </div>
@@ -506,12 +510,12 @@ const eventTooltip = (event: CalendarEvent) => {
                                 <div
                                     v-for="(dayKey, index) in gridDays"
                                     :key="dayKey"
-                                    class="min-h-16 border-t border-l border-border p-1 sm:min-h-20 md:min-h-28 md:p-1.5"
+                                    class="min-h-16 border-t border-l border-border/70 p-1 sm:min-h-20 md:min-h-28 md:p-1.5 dark:border-white/[0.06]"
                                     :class="[
                                         index % 7 === 0 ? 'border-l-0' : '',
                                         dayKey.slice(0, 7) === monthAnchor
-                                            ? 'bg-background'
-                                            : 'bg-muted/30',
+                                            ? 'bg-background dark:bg-[#0b0b0d]'
+                                            : 'bg-muted/30 dark:bg-white/[0.015]',
                                     ]"
                                     :aria-current="
                                         dayKey === todayKey ? 'date' : undefined

@@ -43,7 +43,6 @@ class DatabaseSeeder extends Seeder
         );
 
         $this->call(BadgeSeeder::class);
-        $this->call(TowerDefenseSeeder::class);
         $this->call(CourseCatalogSeeder::class);
         $this->call(CourseCertificateSeeder::class);
         $this->call(MerchSeeder::class);

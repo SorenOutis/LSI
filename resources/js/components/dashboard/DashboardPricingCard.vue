@@ -31,9 +31,11 @@ const props = withDefaults(
     defineProps<{
         pricing: DashboardPricingData;
         compact?: boolean;
+        sectionName?: string | null;
     }>(),
     {
         compact: false,
+        sectionName: null,
     },
 );
 
@@ -113,16 +115,26 @@ const cycleSlide = (direction: -1 | 1): void => {
         aria-label="LSI Pro and certificate pricing"
     >
         <!-- Header row -->
-        <div class="flex items-center justify-between gap-2">
-            <span
-                class="text-[12px] font-semibold tracking-tight text-muted-foreground"
-            >
-                {{
-                    props.pricing.hasPaidCourseAccess
-                        ? 'Member Pass'
-                        : 'LSI Pro Pass'
-                }}
-            </span>
+        <div class="flex min-w-0 items-center justify-between gap-2">
+            <div class="flex min-w-0 items-center gap-2">
+                <span
+                    class="shrink-0 text-[12px] font-semibold tracking-tight text-muted-foreground"
+                >
+                    {{
+                        props.pricing.hasPaidCourseAccess
+                            ? 'Member Pass'
+                            : 'LSI Pro Pass'
+                    }}
+                </span>
+                <span
+                    v-if="props.pricing.isSectionStudent && props.sectionName"
+                    data-testid="dashboard-card-section-badge"
+                    class="max-w-[140px] truncate rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-[10px] font-semibold text-foreground dark:border-white/10 dark:bg-white/[0.06]"
+                    :title="`Section · ${props.sectionName}`"
+                >
+                    {{ props.sectionName }}
+                </span>
+            </div>
             <ProBadge
                 v-if="props.pricing.hasPaidCourseAccess"
                 size="sm"

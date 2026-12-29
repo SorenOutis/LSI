@@ -174,9 +174,9 @@ const canTakeExam = computed(() => examOpenNow.value && !examHasEnded.value);
 const partsGridClass = computed(() => {
     const count = props.exam.parts.length;
     if (count <= 1) return 'grid-cols-1';
-    if (count === 3) return 'grid-cols-1 md:grid-cols-3';
+    if (count === 3) return 'grid-cols-1 lg:grid-cols-3';
 
-    return 'grid-cols-1 md:grid-cols-2';
+    return 'grid-cols-1 lg:grid-cols-2';
 });
 const formatScheduleTime = (iso?: string | null) => {
     if (!iso) return '';
@@ -312,6 +312,31 @@ const unansweredCount = computed(() => {
     });
     return count;
 });
+
+const answeredCount = computed(() =>
+    Math.max(
+        (selectedPart.value?.questions?.length ?? 0) - unansweredCount.value,
+        0,
+    ),
+);
+
+const optionLetter = (index: number): string => String.fromCharCode(65 + index);
+
+const essayWordCount = (qIndex: number): number => {
+    const trimmed = textAnswer(qIndex).trim();
+    return trimmed === '' ? 0 : trimmed.split(/\s+/).length;
+};
+
+const jumpToFirstUnanswered = (): void => {
+    const questions = selectedPart.value?.questions ?? [];
+    const idx = questions.findIndex((_, i) => !isAnswerComplete(answers[i]));
+    if (idx === -1) return;
+
+    mobileQuestionIndex.value = idx;
+    visibleQuestionIndex.value = idx;
+    showMobileProgress.value = false;
+    scrollToQuestion(idx);
+};
 
 const totalQuestions = computed(() =>
     props.exam.parts.reduce((sum, p) => sum + (p.questions?.length ?? 0), 0),
@@ -490,19 +515,19 @@ const startTimer = () => {
 const calculatePace = () => {
     if (!partStartTime.value || !selectedPart.value) return;
 
-    const answeredCount = Object.keys(answers).length;
-    if (answeredCount === 0) {
+    const completedCount = answeredCount.value;
+    if (completedCount === 0) {
         estimatedFinishMinutes.value = props.exam.duration_minutes;
         return;
     }
 
     const elapsedSeconds = (Date.now() - partStartTime.value) / 1000;
-    const avgSecondsPerQuestion = elapsedSeconds / answeredCount;
+    const avgSecondsPerQuestion = elapsedSeconds / completedCount;
 
     // Estimate based on ALL questions in the exam, not just the current part
 
     const remainingQuestionsInPart =
-        (selectedPart.value.questions?.length ?? 0) - answeredCount;
+        (selectedPart.value.questions?.length ?? 0) - completedCount;
 
     if (remainingQuestionsInPart > 0) {
         estimatedFinishMinutes.value = Math.ceil(
@@ -519,9 +544,8 @@ const overallProgress = computed(() => {
 });
 
 const partProgress = computed(() => {
-    if (!selectedPart.value || !selectedPart.value.questions) return 0;
-    const answeredCount = Object.keys(answers).length;
-    return (answeredCount / selectedPart.value.questions.length) * 100;
+    if (!selectedPart.value || !selectedPart.value.questions?.length) return 0;
+    return (answeredCount.value / selectedPart.value.questions.length) * 100;
 });
 
 const stopTimer = () => {
@@ -2394,7 +2418,7 @@ const feedbackContent = computed(() => {
         <template v-if="isBooted">
             <div
                 ref="container"
-                class="student-ui mobile-ui-page exam-theme-page exam-system-font relative flex min-h-full flex-col gap-0 overflow-hidden bg-background"
+                class="student-ui mobile-ui-page exam-theme-page exam-system-font relative flex min-h-full flex-col gap-0 overflow-x-clip bg-background"
             >
                 <div
                     class="relative z-10 flex flex-1 flex-col gap-4 pb-24 md:gap-5 md:p-8"
@@ -2512,7 +2536,7 @@ const feedbackContent = computed(() => {
                     <section
                         v-if="!selectedPart"
                         aria-labelledby="exam-title"
-                        class="exam-hero space-y-5 rounded-2xl border border-border/60 p-4 md:space-y-6 md:p-6"
+                        class="exam-hero space-y-5 rounded-[24px] border border-border/80 bg-card p-4 md:space-y-6 md:p-6 dark:border-white/[0.08] dark:bg-[#111113]"
                     >
                         <div class="min-w-0 space-y-3">
                             <div
@@ -2831,17 +2855,17 @@ const feedbackContent = computed(() => {
                                 v-for="(part, index) in exam.parts"
                                 :key="part.id"
                                 @click="selectPart(part, index)"
-                                class="exam-part-card group flex min-w-0 items-start gap-3 rounded-xl border bg-card p-3.5 transition-colors md:p-4"
+                                class="exam-part-card group flex min-w-0 items-start gap-3 rounded-[24px] border bg-card p-3.5 transition-colors md:p-4 dark:bg-[#111113]"
                                 :class="
                                     isPartSubmitted(part.id)
-                                        ? 'border-[#4D9375]/25'
+                                        ? 'border-emerald-500/30 dark:border-emerald-400/25'
                                         : isPartLocked(index)
-                                          ? 'border-border/50'
+                                          ? 'border-border/50 dark:border-white/[0.06]'
                                           : [
                                                 'exam-part-card-available cursor-pointer',
                                                 nextPartId === part.id
-                                                    ? 'border-brand/40'
-                                                    : 'border-border/60',
+                                                    ? 'border-brand/45'
+                                                    : 'border-border/80 dark:border-white/[0.08]',
                                             ]
                                 "
                             >
@@ -2969,7 +2993,7 @@ const feedbackContent = computed(() => {
                                             ': ' +
                                             partTitleDisplay(part, index)
                                         "
-                                        class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                                        class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-brand/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                                     >
                                         Start Part
                                         <ArrowRight
@@ -3016,17 +3040,15 @@ const feedbackContent = computed(() => {
                                 <!-- Part Instructions -->
                                 <div
                                     v-if="selectedPart!.instructions"
-                                    class="relative overflow-hidden rounded-lg border border-border/50 bg-muted/30 p-6"
+                                    class="relative overflow-hidden rounded-[24px] border border-border/80 bg-card p-5 sm:p-6 dark:border-white/[0.08] dark:bg-[#111113]"
                                 >
                                     <div
-                                        class="relative flex items-start gap-5"
+                                        class="relative flex items-start gap-4"
                                     >
                                         <div
-                                            class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-primary/10"
+                                            class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-brand/12 text-brand"
                                         >
-                                            <FileText
-                                                class="h-5 w-5 text-primary-foreground"
-                                            />
+                                            <FileText class="h-5 w-5" />
                                         </div>
                                         <div class="flex-1 space-y-2">
                                             <h4
@@ -3067,12 +3089,12 @@ const feedbackContent = computed(() => {
                                         @touchstart="handleTouchStart"
                                         @touchend="handleTouchEnd"
                                         :class="[
-                                            'question-card relative flex flex-col gap-4 rounded-xl border border-l-[3px] border-border/40 p-4 transition-all duration-500',
+                                            'question-card relative flex flex-col gap-4 rounded-[24px] border border-l-[3px] p-4 transition-all duration-300',
                                             getQuestionStatus(
                                                 mobileQuestionIndex,
                                             ) === 'answered'
-                                                ? 'border-primary/20 border-l-primary bg-primary/[0.02] shadow-xl shadow-primary/5'
-                                                : 'border-border/40 border-l-muted bg-card/40',
+                                                ? 'border-emerald-500/35 border-l-emerald-500 bg-card dark:border-emerald-400/30 dark:bg-[#111113]'
+                                                : 'border-border/80 border-l-muted bg-card dark:border-white/[0.08] dark:border-l-white/15 dark:bg-[#111113]',
                                         ]"
                                     >
                                         <!-- Question Content -->
@@ -3201,33 +3223,43 @@ const feedbackContent = computed(() => {
                                                         mobileQuestionIndex
                                                     ].options"
                                                     :key="option.text"
-                                                    class="group/option relative flex cursor-pointer items-center gap-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5 transition-all hover:border-primary/60 hover:bg-primary/5 has-[:checked]:border-primary has-[:checked]:bg-primary/10"
+                                                    class="group/option relative flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border border-border/75 bg-muted/20 px-3.5 py-3 transition-all hover:border-foreground/30 hover:bg-muted/45 has-[:checked]:border-emerald-500/60 has-[:checked]:bg-emerald-500/[0.08] dark:border-white/[0.08] dark:bg-white/[0.03] dark:hover:border-white/25 dark:has-[:checked]:border-emerald-400/70 dark:has-[:checked]:bg-emerald-500/12"
                                                 >
-                                                    <div
-                                                        class="relative flex h-5 w-5 items-center justify-center rounded-full border-2 border-border/60 transition-colors group-hover/option:border-primary/40 has-[:checked]:border-primary has-[:checked]:bg-primary"
+                                                    <span
+                                                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[11px] font-bold transition-colors"
+                                                        :class="
+                                                            answers[
+                                                                mobileQuestionIndex
+                                                            ] === oIndex
+                                                                ? 'border-emerald-500 bg-emerald-500 text-white'
+                                                                : 'border-border/80 bg-background/70 text-muted-foreground dark:border-white/[0.12] dark:bg-white/[0.05]'
+                                                        "
                                                     >
-                                                        <input
-                                                            type="radio"
-                                                            :name="`q-mobile-${mobileQuestionIndex}`"
-                                                            :value="oIndex"
-                                                            v-model.number="
-                                                                answers[
-                                                                    mobileQuestionIndex
-                                                                ]
-                                                            "
-                                                            class="sr-only"
-                                                        />
                                                         <Check
                                                             v-if="
                                                                 answers[
                                                                     mobileQuestionIndex
                                                                 ] === oIndex
                                                             "
-                                                            class="h-3 w-3 text-primary-foreground"
+                                                            class="h-3.5 w-3.5"
                                                         />
-                                                    </div>
+                                                        <template v-else>{{
+                                                            optionLetter(oIndex)
+                                                        }}</template>
+                                                    </span>
+                                                    <input
+                                                        type="radio"
+                                                        :name="`q-mobile-${mobileQuestionIndex}`"
+                                                        :value="oIndex"
+                                                        v-model.number="
+                                                            answers[
+                                                                mobileQuestionIndex
+                                                            ]
+                                                        "
+                                                        class="sr-only"
+                                                    />
                                                     <span
-                                                        class="relative text-sm text-muted-foreground transition-colors group-hover/option:text-foreground has-[:checked]:text-primary"
+                                                        class="relative min-w-0 flex-1 text-sm leading-snug text-foreground/90 transition-colors"
                                                         >{{ option.text }}</span
                                                     >
                                                 </label>
@@ -3307,7 +3339,7 @@ const feedbackContent = computed(() => {
                                                         "
                                                         type="text"
                                                         :placeholder="`List item ${itemIndex + 1}`"
-                                                        class="w-full rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-sm transition-all outline-none placeholder:text-muted-foreground/30 focus:border-primary focus:ring-1 focus:ring-primary"
+                                                        class="min-h-11 w-full rounded-2xl border border-border/80 bg-background/70 px-4 py-3 text-sm transition-all outline-none placeholder:text-muted-foreground/50 focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/15 dark:border-white/[0.1] dark:bg-white/[0.04]"
                                                     />
                                                 </div>
                                             </div>
@@ -3363,7 +3395,7 @@ const feedbackContent = computed(() => {
                                                                 $event,
                                                             )
                                                         "
-                                                        class="w-full rounded-lg border border-border/60 bg-muted/20 px-3 py-3 text-sm transition-all outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                                                        class="min-h-11 w-full rounded-xl border border-border/80 bg-card px-3.5 py-2.5 text-sm transition-all outline-none focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/15 dark:border-white/[0.1] dark:bg-[#18181b]"
                                                     >
                                                         <option value="">
                                                             Select a match
@@ -3435,7 +3467,7 @@ const feedbackContent = computed(() => {
                                                         "
                                                         type="text"
                                                         placeholder="Type the missing word..."
-                                                        class="w-full rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-sm transition-all outline-none placeholder:text-muted-foreground/30 focus:border-primary focus:ring-1 focus:ring-primary"
+                                                        class="min-h-11 w-full rounded-2xl border border-border/80 bg-background/70 px-4 py-3 text-sm transition-all outline-none placeholder:text-muted-foreground/50 focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/15 dark:border-white/[0.1] dark:bg-white/[0.04]"
                                                     />
                                                 </div>
                                             </div>
@@ -3462,10 +3494,10 @@ const feedbackContent = computed(() => {
                                                         mobileQuestionIndex,
                                                     )"
                                                     :key="`${stepIndex}-${position}`"
-                                                    class="flex items-center gap-2 rounded-lg border border-border/40 bg-muted/10 p-2.5"
+                                                    class="flex items-center gap-3 rounded-2xl border border-border/70 bg-muted/20 p-3 dark:border-white/[0.08] dark:bg-white/[0.03]"
                                                 >
                                                     <span
-                                                        class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary"
+                                                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand/12 text-xs font-bold text-brand tabular-nums"
                                                         >{{
                                                             position + 1
                                                         }}</span
@@ -3494,7 +3526,7 @@ const feedbackContent = computed(() => {
                                                         :disabled="
                                                             position === 0
                                                         "
-                                                        class="rounded-md border border-border/40 p-1 text-muted-foreground transition enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-25"
+                                                        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border/80 bg-card text-muted-foreground transition enabled:hover:border-foreground/30 enabled:hover:text-foreground disabled:opacity-25 dark:border-white/10 dark:bg-white/[0.04]"
                                                         aria-label="Move step up"
                                                     >
                                                         <ChevronUp
@@ -3517,7 +3549,7 @@ const feedbackContent = computed(() => {
                                                             ).length -
                                                                 1
                                                         "
-                                                        class="rounded-md border border-border/40 p-1 text-muted-foreground transition enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-25"
+                                                        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border/80 bg-card text-muted-foreground transition enabled:hover:border-foreground/30 enabled:hover:text-foreground disabled:opacity-25 dark:border-white/10 dark:bg-white/[0.04]"
                                                         aria-label="Move step down"
                                                     >
                                                         <ChevronDown
@@ -3550,8 +3582,28 @@ const feedbackContent = computed(() => {
                                                     "
                                                     rows="6"
                                                     placeholder="Write your answer here..."
-                                                    class="min-h-[150px] w-full resize-y rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-sm leading-relaxed transition-all outline-none placeholder:text-muted-foreground/30 focus:border-primary focus:ring-1 focus:ring-primary"
+                                                    class="min-h-[160px] w-full resize-y rounded-2xl border border-border/80 bg-background/70 px-4 py-3.5 text-sm leading-relaxed transition-all outline-none placeholder:text-muted-foreground/50 focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/15 dark:border-white/[0.1] dark:bg-white/[0.04]"
                                                 ></textarea>
+                                                <div
+                                                    class="mt-2 flex items-center justify-end"
+                                                >
+                                                    <span
+                                                        class="rounded-full border border-border/70 bg-muted/30 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums dark:border-white/[0.08] dark:bg-white/[0.04]"
+                                                    >
+                                                        {{
+                                                            essayWordCount(
+                                                                mobileQuestionIndex,
+                                                            )
+                                                        }}
+                                                        {{
+                                                            essayWordCount(
+                                                                mobileQuestionIndex,
+                                                            ) === 1
+                                                                ? 'word'
+                                                                : 'words'
+                                                        }}
+                                                    </span>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
@@ -3561,26 +3613,28 @@ const feedbackContent = computed(() => {
                                         class="mt-4 flex items-center justify-between gap-2"
                                     >
                                         <button
+                                            type="button"
                                             @click="goToPrevQuestion"
                                             :disabled="
                                                 mobileQuestionIndex === 0
                                             "
-                                            class="flex items-center gap-1.5 rounded-lg border border-border/40 px-3 py-2 text-[10px] font-bold text-muted-foreground transition-all enabled:hover:border-primary/40 enabled:hover:text-primary disabled:opacity-30"
+                                            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border/80 bg-card px-4 text-xs font-semibold text-foreground transition-all enabled:hover:bg-muted disabled:opacity-35 dark:border-white/[0.1] dark:bg-[#111113] dark:enabled:hover:bg-white/[0.06]"
                                         >
-                                            <ChevronLeft class="h-3.5 w-3.5" />
+                                            <ChevronLeft class="h-4 w-4" />
                                             Prev
                                         </button>
 
                                         <span
-                                            class="text-[10px] font-black tracking-widest text-muted-foreground/60 uppercase"
+                                            class="text-xs font-semibold text-muted-foreground tabular-nums"
                                         >
-                                            {{ mobileQuestionIndex + 1 }} /
+                                            {{ mobileQuestionIndex + 1 }} of
                                             {{
                                                 selectedPart!.questions!.length
                                             }}
                                         </span>
 
                                         <button
+                                            type="button"
                                             @click="goToNextQuestion"
                                             :disabled="
                                                 mobileQuestionIndex >=
@@ -3588,21 +3642,21 @@ const feedbackContent = computed(() => {
                                                     .length -
                                                     1
                                             "
-                                            class="flex items-center gap-1.5 rounded-lg border border-border/40 px-3 py-2 text-[10px] font-bold text-muted-foreground transition-all enabled:hover:border-primary/40 enabled:hover:text-primary disabled:opacity-30"
+                                            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border/80 bg-card px-4 text-xs font-semibold text-foreground transition-all enabled:hover:bg-muted disabled:opacity-35 dark:border-white/[0.1] dark:bg-[#111113] dark:enabled:hover:bg-white/[0.06]"
                                         >
                                             Next
-                                            <ChevronRight class="h-3.5 w-3.5" />
+                                            <ChevronRight class="h-4 w-4" />
                                         </button>
                                     </div>
 
-                                    <!-- Mobile: Submit button placed inline
-                                         below Prev / Next so it never floats
-                                         over the sticky timer above or covers
-                                         question content. -->
+                                    <!-- Mobile: Gate Submit until every item is answered (just like Study mode). -->
                                     <button
+                                        v-if="unansweredCount === 0"
+                                        type="button"
+                                        data-testid="exam-mobile-submit"
                                         @click="submitPart"
                                         :disabled="isSubmitting"
-                                        class="submit-celebration-btn group relative mt-3 flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                                        class="submit-celebration-btn group relative mt-3 flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-emerald-600 px-5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-emerald-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                                     >
                                         <div
                                             class="absolute inset-0 w-1/3 -translate-x-full skew-x-[-12deg] bg-white/20 transition-transform duration-700 group-hover:translate-x-[400%]"
@@ -3618,6 +3672,24 @@ const feedbackContent = computed(() => {
                                             class="h-4 w-4 transition-transform group-hover:translate-x-0.5"
                                         />
                                     </button>
+                                    <button
+                                        v-else
+                                        type="button"
+                                        data-testid="exam-mobile-unanswered-pill"
+                                        @click="jumpToFirstUnanswered"
+                                        class="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-border/80 bg-card px-5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:border-white/[0.08] dark:bg-[#111113]"
+                                    >
+                                        <span>
+                                            {{ unansweredCount }}
+                                            {{
+                                                unansweredCount === 1
+                                                    ? 'item'
+                                                    : 'items'
+                                            }}
+                                            left · Jump to next
+                                        </span>
+                                        <ArrowRight class="h-3.5 w-3.5" />
+                                    </button>
                                 </div>
 
                                 <!-- ═══ DESKTOP: Full question grid ═══
@@ -3625,7 +3697,7 @@ const feedbackContent = computed(() => {
                                      why this replaced `hidden md:grid`). -->
                                 <div
                                     v-if="isMdUp"
-                                    class="grid gap-6 md:grid-cols-2"
+                                    class="grid grid-cols-1 gap-5 xl:grid-cols-2"
                                 >
                                     <div
                                         v-for="(
@@ -3634,18 +3706,18 @@ const feedbackContent = computed(() => {
                                         :key="qIndex"
                                         :id="`q-${qIndex}`"
                                         :class="[
-                                            'question-card relative flex scroll-mt-24 flex-col gap-4 rounded-xl border border-l-[3px] border-border/40 p-4 transition-all duration-500 md:p-5',
+                                            'question-card relative flex scroll-mt-24 flex-col gap-4 rounded-[24px] border border-l-[3px] p-5 transition-all duration-300 md:p-6',
                                             getQuestionStatus(qIndex) ===
                                             'answered'
-                                                ? 'border-primary/20 border-l-primary bg-primary/[0.02] shadow-xl shadow-primary/5'
-                                                : 'border-border/40 border-l-muted bg-card/40',
+                                                ? 'border-emerald-500/35 border-l-emerald-500 bg-card dark:border-emerald-400/30 dark:bg-[#111113]'
+                                                : 'border-border/80 border-l-muted bg-card dark:border-white/[0.08] dark:border-l-white/15 dark:bg-[#111113]',
                                             question.type === 'essay' ||
                                             question.type === 'matching'
-                                                ? 'md:col-span-2'
+                                                ? 'xl:col-span-2'
                                                 : '',
                                             selectedPart!.questions!.length ===
                                             1
-                                                ? 'md:col-span-2 md:max-w-3xl'
+                                                ? 'xl:col-span-2'
                                                 : '',
                                         ]"
                                     >
@@ -3759,31 +3831,40 @@ const feedbackContent = computed(() => {
                                                         option, oIndex
                                                     ) in question.options"
                                                     :key="option.text"
-                                                    class="group/option relative flex cursor-pointer items-center gap-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5 transition-all hover:border-primary/60 hover:bg-primary/5 has-[:checked]:border-primary has-[:checked]:bg-primary/10"
+                                                    class="group/option relative flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border border-border/75 bg-muted/20 px-3.5 py-3 transition-all hover:border-foreground/30 hover:bg-muted/45 has-[:checked]:border-emerald-500/60 has-[:checked]:bg-emerald-500/[0.08] dark:border-white/[0.08] dark:bg-white/[0.03] dark:hover:border-white/25 dark:has-[:checked]:border-emerald-400/70 dark:has-[:checked]:bg-emerald-500/12"
                                                 >
-                                                    <div
-                                                        class="relative flex h-5 w-5 items-center justify-center rounded-full border-2 border-border/60 transition-colors group-hover/option:border-primary/40 has-[:checked]:border-primary has-[:checked]:bg-primary"
+                                                    <span
+                                                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[11px] font-bold transition-colors"
+                                                        :class="
+                                                            answers[qIndex] ===
+                                                            oIndex
+                                                                ? 'border-emerald-500 bg-emerald-500 text-white'
+                                                                : 'border-border/80 bg-background/70 text-muted-foreground dark:border-white/[0.12] dark:bg-white/[0.05]'
+                                                        "
                                                     >
-                                                        <input
-                                                            type="radio"
-                                                            :name="`q-${qIndex}`"
-                                                            :value="oIndex"
-                                                            v-model.number="
-                                                                answers[qIndex]
-                                                            "
-                                                            class="sr-only"
-                                                        />
                                                         <Check
                                                             v-if="
                                                                 answers[
                                                                     qIndex
                                                                 ] === oIndex
                                                             "
-                                                            class="h-3 w-3 text-primary-foreground"
+                                                            class="h-3.5 w-3.5"
                                                         />
-                                                    </div>
+                                                        <template v-else>{{
+                                                            optionLetter(oIndex)
+                                                        }}</template>
+                                                    </span>
+                                                    <input
+                                                        type="radio"
+                                                        :name="`q-${qIndex}`"
+                                                        :value="oIndex"
+                                                        v-model.number="
+                                                            answers[qIndex]
+                                                        "
+                                                        class="sr-only"
+                                                    />
                                                     <span
-                                                        class="relative text-sm text-muted-foreground transition-colors group-hover/option:text-foreground has-[:checked]:text-primary"
+                                                        class="relative min-w-0 flex-1 text-sm leading-snug text-foreground/90 transition-colors"
                                                         >{{ option.text }}</span
                                                     >
                                                 </label>
@@ -3806,7 +3887,7 @@ const feedbackContent = computed(() => {
                                                         "
                                                         type="text"
                                                         placeholder="Type your answer here..."
-                                                        class="w-full rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-sm transition-all outline-none placeholder:text-muted-foreground/30 focus:border-primary focus:ring-1 focus:ring-primary"
+                                                        class="min-h-11 w-full rounded-2xl border border-border/80 bg-background/70 px-4 py-3 text-sm transition-all outline-none placeholder:text-muted-foreground/50 focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/15 dark:border-white/[0.1] dark:bg-white/[0.04]"
                                                     />
                                                 </div>
                                             </div>
@@ -3860,7 +3941,7 @@ const feedbackContent = computed(() => {
                                                         "
                                                         type="text"
                                                         :placeholder="`List item ${itemIndex + 1}`"
-                                                        class="w-full rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-sm transition-all outline-none placeholder:text-muted-foreground/30 focus:border-primary focus:ring-1 focus:ring-primary"
+                                                        class="min-h-11 w-full rounded-2xl border border-border/80 bg-background/70 px-4 py-3 text-sm transition-all outline-none placeholder:text-muted-foreground/50 focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/15 dark:border-white/[0.1] dark:bg-white/[0.04]"
                                                     />
                                                 </div>
                                             </div>
@@ -3877,7 +3958,7 @@ const feedbackContent = computed(() => {
                                                         item, itemIndex
                                                     ) in question.matching_items"
                                                     :key="item.index"
-                                                    class="grid gap-2 rounded-lg border border-border/40 bg-muted/10 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.8fr)] sm:items-center"
+                                                    class="grid gap-2 rounded-2xl border border-border/70 bg-muted/20 p-3.5 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.8fr)] sm:items-center dark:border-white/[0.08] dark:bg-white/[0.03]"
                                                 >
                                                     <label
                                                         :for="`matching-desktop-${qIndex}-${itemIndex}`"
@@ -3913,7 +3994,7 @@ const feedbackContent = computed(() => {
                                                                 $event,
                                                             )
                                                         "
-                                                        class="w-full rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5 text-sm transition-all outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                                                        class="min-h-11 w-full rounded-xl border border-border/80 bg-card px-3.5 py-2.5 text-sm transition-all outline-none focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/15 dark:border-white/[0.1] dark:bg-[#18181b]"
                                                     >
                                                         <option value="">
                                                             Select a match
@@ -3978,7 +4059,7 @@ const feedbackContent = computed(() => {
                                                         "
                                                         type="text"
                                                         placeholder="Type the missing word..."
-                                                        class="w-full rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-sm transition-all outline-none placeholder:text-muted-foreground/30 focus:border-primary focus:ring-1 focus:ring-primary"
+                                                        class="min-h-11 w-full rounded-2xl border border-border/80 bg-background/70 px-4 py-3 text-sm transition-all outline-none placeholder:text-muted-foreground/50 focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/15 dark:border-white/[0.1] dark:bg-white/[0.04]"
                                                     />
                                                 </div>
                                             </div>
@@ -4004,10 +4085,10 @@ const feedbackContent = computed(() => {
                                                         qIndex,
                                                     )"
                                                     :key="`${stepIndex}-${position}`"
-                                                    class="flex items-center gap-2 rounded-lg border border-border/40 bg-muted/10 p-2.5"
+                                                    class="flex items-center gap-3 rounded-2xl border border-border/70 bg-muted/20 p-3 dark:border-white/[0.08] dark:bg-white/[0.03]"
                                                 >
                                                     <span
-                                                        class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary"
+                                                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand/12 text-xs font-bold text-brand tabular-nums"
                                                         >{{
                                                             position + 1
                                                         }}</span
@@ -4033,7 +4114,7 @@ const feedbackContent = computed(() => {
                                                         :disabled="
                                                             position === 0
                                                         "
-                                                        class="rounded-md border border-border/40 p-1 text-muted-foreground transition enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-25"
+                                                        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border/80 bg-card text-muted-foreground transition enabled:hover:border-foreground/30 enabled:hover:text-foreground disabled:opacity-25 dark:border-white/10 dark:bg-white/[0.04]"
                                                         aria-label="Move step up"
                                                     >
                                                         <ChevronUp
@@ -4056,7 +4137,7 @@ const feedbackContent = computed(() => {
                                                             ).length -
                                                                 1
                                                         "
-                                                        class="rounded-md border border-border/40 p-1 text-muted-foreground transition enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-25"
+                                                        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border/80 bg-card text-muted-foreground transition enabled:hover:border-foreground/30 enabled:hover:text-foreground disabled:opacity-25 dark:border-white/10 dark:bg-white/[0.04]"
                                                         aria-label="Move step down"
                                                     >
                                                         <ChevronDown
@@ -4088,8 +4169,29 @@ const feedbackContent = computed(() => {
                                                         "
                                                         rows="10"
                                                         placeholder="Write your answer here..."
-                                                        class="min-h-[200px] w-full resize-y rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-sm leading-relaxed transition-all outline-none placeholder:text-muted-foreground/30 focus:border-primary focus:ring-1 focus:ring-primary"
+                                                        class="min-h-[220px] w-full resize-y rounded-2xl border border-border/80 bg-background/70 px-4 py-3.5 text-sm leading-relaxed transition-all outline-none placeholder:text-muted-foreground/50 focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/15 dark:border-white/[0.1] dark:bg-white/[0.04]"
                                                     ></textarea>
+                                                    <div
+                                                        class="mt-2 flex items-center justify-end"
+                                                    >
+                                                        <span
+                                                            data-testid="exam-essay-word-count"
+                                                            class="rounded-full border border-border/70 bg-muted/30 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums dark:border-white/[0.08] dark:bg-white/[0.04]"
+                                                        >
+                                                            {{
+                                                                essayWordCount(
+                                                                    qIndex,
+                                                                )
+                                                            }}
+                                                            {{
+                                                                essayWordCount(
+                                                                    qIndex,
+                                                                ) === 1
+                                                                    ? 'word'
+                                                                    : 'words'
+                                                            }}
+                                                        </span>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
@@ -4104,7 +4206,7 @@ const feedbackContent = computed(() => {
                                     @click="submitPart"
                                     :disabled="isSubmitting"
                                     data-testid="exam-tablet-submit"
-                                    class="submit-celebration-btn group relative mt-2 hidden h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:flex lg:hidden"
+                                    class="submit-celebration-btn group relative mt-2 hidden h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:flex lg:hidden"
                                 >
                                     <div
                                         class="absolute inset-0 w-1/3 -translate-x-full skew-x-[-12deg] bg-white/20 transition-transform duration-700 group-hover:translate-x-[400%]"
@@ -4131,14 +4233,14 @@ const feedbackContent = computed(() => {
                             <div
                                 v-if="selectedPart && examStarted"
                                 data-lenis-prevent
-                                class="fixed top-24 right-8 bottom-24 z-50 hidden w-80 lg:flex lg:flex-col lg:gap-4 lg:overflow-y-auto"
+                                class="fixed top-24 right-8 bottom-24 z-50 hidden w-80 overflow-x-hidden lg:flex lg:flex-col lg:gap-4 lg:overflow-y-auto"
                             >
                                 <div
                                     ref="progressBoxRef"
                                     data-lenis-prevent
                                     data-testid="exam-progress-chart"
                                     @wheel.stop
-                                    class="group relative shrink-0 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-primary/20 bg-card p-5 shadow-sm"
+                                    class="group relative shrink-0 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain rounded-[24px] border border-border/80 bg-card p-5 shadow-sm dark:border-white/[0.08] dark:bg-[#111113]"
                                 >
                                     <!-- Background Glow -->
                                     <div
@@ -4157,9 +4259,7 @@ const feedbackContent = computed(() => {
                                             <div
                                                 class="rounded-md border border-primary/20 bg-primary/10 px-2 py-1 text-[10px] font-semibold text-primary tabular-nums"
                                             >
-                                                {{
-                                                    Object.keys(answers).length
-                                                }}/{{
+                                                {{ answeredCount }}/{{
                                                     selectedPart!.questions!
                                                         .length
                                                 }}
@@ -4234,9 +4334,7 @@ const feedbackContent = computed(() => {
                                                         class="text-xl font-bold text-foreground"
                                                         >{{
                                                             Math.round(
-                                                                (Object.keys(
-                                                                    answers,
-                                                                ).length /
+                                                                (answeredCount /
                                                                     selectedPart!
                                                                         .questions!
                                                                         .length) *
@@ -4250,12 +4348,12 @@ const feedbackContent = computed(() => {
                                                 />
                                             </div>
                                             <div
-                                                class="h-1.5 w-full overflow-hidden rounded-none border border-border/40 bg-muted/30"
+                                                class="h-2 w-full overflow-hidden rounded-full bg-muted/60 dark:bg-white/[0.08]"
                                             >
                                                 <div
-                                                    class="h-full bg-primary shadow-lg shadow-primary/50 transition-all duration-1000 ease-out"
+                                                    class="h-full rounded-full bg-emerald-500 transition-all duration-500 ease-out"
                                                     :style="{
-                                                        width: `${(Object.keys(answers).length / selectedPart!.questions!.length) * 100}%`,
+                                                        width: `${(answeredCount / selectedPart!.questions!.length) * 100}%`,
                                                     }"
                                                 ></div>
                                             </div>
@@ -4267,34 +4365,33 @@ const feedbackContent = computed(() => {
                                         >
                                             <div class="flex flex-col gap-1">
                                                 <span
-                                                    class="text-[8px] font-black tracking-widest text-muted-foreground uppercase italic opacity-40"
+                                                    class="text-[11px] font-medium text-muted-foreground"
                                                     >Flagged</span
                                                 >
                                                 <span
-                                                    class="flex items-center gap-2 text-xs font-black text-[#E0AF68]"
+                                                    class="flex items-center gap-1.5 text-xs font-semibold text-amber-600 tabular-nums dark:text-[#E0AF68]"
                                                 >
                                                     <Flag
-                                                        class="h-3 w-3 fill-[#E0AF68]/20"
+                                                        class="h-3.5 w-3.5 fill-amber-500/20"
                                                     />
                                                     {{ flaggedQuestions.size }}
-                                                    Units
                                                 </span>
                                             </div>
                                             <div class="flex flex-col gap-1">
                                                 <span
-                                                    class="text-[8px] font-black tracking-widest text-muted-foreground uppercase italic opacity-40"
-                                                    >System Clock</span
+                                                    class="text-[11px] font-medium text-muted-foreground"
+                                                    >Est. time</span
                                                 >
                                                 <span
-                                                    class="flex items-center gap-2 text-xs font-black text-primary"
+                                                    class="flex items-center gap-1.5 text-xs font-semibold text-foreground tabular-nums"
                                                 >
                                                     <Zap
-                                                        class="h-3 w-3 animate-pulse"
+                                                        class="h-3.5 w-3.5 text-brand"
                                                     />
                                                     {{
                                                         estimatedFinishMinutes ||
                                                         '--'
-                                                    }}m Est.
+                                                    }}m
                                                 </span>
                                             </div>
                                         </div>
@@ -4303,7 +4400,7 @@ const feedbackContent = computed(() => {
 
                                 <!-- Exam Summary card (pinned at bottom, never scrolls away) -->
                                 <div
-                                    class="flex-shrink-0 rounded-xl border border-border/60 bg-card p-4 shadow-sm"
+                                    class="flex-shrink-0 rounded-[24px] border border-border/80 bg-card p-5 shadow-sm dark:border-white/[0.08] dark:bg-[#111113]"
                                 >
                                     <h4
                                         class="mb-3 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
@@ -4321,7 +4418,7 @@ const feedbackContent = computed(() => {
                                             >
                                             <span
                                                 class="font-mono text-xs font-black text-[#4D9375]"
-                                                >{{ getAnsweredCount() }}
+                                                >{{ answeredCount }}
                                                 /
                                                 {{
                                                     selectedPart?.questions
@@ -4465,7 +4562,7 @@ const feedbackContent = computed(() => {
                             v-if="showMobileProgress"
                             data-lenis-prevent
                             @wheel.stop
-                            class="fixed top-0 right-0 bottom-0 z-[80] w-[85vw] max-w-[320px] overflow-y-auto rounded-l-2xl border-l border-border/50 bg-background/95 p-5 shadow-2xl backdrop-blur-2xl"
+                            class="fixed top-0 right-0 bottom-0 z-[80] w-[85vw] max-w-[320px] overflow-y-auto rounded-l-3xl border-l border-border/80 bg-card/95 p-5 shadow-2xl backdrop-blur-2xl dark:border-white/[0.08] dark:bg-[#111113]/95"
                             :style="{
                                 paddingTop:
                                     'max(1.25rem, env(safe-area-inset-top, 0px))',
@@ -4489,7 +4586,7 @@ const feedbackContent = computed(() => {
                                     <p
                                         class="text-[10px] text-muted-foreground"
                                     >
-                                        {{ Object.keys(answers).length }} of
+                                        {{ answeredCount }} of
                                         {{ selectedPart!.questions!.length }}
                                         answered
                                     </p>
@@ -4555,16 +4652,26 @@ const feedbackContent = computed(() => {
                                 </div>
                             </div>
 
-                            <!-- Submit button -->
+                            <!-- Submit button (gated until all items are answered on mobile) -->
                             <button
+                                v-if="unansweredCount === 0"
+                                type="button"
                                 @click="submitFromSheet"
                                 :disabled="isSubmitting"
-                                class="w-full rounded-xl bg-primary py-3 text-xs font-black tracking-widest text-primary-foreground uppercase shadow-lg shadow-primary/20 transition-all hover:bg-primary/90 active:scale-[0.98] disabled:opacity-50"
+                                class="min-h-11 w-full rounded-full bg-emerald-600 py-3 text-xs font-semibold text-white shadow-sm transition-all hover:bg-emerald-500 active:scale-[0.98] disabled:opacity-50"
                             >
                                 <template v-if="isSubmitting"
                                     >Submitting...</template
                                 >
                                 <template v-else>Submit Answers</template>
+                            </button>
+                            <button
+                                v-else
+                                type="button"
+                                @click="jumpToFirstUnanswered"
+                                class="min-h-11 w-full rounded-full border border-border/80 bg-muted/30 py-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:border-white/[0.1] dark:bg-white/[0.04]"
+                            >
+                                Answer {{ unansweredCount }} remaining to submit
                             </button>
                         </div>
                     </transition>
@@ -4696,7 +4803,9 @@ const feedbackContent = computed(() => {
                     <div
                         v-if="showStartModal"
                         data-test="exam-start-modal"
-                        class="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+                        role="dialog"
+                        aria-modal="true"
+                        class="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
                         @click.self="showStartModal = false"
                     >
                         <div
@@ -4872,11 +4981,13 @@ const feedbackContent = computed(() => {
                     <div
                         v-if="showSuccessModal"
                         data-test="exam-result-modal"
-                        class="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+                        role="dialog"
+                        aria-modal="true"
+                        class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
                     >
                         <div
                             ref="successModalRef"
-                            class="relative w-full max-w-[420px] rounded-3xl border border-border bg-card p-6 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.35)] sm:p-7"
+                            class="relative w-full max-w-[420px] rounded-[24px] border border-border/80 bg-card p-6 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.6)] sm:p-7 dark:border-white/[0.1] dark:bg-[#111113]"
                         >
                             <div class="flex items-center gap-3.5">
                                 <div
@@ -5053,10 +5164,12 @@ const feedbackContent = computed(() => {
                     <div
                         v-if="showXpModal && xpAward"
                         data-test="exam-xp-modal"
-                        class="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+                        role="dialog"
+                        aria-modal="true"
+                        class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
                     >
                         <div
-                            class="w-full max-w-[420px] rounded-3xl border border-border bg-card p-6 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.35)] sm:p-7"
+                            class="w-full max-w-[420px] rounded-[24px] border border-border/80 bg-card p-6 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.6)] sm:p-7 dark:border-white/[0.1] dark:bg-[#111113]"
                         >
                             <div class="flex items-center gap-3.5">
                                 <div
@@ -5175,7 +5288,7 @@ const feedbackContent = computed(() => {
                 <transition name="modal-fade">
                     <div
                         v-if="examStarted && selectedPart && !showSuccessModal"
-                        class="exam-sticky-header fixed top-0 right-0 left-0 z-[90] border-b border-border bg-card/95 shadow-[0_2px_12px_-4px_rgba(0,0,0,0.1)] backdrop-blur-xl md:top-auto md:bottom-0 md:border-t md:border-b-0 md:shadow-[0_-2px_12px_-4px_rgba(0,0,0,0.1)] dark:bg-zinc-950/90"
+                        class="exam-sticky-header fixed top-0 right-0 left-0 z-[90] border-b border-border/80 bg-card/95 shadow-[0_2px_12px_-4px_rgba(0,0,0,0.1)] backdrop-blur-xl md:top-auto md:bottom-0 md:border-t md:border-b-0 md:shadow-[0_-2px_12px_-4px_rgba(0,0,0,0.1)] dark:border-white/[0.08] dark:bg-[#111113]/95"
                         :style="{
                             paddingTop: 'env(safe-area-inset-top, 0px)',
                         }"
@@ -5242,7 +5355,7 @@ const feedbackContent = computed(() => {
                                 <span
                                     class="text-[10px] font-bold whitespace-nowrap text-muted-foreground"
                                 >
-                                    {{ Object.keys(answers).length }} /
+                                    {{ answeredCount }} /
                                     {{ selectedPart.questions?.length ?? 0 }}
                                 </span>
                                 <div
@@ -5299,7 +5412,7 @@ const feedbackContent = computed(() => {
                                 class="flex shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-[11px] font-black text-primary tabular-nums transition-colors active:scale-95 md:hidden"
                             >
                                 <Grid3x3 class="h-3.5 w-3.5" />
-                                {{ Object.keys(answers).length }}/{{
+                                {{ answeredCount }}/{{
                                     selectedPart!.questions!.length
                                 }}
                             </button>

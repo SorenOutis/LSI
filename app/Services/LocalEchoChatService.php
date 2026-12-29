@@ -134,7 +134,7 @@ class LocalEchoChatService
                 'reply' => $this->handleSupportFaq(),
             ],
             $this->matchesFeaturesOverviewFaq($normalized) => [
-                'reasoning' => 'Putting together a quick guide for Games, Rewards Shop, and Community...',
+                'reasoning' => 'Putting together a quick guide for Rewards Shop and Community...',
                 'reply' => $this->handleFeaturesOverviewFaq(),
             ],
             $this->matchesNavigationQuestion($normalized) => [
@@ -359,7 +359,7 @@ class LocalEchoChatService
 
     private function matchesFeaturesOverviewFaq(string $normalized): bool
     {
-        return (bool) preg_match('/\b(how\s+do\s+games\s+work|play\s+games|rewards?\s+shop|how\s+(?:do|can)\s+i\s+spend\s+points|what\s+is\s+community|use\s+my\s+points)\b/i', $normalized);
+        return (bool) preg_match('/\b(rewards?\s+shop|how\s+(?:do|can)\s+i\s+spend\s+points|what\s+is\s+community|use\s+my\s+points)\b/i', $normalized);
     }
 
     private function matchesDirectHelp(string $normalized): bool
@@ -369,7 +369,7 @@ class LocalEchoChatService
 
     private function matchesNavigationQuestion(string $normalized): bool
     {
-        return (bool) preg_match('/\bwhere\s+(?:is|can\s+i\s+find|do\s+i\s+find)\s+(?:the\s+)?(leaderboard|shop|rewards?|merch|games?|community|calendar|settings?|profile|library|activity\s+hub|grades?|study|certificates?|courses?)\b/i', $normalized);
+        return (bool) preg_match('/\bwhere\s+(?:is|can\s+i\s+find|do\s+i\s+find)\s+(?:the\s+)?(leaderboard|shop|rewards?|merch|community|calendar|settings?|profile|library|activity\s+hub|grades?|study|certificates?|courses?)\b/i', $normalized);
     }
 
     private function matchesShortAcknowledgement(string $normalized): bool
@@ -596,7 +596,6 @@ class LocalEchoChatService
             'shop' => ['Rewards Shop', '/shop'],
             'reward' => ['Rewards Shop', '/shop'],
             'merch' => ['Rewards Shop', '/shop'],
-            'game' => ['Games', '/games'],
             'community' => ['Community', '/community'],
             'calendar' => ['Calendar', '/calendar'],
             'setting' => ['Profile & Settings', '/settings/profile'],
@@ -663,10 +662,9 @@ class LocalEchoChatService
     private function handleFeaturesOverviewFaq(): string
     {
         return "**Explore more on LSI:**\n\n"
-            ."- **Games:** Play interactive learning games to reinforce what you study.\n"
             ."- **Rewards Shop:** Redeem your earned **Points** without reducing your XP or level.\n"
             ."- **Community:** Connect with fellow learners and see campus highlights.\n\n"
-            .'[Open Games](/games) [Open Rewards Shop](/shop) [Open Community](/community)';
+            .'[Open Rewards Shop](/shop) [Open Community](/community)';
     }
 
     private function handleClaimDailyXp(User $user, string $style): string

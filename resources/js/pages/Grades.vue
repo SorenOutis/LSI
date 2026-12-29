@@ -707,7 +707,7 @@ onMounted(() => {
 
             <!-- Header -->
             <div
-                class="mobile-existing-header grades-desktop-header animate-section mb-4 hidden flex-col gap-3 sm:mb-8 sm:flex-row sm:items-start sm:justify-between sm:gap-4 md:flex"
+                class="mobile-existing-header grades-desktop-header animate-section mb-4 hidden flex-col gap-3 sm:mb-8 md:flex xl:flex-row xl:items-start xl:justify-between xl:gap-4"
             >
                 <FoxCompanion
                     v-if="filteredSubjectGrades.length > 0"
@@ -745,11 +745,11 @@ onMounted(() => {
                     </p>
                 </div>
                 <div
-                    class="flex w-full flex-row items-center gap-2 sm:w-auto sm:gap-3"
+                    class="flex w-full flex-row items-center gap-2 sm:gap-3 xl:w-auto xl:shrink-0"
                     data-html2canvas-ignore="true"
                 >
                     <div
-                        class="relative min-w-0 flex-1 sm:w-56 sm:flex-none lg:w-72"
+                        class="relative min-w-0 flex-1 xl:w-72 xl:flex-none"
                         data-tour="grades-search"
                     >
                         <label for="grade-subject-search" class="sr-only">
@@ -770,7 +770,7 @@ onMounted(() => {
                     <button
                         type="button"
                         data-tour="grades-export"
-                        class="dash-btn inline-flex h-11 shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-card px-3 text-[13px] text-foreground transition-colors hover:bg-muted disabled:cursor-wait disabled:opacity-60 sm:px-4 sm:text-[15px]"
+                        class="dash-btn inline-flex h-11 shrink-0 items-center justify-center gap-1.5 border border-border/80 bg-card px-3 text-[13px] text-foreground transition-colors hover:bg-muted disabled:cursor-wait disabled:opacity-60 sm:px-4 sm:text-[15px] dark:border-white/10 dark:bg-[#111113] dark:hover:bg-white/[0.06]"
                         :disabled="isExporting"
                         :aria-busy="isExporting"
                         :aria-label="
@@ -856,10 +856,12 @@ onMounted(() => {
                 data-tour="grades-overview"
                 class="grades-desktop-overview grades-overview-strip mb-4 sm:mb-6"
             >
-                <Card class="animate-card py-3 sm:py-4">
-                    <CardContent class="px-3 sm:px-6">
+                <Card
+                    class="animate-card rounded-[24px] border-border/80 py-4 sm:py-5 dark:border-white/[0.08] dark:bg-[#111113]"
+                >
+                    <CardContent class="px-4 sm:px-6">
                         <div
-                            class="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-[1fr_1fr_1fr_auto] md:items-center md:gap-6"
+                            class="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-center lg:gap-6"
                         >
                             <div class="min-w-0">
                                 <p class="dash-label flex items-center gap-1.5">
@@ -945,7 +947,7 @@ onMounted(() => {
                             </div>
 
                             <div
-                                class="col-span-2 border-t border-border/60 pt-3 md:col-span-1 md:border-t-0 md:border-l md:pt-0 md:pl-6"
+                                class="col-span-2 border-t border-border/60 pt-3 lg:col-span-1 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6 dark:border-white/[0.08]"
                             >
                                 <p
                                     class="dash-label mb-2 flex items-center gap-1.5"
@@ -1708,7 +1710,7 @@ onMounted(() => {
                             <!-- College: subject-first comparison table -->
                             <div
                                 v-else
-                                class="overflow-hidden rounded-xl border"
+                                class="overflow-x-auto rounded-2xl border border-border/80 dark:border-white/[0.08]"
                             >
                                 <table class="w-full min-w-[760px]">
                                     <caption class="sr-only">

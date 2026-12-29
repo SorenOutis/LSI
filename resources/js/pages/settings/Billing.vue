@@ -139,11 +139,11 @@ const handleDownloadPdf = async (tx: BillingTransaction): Promise<void> => {
 
                     <!-- Active Plan Banner -->
                     <div
-                        class="flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between"
+                        class="flex flex-col gap-3 rounded-[24px] border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
                         :class="
                             accountPlan.hasCourseAccess
                                 ? 'border-blue-500/30 bg-blue-500/8 dark:border-sky-400/25 dark:bg-sky-500/10'
-                                : 'border-border/80 bg-muted/35'
+                                : 'border-border/80 bg-card dark:border-white/[0.08] dark:bg-[#111113]'
                         "
                         data-testid="billing-plan-banner"
                     >
@@ -220,7 +220,7 @@ const handleDownloadPdf = async (tx: BillingTransaction): Promise<void> => {
                             v-for="tx in transactions"
                             :key="tx.id"
                             data-testid="billing-receipt-row"
-                            class="rounded-2xl border border-border/80 bg-card p-4 shadow-xs"
+                            class="rounded-[24px] border border-border/80 bg-card p-4 shadow-xs sm:p-5 dark:border-white/[0.08] dark:bg-[#111113]"
                         >
                             <div
                                 class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"

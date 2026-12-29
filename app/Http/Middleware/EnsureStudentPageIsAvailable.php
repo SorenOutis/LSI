@@ -23,7 +23,6 @@ class EnsureStudentPageIsAvailable
         'library',
         'grades',
         'chats',
-        'games',
     ];
 
     public function handle(Request $request, Closure $next, string $pageKey): Response

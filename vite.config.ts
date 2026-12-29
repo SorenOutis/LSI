@@ -11,7 +11,6 @@ export default defineConfig({
             input: [
                 'resources/js/app.ts',
                 'resources/css/filament/admin/theme.css',
-                'resources/js/pages/Games/TowerDefense/Playfield.vue',
                 'resources/js/filament/bot-office-3d.ts',
             ],
             ssr: 'resources/js/ssr.ts',

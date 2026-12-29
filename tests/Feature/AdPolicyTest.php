@@ -88,8 +88,6 @@ it('blocks ads on every student learning surface', function (string $path) {
     'community',
     'community/u/abc123',
     'ngl',
-    'games',
-    'games/tower-defense/play/2',
     'support',
     'settings/profile',
     'admin',

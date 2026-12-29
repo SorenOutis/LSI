@@ -1966,6 +1966,7 @@ const handleLogout = () => {
                             v-if="props.pricing"
                             class="h-full"
                             :pricing="props.pricing"
+                            :section-name="props.sectionName || null"
                             @open-paywall="openDashboardPaywall"
                             @view-receipt="openLatestReceipt"
                         />

@@ -15,7 +15,6 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Support\WorkspaceContext;
-use Illuminate\Support\Facades\Schema;
 
 function workspaceSection(User $admin, string $name, ?string $joinCode = null): Section
 {
@@ -50,13 +49,6 @@ beforeEach(function () {
     $this->superAdmin = User::factory()->superAdmin()->create();
     $this->student = User::factory()->create();
     app(WorkspaceContext::class)->clear();
-});
-
-it('leaves the retiring game schema unchanged', function () {
-    expect(Schema::hasColumn('td_maps', 'workspace_id'))->toBeFalse()
-        ->and(Schema::hasColumn('td_enemies', 'workspace_id'))->toBeFalse()
-        ->and(Schema::hasColumn('td_towers', 'workspace_id'))->toBeFalse()
-        ->and(Schema::hasColumn('td_difficulties', 'workspace_id'))->toBeFalse();
 });
 
 it('creates a tenant workspace for every regular admin', function () {

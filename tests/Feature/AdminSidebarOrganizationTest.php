@@ -73,9 +73,7 @@ it('registers organized navigation groups with low-frequency groups collapsed by
         'Billing & Revenue',
         'Administration',
         'System',
-        'Games',
     ])
-        ->and($collapsed['Games'] ?? false)->toBeTrue()
         ->and($collapsed['System'] ?? false)->toBeTrue()
         ->and($collapsed['Academics'] ?? true)->toBeFalse()
         ->and($collapsed['Assessments & Grading'] ?? true)->toBeFalse();
@@ -171,7 +169,6 @@ it('renders the organized navigation groups on the admin dashboard sidebar', fun
         ->assertSee('AI Studio')
         ->assertSee('Community')
         ->assertSee('Gamification & Shop')
-        ->assertSee('Games')
         ->assertSee('Administration')
         ->assertSee('System');
 });

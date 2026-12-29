@@ -42,11 +42,6 @@ class StudentPageRegistry
                 'path' => '/calendar',
                 'description' => 'Monthly calendar of exams, assignment deadlines, and season ranges.',
             ],
-            'games' => [
-                'label' => 'Games',
-                'path' => '/games',
-                'description' => 'Games hub and playable game routes.',
-            ],
             'grades' => [
                 'label' => 'Grades',
                 'path' => '/grades',

@@ -1967,7 +1967,7 @@ onBeforeUnmount(() => {
             <Card
                 data-testid="chat-workspace"
                 data-lenis-prevent
-                class="relative min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-hidden rounded-none border-0 bg-[#fafafa] py-0 shadow-none md:rounded-xl md:border md:border-border/40 dark:bg-background"
+                class="relative min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-hidden rounded-none border-0 bg-[#fafafa] py-0 shadow-none md:rounded-[24px] md:border md:border-border/80 dark:bg-[#111113] dark:md:border-white/[0.08]"
                 :style="{ '--school-accent': brandAccentColor }"
                 @dragenter="onDragEnter"
                 @dragover="onDragOver"

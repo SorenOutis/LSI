@@ -46,7 +46,9 @@ defineProps<{
     <Head title="Leaderboard" />
 
     <AppLayout :breadcrumbs="[{ title: 'Leaderboard', href: '/leaderboard' }]">
-        <div class="mobile-ui-page w-full space-y-6 p-4 sm:p-6 lg:p-8">
+        <div
+            class="student-ui mobile-ui-page w-full space-y-6 p-4 sm:p-6 lg:p-8"
+        >
             <section
                 class="mobile-leaderboard-intro md:hidden"
                 aria-label="Leaderboard summary"
@@ -116,7 +118,7 @@ defineProps<{
                         </Link>
                         <div class="flex items-center gap-3">
                             <div
-                                class="flex h-11 w-11 items-center justify-center rounded-xl border border-border/60 bg-card text-foreground"
+                                class="flex h-11 w-11 items-center justify-center rounded-2xl border border-border/80 bg-card text-foreground dark:border-white/[0.08] dark:bg-[#111113]"
                             >
                                 <Trophy class="h-5 w-5" />
                             </div>
@@ -139,7 +141,7 @@ defineProps<{
             </div>
 
             <section
-                class="rounded-xl border border-border/40 bg-card/40 p-4 sm:p-6"
+                class="surface-card w-full min-w-0 rounded-[24px] border border-border/80 bg-card p-3 sm:p-5 dark:border-white/[0.08] dark:bg-[#111113]"
                 aria-label="Section rankings"
             >
                 <ImprovedLeaderboard
