@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import { ArrowRight, Award, ReceiptText, Sparkles } from 'lucide-vue-next';
+import { Link, usePage } from '@inertiajs/vue3';
+import {
+    ArrowRight,
+    Award,
+    CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
+    ReceiptText,
+    Sparkles,
+} from 'lucide-vue-next';
+import { computed, ref } from 'vue';
 import type { PaymentConfirmationData } from '@/components/courses/PaymentConfirmationModal.vue';
 import ProBadge from '@/components/ProBadge.vue';
 
@@ -32,43 +41,356 @@ const emit = defineEmits<{
     'open-paywall': [];
     'view-receipt': [];
 }>();
+
+const page = usePage();
+const activeSlide = ref<0 | 1>(0);
+
+const authUser = computed(() => {
+    const raw = (
+        page?.props?.auth as
+            | {
+                  user?: {
+                      name?: string;
+                      public_id?: string;
+                      created_at?: string;
+                  };
+              }
+            | undefined
+    )?.user;
+
+    return {
+        name: raw?.name?.trim() || 'LSI LEARNER',
+        publicId: raw?.public_id?.trim() || '',
+        createdAt: raw?.created_at || null,
+    };
+});
+
+const maskedMemberNumber = computed(() => {
+    const clean = authUser.value.publicId
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .toUpperCase();
+    const tail = clean.length >= 4 ? clean.slice(-4) : '0001';
+
+    return `LSI •••• ${tail}`;
+});
+
+const cardHolderName = computed(() =>
+    authUser.value.name.slice(0, 26).toUpperCase(),
+);
+
+const memberSinceLabel = computed(() => {
+    const raw = props.pricing.latestReceipt?.paidAt || authUser.value.createdAt;
+    if (!raw) {
+        return props.pricing.hasPaidCourseAccess ? 'LIFETIME' : 'ONE-TIME';
+    }
+
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) {
+        return props.pricing.hasPaidCourseAccess ? 'LIFETIME' : 'ONE-TIME';
+    }
+
+    return parsed
+        .toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+        .toUpperCase();
+});
+
+const cycleSlide = (direction: -1 | 1): void => {
+    activeSlide.value = activeSlide.value === 0 ? 1 : 0;
+    void direction;
+};
 </script>
 
 <template>
     <section
         data-testid="dashboard-pricing-card"
-        class="surface-card relative w-full min-w-0 overflow-hidden border bg-card shadow-sm dark:bg-[#111111]"
+        class="surface-card relative flex w-full min-w-0 flex-col justify-between overflow-hidden rounded-[24px] border bg-card shadow-sm dark:bg-[#111113]"
         :class="[
-            props.compact ? 'p-4' : 'p-4 sm:p-5',
+            props.compact ? 'gap-3.5 p-4' : 'gap-4 p-4 sm:p-5',
             props.pricing.hasPaidCourseAccess
-                ? 'border-blue-500/25 dark:border-sky-400/25'
-                : 'border-border/80 dark:border-white/[0.11]',
+                ? 'border-sky-500/25 dark:border-sky-400/25'
+                : 'border-border/80 dark:border-white/[0.08]',
         ]"
         aria-label="LSI Pro and certificate pricing"
     >
+        <!-- Header row -->
+        <div class="flex items-center justify-between gap-2">
+            <span
+                class="text-[12px] font-semibold tracking-tight text-muted-foreground"
+            >
+                {{
+                    props.pricing.hasPaidCourseAccess
+                        ? 'Member Pass'
+                        : 'LSI Pro Pass'
+                }}
+            </span>
+            <ProBadge
+                v-if="props.pricing.hasPaidCourseAccess"
+                size="sm"
+                label="LSI Pro · Lifetime Active"
+                data-testid="dashboard-card-pro-badge"
+            />
+            <span
+                v-else
+                class="inline-flex items-center gap-1 rounded-full bg-brand/12 px-2.5 py-0.5 text-[10.5px] font-semibold tracking-[0.04em] text-brand uppercase"
+            >
+                <Sparkles class="h-3 w-3" />
+                One-time
+            </span>
+        </div>
+
+        <!-- Stacked brushed-metal card centerpiece -->
+        <div
+            class="relative mx-auto w-full"
+            :class="props.compact ? 'max-w-[270px] py-1' : 'max-w-[290px] py-2'"
+        >
+            <!-- Back peeking card (adds stacked depth like Image 1) -->
+            <div
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-y-3 right-0 left-5 translate-x-2.5 rotate-[2.5deg] rounded-[20px] border transition-transform duration-300 motion-reduce:transition-none"
+                :class="
+                    props.pricing.hasPaidCourseAccess
+                        ? 'border-sky-300/35 bg-gradient-to-br from-sky-200 via-sky-300/80 to-indigo-300/80 dark:border-sky-300/20 dark:from-sky-400/35 dark:via-indigo-400/30 dark:to-violet-500/30'
+                        : 'border-rose-300/40 bg-gradient-to-br from-rose-200 via-amber-100 to-orange-200 dark:border-rose-300/20 dark:from-rose-400/35 dark:via-orange-300/25 dark:to-amber-400/25'
+                "
+            />
+
+            <!-- Slide 0: Brushed-titanium Metallic Card -->
+            <div
+                v-if="props.pricing.hasPaidCourseAccess || activeSlide === 0"
+                data-testid="dashboard-metal-card"
+                class="lsi-metal-card relative z-10 flex min-h-[156px] w-full flex-col justify-between overflow-hidden rounded-[20px] border border-white/60 p-4 text-zinc-900 shadow-[0_14px_30px_rgba(0,0,0,0.22)] transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none motion-reduce:transition-none sm:p-5 dark:border-white/30"
+                :class="props.compact ? 'aspect-[1.68/1]' : 'aspect-[1.58/1]'"
+            >
+                <!-- Brushed sheen sweep (reduced-motion safe, no fill-mode: both) -->
+                <span class="lsi-metal-sheen" aria-hidden="true" />
+
+                <!-- Top row: Wordmark + EMV Chip -->
+                <div class="relative z-10 flex items-center justify-between">
+                    <div class="flex items-center gap-1.5">
+                        <span
+                            class="text-[15px] font-black tracking-[0.06em] text-zinc-900"
+                        >
+                            LSI
+                        </span>
+                        <span
+                            class="rounded-full bg-zinc-900 px-2 py-0.5 text-[9.5px] font-bold tracking-[0.08em] text-white uppercase"
+                        >
+                            {{
+                                props.pricing.hasPaidCourseAccess
+                                    ? 'PRO'
+                                    : 'PRO PASS'
+                            }}
+                        </span>
+                    </div>
+
+                    <!-- Minimal metallic EMV chip -->
+                    <svg
+                        viewBox="0 0 36 26"
+                        class="h-6 w-8 opacity-80"
+                        fill="none"
+                        aria-hidden="true"
+                    >
+                        <rect
+                            x="1"
+                            y="1"
+                            width="34"
+                            height="24"
+                            rx="5"
+                            stroke="rgba(24,24,27,0.5)"
+                            stroke-width="1.5"
+                            fill="rgba(255,255,255,0.35)"
+                        />
+                        <path
+                            d="M1 10H35M1 16H35M12 1V25M24 1V25"
+                            stroke="rgba(24,24,27,0.35)"
+                            stroke-width="1.2"
+                        />
+                    </svg>
+                </div>
+
+                <!-- Middle: Member ID + Holder -->
+                <div class="relative z-10 space-y-1">
+                    <p
+                        class="font-mono text-[13px] font-semibold tracking-[0.14em] text-zinc-800 sm:text-[14px]"
+                    >
+                        {{ maskedMemberNumber }}
+                    </p>
+                    <p
+                        class="truncate text-[11px] font-bold tracking-[0.08em] text-zinc-900/90 uppercase"
+                    >
+                        {{ cardHolderName }}
+                    </p>
+                </div>
+
+                <!-- Bottom: Status / Since -->
+                <div
+                    class="relative z-10 flex items-end justify-between text-[9.5px] tracking-[0.08em] text-zinc-700 uppercase"
+                >
+                    <div>
+                        <p class="font-medium opacity-75">
+                            {{
+                                props.pricing.hasPaidCourseAccess
+                                    ? 'Active Since'
+                                    : 'Plan Type'
+                            }}
+                        </p>
+                        <p class="mt-0.5 text-[11px] font-bold text-zinc-900">
+                            {{
+                                props.pricing.hasPaidCourseAccess
+                                    ? memberSinceLabel
+                                    : 'LIFETIME'
+                            }}
+                        </p>
+                    </div>
+                    <div class="text-right">
+                        <p class="font-medium opacity-75">
+                            {{
+                                props.pricing.hasPaidCourseAccess
+                                    ? 'Status'
+                                    : 'One-time'
+                            }}
+                        </p>
+                        <p class="mt-0.5 text-[11px] font-bold text-zinc-900">
+                            {{
+                                props.pricing.hasPaidCourseAccess
+                                    ? 'UNLOCKED'
+                                    : props.pricing.courseAccessPriceLabel
+                            }}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Slide 1: Perks preview card (for free learners only) -->
+            <div
+                v-else
+                data-testid="dashboard-perks-card"
+                class="relative z-10 flex w-full flex-col justify-between overflow-hidden rounded-[20px] border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black p-4 text-white shadow-[0_14px_30px_rgba(0,0,0,0.3)] sm:p-5"
+                :class="props.compact ? 'aspect-[1.68/1]' : 'aspect-[1.58/1]'"
+            >
+                <div class="flex items-center justify-between">
+                    <span
+                        class="text-[11px] font-bold tracking-[0.08em] text-amber-300 uppercase"
+                    >
+                        What's Included
+                    </span>
+                    <Sparkles class="h-4 w-4 text-amber-300" />
+                </div>
+
+                <ul class="space-y-2 text-[11.5px] leading-snug text-zinc-200">
+                    <li class="flex items-center gap-2">
+                        <CheckCircle2
+                            class="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                        />
+                        <span>All Modules 2+ across every course</span>
+                    </li>
+                    <li class="flex items-center gap-2">
+                        <CheckCircle2
+                            class="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                        />
+                        <span>PRO badge on leaderboards &amp; profile</span>
+                    </li>
+                    <li class="flex items-center gap-2">
+                        <CheckCircle2
+                            class="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                        />
+                        <span>Clean verified certificate downloads</span>
+                    </li>
+                </ul>
+
+                <p
+                    class="text-[10px] tracking-[0.06em] text-zinc-400 uppercase"
+                >
+                    No recurring fees
+                </p>
+            </div>
+        </div>
+
+        <!-- Readout & carousel switcher (matches Image 1 "Card balance" row) -->
+        <div
+            v-if="!props.pricing.hasPaidCourseAccess"
+            class="flex items-center justify-between gap-3"
+        >
+            <div class="min-w-0">
+                <p class="text-[11px] font-medium text-muted-foreground">
+                    Lifetime access
+                </p>
+                <div class="flex items-baseline gap-1.5">
+                    <span
+                        data-testid="dashboard-course-access-price"
+                        class="text-[22px] font-bold tracking-tight text-foreground tabular-nums sm:text-[25px]"
+                    >
+                        {{ props.pricing.courseAccessPriceLabel }}
+                    </span>
+                    <span
+                        class="text-[11.5px] font-medium text-muted-foreground"
+                    >
+                        / lifetime
+                    </span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+                <button
+                    type="button"
+                    aria-label="Previous card view"
+                    data-testid="dashboard-card-prev"
+                    class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border/70 bg-background/70 text-muted-foreground transition hover:bg-muted hover:text-foreground dark:border-white/10 dark:bg-white/[0.04]"
+                    @click="cycleSlide(-1)"
+                >
+                    <ChevronLeft class="h-4 w-4" />
+                </button>
+                <button
+                    type="button"
+                    aria-label="Next card view"
+                    data-testid="dashboard-card-next"
+                    class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border/70 bg-background/70 text-muted-foreground transition hover:bg-muted hover:text-foreground dark:border-white/10 dark:bg-white/[0.04]"
+                    @click="cycleSlide(1)"
+                >
+                    <ChevronRight class="h-4 w-4" />
+                </button>
+            </div>
+        </div>
+
+        <!-- Pagination dots for locked card -->
+        <div
+            v-if="!props.pricing.hasPaidCourseAccess"
+            class="-mt-2 flex items-center gap-1.5"
+            aria-hidden="true"
+        >
+            <span
+                class="h-1.5 rounded-full transition-all duration-200"
+                :class="
+                    activeSlide === 0
+                        ? 'w-5 bg-foreground'
+                        : 'w-1.5 bg-muted-foreground/30'
+                "
+            />
+            <span
+                class="h-1.5 rounded-full transition-all duration-200"
+                :class="
+                    activeSlide === 1
+                        ? 'w-5 bg-foreground'
+                        : 'w-1.5 bg-muted-foreground/30'
+                "
+            />
+        </div>
+
+        <!-- Unlocked state copy + actions -->
         <div
             v-if="props.pricing.hasPaidCourseAccess"
             class="flex flex-col gap-3"
         >
-            <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0 space-y-1.5">
-                    <ProBadge
-                        size="sm"
-                        label="LSI Pro · Lifetime Active"
-                        data-testid="dashboard-card-pro-badge"
-                    />
-                    <h3
-                        class="text-[16px] font-semibold tracking-tight text-blue-600 dark:text-sky-300"
-                    >
-                        Full access unlocked
-                    </h3>
-                    <p
-                        class="text-[12.5px] leading-relaxed text-muted-foreground"
-                    >
-                        All course modules and verified certificate downloads
-                        are included on your account.
-                    </p>
-                </div>
+            <div class="space-y-0.5">
+                <h3
+                    class="text-[15.5px] font-semibold tracking-tight text-foreground"
+                >
+                    Full access unlocked
+                </h3>
+                <p class="text-[12.5px] leading-relaxed text-muted-foreground">
+                    All course modules and verified certificate downloads are
+                    included on your account.
+                </p>
             </div>
 
             <div class="flex flex-col gap-2 sm:flex-row">
@@ -76,7 +398,7 @@ const emit = defineEmits<{
                     v-if="props.pricing.latestReceipt"
                     type="button"
                     data-testid="dashboard-view-receipt-cta"
-                    class="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-border/80 bg-card px-4 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted/70"
+                    class="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border border-border/80 bg-card px-4 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted/70 dark:border-white/12 dark:bg-white/[0.05] dark:hover:bg-white/10"
                     @click="emit('view-receipt')"
                 >
                     <ReceiptText class="h-4 w-4" />
@@ -84,7 +406,7 @@ const emit = defineEmits<{
                 </button>
                 <Link
                     href="/study/certificates"
-                    class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-2xl border border-border/80 bg-muted/40 px-4 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted"
+                    class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-foreground px-4 text-[13px] font-semibold text-background transition-opacity hover:opacity-90"
                 >
                     <Award class="h-4 w-4" />
                     View Certificates
@@ -107,63 +429,12 @@ const emit = defineEmits<{
             </p>
         </div>
 
-        <div v-else class="flex flex-col gap-4">
-            <div class="space-y-1.5">
-                <div class="flex items-center justify-between gap-2">
-                    <span
-                        class="inline-flex items-center gap-1.5 rounded-full bg-brand/12 px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.04em] text-brand uppercase"
-                    >
-                        <Sparkles class="h-3 w-3" />
-                        LSI Pro &middot; Lifetime
-                    </span>
-                    <span class="text-[11px] font-medium text-muted-foreground">
-                        One-time payment
-                    </span>
-                </div>
-
-                <div class="flex items-baseline gap-1.5 pt-0.5">
-                    <span
-                        data-testid="dashboard-course-access-price"
-                        class="text-2xl font-bold tracking-tight text-foreground tabular-nums sm:text-[26px]"
-                    >
-                        {{ props.pricing.courseAccessPriceLabel }}
-                    </span>
-                    <span class="text-xs font-medium text-muted-foreground">
-                        / lifetime
-                    </span>
-                </div>
-
-                <p class="text-[12.5px] leading-relaxed text-muted-foreground">
-                    Unlock every course module, earn the PRO badge, and download
-                    verified certificates with no recurring fees.
-                </p>
-            </div>
-
-            <ul class="space-y-1.5 text-[12px] text-muted-foreground">
-                <li class="flex items-center gap-2">
-                    <CheckCircle2
-                        class="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                    />
-                    <span>All Modules 2+ across every course</span>
-                </li>
-                <li class="flex items-center gap-2">
-                    <CheckCircle2
-                        class="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                    />
-                    <span>PRO badge on leaderboards &amp; profile</span>
-                </li>
-                <li class="flex items-center gap-2">
-                    <CheckCircle2
-                        class="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                    />
-                    <span>Clean verified certificate downloads included</span>
-                </li>
-            </ul>
-
+        <!-- Locked state actions -->
+        <div v-else class="flex flex-col gap-2.5">
             <button
                 type="button"
                 data-testid="dashboard-unlock-pro-cta"
-                class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-[13.5px] font-semibold text-white shadow-sm transition-opacity hover:opacity-92 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-foreground px-4 text-[13.5px] font-semibold text-background shadow-sm transition-all hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                 @click="emit('open-paywall')"
             >
                 <Sparkles class="h-4 w-4" />
@@ -172,7 +443,7 @@ const emit = defineEmits<{
 
             <Link
                 href="/study/certificates"
-                class="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/35 px-3.5 py-2.5 text-xs transition-colors hover:bg-muted/60"
+                class="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/35 px-3.5 py-2.5 text-xs transition-colors hover:bg-muted/60 dark:border-white/[0.08] dark:bg-white/[0.03]"
             >
                 <span
                     class="flex min-w-0 items-center gap-2 font-medium text-foreground"
@@ -199,3 +470,56 @@ const emit = defineEmits<{
         </div>
     </section>
 </template>
+
+<style scoped>
+.lsi-metal-card {
+    background:
+        radial-gradient(
+            120% 90% at 15% 10%,
+            rgba(255, 255, 255, 0.96) 0%,
+            rgba(218, 220, 226, 0.92) 38%,
+            rgba(166, 170, 178, 0.9) 70%,
+            rgba(228, 230, 235, 0.95) 100%
+        ),
+        linear-gradient(135deg, #f4f4f5 0%, #b4b8c0 48%, #f0f1f3 100%);
+}
+
+.lsi-metal-sheen {
+    position: absolute;
+    inset: -30% -60%;
+    pointer-events: none;
+    background: linear-gradient(
+        110deg,
+        transparent 35%,
+        rgba(255, 255, 255, 0.52) 50%,
+        transparent 65%
+    );
+    transform: translateX(-40%) skewX(-18deg);
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .lsi-metal-sheen {
+        animation: lsi-card-sheen 6s cubic-bezier(0.4, 0, 0.2, 1) 1.2s infinite;
+    }
+
+    @keyframes lsi-card-sheen {
+        0% {
+            opacity: 0;
+            transform: translateX(-42%) skewX(-18deg);
+        }
+        10% {
+            opacity: 1;
+        }
+        30% {
+            opacity: 0.7;
+            transform: translateX(42%) skewX(-18deg);
+        }
+        34%,
+        100% {
+            opacity: 0;
+            transform: translateX(42%) skewX(-18deg);
+        }
+    }
+}
+</style>

@@ -16,10 +16,41 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: 'v6.4.0',
+        title: 'Obsidian Bento Dashboard & Metallic LSI Pro Card',
+        date: 'December 2026',
+        isCurrent: true,
+        summary:
+            'A sharper 3-column desktop dashboard with quick actions, a live XP activity ledger, and a brushed-metal LSI Pro member card.',
+        features: [
+            {
+                title: 'Metallic LSI Pro Member Card',
+                description:
+                    'View your personalized LSI Learner and LSI Pro card with a subtle metallic sheen, member ID, and instant perks switcher.',
+                tag: 'New',
+                icon: 'CreditCard',
+            },
+            {
+                title: 'Quick Actions & XP Activity Ledger',
+                description:
+                    'Jump straight to Study, Courses, Exams, Grades, or Daily XP from the hero card, and filter your recent XP history by Claims or Earned.',
+                tag: 'New',
+                icon: 'LayoutGrid',
+            },
+            {
+                title: 'Dynamic Year Wrap',
+                description:
+                    'Returning students automatically receive their Year Wrap each December and January while brand-new December signups start cleanly.',
+                tag: 'Improved',
+                icon: 'Sparkles',
+            },
+        ],
+    },
+    {
         version: 'v6.3.0',
         title: 'LSIv2 Refresh: Guided Onboarding & Minimalist Workspace',
         date: 'December 2026',
-        isCurrent: true,
+        isCurrent: false,
         summary:
             'A calmer, cleaner LSIv2 interface across every student page, guided class and study onboarding, and verified certificates on your profile.',
         features: [

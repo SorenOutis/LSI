@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, usePage, usePoll, router } from '@inertiajs/vue3';
-import {
-    ArrowRight,
-    BookOpen,
-    CalendarDays,
-    Sparkles,
-    X,
-} from 'lucide-vue-next';
+import { ArrowRight, BookOpen, Sparkles, X } from 'lucide-vue-next';
 import {
     onMounted,
     onBeforeUnmount,
@@ -28,8 +22,11 @@ import type {
 } from '@/components/dashboard/CoursesShelfCard.vue';
 import DailyGoalCard from '@/components/dashboard/DailyGoalCard.vue';
 import type { DailyGoalData } from '@/components/dashboard/DailyGoalCard.vue';
+import DashboardActivityLedger from '@/components/dashboard/DashboardActivityLedger.vue';
 import DashboardPricingCard from '@/components/dashboard/DashboardPricingCard.vue';
 import type { DashboardPricingData } from '@/components/dashboard/DashboardPricingCard.vue';
+import DashboardQuickHero from '@/components/dashboard/DashboardQuickHero.vue';
+import DashboardQuickModal from '@/components/dashboard/DashboardQuickModal.vue';
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue';
 import MobileDashboard from '@/components/dashboard/MobileDashboard.vue';
 import ProgressCard from '@/components/dashboard/ProgressCard.vue';
@@ -637,6 +634,9 @@ const unlockedSectionName = ref<string | null>(null);
 const showPaywallModal = ref(false);
 const activePaymentConfirmation = ref<PaymentConfirmationData | null>(null);
 const showPaymentConfirmation = ref(false);
+const showDailyGoalModal = ref(false);
+const showStreakMapModal = ref(false);
+const showActivityModal = ref(false);
 const showYearWrapModal = ref(false);
 const yearWrapDismissedInSession = ref(false);
 const yearWrapTourId = computed(
@@ -1375,10 +1375,6 @@ const todayTasks = computed<TodayTask[]>(() =>
     })),
 );
 
-const showTodayAboveLeaderboard = computed(
-    () => Boolean(props.sectionName) || todayTasks.value.length > 0,
-);
-
 const isLeaderboardExpanded = ref(false);
 const showStreakCalendar = ref(false);
 
@@ -1838,11 +1834,36 @@ const handleLogout = () => {
                     @prompt-close="handleClaimPromptClose"
                 />
 
-                <!-- Hero Bento Row: Continue Learning focal card + live Daily Goal Ring -->
+                <!-- Top Obsidian Bento Row: 3 clean columns on xl, 2 on lg, 1 on tablet portrait -->
                 <div
                     class="grid min-w-0 grid-cols-1 items-stretch gap-3 sm:gap-4 lg:grid-cols-12"
                 >
-                    <div class="min-w-0 lg:col-span-8">
+                    <!-- Left Column: XP Quick Hero (with popup triggers) + Resume Learning -->
+                    <div
+                        class="flex min-w-0 flex-col gap-3 sm:gap-4 lg:col-span-7 xl:col-span-5"
+                    >
+                        <DashboardQuickHero
+                            data-tour="dashboard-progress"
+                            :total-xp="userStats.totalXP"
+                            :level="userStats.level"
+                            :current-xp="userStats.currentXP"
+                            :max-xp-for-level="userStats.maxXPForLevel"
+                            :streak="userStats.streak"
+                            :season-name="activeSeason?.name ?? null"
+                            :can-claim-xp="claimXpForPrompt.canClaim"
+                            :claim-amount="claimXpForPrompt.amount"
+                            :primary-course-url="
+                                props.resumeLearning?.lesson?.url ??
+                                props.courseCatalog?.[0]?.url ??
+                                '/study'
+                            "
+                            @claim="manualRefresh"
+                            @open-daily-goal="showDailyGoalModal = true"
+                            @open-streak-map="showStreakMapModal = true"
+                            @open-activity="showActivityModal = true"
+                            @open-calendar="showStreakCalendar = true"
+                        />
+
                         <ResumeLearningCard
                             v-if="props.resumeLearning"
                             data-testid="resume-learning-card"
@@ -1851,7 +1872,7 @@ const handleLogout = () => {
                         <section
                             v-else
                             data-testid="resume-learning-empty"
-                            class="surface-card relative flex h-full w-full min-w-0 flex-col justify-between gap-4 overflow-hidden border border-border/80 bg-card p-5 shadow-sm sm:p-6 dark:border-white/[0.11] dark:bg-[#111111]"
+                            class="surface-card relative flex w-full min-w-0 flex-1 flex-col justify-between gap-4 overflow-hidden rounded-[24px] border border-border/80 bg-card p-5 shadow-sm sm:p-6 dark:border-white/[0.08] dark:bg-[#111113]"
                         >
                             <div
                                 class="pointer-events-none absolute -top-20 -right-16 h-52 w-52 rounded-full bg-brand/[0.08] blur-3xl dark:bg-white/[0.04]"
@@ -1937,143 +1958,71 @@ const handleLogout = () => {
                         </section>
                     </div>
 
+                    <!-- Center Column: Metallic LSI Pro Member Card -->
                     <div
-                        class="min-w-0 lg:col-span-4"
-                        data-tour="dashboard-study"
+                        class="flex min-w-0 flex-col lg:col-span-5 xl:col-span-4"
                     >
-                        <DailyGoalCard
-                            :goal="props.dailyGoal ?? null"
-                            :study="props.studyToday ?? null"
-                            :streak="userStats.streak"
-                            :needs-course-first="shsNeedsCourseFirst"
-                            @choose-course="openShsCoursePicker"
-                        />
-                    </div>
-                </div>
-
-                <!-- Lower workspace: two independent vertical columns so short cards never create blank row gaps -->
-                <div
-                    class="grid min-w-0 grid-cols-1 items-start gap-3 sm:gap-4 lg:grid-cols-3"
-                >
-                    <div
-                        class="flex min-w-0 flex-col gap-3 sm:gap-4 lg:col-span-2"
-                    >
-                        <CoursesShelfCard
-                            :courses="props.courseCatalog ?? []"
-                            :certificate-summary="
-                                props.certificateSummary ?? null
-                            "
-                            :can-add-courses="
-                                Boolean(props.shsCourseOptIn?.canOptIn)
-                            "
-                            @add-courses="openShsCoursePicker"
-                        />
-
-                        <div
-                            v-if="showTodayAboveLeaderboard"
-                            class="min-w-0"
-                            data-tour="dashboard-today"
-                        >
-                            <TodayPanel :tasks="todayTasks" />
-                        </div>
-
-                        <!-- Single consolidated Leaderboard (podium + full rankings in one card) -->
-                        <div
-                            id="dashboard-leaderboard-card"
-                            class="surface-card min-w-0 p-3 sm:p-4 dark:border-white/[0.09] dark:bg-[#0c0c0c]"
-                            data-tour="dashboard-leaderboard"
-                        >
-                            <div
-                                class="min-w-0"
-                                data-tour="dashboard-leaderboard-podium"
-                            >
-                                <ImprovedLeaderboard
-                                    :section-leaderboards="sectionLeaderboards"
-                                    :active-season-name="activeSeason?.name"
-                                    :available-seasons="
-                                        props.availableSeasons ?? []
-                                    "
-                                    :active-section-id="leaderboardSectionId"
-                                    @update:active-section-id="
-                                        leaderboardSectionId = $event
-                                    "
-                                    show-view-button
-                                    show-join-button
-                                    @open-section-modal="
-                                        showSectionModal = true
-                                    "
-                                />
-                            </div>
-                        </div>
-
-                        <div
-                            v-if="!showTodayAboveLeaderboard"
-                            class="min-w-0"
-                            data-tour="dashboard-today"
-                        >
-                            <TodayPanel :tasks="todayTasks" />
-                        </div>
-                    </div>
-
-                    <div class="flex min-w-0 flex-col gap-3 sm:gap-4">
                         <DashboardPricingCard
                             v-if="props.pricing"
+                            class="h-full"
                             :pricing="props.pricing"
                             @open-paywall="openDashboardPaywall"
                             @view-receipt="openLatestReceipt"
                         />
+                    </div>
 
-                        <ProgressCard
-                            ref="progressCardRef"
-                            class="dashboard-progress"
-                            data-tour="dashboard-progress"
-                            :user-stats="userStats"
-                            :breakdown="props.statsBreakdown?.xp ?? []"
-                            :xp-history="props.xpHistory ?? []"
-                            :claim-xp="claimXpForPrompt"
-                            :bonus-xp="props.bonusXp"
-                            :login-dates="streak.loginDates"
-                            :streak-restore="props.streakRestore ?? null"
-                            :season-name="activeSeason?.name ?? null"
-                            :season-start-date="activeSeason?.startDate ?? null"
-                            :season-end-date="activeSeason?.endDate ?? null"
+                    <!-- Right Column: Compact Activity Ledger + Up Next Tasks -->
+                    <div
+                        class="flex min-w-0 flex-col gap-3 sm:gap-4 lg:col-span-12 xl:col-span-3"
+                    >
+                        <DashboardActivityLedger
+                            data-tour="dashboard-activity-header"
+                            class="h-full"
+                            :items="props.xpHistory ?? []"
+                            @open-calendar="showStreakCalendar = true"
                         />
+                    </div>
+                </div>
 
-                        <section
-                            class="surface-card w-full min-w-0 p-4 sm:p-5"
-                            aria-label="Activity"
-                            data-tour="dashboard-activity"
-                        >
-                            <div
-                                class="mb-4 flex min-w-0 items-start justify-between gap-2 sm:mb-5"
-                                data-tour="dashboard-activity-header"
-                            >
-                                <div class="min-w-0">
-                                    <h3
-                                        class="dash-title text-[17px] text-foreground sm:text-lg"
-                                    >
-                                        Activity
-                                    </h3>
-                                    <p
-                                        class="mt-0.5 text-[13px] text-muted-foreground"
-                                    >
-                                        Your last 4 weeks at a glance.
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                    title="Open your streak calendar"
-                                    @click="showStreakCalendar = true"
-                                >
-                                    <CalendarDays class="h-3.5 w-3.5" />
-                                    <span class="max-2xl:hidden"
-                                        >Streak calendar</span
-                                    >
-                                </button>
-                            </div>
-                            <StreakHeatmap :login-dates="streak.loginDates" />
-                        </section>
+                <!-- Today / Up Next Tasks (only shown inline when tasks exist) -->
+                <div
+                    v-if="todayTasks.length > 0"
+                    class="min-w-0"
+                    data-tour="dashboard-today"
+                >
+                    <TodayPanel :tasks="todayTasks" />
+                </div>
+
+                <!-- Full-width Courses Shelf -->
+                <CoursesShelfCard
+                    :courses="props.courseCatalog ?? []"
+                    :certificate-summary="props.certificateSummary ?? null"
+                    :can-add-courses="Boolean(props.shsCourseOptIn?.canOptIn)"
+                    @add-courses="openShsCoursePicker"
+                />
+
+                <!-- Full-width Leaderboard (no longer squeezed!) -->
+                <div
+                    id="dashboard-leaderboard-card"
+                    class="surface-card w-full min-w-0 rounded-[24px] p-3 sm:p-4 dark:border-white/[0.08] dark:bg-[#111113]"
+                    data-tour="dashboard-leaderboard"
+                >
+                    <div
+                        class="min-w-0"
+                        data-tour="dashboard-leaderboard-podium"
+                    >
+                        <ImprovedLeaderboard
+                            :section-leaderboards="sectionLeaderboards"
+                            :active-season-name="activeSeason?.name"
+                            :available-seasons="props.availableSeasons ?? []"
+                            :active-section-id="leaderboardSectionId"
+                            @update:active-section-id="
+                                leaderboardSectionId = $event
+                            "
+                            show-view-button
+                            show-join-button
+                            @open-section-modal="showSectionModal = true"
+                        />
                     </div>
                 </div>
             </div>
@@ -2228,7 +2177,74 @@ const handleLogout = () => {
             @close="closePaymentConfirmation"
         />
 
-        <!-- Personalized 2026 Year in Review -->
+        <!-- Focused Quick-Action Modals opened from DashboardQuickHero -->
+        <DashboardQuickModal
+            :open="showDailyGoalModal"
+            title="Daily Goal"
+            subtitle="Track your daily study progress and keep your streak alive."
+            test-id="daily-goal-modal"
+            @close="showDailyGoalModal = false"
+        >
+            <DailyGoalCard
+                :goal="props.dailyGoal ?? null"
+                :study="props.studyToday ?? null"
+                :streak="userStats.streak"
+                :needs-course-first="shsNeedsCourseFirst"
+                @choose-course="
+                    showDailyGoalModal = false;
+                    openShsCoursePicker();
+                "
+            />
+        </DashboardQuickModal>
+
+        <DashboardQuickModal
+            :open="showStreakMapModal"
+            title="Streak Map & Progress"
+            subtitle="Your last 4 weeks of consistency and season progress."
+            test-id="streak-map-modal"
+            max-width-class="max-w-2xl"
+            @close="showStreakMapModal = false"
+        >
+            <div class="space-y-4">
+                <div
+                    class="rounded-2xl border border-border/70 bg-muted/25 p-4 dark:border-white/[0.08] dark:bg-white/[0.03]"
+                >
+                    <StreakHeatmap :login-dates="streak.loginDates" />
+                </div>
+                <ProgressCard
+                    ref="progressCardRef"
+                    class="dashboard-progress"
+                    :user-stats="userStats"
+                    :breakdown="props.statsBreakdown?.xp ?? []"
+                    :xp-history="props.xpHistory ?? []"
+                    :claim-xp="claimXpForPrompt"
+                    :bonus-xp="props.bonusXp"
+                    :login-dates="streak.loginDates"
+                    :streak-restore="props.streakRestore ?? null"
+                    :season-name="activeSeason?.name ?? null"
+                    :season-start-date="activeSeason?.startDate ?? null"
+                    :season-end-date="activeSeason?.endDate ?? null"
+                />
+            </div>
+        </DashboardQuickModal>
+
+        <DashboardQuickModal
+            :open="showActivityModal"
+            title="Activity Ledger"
+            subtitle="Filter your recent XP claims and earned rewards."
+            test-id="activity-modal"
+            @close="showActivityModal = false"
+        >
+            <DashboardActivityLedger
+                :items="props.xpHistory ?? []"
+                @open-calendar="
+                    showActivityModal = false;
+                    showStreakCalendar = true;
+                "
+            />
+        </DashboardQuickModal>
+
+        <!-- Personalized Year in Review -->
         <YearWrapModal
             :open="showYearWrapModal"
             :year="props.yearWrap?.year ?? 2026"
