@@ -199,6 +199,7 @@ const tiers = computed(() => {
             icon: Sparkles,
             features: [
                 'All Modules 2+ across every course',
+                'Future courses & upcoming platform upgrades included',
                 'PRO badge on leaderboards & profile',
                 'Clean verified certificate downloads included',
                 'No recurring fees',
