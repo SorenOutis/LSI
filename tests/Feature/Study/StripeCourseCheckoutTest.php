@@ -294,7 +294,7 @@ it('unlocks course access on valid Polar webhook signature and is idempotent', f
 
     expect($this->guest->has_paid_course_access)->toBeTrue()
         ->and($firstPaidAt)->not->toBeNull()
-        ->and($this->guest->course_access_payment_reference)->toBe('ord_test_webhook_1');
+        ->and($this->guest->course_access_payment_reference)->toBe('chk_test_webhook_1');
 
     // Replaying the webhook is idempotent and does not overwrite course_access_paid_at.
     $this->travel(5)->minutes();

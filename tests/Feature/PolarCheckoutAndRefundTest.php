@@ -182,7 +182,7 @@ it('rejects invalid Polar webhook signatures and fulfills paid orders idempotent
         ->assertJson(['received' => true]);
 
     expect($user->fresh()->has_paid_course_access)->toBeTrue()
-        ->and($user->fresh()->course_access_payment_reference)->toBe('ord_polar_001');
+        ->and($user->fresh()->course_access_payment_reference)->toBe('chk_polar_001');
 
     // Duplicate delivery stays idempotent (still 1 transaction)
     $this->call(
@@ -200,7 +200,7 @@ it('rejects invalid Polar webhook signatures and fulfills paid orders idempotent
         $payload,
     )->assertStatus(202);
 
-    expect(PaymentTransaction::query()->where('reference', 'ord_polar_001')->count())->toBe(1);
+    expect(PaymentTransaction::query()->where('reference', 'chk_polar_001')->count())->toBe(1);
 });
 
 it('revokes access on full Polar order.refunded webhook and keeps access on partial refund', function (): void {
@@ -276,6 +276,7 @@ it('lets a super admin refund a Polar payment via PaymentsSales and revokes work
     $tx = PaymentTransaction::query()->where('reference', 'ord_cert_999')->firstOrFail();
 
     Http::fake([
+        'https://sandbox-api.polar.sh/v1/orders/ord_cert_999' => Http::response(['id' => 'ord_cert_999', 'refundable_amount' => 355]),
         'https://sandbox-api.polar.sh/v1/refunds/' => Http::response([
             'id' => 'ref_polar_777',
             'status' => 'succeeded',

@@ -253,8 +253,17 @@ const submitCheckout = (): void => {
             },
             {
                 preserveScroll: true,
+                onSuccess: () => {
+                    const flashError = (
+                        page.props as { flash?: { error?: string | null } }
+                    )?.flash?.error;
+                    if (flashError) {
+                        checkoutError.value = flashError;
+                    }
+                },
                 onError: (errors) => {
                     checkoutError.value =
+                        (errors.checkout as string) ||
                         (errors.voucher_code as string) ||
                         (errors.course_uuid as string) ||
                         'Could not start Polar checkout. Please try again.';
@@ -704,12 +713,16 @@ const submitJoinSection = async (): Promise<void> => {
                     type="submit"
                     :disabled="checkoutLoading"
                     data-testid="paywall-submit-checkout"
-                    class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition-all hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:cursor-wait disabled:opacity-60"
                 >
-                    <Loader2
-                        v-if="checkoutLoading"
-                        class="h-4 w-4 animate-spin"
-                    />
+                    <template v-if="checkoutLoading">
+                        <Loader2 class="h-4 w-4 animate-spin" />
+                        <span>{{
+                            isStripeEnabled && !appliedVoucher?.isFree
+                                ? 'Opening Polar Checkout…'
+                                : 'Processing…'
+                        }}</span>
+                    </template>
                     <span v-else-if="appliedVoucher?.isFree">
                         Unlock Free with Voucher ({{ appliedVoucher.code }})
                     </span>

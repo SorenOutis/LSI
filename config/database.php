@@ -47,7 +47,11 @@ return [
             'busy_timeout' => env('DB_BUSY_TIMEOUT', 5000),
             'journal_mode' => env('DB_JOURNAL_MODE', 'WAL'),
             'synchronous' => env('DB_SYNCHRONOUS', 'NORMAL'),
-            'transaction_mode' => 'DEFERRED',
+            // WAL + DEFERRED lets two concurrent read-then-write transactions
+            // (e.g. rate limiter cache increments) fail with SQLITE_BUSY on
+            // upgrade instead of waiting for busy_timeout. IMMEDIATE takes
+            // the write lock up front so busy_timeout can do its job.
+            'transaction_mode' => env('DB_TRANSACTION_MODE', 'IMMEDIATE'),
         ],
 
         'mysql' => [

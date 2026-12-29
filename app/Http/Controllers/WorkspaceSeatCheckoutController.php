@@ -69,16 +69,22 @@ class WorkspaceSeatCheckoutController extends Controller
         $successUrl = route('admin.workspace-seats.checkout.success');
         $cancelUrl = route('admin.workspace-seats.checkout.cancel');
 
-        $session = $polar->createWorkspaceSeatCheckoutSession(
-            $user,
-            $workspace,
-            $seatCount,
-            $billingCycle,
-            $successUrl,
-            $cancelUrl,
-            $months,
-            $request->ip(),
-        );
+        try {
+            $session = $polar->createWorkspaceSeatCheckoutSession(
+                $user,
+                $workspace,
+                $seatCount,
+                $billingCycle,
+                $successUrl,
+                $cancelUrl,
+                $months,
+                $request->ip(),
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return back()->with('error', $polar->friendlyCheckoutErrorMessage($exception));
+        }
 
         return redirect()->away($session['url']);
     }
@@ -135,6 +141,10 @@ class WorkspaceSeatCheckoutController extends Controller
             'polar_amount' => isset($session['total_amount']) ? (int) $session['total_amount'] : null,
             'polar_currency' => $session['currency'] ?? $polar->currency(),
         ], fn (mixed $v): bool => $v !== null);
+
+        if ($polar->matchingTransactions($reference)->contains('status', 'refunded')) {
+            return redirect('/admin/workspace-billing')->with('error', 'This payment was refunded, so it cannot be used again.');
+        }
 
         $transaction = $polar->grantWorkspaceSeatPlan(
             $workspace,

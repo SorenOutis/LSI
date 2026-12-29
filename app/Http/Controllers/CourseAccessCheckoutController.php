@@ -119,15 +119,33 @@ class CourseAccessCheckoutController extends Controller
             $successUrl = route('courses.access.checkout.success', $routeParams);
             $cancelUrl = route('courses.access.checkout.cancel', $routeParams);
 
-            $session = $polar->createCheckoutSession(
-                $user,
-                $successUrl,
-                $cancelUrl,
-                $courseUuid,
-                $appliedVoucher ? $effectiveCentavos : null,
-                $appliedVoucher,
-                $request->ip(),
-            );
+            try {
+                $session = $polar->createCheckoutSession(
+                    $user,
+                    $successUrl,
+                    $cancelUrl,
+                    $courseUuid,
+                    $appliedVoucher ? $effectiveCentavos : null,
+                    $appliedVoucher,
+                    $request->ip(),
+                );
+            } catch (Throwable $exception) {
+                report($exception);
+                $message = $polar->friendlyCheckoutErrorMessage($exception);
+
+                if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+                    return response()->json(['message' => $message], 422);
+                }
+
+                return back()
+                    ->withErrors(['checkout' => $message])
+                    ->with('error', $message)
+                    ->with('paymentNotice', [
+                        'tone' => 'warning',
+                        'title' => 'Checkout unavailable',
+                        'message' => $message,
+                    ]);
+            }
 
             if ($request->header('X-Inertia')) {
                 return Inertia::location($session['url']);
@@ -166,7 +184,7 @@ class CourseAccessCheckoutController extends Controller
         $user->refresh();
 
         $savedReference = (string) ($user->course_access_payment_reference ?: $reference);
-        $transaction = PaymentTransaction::query()->where('reference', $savedReference)->first();
+        $transaction = $polar->matchingTransactions($savedReference, $reference)->first();
 
         if ($appliedVoucher !== null) {
             $vouchers->recordRedemption(
@@ -273,6 +291,10 @@ class CourseAccessCheckoutController extends Controller
             'original_amount_centavos' => $voucherId > 0 ? $originalCentavos : null,
         ], fn (mixed $v): bool => $v !== null);
 
+        if ($polar->matchingTransactions($reference)->contains('status', 'refunded')) {
+            return redirect($target)->with('error', 'This payment was refunded, so it cannot be used again.');
+        }
+
         $user = $request->user();
         $polar->grantCourseAccess(
             $user,
@@ -284,7 +306,7 @@ class CourseAccessCheckoutController extends Controller
         $user->refresh();
 
         $savedReference = (string) ($user->course_access_payment_reference ?: $reference);
-        $transaction = PaymentTransaction::query()->where('reference', $savedReference)->first();
+        $transaction = $polar->matchingTransactions($savedReference, $reference)->first();
 
         if ($voucherId > 0) {
             $voucher = Voucher::query()->find($voucherId);

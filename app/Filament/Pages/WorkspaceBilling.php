@@ -9,6 +9,7 @@ use App\Support\PaymentPricing;
 use App\Support\WorkspaceContext;
 use BackedEnum;
 use Carbon\CarbonImmutable;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
@@ -84,16 +85,28 @@ class WorkspaceBilling extends Page
         $successUrl = route('admin.workspace-seats.checkout.success');
         $cancelUrl = route('admin.workspace-seats.checkout.cancel');
 
-        $session = $polar->createWorkspaceSeatCheckoutSession(
-            $user,
-            $workspace,
-            $seatCount,
-            $this->selectedMonths === 6 ? 'semester' : 'monthly',
-            $successUrl,
-            $cancelUrl,
-            $this->selectedMonths,
-            request()->ip(),
-        );
+        try {
+            $session = $polar->createWorkspaceSeatCheckoutSession(
+                $user,
+                $workspace,
+                $seatCount,
+                $this->selectedMonths === 6 ? 'semester' : 'monthly',
+                $successUrl,
+                $cancelUrl,
+                $this->selectedMonths,
+                request()->ip(),
+            );
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            Notification::make()
+                ->title('Checkout unavailable')
+                ->body($polar->friendlyCheckoutErrorMessage($exception))
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         $this->redirect($session['url'], navigate: false);
     }

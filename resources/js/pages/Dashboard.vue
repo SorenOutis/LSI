@@ -697,18 +697,6 @@ const handlePaywallUnlocked = (): void => {
     });
 };
 
-watch(
-    () =>
-        (page.props as { paymentConfirmation?: PaymentConfirmationData | null })
-            .paymentConfirmation ?? null,
-    (confirmation) => {
-        if (confirmation) {
-            activePaymentConfirmation.value = confirmation;
-            showPaymentConfirmation.value = true;
-        }
-    },
-    { immediate: true },
-);
 const studySetupFinishedInSession = ref(false);
 const creatorChatFinishedInSession = ref(false);
 const creatorChatDailyMinutes = ref<number>(
@@ -1586,6 +1574,10 @@ watch(
             showShsCourseOptIn.value ||
             showWelcomeV2Modal.value ||
             showPaymentConfirmation.value ||
+            Boolean(
+                (page.props as { paymentConfirmation?: unknown })
+                    .paymentConfirmation,
+            ) ||
             studySetupNeeded.value ||
             creatorChatPending.value ||
             shsOptInPending.value ||

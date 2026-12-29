@@ -114,15 +114,28 @@ class CertificateReleaseCheckoutController extends Controller
             $successUrl = route('study.certificates.checkout.success', ['certificate' => $record->uuid]);
             $cancelUrl = route('study.certificates.checkout.cancel', ['certificate' => $record->uuid]);
 
-            $session = $polar->createCertificateCheckoutSession(
-                $user,
-                $record,
-                $successUrl,
-                $cancelUrl,
-                $appliedVoucher ? $effectiveCentavos : null,
-                $appliedVoucher,
-                $request->ip(),
-            );
+            try {
+                $session = $polar->createCertificateCheckoutSession(
+                    $user,
+                    $record,
+                    $successUrl,
+                    $cancelUrl,
+                    $appliedVoucher ? $effectiveCentavos : null,
+                    $appliedVoucher,
+                    $request->ip(),
+                );
+            } catch (Throwable $exception) {
+                report($exception);
+                $message = $polar->friendlyCheckoutErrorMessage($exception);
+
+                if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+                    return response()->json(['message' => $message], 422);
+                }
+
+                return back()
+                    ->withErrors(['checkout' => $message])
+                    ->with('error', $message);
+            }
 
             if ($request->header('X-Inertia')) {
                 return Inertia::location($session['url']);
@@ -240,6 +253,10 @@ class CertificateReleaseCheckoutController extends Controller
             'original_amount_centavos' => $voucherId > 0 ? $originalCentavos : null,
         ], fn (mixed $v): bool => $v !== null);
 
+        if ($polar->matchingTransactions($reference)->contains('status', 'refunded')) {
+            return redirect($target)->with('error', 'This payment was refunded, so it cannot be used again.');
+        }
+
         $polar->grantCertificateRelease(
             $record,
             $reference,
@@ -250,7 +267,7 @@ class CertificateReleaseCheckoutController extends Controller
         $record->refresh();
 
         $savedReference = (string) ($record->payment_reference ?: $reference);
-        $transaction = PaymentTransaction::query()->where('reference', $savedReference)->first();
+        $transaction = $polar->matchingTransactions($savedReference, $reference)->first();
         if ($voucherId > 0) {
             $voucher = Voucher::query()->find($voucherId);
             if ($voucher !== null) {
@@ -265,7 +282,7 @@ class CertificateReleaseCheckoutController extends Controller
             }
         }
 
-        $confirmation = $this->confirmationPayload($record, $provider, $savedReference, $amountCentavos);
+        $confirmation = $this->confirmationPayload($record, $provider, $savedReference, $amountCentavos, $transaction);
 
         return redirect($target)
             ->with('success', $confirmation['message'])
@@ -291,10 +308,11 @@ class CertificateReleaseCheckoutController extends Controller
         string $provider,
         string $fallbackReference,
         ?int $amountCentavos = null,
+        ?PaymentTransaction $transaction = null,
     ): array {
         $courseName = (string) ($record->course?->name ?? ($record->meta['course_name'] ?? 'Course'));
         $savedReference = (string) ($record->payment_reference ?: $fallbackReference);
-        $invoiceNumber = PaymentTransaction::query()->where('reference', $savedReference)->first()?->invoiceNumber();
+        $invoiceNumber = ($transaction ?? PaymentTransaction::query()->where('reference', $savedReference)->first())?->invoiceNumber();
         $effectiveAmount = $amountCentavos ?? $record->payment_amount_centavos ?? PaymentPricing::certificateReleaseAmountCentavos($record->course);
 
         return [
