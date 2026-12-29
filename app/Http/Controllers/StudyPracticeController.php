@@ -138,6 +138,8 @@ class StudyPracticeController extends Controller
                 ],
                 'total' => $session->cards_total,
                 'explain_with_echo' => (bool) $session->deck?->explain_with_echo,
+                'hints_used' => $this->practice->sessionHintsUsed($session),
+                'hints_limit' => StudyPracticeService::MAX_HINTS_PER_SESSION,
             ],
             'questions' => $session->isComplete() ? [] : $questions,
             'results' => $results,
@@ -186,6 +188,12 @@ class StudyPracticeController extends Controller
             'excluded.*' => ['integer', 'min:0'],
         ]);
 
+        abort_if(
+            $this->practice->hintsRemaining($session) <= 0,
+            422,
+            'No hints remaining for this check.',
+        );
+
         $index = $this->practice->hintOption(
             $session,
             (int) $validated['item_id'],
@@ -194,7 +202,11 @@ class StudyPracticeController extends Controller
 
         abort_if($index === null, 422, 'No hint is available for this question.');
 
-        return response()->json(['strike_index' => $index]);
+        return response()->json([
+            'strike_index' => $index,
+            'hints_used' => $this->practice->sessionHintsUsed($session),
+            'hints_remaining' => $this->practice->hintsRemaining($session),
+        ]);
     }
 
     public function submit(Request $request, StudySession $session): RedirectResponse
