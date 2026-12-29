@@ -16,7 +16,9 @@ use App\Support\StudyPreferences;
 use App\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -275,19 +277,38 @@ class PolarCheckoutService
         }
 
         $refundId = null;
+        $resolvedOrderId = null;
         $meta = is_array($transaction->meta) ? $transaction->meta : [];
-        $orderId = (string) ($meta['polar_order_id'] ?? $transaction->reference);
         $isPolarProvider = str_contains(strtolower((string) $transaction->provider), 'polar');
 
-        if ($this->isConfigured() && $isPolarProvider && $orderId !== '' && ! str_starts_with($orderId, 'PAY-') && ! str_starts_with($orderId, 'WS-') && ! str_starts_with($orderId, 'CERT-')) {
-            $amount = (int) ($meta['polar_amount'] ?? $this->convertPhpCentavosToPolarAmount((int) $transaction->amount_centavos));
-            $allowedReasons = ['duplicate', 'fraudulent', 'customer_request', 'service_disruption', 'satisfaction_guarantee', 'other'];
-            $safeReason = in_array($reason, $allowedReasons, true) ? $reason : 'customer_request';
+        if ($isPolarProvider) {
+            $failed = fn (string $message): array => ['ok' => false, 'refund_id' => null, 'message' => $message];
 
+            if (! $this->isConfigured()) {
+                return $failed('Polar is not configured, so no money can be returned. Nothing was changed.');
+            }
+
+            try {
+                $order = $this->findOrder($meta, (string) $transaction->reference);
+            } catch (Throwable) {
+                return $failed('Could not reach Polar to look up this order. Nothing was changed.');
+            }
+
+            if ($order === null) {
+                return $failed('No Polar order was found for this payment. Nothing was changed.');
+            }
+
+            $resolvedOrderId = isset($order['id']) ? (string) $order['id'] : null;
+            $amount = (int) ($order['refundable_amount'] ?? 0);
+            if ($amount <= 0) {
+                return $failed('Polar reports nothing left to refund on this order. Nothing was changed.');
+            }
+
+            $allowedReasons = ['duplicate', 'fraudulent', 'customer_request', 'service_disruption', 'satisfaction_guarantee', 'other'];
             $payload = [
-                'order_id' => $orderId,
-                'amount' => max(1, $amount),
-                'reason' => $safeReason,
+                'order_id' => (string) $order['id'],
+                'amount' => $amount,
+                'reason' => in_array($reason, $allowedReasons, true) ? $reason : 'customer_request',
                 'revoke_benefits' => true,
             ];
 
@@ -295,15 +316,26 @@ class PolarCheckoutService
                 $payload['comment'] = Str::limit((string) $comment, 500, '');
             }
 
-            $response = (array) $this->client()
-                ->post($this->apiUrl('v1/refunds/'), $payload)
-                ->throw()
-                ->json();
+            try {
+                $refundResponse = $this->client()->post($this->apiUrl('v1/refunds/'), $payload);
+            } catch (Throwable) {
+                return $failed('Polar could not complete the refund request. Nothing was changed.');
+            }
+
+            if ($refundResponse->failed()) {
+                return $failed('Polar could not complete the refund. Nothing was changed.');
+            }
+
+            $response = (array) $refundResponse->json();
+
+            if (in_array($response['status'] ?? '', ['failed', 'canceled'], true)) {
+                return $failed('Polar could not complete the refund. Nothing was changed.');
+            }
 
             $refundId = isset($response['id']) ? (string) $response['id'] : null;
         }
 
-        $this->markTransactionRefunded($transaction, $reason, $comment, $refundId);
+        $this->markTransactionRefunded($transaction, $reason, $comment, $refundId, $resolvedOrderId);
 
         return [
             'ok' => true,
@@ -410,9 +442,9 @@ class PolarCheckoutService
         $purpose = (string) ($metadata['purpose'] ?? PaymentTransaction::TYPE_COURSE_ACCESS);
         $orderId = (string) ($order['id'] ?? '');
         $checkoutId = (string) ($order['checkout_id'] ?? '');
-        $reference = $orderId !== '' ? $orderId : $checkoutId;
+        $reference = $checkoutId !== '' ? $checkoutId : $orderId;
 
-        if ($reference === '') {
+        if ($reference === '' || ($order['status'] ?? '') === 'refunded') {
             return;
         }
 
@@ -498,7 +530,7 @@ class PolarCheckoutService
 
                 if ($voucherId > 0 && $certificate->user !== null) {
                     $voucher = Voucher::query()->find($voucherId);
-                    $transaction = PaymentTransaction::query()->where('reference', $reference)->first();
+                    $transaction = $this->matchingTransactions($reference, $orderId)->first();
                     if ($voucher !== null) {
                         $vouchers->recordRedemption(
                             $voucher,
@@ -536,7 +568,7 @@ class PolarCheckoutService
 
             if ($voucherId > 0) {
                 $voucher = Voucher::query()->find($voucherId);
-                $transaction = PaymentTransaction::query()->where('reference', $reference)->first();
+                $transaction = $this->matchingTransactions($reference, $orderId)->first();
                 if ($voucher !== null) {
                     $vouchers->recordRedemption(
                         $voucher,
@@ -569,21 +601,97 @@ class PolarCheckoutService
         $orderId = (string) ($order['id'] ?? '');
         $checkoutId = (string) ($order['checkout_id'] ?? '');
 
-        $transaction = null;
-        if ($orderId !== '') {
-            $transaction = PaymentTransaction::query()->where('reference', $orderId)->first();
-        }
-        if ($transaction === null && $checkoutId !== '') {
-            $transaction = PaymentTransaction::query()->where('reference', $checkoutId)->first();
+        $transactions = $this->matchingTransactions($checkoutId, $orderId);
+
+        foreach ($transactions as $transaction) {
+            if ($transaction->status !== 'refunded') {
+                $this->markTransactionRefunded($transaction, 'polar_webhook', 'Full refund received via Polar webhook.', $orderId ?: null);
+            }
         }
 
-        if ($transaction === null) {
+        return $transactions->first();
+    }
+
+    /**
+     * Find the transaction(s) already recorded for a payment, under either Polar ID.
+     *
+     * @return Collection<int, PaymentTransaction>
+     */
+    public function matchingTransactions(string ...$ids): Collection
+    {
+        $ids = array_values(array_unique(array_filter($ids)));
+
+        if ($ids === []) {
+            return collect();
+        }
+
+        return collect(PaymentTransaction::query()
+            ->where(fn ($query) => $query
+                ->whereIn('reference', $ids)
+                ->orWhereIn('meta->polar_checkout_id', $ids)
+                ->orWhereIn('meta->polar_order_id', $ids))
+            ->orderBy('id')
+            ->get()
+            ->all());
+    }
+
+    /**
+     * @param  array<string, mixed>  $extraMeta
+     */
+    private function existingPayment(string $reference, array $extraMeta): ?PaymentTransaction
+    {
+        $transaction = $this->matchingTransactions(
+            $reference,
+            (string) ($extraMeta['polar_checkout_id'] ?? ''),
+            (string) ($extraMeta['polar_order_id'] ?? ''),
+        )->first();
+
+        if ($transaction !== null && $extraMeta !== []) {
+            $meta = is_array($transaction->meta) ? $transaction->meta : [];
+            // Order data from the webhook is authoritative; otherwise only fill gaps.
+            $merged = isset($extraMeta['polar_order_id']) ? array_merge($meta, $extraMeta) : $meta + $extraMeta;
+            $transaction->forceFill(['meta' => $merged])->save();
+        }
+
+        return $transaction;
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     * @return array<string, mixed>|null
+     */
+    private function findOrder(array $meta, string $reference): ?array
+    {
+        $orderId = (string) ($meta['polar_order_id'] ?? '');
+
+        if ($orderId !== '') {
+            $orderResponse = $this->client()->get($this->apiUrl('v1/orders/'.rawurlencode($orderId)));
+
+            if (! $orderResponse->successful()) {
+                return null;
+            }
+
+            $order = $orderResponse->json();
+
+            return is_array($order) && isset($order['id']) ? $order : null;
+        }
+
+        $checkoutId = (string) ($meta['polar_checkout_id'] ?? $reference);
+        $listResponse = $this->client()->get($this->apiUrl('v1/orders/'), ['checkout_id' => $checkoutId]);
+
+        if (! $listResponse->successful()) {
             return null;
         }
 
-        $this->markTransactionRefunded($transaction, 'polar_webhook', 'Full refund received via Polar webhook.', $orderId ?: null);
+        $response = (array) $listResponse->json();
 
-        return $transaction;
+        foreach ($response['items'] ?? [] as $order) {
+            if (($order['checkout_id'] ?? null) === $checkoutId) {
+                return $order;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -598,26 +706,28 @@ class PolarCheckoutService
         ?string $provider = null,
         array $extraMeta = [],
     ): bool {
-        if ($user->has_paid_course_access) {
-            return false;
-        }
-
         $savedReference = Str::limit($reference, 100, '');
         $paidAt = CarbonImmutable::now();
         $effectiveAmount = $amountCentavos ?? PaymentPricing::courseAccessAmountCentavos();
         $effectiveProvider = $provider ?? $this->inferProvider($savedReference);
 
-        $user->forceFill([
-            'has_paid_course_access' => true,
-            'course_access_paid_at' => $paidAt,
-            'course_access_payment_reference' => $savedReference,
-        ])->save();
+        $transaction = DB::transaction(function () use ($user, $savedReference, $paidAt, $effectiveAmount, $effectiveProvider, $extraMeta): ?PaymentTransaction {
+            $locked = User::query()->lockForUpdate()->findOrFail($user->id);
 
-        $transaction = PaymentTransaction::query()->firstOrCreate(
-            ['reference' => $savedReference],
-            [
-                'user_id' => $user->id,
-                'workspace_id' => $user->current_workspace_id,
+            if ($this->existingPayment($savedReference, $extraMeta) !== null || $locked->has_paid_course_access) {
+                return null;
+            }
+
+            $locked->forceFill([
+                'has_paid_course_access' => true,
+                'course_access_paid_at' => $paidAt,
+                'course_access_payment_reference' => $savedReference,
+            ])->save();
+
+            return PaymentTransaction::query()->create([
+                'reference' => $savedReference,
+                'user_id' => $locked->id,
+                'workspace_id' => $locked->current_workspace_id,
                 'type' => PaymentTransaction::TYPE_COURSE_ACCESS,
                 'status' => 'paid',
                 'amount_centavos' => max(0, $effectiveAmount),
@@ -626,8 +736,14 @@ class PolarCheckoutService
                 'description' => 'LSI Pro · Lifetime Access',
                 'meta' => $extraMeta !== [] ? $extraMeta : null,
                 'paid_at' => $paidAt,
-            ],
-        );
+            ]);
+        });
+
+        if ($transaction === null) {
+            return false;
+        }
+
+        $user->refresh();
 
         $this->sendInvoiceEmail($transaction, $user->email);
         $this->attachOnboardingSubjectCourses($user);
@@ -656,31 +772,33 @@ class PolarCheckoutService
         ?string $provider = null,
         array $extraMeta = [],
     ): bool {
-        if ($certificate->paid_at !== null) {
-            return false;
-        }
-
         $savedReference = Str::limit($reference, 100, '');
         $paidAt = CarbonImmutable::now();
         $effectiveAmount = $amountCentavos ?? PaymentPricing::certificateReleaseAmountCentavos($certificate->course);
         $effectiveProvider = $provider ?? $this->inferProvider($savedReference);
 
-        $certificate->forceFill([
-            'paid_at' => $paidAt,
-            'payment_reference' => $savedReference,
-            'payment_amount_centavos' => $effectiveAmount,
-        ])->save();
-
         $certificate->loadMissing(['user', 'course']);
         $courseName = (string) ($certificate->course?->name ?? ($certificate->meta['course_name'] ?? 'your course'));
 
-        $transaction = PaymentTransaction::query()->firstOrCreate(
-            ['reference' => $savedReference],
-            [
-                'user_id' => $certificate->user_id,
-                'workspace_id' => $certificate->workspace_id,
-                'course_id' => $certificate->course_id,
-                'course_certificate_id' => $certificate->id,
+        $transaction = DB::transaction(function () use ($certificate, $courseName, $savedReference, $paidAt, $effectiveAmount, $effectiveProvider, $extraMeta): ?PaymentTransaction {
+            $locked = CourseCertificate::withoutGlobalScope('workspace')->lockForUpdate()->findOrFail($certificate->id);
+
+            if ($this->existingPayment($savedReference, $extraMeta) !== null || $locked->paid_at !== null) {
+                return null;
+            }
+
+            $locked->forceFill([
+                'paid_at' => $paidAt,
+                'payment_reference' => $savedReference,
+                'payment_amount_centavos' => $effectiveAmount,
+            ])->save();
+
+            return PaymentTransaction::query()->create([
+                'reference' => $savedReference,
+                'user_id' => $locked->user_id,
+                'workspace_id' => $locked->workspace_id,
+                'course_id' => $locked->course_id,
+                'course_certificate_id' => $locked->id,
                 'type' => PaymentTransaction::TYPE_CERTIFICATE_RELEASE,
                 'status' => 'paid',
                 'amount_centavos' => max(0, $effectiveAmount),
@@ -689,8 +807,14 @@ class PolarCheckoutService
                 'description' => 'Verified Certificate — '.$courseName,
                 'meta' => $extraMeta !== [] ? $extraMeta : null,
                 'paid_at' => $paidAt,
-            ],
-        );
+            ]);
+        });
+
+        if ($transaction === null) {
+            return false;
+        }
+
+        $certificate->refresh();
 
         $this->sendInvoiceEmail($transaction, $certificate->user?->email);
 
@@ -722,61 +846,83 @@ class PolarCheckoutService
         ?int $months = null,
         array $extraMeta = [],
     ): PaymentTransaction {
-        $savedReference = Str::limit($reference, 100, '');
-        $existing = PaymentTransaction::query()->where('reference', $savedReference)->first();
-        if ($existing !== null) {
-            return $existing;
-        }
+        /** @var array{0: PaymentTransaction, 1: bool} $result */
+        $result = DB::transaction(function () use ($workspace, $payer, $reference, $seatCount, $billingCycle, $amountCentavos, $provider, $months, $extraMeta): array {
+            $lockedWorkspace = Workspace::query()->lockForUpdate()->findOrFail($workspace->id);
 
-        $effectiveMonths = $months !== null
-            ? PaymentPricing::normalizeWorkspaceMonths($months)
-            : ($billingCycle === 'semester' ? 6 : 1);
-        $now = CarbonImmutable::now();
-        $expiresAt = $now->addMonths($effectiveMonths);
-        $normalizedSeats = max(1, $seatCount);
-        $durationLabel = $effectiveMonths === 1 ? '1 Month' : "{$effectiveMonths} Months";
-        $planLabel = $months !== null
-            ? "Workspace Seats · {$durationLabel}"
-            : ($billingCycle === 'semester' ? 'Workspace Seats · Per Semester' : 'Workspace Seats · Monthly');
-        $storedCycle = $months !== null
-            ? ($effectiveMonths === 1 ? 'monthly' : "{$effectiveMonths}m")
-            : ($billingCycle === 'semester' ? 'semester' : 'monthly');
+            $savedReference = Str::limit($reference, 100, '');
+            $existing = $this->existingPayment($savedReference, $extraMeta);
+            if ($existing !== null) {
+                return [$existing, false];
+            }
 
-        $workspace->forceFill([
-            'paid_seats' => $normalizedSeats,
-            'billing_cycle' => $storedCycle,
-            'plan_paid_at' => $now,
-            'plan_expires_at' => $expiresAt,
-            'locked_at' => null,
-            'last_payment_reference' => $savedReference,
-        ])->save();
+            $effectiveMonths = $months !== null
+                ? PaymentPricing::normalizeWorkspaceMonths($months)
+                : ($billingCycle === 'semester' ? 6 : 1);
+            $now = CarbonImmutable::now();
+            $expiresAt = $now->addMonths($effectiveMonths);
+            $normalizedSeats = max(1, $seatCount);
+            $durationLabel = $effectiveMonths === 1 ? '1 Month' : "{$effectiveMonths} Months";
+            $planLabel = $months !== null
+                ? "Workspace Seats · {$durationLabel}"
+                : ($billingCycle === 'semester' ? 'Workspace Seats · Per Semester' : 'Workspace Seats · Monthly');
+            $storedCycle = $months !== null
+                ? ($effectiveMonths === 1 ? 'monthly' : "{$effectiveMonths}m")
+                : ($billingCycle === 'semester' ? 'semester' : 'monthly');
 
-        $meta = array_merge($extraMeta, [
-            'seats' => $normalizedSeats,
-            'cycle' => $storedCycle,
-            'months' => $effectiveMonths,
-            'expires_at' => $expiresAt->toIso8601String(),
-        ]);
+            $lockedWorkspace->forceFill([
+                'paid_seats' => $normalizedSeats,
+                'billing_cycle' => $storedCycle,
+                'plan_paid_at' => $now,
+                'plan_expires_at' => $expiresAt,
+                'locked_at' => null,
+                'last_payment_reference' => $savedReference,
+            ])->save();
 
-        $transaction = PaymentTransaction::query()->firstOrCreate(
-            ['reference' => $savedReference],
-            [
+            $meta = array_merge($extraMeta, [
+                'seats' => $normalizedSeats,
+                'cycle' => $storedCycle,
+                'months' => $effectiveMonths,
+                'expires_at' => $expiresAt->toIso8601String(),
+            ]);
+
+            $transaction = PaymentTransaction::query()->create([
+                'reference' => $savedReference,
                 'user_id' => $payer?->id,
-                'workspace_id' => $workspace->id,
+                'workspace_id' => $lockedWorkspace->id,
                 'type' => PaymentTransaction::TYPE_WORKSPACE_SEATS,
                 'status' => 'paid',
                 'amount_centavos' => max(0, $amountCentavos),
                 'currency' => 'PHP',
                 'provider' => $provider,
-                'description' => $planLabel.' — '.$workspace->name,
+                'description' => $planLabel.' — '.$lockedWorkspace->name,
                 'meta' => $meta,
                 'paid_at' => $now,
-            ],
-        );
+            ]);
 
-        $this->sendInvoiceEmail($transaction, $payer?->email);
+            return [$transaction, true];
+        });
+
+        [$transaction, $created] = $result;
+
+        if ($created) {
+            $workspace->refresh();
+            $this->sendInvoiceEmail($transaction, $payer?->email);
+        }
 
         return $transaction;
+    }
+
+    /**
+     * Convert a Polar checkout API exception into a user-friendly message.
+     */
+    public function friendlyCheckoutErrorMessage(Throwable $exception): string
+    {
+        if ($exception instanceof RequestException && str_contains($exception->response->body(), 'customer_email')) {
+            return 'Your account email address could not be verified by our payment provider. Please update your email in Settings and try again.';
+        }
+
+        return 'Could not start Polar checkout right now. Please try again in a moment.';
     }
 
     /**
@@ -829,6 +975,7 @@ class PolarCheckoutService
         string $reason,
         ?string $comment,
         ?string $refundId,
+        ?string $polarOrderId = null,
     ): void {
         $meta = is_array($transaction->meta) ? $transaction->meta : [];
         $meta['refunded_at'] = CarbonImmutable::now()->toIso8601String();
@@ -838,6 +985,9 @@ class PolarCheckoutService
         }
         if (filled($refundId)) {
             $meta['polar_refund_id'] = $refundId;
+        }
+        if (filled($polarOrderId) && ! filled($meta['polar_order_id'] ?? null)) {
+            $meta['polar_order_id'] = $polarOrderId;
         }
 
         $transaction->forceFill([

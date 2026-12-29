@@ -71,15 +71,19 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureViews(): void
     {
-        Fortify::loginView(fn (Request $request) => Inertia::render('auth/Login', [
-            'canResetPassword' => Features::enabled(Features::resetPasswords()),
-            'canRegister' => Features::enabled(Features::registration()) && (bool) Setting::get('registration_enabled', true),
-            'loginEnabled' => (bool) Setting::get('login_enabled', true),
-            'loginDisabledMessage' => Setting::get('login_disabled_message', 'Login is currently disabled.'),
-            'socialProviders' => SocialProviders::forInertia(),
-            'status' => $request->session()->get('status'),
-            'pwaApp' => $this->rememberPwaApp($request),
-        ]));
+        Fortify::loginView(function (Request $request) {
+            $this->clearAdminIntendedUrl($request);
+
+            return Inertia::render('auth/Login', [
+                'canResetPassword' => Features::enabled(Features::resetPasswords()),
+                'canRegister' => Features::enabled(Features::registration()) && (bool) Setting::get('registration_enabled', true),
+                'loginEnabled' => (bool) Setting::get('login_enabled', true),
+                'loginDisabledMessage' => Setting::get('login_disabled_message', 'Login is currently disabled.'),
+                'socialProviders' => SocialProviders::forInertia(),
+                'status' => $request->session()->get('status'),
+                'pwaApp' => $this->rememberPwaApp($request),
+            ]);
+        });
 
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/ResetPassword', [
             'email' => $request->email,
@@ -94,16 +98,37 @@ class FortifyServiceProvider extends ServiceProvider
             'status' => $request->session()->get('status'),
         ]));
 
-        Fortify::registerView(fn (Request $request) => Inertia::render('auth/Register', [
-            'registrationEnabled' => (bool) Setting::get('registration_enabled', true),
-            'registrationDisabledMessage' => Setting::get('registration_disabled_message', 'Registration is currently disabled.'),
-            'socialProviders' => SocialProviders::forInertia(),
-            'pwaApp' => $this->rememberPwaApp($request),
-        ]));
+        Fortify::registerView(function (Request $request) {
+            $this->clearAdminIntendedUrl($request);
+
+            return Inertia::render('auth/Register', [
+                'registrationEnabled' => (bool) Setting::get('registration_enabled', true),
+                'registrationDisabledMessage' => Setting::get('registration_disabled_message', 'Registration is currently disabled.'),
+                'socialProviders' => SocialProviders::forInertia(),
+                'pwaApp' => $this->rememberPwaApp($request),
+            ]);
+        });
 
         Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/TwoFactorChallenge'));
 
         Fortify::confirmPasswordView(fn () => Inertia::render('auth/ConfirmPassword'));
+    }
+
+    /**
+     * Prevent a stale /admin intended URL from sending a newly logged-in or
+     * registered student straight to a 403 error page.
+     */
+    private function clearAdminIntendedUrl(Request $request): void
+    {
+        $intended = (string) $request->session()->get('url.intended', '');
+        if ($intended === '') {
+            return;
+        }
+
+        $path = (string) parse_url($intended, PHP_URL_PATH);
+        if ($path === '/admin' || str_starts_with($path, '/admin/')) {
+            $request->session()->forget('url.intended');
+        }
     }
 
     /**

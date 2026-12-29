@@ -271,7 +271,7 @@ it('passes the discounted amount to Polar checkout and records voucher redemptio
         ->and($voucher->fresh()->uses_count)->toBe(1);
 
     $this->assertDatabaseHas('payment_transactions', [
-        'reference' => 'ord_test_half',
+        'reference' => 'chk_test_half',
         'amount_centavos' => $expectedDiscounted,
         'provider' => 'Polar · HALFPRO',
     ]);

@@ -120,7 +120,7 @@
                             wire:key="billing-duration-{{ $option['months'] }}"
                             wire:click="selectMonths({{ $option['months'] }})"
                             data-testid="billing-duration-{{ $option['months'] }}m"
-                            class="group relative flex cursor-pointer flex-col items-start rounded-3xl border p-5 text-left transition-all {{ $isSelected ? 'border-stone-950 bg-white shadow-md ring-2 ring-stone-950/10 dark:border-white dark:bg-[#1c1c1c] dark:ring-white/15' : 'border-stone-200/80 bg-white/80 hover:border-stone-400 hover:bg-white dark:border-white/10 dark:bg-[#151515] dark:hover:border-white/25' }}"
+                            class="group relative flex cursor-pointer flex-col items-start rounded-3xl border p-5 text-left transition-all motion-safe:duration-200 motion-safe:hover:-translate-y-0.5 {{ $isSelected ? 'border-stone-950 bg-white shadow-md ring-2 ring-stone-950/10 dark:border-white dark:bg-[#1c1c1c] dark:ring-white/15' : 'border-stone-200/80 bg-white/80 hover:border-stone-400 hover:bg-white dark:border-white/10 dark:bg-[#151515] dark:hover:border-white/25' }}"
                         >
                             @if ($option['tag'])
                                 <span class="mb-2 inline-flex items-center rounded-full bg-stone-950 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase dark:bg-white dark:text-stone-950">
@@ -181,7 +181,11 @@
                         </h3>
                     </div>
 
-                    <dl class="divide-y divide-stone-200/70 rounded-2xl border border-stone-200/70 bg-stone-50/75 text-sm dark:divide-white/10 dark:border-white/10 dark:bg-white/[0.03]">
+                    <dl
+                        wire:loading.class="opacity-60"
+                        wire:target="selectedMonths,selectMonths"
+                        class="divide-y divide-stone-200/70 rounded-2xl border border-stone-200/70 bg-stone-50/75 text-sm motion-safe:transition-opacity motion-safe:duration-150 dark:divide-white/10 dark:border-white/10 dark:bg-white/[0.03]"
+                    >
                         <div class="flex items-center justify-between gap-4 px-4 py-3">
                             <dt class="text-stone-500 dark:text-stone-400">
                                 {{ $seatCount }} {{ \Illuminate\Support\Str::plural('seat', $seatCount) }} &times; {{ $baseMonthlyLabel }} &times; {{ $selectedSummary['months'] }} {{ \Illuminate\Support\Str::plural('mo', $selectedSummary['months']) }}
@@ -235,12 +239,22 @@
                         type="button"
                         wire:click="startCheckout"
                         wire:loading.attr="disabled"
+                        wire:target="startCheckout"
                         data-testid="billing-pay-btn"
-                        class="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-stone-950 px-5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-60 dark:bg-white dark:text-stone-950"
+                        class="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-stone-950 px-5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 disabled:cursor-wait disabled:opacity-60 dark:bg-white dark:text-stone-950"
                     >
-                        <x-heroicon-m-credit-card class="h-4.5 w-4.5" />
-                        <span>
-                            {{ $stripeConfigured ? 'Pay ₱'.number_format($selectedSummary['totalPhp']).' via Polar' : 'Activate Plan · ₱'.number_format($selectedSummary['totalPhp']) }}
+                        <span wire:loading.remove wire:target="startCheckout" class="inline-flex items-center gap-2">
+                            <x-heroicon-m-credit-card class="h-4.5 w-4.5" />
+                            <span>
+                                {{ $stripeConfigured ? 'Pay ₱'.number_format($selectedSummary['totalPhp']).' via Polar' : 'Activate Plan · ₱'.number_format($selectedSummary['totalPhp']) }}
+                            </span>
+                        </span>
+                        <span wire:loading.inline-flex wire:target="startCheckout" class="hidden items-center gap-2">
+                            <svg class="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                            </svg>
+                            <span>{{ $stripeConfigured ? 'Opening Polar Checkout…' : 'Activating Plan…' }}</span>
                         </span>
                     </button>
                     <p class="flex items-center justify-center gap-1.5 text-[11px] text-stone-500 dark:text-stone-400">

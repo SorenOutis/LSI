@@ -86,10 +86,10 @@ it('initiates Polar Checkout for workspace seats and activates plan via webhook'
     expect($workspace->paid_seats)->toBe(2)
         ->and($workspace->billing_cycle)->toBe('semester')
         ->and($workspace->plan_expires_at)->not->toBeNull()
-        ->and($workspace->last_payment_reference)->toBe('ord_ws_123');
+        ->and($workspace->last_payment_reference)->toBe('chk_ws_123');
 
     $this->assertDatabaseHas('payment_transactions', [
-        'reference' => 'ord_ws_123',
+        'reference' => 'chk_ws_123',
         'workspace_id' => $workspace->id,
         'type' => PaymentTransaction::TYPE_WORKSPACE_SEATS,
         'amount_centavos' => $expectedTotalCentavos,
