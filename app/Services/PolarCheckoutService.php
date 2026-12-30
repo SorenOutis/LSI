@@ -297,6 +297,8 @@ class PolarCheckoutService
 
             try {
                 $order = $this->findOrder($meta, (string) $transaction->reference);
+            } catch (RuntimeException $exception) {
+                return $failed($exception->getMessage());
             } catch (Throwable) {
                 return $failed('Could not reach Polar to look up this order. Nothing was changed.');
             }
@@ -674,6 +676,10 @@ class PolarCheckoutService
         if ($orderId !== '') {
             $orderResponse = $this->client()->get($this->apiUrl('v1/orders/'.rawurlencode($orderId)));
 
+            if (in_array($orderResponse->status(), [401, 403], true)) {
+                throw new RuntimeException('Polar rejected the order lookup because the access token is missing the required scope (orders:read). Nothing was changed.');
+            }
+
             if (! $orderResponse->successful()) {
                 return null;
             }
@@ -685,6 +691,10 @@ class PolarCheckoutService
 
         $checkoutId = (string) ($meta['polar_checkout_id'] ?? $reference);
         $listResponse = $this->client()->get($this->apiUrl('v1/orders/'), ['checkout_id' => $checkoutId]);
+
+        if (in_array($listResponse->status(), [401, 403], true)) {
+            throw new RuntimeException('Polar rejected the order lookup because the access token is missing the required scope (orders:read). Nothing was changed.');
+        }
 
         if (! $listResponse->successful()) {
             return null;
