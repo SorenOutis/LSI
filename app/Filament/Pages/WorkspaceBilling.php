@@ -76,6 +76,16 @@ class WorkspaceBilling extends Page
         }
 
         if (! $polar->isConfigured()) {
+            if (! $polar->allowsDemoCheckout()) {
+                Notification::make()
+                    ->title('Checkout unavailable')
+                    ->body(PolarCheckoutService::PRODUCTION_UNAVAILABLE_MESSAGE)
+                    ->danger()
+                    ->send();
+
+                return;
+            }
+
             $this->showCheckoutModal = true;
 
             return;
@@ -118,6 +128,18 @@ class WorkspaceBilling extends Page
 
     public function confirmDemoPayment(): void
     {
+        if (! app(PolarCheckoutService::class)->allowsDemoCheckout()) {
+            $this->showCheckoutModal = false;
+
+            Notification::make()
+                ->title('Checkout unavailable')
+                ->body(PolarCheckoutService::PRODUCTION_UNAVAILABLE_MESSAGE)
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         $this->validate([
             'selectedMonths' => ['required', 'integer', 'min:1', 'max:12'],
             'paymentMethod' => ['required', 'in:gcash,maya,card'],

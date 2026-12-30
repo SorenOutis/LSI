@@ -5,6 +5,7 @@ use App\Console\Commands\DispatchAiBotRoutines;
 use App\Console\Commands\DispatchAiBotWatchers;
 use App\Console\Commands\DispatchAiDailyReport;
 use App\Console\Commands\PruneStudySessions;
+use App\Console\Commands\PurgeExpiredLockedWorkspaces;
 use App\Console\Commands\SendWorkspaceTrialReminders;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -55,4 +56,11 @@ Schedule::command(SendWorkspaceTrialReminders::class, ['--no-interaction'])
     ->dailyAt('09:00')
     ->timezone('Asia/Manila')
     ->withoutOverlapping(10)
+    ->onOneServer();
+
+// Honor the 37-day locked workspace retention promise in Terms of Service.
+Schedule::command(PurgeExpiredLockedWorkspaces::class, ['--no-interaction'])
+    ->dailyAt('03:30')
+    ->timezone('Asia/Manila')
+    ->withoutOverlapping(15)
     ->onOneServer();

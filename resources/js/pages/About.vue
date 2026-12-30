@@ -69,7 +69,7 @@ const commitments = [
     {
         number: '03',
         title: 'Tenant Data Sovereignty',
-        subtitle: 'Built for schools, not advertisers.',
+        subtitle: 'Built for schools. Zero ads inside student workspaces.',
         description:
             'Every school workspace is strictly isolated with BelongsToWorkspace database scoping. Learner information is never monetized, profiled, or fed into public training models. Schools retain full export and deletion rights.',
         tag: 'Privacy by Default',

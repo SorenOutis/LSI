@@ -42,6 +42,16 @@ class WorkspaceSeatCheckoutController extends Controller
         $seatCount = $workspace->billableSeatCount();
 
         if (! $polar->isConfigured()) {
+            if (! $polar->allowsDemoCheckout()) {
+                $message = PolarCheckoutService::PRODUCTION_UNAVAILABLE_MESSAGE;
+
+                if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+                    return response()->json(['message' => $message], 503);
+                }
+
+                return redirect('/admin/workspace-billing')->with('error', $message);
+            }
+
             $now = CarbonImmutable::now();
             $reference = 'WS-'.$now->format('Y').'-'.strtoupper(Str::random(8));
             $totalPhp = $months !== null
