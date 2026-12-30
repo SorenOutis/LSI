@@ -66,12 +66,7 @@ class PurgeExpiredLockedWorkspaces extends Command
             $workspaceName = $workspace->name;
             $effectiveLockAt = $this->effectiveLockTimestamp($workspace)?->toIso8601String();
 
-            DB::transaction(function () use ($workspace, $workspaceId): void {
-                User::query()
-                    ->where('current_workspace_id', $workspaceId)
-                    ->update(['current_workspace_id' => null]);
-
-                $workspace->users()->detach();
+            DB::transaction(function () use ($workspace): void {
                 $workspace->delete();
             });
 
