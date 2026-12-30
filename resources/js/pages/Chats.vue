@@ -2249,24 +2249,27 @@ onBeforeUnmount(() => {
 
                                 <!-- Greeting -->
                                 <div
-                                    class="welcome-greeting space-y-1.5 text-center"
+                                    class="welcome-greeting mt-2 space-y-2.5 text-center"
                                 >
-                                    <p
-                                        class="text-xs font-semibold tracking-wide text-[var(--school-accent,#f59e0b)]"
+                                    <span
+                                        class="inline-flex items-center gap-1.5 rounded-full border border-[var(--school-accent,#f59e0b)]/25 bg-[var(--school-accent,#f59e0b)]/10 px-3 py-1 text-[11px] font-semibold tracking-wide text-[var(--school-accent,#f59e0b)]"
                                     >
+                                        <span
+                                            class="h-1.5 w-1.5 rounded-full bg-[var(--school-accent,#f59e0b)]"
+                                        />
                                         {{ greetingLine }}
-                                    </p>
+                                    </span>
                                     <h1
-                                        class="mx-auto max-w-[18rem] text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground sm:max-w-none sm:text-4xl"
+                                        class="mx-auto max-w-[18rem] text-2xl leading-[1.12] font-semibold tracking-tight text-balance text-foreground sm:max-w-none sm:text-[2.65rem]"
                                     >
                                         How can I help you today?
                                     </h1>
                                     <p
-                                        class="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground/80 sm:text-sm"
+                                        class="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground/85 sm:text-sm"
                                     >
                                         Ask about upcoming assignments, exam
                                         dates, lesson summaries, or check your
-                                        study progress.
+                                        course &amp; study progress.
                                     </p>
                                 </div>
 
@@ -2332,7 +2335,7 @@ onBeforeUnmount(() => {
                                         </div>
                                     </div>
                                     <div
-                                        class="group relative rounded-2xl border border-border/80 bg-card/90 shadow-md backdrop-blur-xl transition-all duration-200 focus-within:border-[var(--school-accent,#f59e0b)]/40 focus-within:ring-1 focus-within:ring-[var(--school-accent,#f59e0b)]/20"
+                                        class="group relative rounded-2xl border border-border/90 bg-card shadow-lg shadow-black/5 backdrop-blur-xl transition-all duration-200 focus-within:border-[var(--school-accent,#f59e0b)]/50 focus-within:ring-1 focus-within:ring-[var(--school-accent,#f59e0b)]/25 dark:shadow-black/35"
                                     >
                                         <div
                                             v-if="
@@ -2417,11 +2420,11 @@ onBeforeUnmount(() => {
                                             <div
                                                 class="flex items-center gap-2"
                                             >
-                                                <span
-                                                    class="hidden text-[11px] text-muted-foreground/45 sm:inline"
+                                                <kbd
+                                                    class="hidden rounded-md border border-border/70 bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground/80 sm:inline"
                                                 >
-                                                    ↵ to send
-                                                </span>
+                                                    ↵ Enter
+                                                </kbd>
                                                 <Button
                                                     type="submit"
                                                     size="icon-sm"
@@ -2472,13 +2475,13 @@ onBeforeUnmount(() => {
                                             :key="i"
                                             type="button"
                                             @click="useSuggestion(chip.message)"
-                                            class="group relative flex min-h-16 cursor-pointer items-center justify-between rounded-xl border border-border/70 bg-card/60 px-2.5 py-3 text-left transition-colors duration-150 hover:border-border hover:bg-muted/40 sm:px-3.5"
+                                            class="group relative flex min-h-[4.25rem] cursor-pointer items-center justify-between rounded-2xl border border-border/75 bg-card/80 px-3 py-3 text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--school-accent,#f59e0b)]/45 hover:bg-card hover:shadow-md sm:px-4"
                                         >
                                             <div
-                                                class="flex min-w-0 items-center gap-2 sm:gap-3 sm:pr-2"
+                                                class="flex min-w-0 items-center gap-2.5 sm:gap-3 sm:pr-2"
                                             >
                                                 <div
-                                                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-foreground/80 transition-colors group-hover:bg-[var(--school-accent,#f59e0b)]/15 group-hover:text-[var(--school-accent,#f59e0b)]"
+                                                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/50 bg-muted/60 text-foreground/85 transition-colors duration-200 group-hover:border-[var(--school-accent,#f59e0b)]/30 group-hover:bg-[var(--school-accent,#f59e0b)]/15 group-hover:text-[var(--school-accent,#f59e0b)]"
                                                 >
                                                     <component
                                                         :is="
@@ -2491,7 +2494,7 @@ onBeforeUnmount(() => {
                                                 </div>
                                                 <div class="min-w-0">
                                                     <p
-                                                        class="text-xs leading-snug font-medium text-foreground sm:truncate sm:text-[13px]"
+                                                        class="text-xs leading-snug font-semibold text-foreground sm:truncate sm:text-[13px]"
                                                     >
                                                         {{
                                                             getSuggestionMeta(
@@ -2500,7 +2503,7 @@ onBeforeUnmount(() => {
                                                         }}
                                                     </p>
                                                     <p
-                                                        class="hidden truncate text-xs text-muted-foreground sm:block"
+                                                        class="hidden truncate text-[11.5px] text-muted-foreground sm:block"
                                                     >
                                                         {{
                                                             getSuggestionMeta(
@@ -2511,7 +2514,7 @@ onBeforeUnmount(() => {
                                                 </div>
                                             </div>
                                             <ArrowUpRight
-                                                class="hidden h-4 w-4 shrink-0 text-muted-foreground/35 group-hover:text-foreground sm:block"
+                                                class="hidden h-4 w-4 shrink-0 text-muted-foreground/40 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--school-accent,#f59e0b)] sm:block"
                                             />
                                         </button>
                                     </div>
@@ -2563,7 +2566,7 @@ onBeforeUnmount(() => {
                                 </div>
                                 <div
                                     v-if="msg.role === 'user'"
-                                    class="rounded-2xl rounded-tr-sm bg-zinc-200/80 px-4 py-2.5 text-[13.5px] leading-relaxed text-zinc-900 shadow-2xs dark:bg-zinc-800/90 dark:text-zinc-100"
+                                    class="rounded-2xl rounded-tr-sm border border-border/60 bg-zinc-100/95 px-4 py-2.5 text-[13.5px] leading-relaxed text-zinc-900 shadow-xs dark:border-white/10 dark:bg-zinc-800/85 dark:text-zinc-100"
                                 >
                                     <div
                                         v-if="msg.attachments?.length"
@@ -3465,13 +3468,13 @@ onBeforeUnmount(() => {
     }
 }
 
-/* Staggered entrance for the new-chat welcome view (claude.ai-style).
-   Each block fades up in sequence; the logo pops in with a subtle scale. */
+/* Snappy staggered entrance for the new-chat welcome view.
+   Uses backwards fill-mode so hover transforms on starter cards still apply. */
 .welcome-logo,
 .welcome-greeting,
 .welcome-input,
 .welcome-suggestions {
-    animation: welcome-enter 0.3s cubic-bezier(0.23, 1, 0.32, 1) both;
+    animation: welcome-enter 0.2s cubic-bezier(0.23, 1, 0.32, 1) backwards;
 }
 
 .welcome-logo {
@@ -3479,15 +3482,15 @@ onBeforeUnmount(() => {
 }
 
 .welcome-greeting {
-    animation-delay: 70ms;
+    animation-delay: 35ms;
 }
 
 .welcome-input {
-    animation-delay: 140ms;
+    animation-delay: 70ms;
 }
 
 .welcome-suggestions {
-    animation-delay: 210ms;
+    animation-delay: 105ms;
 }
 
 @keyframes welcome-enter {
@@ -3532,8 +3535,12 @@ onBeforeUnmount(() => {
 
 /* Rendered markdown inside Echo's assistant messages (v-html content needs
    :deep() to be reached by scoped styles). Mirrors the widget's styling. */
+.chat-markdown {
+    line-height: 1.65;
+}
+
 .chat-markdown :deep(p) {
-    margin: 0.25rem 0;
+    margin: 0.4rem 0;
 }
 
 .chat-markdown :deep(p:first-child) {
@@ -3546,6 +3553,7 @@ onBeforeUnmount(() => {
 
 .chat-markdown :deep(strong) {
     font-weight: 600;
+    color: var(--color-foreground);
 }
 
 .chat-markdown :deep(em) {
@@ -3554,8 +3562,8 @@ onBeforeUnmount(() => {
 
 .chat-markdown :deep(ul),
 .chat-markdown :deep(ol) {
-    margin: 0.25rem 0;
-    padding-left: 1.125rem;
+    margin: 0.45rem 0;
+    padding-left: 1.25rem;
 }
 
 .chat-markdown :deep(ul) {
@@ -3567,93 +3575,121 @@ onBeforeUnmount(() => {
 }
 
 .chat-markdown :deep(li) {
-    margin: 0.125rem 0;
+    margin: 0.2rem 0;
 }
 
 .chat-markdown :deep(h1),
 .chat-markdown :deep(h2),
 .chat-markdown :deep(h3),
 .chat-markdown :deep(h4) {
-    margin: 0.375rem 0 0.125rem;
+    margin: 0.75rem 0 0.25rem;
     font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--color-foreground);
 }
 
 .chat-markdown :deep(h1) {
-    font-size: 0.95rem;
+    font-size: 1rem;
 }
 
 .chat-markdown :deep(h2) {
-    font-size: 0.875rem;
+    font-size: 0.925rem;
 }
 
 .chat-markdown :deep(h3),
 .chat-markdown :deep(h4) {
-    font-size: 0.8125rem;
+    font-size: 0.85rem;
 }
 
 .chat-markdown :deep(code) {
-    border-radius: 0.25rem;
+    border-radius: 0.375rem;
+    border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
     background: color-mix(
         in srgb,
-        var(--color-muted-foreground) 12%,
+        var(--color-muted-foreground) 11%,
         transparent
     );
-    padding: 0 0.25rem;
+    padding: 0.0625rem 0.3rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.6875rem;
+    font-size: 0.72rem;
 }
 
 .chat-markdown :deep(img) {
-    margin: 0.375rem 0;
+    margin: 0.5rem 0;
     max-width: 100%;
     border: 1px solid var(--color-border);
-    border-radius: 0.5rem;
+    border-radius: 0.75rem;
 }
 
 .chat-markdown :deep(pre) {
-    margin: 0.375rem 0;
+    margin: 0.55rem 0;
     overflow-x: auto;
-    border-radius: 0.5rem;
-    background: color-mix(
-        in srgb,
-        var(--color-muted-foreground) 10%,
-        transparent
-    );
-    padding: 0.5rem 0.625rem;
-    line-height: 1.5;
+    border-radius: 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
+    background: color-mix(in srgb, var(--color-muted) 55%, transparent);
+    padding: 0.65rem 0.85rem;
+    line-height: 1.55;
 }
 
 .chat-markdown :deep(pre code) {
+    border: 0;
     background: transparent;
     padding: 0;
 }
 
 .chat-markdown :deep(blockquote) {
-    margin: 0.375rem 0;
-    border-left: 2px solid var(--color-border);
-    padding-left: 0.5rem;
-    opacity: 0.85;
+    margin: 0.5rem 0;
+    border-left: 3px solid
+        color-mix(in srgb, var(--school-accent, #f59e0b) 65%, transparent);
+    border-radius: 0 0.5rem 0.5rem 0;
+    background: color-mix(
+        in srgb,
+        var(--school-accent, #f59e0b) 7%,
+        transparent
+    );
+    padding: 0.4rem 0.75rem;
+    opacity: 0.95;
 }
 
 .chat-markdown :deep(a) {
-    color: var(--color-primary);
+    color: var(--school-accent, var(--color-primary));
     text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
 .chat-markdown :deep(table) {
-    margin: 0.375rem 0;
+    margin: 0.55rem 0;
     display: block;
+    width: fit-content;
     max-width: 100%;
     overflow-x: auto;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 0.625rem;
     white-space: nowrap;
+}
+
+.chat-markdown :deep(th) {
+    background: color-mix(in srgb, var(--color-muted) 65%, transparent);
+    font-weight: 600;
 }
 
 .chat-markdown :deep(th),
 .chat-markdown :deep(td) {
-    border: 1px solid var(--color-border);
-    padding: 0.125rem 0.375rem;
+    border-bottom: 1px solid var(--color-border);
+    border-right: 1px solid var(--color-border);
+    padding: 0.35rem 0.65rem;
     text-align: left;
+}
+
+.chat-markdown :deep(tr:last-child td) {
+    border-bottom: 0;
+}
+
+.chat-markdown :deep(th:last-child),
+.chat-markdown :deep(td:last-child) {
+    border-right: 0;
 }
 
 .chat-markdown :deep(hr) {
