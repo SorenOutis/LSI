@@ -9,6 +9,7 @@
  * limited to Super Administrators.
  */
 
+use App\Ai\Tools\AdminRecommendationsTool;
 use App\Ai\Tools\AiActionLogTool;
 use App\Ai\Tools\AtRiskStudentsTool;
 use App\Ai\Tools\DailyReportTool;
@@ -19,6 +20,7 @@ use App\Ai\Tools\SupportTicketsTool;
 use App\Models\ActivityTask;
 use App\Models\ActivityTaskScore;
 use App\Models\AiDailyReport;
+use App\Models\Course;
 use App\Models\Exam;
 use App\Models\ExamPart;
 use App\Models\ExamSubmission;
@@ -323,5 +325,33 @@ it('refuses insight tools for non-admins', function () {
         ->and((string) (new LeaderboardTool)->handle(new Request([])))->toContain('Only admins')
         ->and((string) (new AiActionLogTool)->handle(new Request([])))->toContain('Only admins')
         ->and((string) (new SupportTicketsTool)->handle(new Request([])))->toContain('Only admins')
+        ->and((string) (new AdminRecommendationsTool)->handle(new Request([])))->toContain('Only admins')
         ->and((string) (new DailyReportTool)->handle(new Request([])))->toContain('Super Administrators only');
+});
+
+it('builds prioritized workspace recommendations for admins', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    $exam = Exam::factory()->create(['title' => 'Draft Midterm', 'status' => 'draft']);
+    $part = ExamPart::factory()->create(['exam_id' => $exam->id]);
+    $student = User::factory()->create();
+
+    ExamSubmission::create([
+        'user_id' => $student->id,
+        'exam_id' => $exam->id,
+        'exam_part_id' => $part->id,
+        'answers' => [],
+        'status' => 'pending_review',
+    ]);
+
+    Course::create(['name' => 'Empty Course', 'admin_id' => $admin->id, 'is_published' => true]);
+
+    $data = json_decode((string) (new AdminRecommendationsTool)->handle(new Request([])), true);
+
+    $categories = collect($data['recommendations'])->pluck('category')->all();
+
+    expect($data['total_recommendations'])->toBeGreaterThanOrEqual(3)
+        ->and($categories)->toContain('grading', 'exams', 'courses')
+        ->and($data['recommendations'][0]['priority'])->toBe('high');
 });

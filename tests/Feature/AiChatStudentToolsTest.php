@@ -16,6 +16,7 @@ use App\Ai\Tools\ExamResultsTool;
 use App\Ai\Tools\GradesTool;
 use App\Ai\Tools\LessonsTool;
 use App\Ai\Tools\ProgressTool;
+use App\Ai\Tools\StudentRecommendationsTool;
 use App\Ai\Tools\UpcomingExamsTool;
 use App\Models\Announcement;
 use App\Models\Assignment;
@@ -226,4 +227,46 @@ it('claims the daily XP reward only once per day', function () {
 
     expect($first)->toContain('"claimed":true')
         ->and($second)->toContain('"claimed":false');
+});
+
+it('builds prioritized student recommendations across assignments, exams, courses, and daily xp', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    $season = Season::factory()->active()->create();
+    $section = Section::factory()->forSeason($season)->create();
+
+    $assignment = Assignment::create([
+        'title' => 'HTTP Status Report',
+        'due_date' => now()->addHours(24),
+        'status' => 'published',
+    ]);
+    $assignment->sections()->attach($section->id);
+
+    $exam = Exam::factory()->create([
+        'title' => 'Networks Quiz',
+        'section_id' => $section->id,
+        'status' => 'published',
+        'starts_at' => now()->subMinutes(10),
+        'ends_at' => now()->addHours(2),
+    ]);
+
+    $course = Course::create(['name' => 'Web Security', 'admin_id' => $admin->id, 'is_published' => true]);
+    $course->sections()->attach($section->id);
+    $module = CourseModule::create(['course_id' => $course->id, 'title' => 'Module 1', 'sort_order' => 1, 'admin_id' => $admin->id]);
+    $lesson1 = Lesson::create(['course_module_id' => $module->id, 'title' => 'Intro', 'sort_order' => 1, 'admin_id' => $admin->id, 'is_published' => true]);
+    Lesson::create(['course_module_id' => $module->id, 'title' => 'CSRF Defense', 'sort_order' => 2, 'admin_id' => $admin->id, 'is_published' => true]);
+
+    $student = User::factory()->create(['last_claimed_at' => null]);
+    $student->sections()->attach($section->id, ['season_id' => $season->id]);
+    LessonUserProgress::create(['user_id' => $student->id, 'lesson_id' => $lesson1->id, 'completed' => true, 'completed_at' => now()]);
+
+    $this->actingAs($student);
+
+    $data = json_decode((string) (new StudentRecommendationsTool)->handle(new Request([])), true);
+
+    expect($data['total_recommendations'])->toBeGreaterThanOrEqual(4)
+        ->and(collect($data['recommendations'])->pluck('title')->all())
+        ->toContain('HTTP Status Report', 'Networks Quiz', 'Web Security', 'Claim your Daily XP reward')
+        ->and($data['recommendations'][0]['priority'])->toBe('high');
 });
