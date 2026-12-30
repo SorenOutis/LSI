@@ -121,6 +121,9 @@ class ExamForm
                                             ->label('Section')
                                             ->placeholder('Select a section (Optional)')
                                             ->helperText('If selected, only students in this section can see and take this exam.')
+                                            ->native(false)
+                                            ->searchable()
+                                            ->preload()
                                             ->live()
                                             ->afterStateUpdated(fn (Set $set) => $set('term', null))
                                             ->columnSpan(1),
@@ -130,6 +133,7 @@ class ExamForm
                                                 'published' => 'Published (visible to students)',
                                                 'closed' => 'Closed (no new submissions)',
                                             ])
+                                            ->native(false)
                                             ->required()
                                             ->default('draft')
                                             ->columnSpan(1),
@@ -204,6 +208,7 @@ class ExamForm
                                         Select::make('grading_component')
                                             ->label('Grading Sheet Component')
                                             ->placeholder('Auto-detect from title')
+                                            ->native(false)
                                             ->options(function (Get $get, ?Exam $record): array {
                                                 $sectionId = $get('section_id') ?? $record?->section_id;
                                                 $section = $sectionId ? SectionModel::find($sectionId) : null;
@@ -327,6 +332,7 @@ class ExamForm
                                                         Select::make('type')
                                                             ->label('Question Type')
                                                             ->options(QuestionType::options())
+                                                            ->native(false)
                                                             ->required()
                                                             ->live()
                                                             ->afterStateUpdated(function (Get $get, Set $set, ?string $state): void {
