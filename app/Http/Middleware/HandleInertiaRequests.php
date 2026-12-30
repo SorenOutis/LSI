@@ -172,6 +172,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'seasonalTheme' => fn () => SeasonalTheme::sharedProps(),
             'paymentConfirmation' => fn () => $request->session()->get('paymentConfirmation'),
+            'paymentNotice' => fn () => $request->session()->get('paymentNotice'),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'sectionName' => fn () => $request->user()?->sections->pluck('name')->join(', '),
         ];
