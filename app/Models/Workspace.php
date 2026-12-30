@@ -21,6 +21,30 @@ class Workspace extends Model
 
     public const ROLE_STUDENT = 'student';
 
+    /**
+     * Tenant-owned tables whose workspace_id FK uses ON DELETE SET NULL.
+     * Deleting a workspace must remove these rows explicitly so they are
+     * never orphaned to workspace_id = NULL (which BelongsToWorkspace treats
+     * as globally visible to guests and tenantless users).
+     *
+     * Audit/history tables (payment_transactions, educator_access_requests)
+     * are intentionally excluded and preserved with workspace_id = NULL.
+     *
+     * @var list<string>
+     */
+    public const NULL_ON_DELETE_TENANT_TABLES = [
+        'activity_tasks',
+        'assignment_group_invites',
+        'assignment_groups',
+        'community_stories',
+        'echo_unmatched_prompts',
+        'learning_materials',
+        'learning_material_categories',
+        'profile_music_tracks',
+        'study_deck_categories',
+        'support_tickets',
+    ];
+
     protected $fillable = [
         'name',
         'slug',
@@ -73,6 +97,18 @@ class Workspace extends Model
 
                 $workspace->slug = $slug;
             }
+        });
+
+        static::deleting(function (Workspace $workspace): void {
+            User::query()
+                ->where('current_workspace_id', $workspace->id)
+                ->update(['current_workspace_id' => null]);
+
+            foreach (self::NULL_ON_DELETE_TENANT_TABLES as $table) {
+                DB::table($table)->where('workspace_id', $workspace->id)->delete();
+            }
+
+            $workspace->users()->detach();
         });
     }
 

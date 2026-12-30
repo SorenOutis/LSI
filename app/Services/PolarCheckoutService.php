@@ -1020,49 +1020,40 @@ class PolarCheckoutService
                     'payment_amount_centavos' => null,
                 ]);
         } elseif ($transaction->type === PaymentTransaction::TYPE_WORKSPACE_SEATS && $transaction->workspace !== null) {
-            $activeFallback = PaymentTransaction::query()
+            $remainingPaid = PaymentTransaction::query()
                 ->where('type', PaymentTransaction::TYPE_WORKSPACE_SEATS)
                 ->where('workspace_id', $transaction->workspace_id)
                 ->where('id', '!=', $transaction->id)
                 ->where('status', 'paid')
-                ->get()
-                ->map(function (PaymentTransaction $candidate): ?array {
-                    $rawExpiresAt = $candidate->meta['expires_at'] ?? null;
-                    if (! is_string($rawExpiresAt) || trim($rawExpiresAt) === '') {
-                        return null;
-                    }
+                ->orderBy('paid_at')
+                ->orderBy('id')
+                ->get();
 
-                    try {
-                        $expiresAt = CarbonImmutable::parse($rawExpiresAt);
-                    } catch (Throwable) {
-                        return null;
-                    }
+            $recomputedExpiry = null;
+            $latestPaidTx = null;
 
-                    if (! $expiresAt->isFuture()) {
-                        return null;
-                    }
+            foreach ($remainingPaid as $candidate) {
+                $paidAt = $candidate->paid_at !== null
+                    ? CarbonImmutable::instance($candidate->paid_at)
+                    : CarbonImmutable::instance($candidate->created_at);
+                $months = (isset($candidate->meta['months']) && is_numeric($candidate->meta['months']))
+                    ? max(1, (int) $candidate->meta['months'])
+                    : ((($candidate->meta['cycle'] ?? null) === 'semester') ? 6 : 1);
+                $baseDate = ($recomputedExpiry !== null && $recomputedExpiry->greaterThan($paidAt))
+                    ? $recomputedExpiry
+                    : $paidAt;
+                $recomputedExpiry = $baseDate->addMonths($months);
+                $latestPaidTx = $candidate;
+            }
 
-                    return [
-                        'transaction' => $candidate,
-                        'expires_at' => $expiresAt,
-                    ];
-                })
-                ->filter()
-                ->sortByDesc(fn (array $entry): int => $entry['expires_at']->getTimestamp())
-                ->first();
-
-            if ($activeFallback !== null) {
-                /** @var PaymentTransaction $activeTx */
-                $activeTx = $activeFallback['transaction'];
-                /** @var CarbonImmutable $activeExpiresAt */
-                $activeExpiresAt = $activeFallback['expires_at'];
+            if ($recomputedExpiry !== null && $recomputedExpiry->isFuture() && $latestPaidTx !== null) {
                 $updates = [
-                    'plan_expires_at' => $activeExpiresAt,
+                    'plan_expires_at' => $recomputedExpiry,
                     'locked_at' => null,
-                    'last_payment_reference' => $activeTx->reference,
+                    'last_payment_reference' => $latestPaidTx->reference,
                 ];
-                if (isset($activeTx->meta['seats'])) {
-                    $updates['paid_seats'] = max(1, (int) $activeTx->meta['seats']);
+                if (isset($latestPaidTx->meta['seats'])) {
+                    $updates['paid_seats'] = max(1, (int) $latestPaidTx->meta['seats']);
                 }
                 $transaction->workspace->forceFill($updates)->save();
             } else {
