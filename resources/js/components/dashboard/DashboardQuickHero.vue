@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import {
-    Activity,
     CalendarDays,
     Check,
     Flame,
     Gift,
     Target,
+    TrendingUp,
 } from 'lucide-vue-next';
 import { computed } from 'vue';
 
@@ -25,7 +25,7 @@ const emit = defineEmits<{
     claim: [];
     'open-daily-goal': [];
     'open-streak-map': [];
-    'open-activity': [];
+    'open-progress': [];
     'open-calendar': [];
 }>();
 
@@ -61,11 +61,11 @@ const quickButtons = [
         event: 'open-streak-map' as const,
     },
     {
-        key: 'activity',
-        label: 'Activity',
-        icon: Activity,
-        testId: 'quick-hero-activity',
-        event: 'open-activity' as const,
+        key: 'progress',
+        label: 'Progress',
+        icon: TrendingUp,
+        testId: 'quick-hero-progress',
+        event: 'open-progress' as const,
     },
     {
         key: 'calendar',
@@ -80,15 +80,15 @@ const handleQuickAction = (
     eventName:
         | 'open-daily-goal'
         | 'open-streak-map'
-        | 'open-activity'
+        | 'open-progress'
         | 'open-calendar',
 ): void => {
     if (eventName === 'open-daily-goal') {
         emit('open-daily-goal');
     } else if (eventName === 'open-streak-map') {
         emit('open-streak-map');
-    } else if (eventName === 'open-activity') {
-        emit('open-activity');
+    } else if (eventName === 'open-progress') {
+        emit('open-progress');
     } else {
         emit('open-calendar');
     }

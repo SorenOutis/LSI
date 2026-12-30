@@ -645,7 +645,7 @@ const activePaymentConfirmation = ref<PaymentConfirmationData | null>(null);
 const showPaymentConfirmation = ref(false);
 const showDailyGoalModal = ref(false);
 const showStreakMapModal = ref(false);
-const showActivityModal = ref(false);
+const showProgressModal = ref(false);
 const showDailyClaimModal = ref(false);
 const isClaimingDailyXp = ref(false);
 const dailyClaimError = ref('');
@@ -1957,7 +1957,7 @@ const handleLogout = () => {
                             @claim="openDailyClaimModal"
                             @open-daily-goal="showDailyGoalModal = true"
                             @open-streak-map="showStreakMapModal = true"
-                            @open-activity="showActivityModal = true"
+                            @open-progress="showProgressModal = true"
                             @open-calendar="showStreakCalendar = true"
                         />
 
@@ -2297,48 +2297,40 @@ const handleLogout = () => {
 
         <DashboardQuickModal
             :open="showStreakMapModal"
-            title="Streak Map & Progress"
-            subtitle="Your last 4 weeks of consistency and season progress."
+            title="Streak Map"
+            subtitle="Your last 4 weeks of consistency."
             test-id="streak-map-modal"
             max-width-class="max-w-md"
             @close="showStreakMapModal = false"
         >
-            <div class="space-y-3.5">
-                <div
-                    class="rounded-2xl border border-border/70 bg-muted/25 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03]"
-                >
-                    <StreakHeatmap :login-dates="streak.loginDates" compact />
-                </div>
-                <ProgressCard
-                    ref="progressCardRef"
-                    class="dashboard-progress"
-                    :user-stats="userStats"
-                    :breakdown="props.statsBreakdown?.xp ?? []"
-                    :xp-history="props.xpHistory ?? []"
-                    :claim-xp="claimXpForPrompt"
-                    :bonus-xp="props.bonusXp"
-                    :login-dates="streak.loginDates"
-                    :streak-restore="props.streakRestore ?? null"
-                    :season-name="activeSeason?.name ?? null"
-                    :season-start-date="activeSeason?.startDate ?? null"
-                    :season-end-date="activeSeason?.endDate ?? null"
-                />
+            <div
+                class="rounded-2xl border border-border/70 bg-muted/25 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03]"
+            >
+                <StreakHeatmap :login-dates="streak.loginDates" compact />
             </div>
         </DashboardQuickModal>
 
         <DashboardQuickModal
-            :open="showActivityModal"
-            title="Activity Ledger"
-            subtitle="Filter your recent XP claims and earned rewards."
-            test-id="activity-modal"
-            @close="showActivityModal = false"
+            :open="showProgressModal"
+            title="Progress & XP"
+            subtitle="Track your level, streak, season, and XP history."
+            test-id="progress-modal"
+            max-width-class="max-w-md"
+            @close="showProgressModal = false"
         >
-            <DashboardActivityLedger
-                :items="props.xpHistory ?? []"
-                @open-calendar="
-                    showActivityModal = false;
-                    showStreakCalendar = true;
-                "
+            <ProgressCard
+                ref="progressCardRef"
+                class="dashboard-progress"
+                :user-stats="userStats"
+                :breakdown="props.statsBreakdown?.xp ?? []"
+                :xp-history="props.xpHistory ?? []"
+                :claim-xp="claimXpForPrompt"
+                :bonus-xp="props.bonusXp"
+                :login-dates="streak.loginDates"
+                :streak-restore="props.streakRestore ?? null"
+                :season-name="activeSeason?.name ?? null"
+                :season-start-date="activeSeason?.startDate ?? null"
+                :season-end-date="activeSeason?.endDate ?? null"
             />
         </DashboardQuickModal>
 
