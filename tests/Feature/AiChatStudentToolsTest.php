@@ -124,7 +124,37 @@ it('shows course progress with the next incomplete lesson', function () {
 
     expect($result)->toContain('Biology 101')
         ->toContain('"completed_lessons":1')
+        ->toContain('"percent_complete":50')
         ->toContain('"next_lesson":"Cell Division"');
+});
+
+it('shows course progress for courses unlocked through the student\'s section', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+
+    $season = Season::factory()->active()->create();
+    $section = Section::factory()->forSeason($season)->create();
+    $course = Course::create(['name' => 'E2E Web Foundations', 'admin_id' => $admin->id, 'is_published' => true]);
+    $course->sections()->attach($section->id);
+    $module = CourseModule::create(['course_id' => $course->id, 'title' => 'Module 1', 'sort_order' => 1, 'admin_id' => $admin->id]);
+    $lessonOne = Lesson::create(['course_module_id' => $module->id, 'title' => 'HTTP Basics', 'sort_order' => 1, 'admin_id' => $admin->id, 'is_published' => true]);
+    Lesson::create(['course_module_id' => $module->id, 'title' => 'Sessions & CSRF', 'sort_order' => 2, 'admin_id' => $admin->id, 'is_published' => true]);
+
+    $student = User::factory()->create();
+    $student->sections()->attach($section->id, ['season_id' => $season->id]);
+    LessonUserProgress::create(['user_id' => $student->id, 'lesson_id' => $lessonOne->id, 'completed' => true, 'completed_at' => now()]);
+
+    $this->actingAs($student);
+
+    $data = json_decode((new LessonsTool)->handle(new Request([])), true);
+
+    expect($data)->toBeArray()
+        ->and($data)->toHaveCount(1)
+        ->and($data[0]['course'])->toBe('E2E Web Foundations')
+        ->and($data[0]['total_lessons'])->toBe(2)
+        ->and($data[0]['completed_lessons'])->toBe(1)
+        ->and((float) $data[0]['percent_complete'])->toBe(50.0)
+        ->and($data[0]['next_lesson'])->toBe('Sessions & CSRF');
 });
 
 it('shows only active announcements', function () {
