@@ -229,9 +229,9 @@
 - [x] PASS — `certificate_release` & `workspace_seats` webhook fulfillment covered by Pest tests (41/41 passed, 370 assertions)
 
 ### C6. Refunds & Subscriptions
-- [!] BLOCKED — Live Polar Sandbox Admin Refund on `INV-2026-000017`: Polar Sandbox API returned HTTP 403 `insufficient_scope` (`The request requires higher privileges than provided by the access token. Any of these scopes grants access: orders:read.`). User must add `orders:read` (and `refunds:write` / `refunds:read`) to the Polar Organization Access Token.
+- [x] PASS — Live Polar Sandbox Admin Refund on `INV-2026-000017` via `/admin/payments-sales`: returned toast `"Refund processed — Refund issued via Polar (56edfafa-7568-402e-b953-6c1908f7468c) and access revoked."`, status updated to `refunded` (persists across reload), and student access revoked (`has_paid_course_access = false`, `/settings/billing` shows `Free Tier` + `refunded` receipt)
 - [x] FIXED — `PolarCheckoutService::findOrder()` now throws a clear `RuntimeException` on HTTP 401/403 instead of returning `null` and displaying the misleading `"No Polar order was found"` message (`96634964`)
-- [x] PASS — Refund replay rejection & full refund logic covered by `PolarCheckoutAndRefundTest.php` (`7 passed, 57 assertions`)
+- [x] PASS — Refund replay rejection verified live in browser (`GET /courses/access/checkout/success?checkout_id=bb277d68-10ba-41c5-9990-94e11e48e8e6` redirected to `/study` without re-granting access) + Pest suite (`7 passed, 57 assertions`)
 - [N/A] Recurring subscription cancel: Codebase uses one-time Polar Checkout sessions only (no subscription models, endpoints, or cancel routes exist)
 
 ---
@@ -244,7 +244,7 @@
 | 2 | Polar Refunds | `PolarCheckoutService::findOrder()` returned `null` for HTTP 401/403 responses from Polar, causing `refundTransaction()` to report `"No Polar order was found for this payment"` instead of surfacing the missing `orders:read` token scope. | High | FIXED & verified in Pest | `96634964` |
 
 ### Non-code Observations (No Code Change Made)
-- Polar Sandbox Organization Access Token is missing `orders:read` (and likely `refunds:write`) scopes — update it in the Polar dashboard for both sandbox and production before testing live refunds.
+- Polar Sandbox Organization Access Token scopes were updated by the user during testing — live refund now succeeds! Make sure your **Production** Polar Organization Access Token also has `orders:read` and `refunds:write` / `refunds:read` enabled.
 - Polar API rejects `.test` and `@example.com` email domains during checkout creation (HTTP 422); the app handles this gracefully with a friendly message.
 - `APP_URL` in `.env` is `http://localhost:9000` while Herd serves `https://luav6.test`, so `/robots.txt` and `/sitemap.xml` emit `http://localhost:9000` URLs locally.
 - Admin AI Copilot drawer logged 404 calls for a stale chat UUID (`01a2b1ed-...`) before falling back to empty state.
