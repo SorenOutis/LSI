@@ -304,3 +304,17 @@ it('lets a super admin refund a Polar payment via PaymentsSales and revokes work
         ->and($tx->fresh()->meta['polar_refund_id'] ?? null)->toBe('ref_polar_777')
         ->and($cert->fresh()->paid_at)->toBeNull();
 });
+
+it('delivers paymentNotice to the study page when checkout is canceled without a course', function (): void {
+    $student = User::factory()->create(['has_paid_course_access' => false]);
+
+    $this->actingAs($student)
+        ->followingRedirects()
+        ->get(route('courses.access.checkout.cancel'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Study/Index')
+            ->where('paymentNotice.tone', 'neutral')
+            ->where('paymentNotice.title', 'Checkout canceled')
+            ->where('paymentNotice.message', 'No payment was charged. You can unlock Modules 2+ anytime or join a class section for free.'));
+});
