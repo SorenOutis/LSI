@@ -37,9 +37,16 @@ class PolarCheckoutService
 
     public const API_VERSION = '2026-10';
 
+    public const PRODUCTION_UNAVAILABLE_MESSAGE = 'Payments are temporarily unavailable. Please try again shortly or contact support.';
+
     public function isConfigured(): bool
     {
         return filled(config('services.polar.access_token'));
+    }
+
+    public function allowsDemoCheckout(): bool
+    {
+        return ! app()->isProduction();
     }
 
     public function currency(): string
@@ -860,7 +867,10 @@ class PolarCheckoutService
                 ? PaymentPricing::normalizeWorkspaceMonths($months)
                 : ($billingCycle === 'semester' ? 6 : 1);
             $now = CarbonImmutable::now();
-            $expiresAt = $now->addMonths($effectiveMonths);
+            $baseDate = ($lockedWorkspace->plan_expires_at !== null && $lockedWorkspace->plan_expires_at->isFuture())
+                ? CarbonImmutable::instance($lockedWorkspace->plan_expires_at)
+                : $now;
+            $expiresAt = $baseDate->addMonths($effectiveMonths);
             $normalizedSeats = max(1, $seatCount);
             $durationLabel = $effectiveMonths === 1 ? '1 Month' : "{$effectiveMonths} Months";
             $planLabel = $months !== null
@@ -1010,10 +1020,57 @@ class PolarCheckoutService
                     'payment_amount_centavos' => null,
                 ]);
         } elseif ($transaction->type === PaymentTransaction::TYPE_WORKSPACE_SEATS && $transaction->workspace !== null) {
-            $transaction->workspace->forceFill([
-                'plan_expires_at' => CarbonImmutable::now(),
-                'locked_at' => CarbonImmutable::now(),
-            ])->save();
+            $activeFallback = PaymentTransaction::query()
+                ->where('type', PaymentTransaction::TYPE_WORKSPACE_SEATS)
+                ->where('workspace_id', $transaction->workspace_id)
+                ->where('id', '!=', $transaction->id)
+                ->where('status', 'paid')
+                ->get()
+                ->map(function (PaymentTransaction $candidate): ?array {
+                    $rawExpiresAt = $candidate->meta['expires_at'] ?? null;
+                    if (! is_string($rawExpiresAt) || trim($rawExpiresAt) === '') {
+                        return null;
+                    }
+
+                    try {
+                        $expiresAt = CarbonImmutable::parse($rawExpiresAt);
+                    } catch (Throwable) {
+                        return null;
+                    }
+
+                    if (! $expiresAt->isFuture()) {
+                        return null;
+                    }
+
+                    return [
+                        'transaction' => $candidate,
+                        'expires_at' => $expiresAt,
+                    ];
+                })
+                ->filter()
+                ->sortByDesc(fn (array $entry): int => $entry['expires_at']->getTimestamp())
+                ->first();
+
+            if ($activeFallback !== null) {
+                /** @var PaymentTransaction $activeTx */
+                $activeTx = $activeFallback['transaction'];
+                /** @var CarbonImmutable $activeExpiresAt */
+                $activeExpiresAt = $activeFallback['expires_at'];
+                $updates = [
+                    'plan_expires_at' => $activeExpiresAt,
+                    'locked_at' => null,
+                    'last_payment_reference' => $activeTx->reference,
+                ];
+                if (isset($activeTx->meta['seats'])) {
+                    $updates['paid_seats'] = max(1, (int) $activeTx->meta['seats']);
+                }
+                $transaction->workspace->forceFill($updates)->save();
+            } else {
+                $transaction->workspace->forceFill([
+                    'plan_expires_at' => CarbonImmutable::now(),
+                    'locked_at' => CarbonImmutable::now(),
+                ])->save();
+            }
         }
     }
 

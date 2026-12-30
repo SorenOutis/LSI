@@ -161,6 +161,23 @@ class CourseAccessCheckoutController extends Controller
             return redirect()->away($session['url']);
         }
 
+        if (! $polar->allowsDemoCheckout()) {
+            $message = PolarCheckoutService::PRODUCTION_UNAVAILABLE_MESSAGE;
+
+            if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['message' => $message], 503);
+            }
+
+            return back()
+                ->withErrors(['checkout' => $message])
+                ->with('error', $message)
+                ->with('paymentNotice', [
+                    'tone' => 'warning',
+                    'title' => 'Checkout unavailable',
+                    'message' => $message,
+                ]);
+        }
+
         $request->validate([
             'payment_method' => ['required', 'string', 'in:gcash,maya,card'],
             'billing_name' => ['required', 'string', 'max:120'],
