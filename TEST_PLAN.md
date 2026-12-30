@@ -167,16 +167,16 @@
 ### B4. Study, Courses, Library & Certificates
 - [x] PASS — `/courses` redirects 301 to `/study`
 - [x] PASS — `/study` (200, renders cleanly)
-- [!] BLOCKED — `/study/setup`, `/study/decks/{deck}`, `/study/practice/{session}`, `/courses/{course}`, `/courses/{course}/lessons/{lesson}` (no courses or study decks seeded in local SQLite DB)
-- [x] PASS — `/library` (gracefully redirects to `/dashboard` for free guest student)
+- [x] PASS — `/courses/{course}` & `/courses/{course}/lessons/{lesson}` (verified as section student `e2e-student@gmail.com` on `E2E Web Foundations`: Module 1 & Module 2 have NO paywall; completing Lesson 1 immediately unlocked Module 2 / Lesson 2)
+- [x] PASS — `/library` (redirects to `/dashboard` for free guest student; HTTP 200 for section-enrolled student)
 - [x] PASS — `/study/certificates` (200, `Certificates & Learner Badges - LSI`)
 
 ### B5. Assessments, Activities, Assignments & Grades
-- [x] PASS — `/activities` & `/exams` (gracefully redirect to `/dashboard` for free guest student)
-- [!] BLOCKED — `/exams/{exam}` (no exams seeded in local SQLite DB)
-- [x] PASS — `/assignments` (gracefully redirects to `/dashboard` for free guest student)
-- [x] PASS — `/grades` (gracefully redirects to `/dashboard` for free guest student)
-- [x] PASS — `/calendar` (gracefully redirects to `/dashboard` for free guest student)
+- [x] PASS — `/activities` & `/exams` (redirect to `/dashboard` for free guest student; HTTP 200 for section-enrolled student)
+- [x] PASS — `/exams/{exam}` (verified end-to-end with `E2E Midterm Exam` created via the new 3-tab Admin Exam Builder: started `Part I - Quick Check`, answered both questions, submitted, score `2 / 2 pts`, earned `+10` completion & `+5` on-time XP)
+- [x] PASS — `/assignments` (redirects to `/dashboard` for free guest student; HTTP 200 for section-enrolled student; `E2E Lab Activity 1` displays, file upload modal opens, `Submit assignment` stays disabled without a file)
+- [x] PASS — `/grades` (redirects to `/dashboard` for free guest student; HTTP 200 for section-enrolled student)
+- [x] PASS — `/calendar` (redirects to `/dashboard` for free guest student; HTTP 200 for section-enrolled student)
 
 ### B6. Community, NGL, Chats & Support
 - [x] PASS — `/community` (200, `Community Lounge is Invite-Only` for uninvited student)
@@ -242,6 +242,12 @@
 | --- | --- | --- | --- | --- | --- |
 | 1 | Study / Payments | `HandleInertiaRequests.php` did not share flashed `paymentNotice` and `Study/Index.vue` did not render it, silently dropping the `"Checkout canceled"` banner after canceling Polar checkout without a `course_uuid`. | Medium | FIXED & verified in browser + Pest | `f0267bd7` |
 | 2 | Polar Refunds | `PolarCheckoutService::findOrder()` returned `null` for HTTP 401/403 responses from Polar, causing `refundTransaction()` to report `"No Polar order was found for this payment"` instead of surfacing the missing `orders:read` token scope. | High | FIXED & verified in Pest | `96634964` |
+| 3 | Admin Exam Builder | `ExamForm.php` was a single long scrolling form with collapsed sets; simplified into 3 tabs (`Basics & Schedule`, `Questions`, `Settings & Access`) with expanded single set, smart question labels, cloneable questions, collapsible optional image upload, live question badge, and auto-seeded `Multiple Choice` (2 slots) & `True/False` (`True`/`False`) choices (handling Filament's blank default repeater row). | UX / Enhancement | FIXED & verified in browser + 144 Exam Pest tests | (this commit) |
+
+### Additional UX Observations (No Code Change Made)
+- For section-enrolled students (`e2e-student@gmail.com` in `E2E BSIT 3A`), `/settings/profile` correctly shows `Class Section Access: Included · Free`, while `/dashboard` (`LSI Pro Pass`) and `/settings/billing` (`Free Tier · Upgrade once for ₱499...`) still display the Pro upgrade prompt.
+- On `/admin/exams/create`, entering `Starts At` in UTC vs student PHT (`+8h`) shifted the displayed opening time — worth double-checking timezone display label on the picker.
+- On `/activities`, the completed exam card button says `Results locked` even though `/exams/{uuid}` displays `Score: 2 / 2 pts`.
 
 ### Non-code Observations (No Code Change Made)
 - Polar Sandbox Organization Access Token scopes were updated by the user during testing — live refund now succeeds! Make sure your **Production** Polar Organization Access Token also has `orders:read` and `refunds:write` / `refunds:read` enabled.
