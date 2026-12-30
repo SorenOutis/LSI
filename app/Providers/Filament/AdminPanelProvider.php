@@ -20,6 +20,7 @@ use App\Http\Middleware\EnsureWorkspaceAccessActive;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\FaviconUrl;
 use Croustibat\FilamentJobsMonitor\FilamentJobsMonitorPlugin;
+use Filament\Forms\Components\Select;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -39,6 +40,11 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
 {
+    public function boot(): void
+    {
+        Select::configureUsing(fn (Select $select): Select => $select->native(false));
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
