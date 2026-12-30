@@ -289,12 +289,18 @@ const cycleSlide = (direction: -1 | 1): void => {
                     <Sparkles class="h-4 w-4 text-amber-300" />
                 </div>
 
-                <ul class="space-y-2 text-[11.5px] leading-snug text-zinc-200">
+                <ul class="space-y-1.5 text-[11px] leading-snug text-zinc-200">
                     <li class="flex items-center gap-2">
                         <CheckCircle2
                             class="h-3.5 w-3.5 shrink-0 text-emerald-400"
                         />
                         <span>All Modules 2+ across every course</span>
+                    </li>
+                    <li class="flex items-center gap-2">
+                        <CheckCircle2
+                            class="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                        />
+                        <span>Future courses &amp; platform upgrades</span>
                     </li>
                     <li class="flex items-center gap-2">
                         <CheckCircle2

@@ -1187,14 +1187,14 @@ watch(showResult, (val) => {
             v-if="activeItem?.type === 'reading' && topics.length > 1"
             type="button"
             data-testid="lesson-notes-pill"
-            class="fixed right-4 bottom-4 z-40 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background shadow-lg hover:bg-foreground/90"
+            class="fixed right-4 bottom-24 z-40 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border/40 bg-foreground/95 px-4 text-sm font-semibold text-background shadow-xl backdrop-blur-xl transition hover:bg-foreground md:right-6 md:bottom-6 dark:border-white/15"
             @click="focusInlineNotes"
         >
             <FileText class="h-4 w-4" />
             Notes
         </button>
         <div
-            class="student-ui mobile-ui-page w-full bg-background p-3 sm:p-6 md:p-8"
+            class="student-ui mobile-ui-page w-full min-w-0 overflow-x-clip bg-background p-3 sm:p-6 md:p-8"
         >
             <div
                 class="w-full lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start lg:gap-6"
@@ -1211,7 +1211,7 @@ watch(showResult, (val) => {
                                 <div class="flex items-center gap-2">
                                     <button
                                         type="button"
-                                        class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-border/70 bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted sm:min-h-10 lg:hidden"
+                                        class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted sm:min-h-10 lg:hidden dark:border-white/[0.1] dark:bg-[#111113] dark:hover:bg-white/[0.06]"
                                         @click="syllabusOpen = true"
                                     >
                                         <ListTree

@@ -268,8 +268,10 @@ const nextLessonUrl = computed(() => {
     <Head :title="course.name" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="student-ui w-full bg-background p-4 sm:p-6 md:p-8">
-            <div class="w-full space-y-8">
+        <div
+            class="student-ui w-full min-w-0 overflow-x-clip bg-background p-4 sm:p-6 md:p-8"
+        >
+            <div class="w-full min-w-0 space-y-8">
                 <!-- Back link -->
                 <div>
                     <Link
@@ -374,7 +376,7 @@ const nextLessonUrl = computed(() => {
                                 class="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground tabular-nums"
                             >
                                 <span
-                                    class="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5"
+                                    class="inline-flex items-center gap-1.5 rounded-full border border-border/75 bg-muted/40 px-3 py-1.5 dark:border-white/[0.08] dark:bg-white/[0.04]"
                                 >
                                     <BookOpen class="h-3.5 w-3.5" />
                                     {{ moduleCount }}
@@ -383,7 +385,7 @@ const nextLessonUrl = computed(() => {
                                     }}
                                 </span>
                                 <span
-                                    class="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5"
+                                    class="inline-flex items-center gap-1.5 rounded-full border border-border/75 bg-muted/40 px-3 py-1.5 dark:border-white/[0.08] dark:bg-white/[0.04]"
                                 >
                                     {{ lessonCount }}
                                     {{
@@ -392,7 +394,7 @@ const nextLessonUrl = computed(() => {
                                 </span>
                                 <span
                                     v-if="totalMinutes > 0"
-                                    class="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5"
+                                    class="inline-flex items-center gap-1.5 rounded-full border border-border/75 bg-muted/40 px-3 py-1.5 dark:border-white/[0.08] dark:bg-white/[0.04]"
                                 >
                                     <Clock class="h-3.5 w-3.5" />
                                     {{ totalMinutes }} min
@@ -434,11 +436,13 @@ const nextLessonUrl = computed(() => {
                                             course.totalLessons,
                                         )"
                                         :key="i"
-                                        class="h-1.5 flex-1 rounded"
+                                        class="h-2 flex-1 rounded-full transition-colors"
                                         :class="
                                             i <= course.completedLessons
-                                                ? 'bg-brand'
-                                                : 'bg-muted'
+                                                ? course.progress >= 100
+                                                    ? 'bg-emerald-500'
+                                                    : 'bg-brand'
+                                                : 'bg-muted dark:bg-white/[0.08]'
                                         "
                                     ></span>
                                 </div>
@@ -451,7 +455,7 @@ const nextLessonUrl = computed(() => {
                                     v-if="nextLessonIsPaywalled && paywall"
                                     type="button"
                                     data-testid="course-unlock-cta"
-                                    class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 text-sm font-semibold text-zinc-950 transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]"
+                                    class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-amber-500 px-6 text-sm font-semibold text-zinc-950 transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]"
                                     @click="openPaywallModal('checkout')"
                                 >
                                     <Lock class="h-4 w-4" />
@@ -462,7 +466,7 @@ const nextLessonUrl = computed(() => {
                                     v-else-if="nextLessonUrl"
                                     :href="nextLessonUrl"
                                     data-testid="course-continue"
-                                    class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]"
+                                    class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand px-6 text-sm font-semibold text-white transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]"
                                 >
                                     <PlayCircle class="h-4 w-4" />
                                     {{
@@ -487,7 +491,7 @@ const nextLessonUrl = computed(() => {
                                         }).url
                                     "
                                     data-testid="course-view-certificate"
-                                    class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]"
+                                    class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]"
                                 >
                                     <Award class="h-4 w-4" />
                                     View certificate
@@ -501,7 +505,7 @@ const nextLessonUrl = computed(() => {
                                     type="button"
                                     disabled
                                     data-testid="course-certificate-coming-soon"
-                                    class="inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 text-sm font-semibold text-amber-700 opacity-90 dark:text-amber-300"
+                                    class="inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-5 text-sm font-semibold text-amber-700 opacity-90 dark:text-amber-300"
                                 >
                                     <Award class="h-4 w-4" />
                                     Certificate coming soon
@@ -568,8 +572,8 @@ const nextLessonUrl = computed(() => {
                     </template>
                 </PathHero>
 
-                <div class="grid gap-6 lg:grid-cols-12">
-                    <div class="space-y-6 lg:col-span-8">
+                <div class="grid min-w-0 gap-6 lg:grid-cols-12">
+                    <div class="min-w-0 space-y-6 lg:col-span-8">
                         <!-- Your path -->
                         <section class="space-y-4" data-testid="course-lessons">
                             <div>

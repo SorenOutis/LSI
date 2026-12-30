@@ -542,6 +542,15 @@ const submitJoinSection = async (): Promise<void> => {
                                 </span>
                                 Verified QR-coded completion certificates
                             </li>
+                            <li class="flex items-center gap-2.5 px-4 py-2.5">
+                                <span
+                                    class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                                >
+                                    <Check class="h-3 w-3 stroke-[2.5]" />
+                                </span>
+                                Future courses &amp; upcoming platform upgrades
+                                included
+                            </li>
                         </ul>
                     </div>
 
