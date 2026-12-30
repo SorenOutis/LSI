@@ -4,9 +4,13 @@ import { computed } from 'vue';
 
 interface Props {
     loginDates: string[];
+    compact?: boolean;
 }
 
-const props = withDefaults(defineProps<Props>(), { loginDates: () => [] });
+const props = withDefaults(defineProps<Props>(), {
+    loginDates: () => [],
+    compact: false,
+});
 
 /**
  * Normalize a date string to a YYYY-MM-DD key without timezone shifting.
@@ -170,18 +174,26 @@ const dayLabel = (date: Date) =>
 
         <template v-if="activeCount > 0">
             <!-- Grid -->
-            <div class="grid grid-cols-7 gap-1.5 sm:gap-2">
+            <div
+                class="grid grid-cols-7"
+                :class="
+                    props.compact
+                        ? 'mx-auto w-full max-w-[268px] gap-1.5'
+                        : 'gap-1.5 sm:gap-2'
+                "
+            >
                 <div
                     v-for="cell in cells"
                     :key="cell.key"
-                    class="group/cell relative aspect-square rounded-md border transition-colors sm:rounded-lg"
-                    :class="
+                    class="group/cell relative aspect-square rounded-md border transition-colors"
+                    :class="[
+                        props.compact ? 'rounded-md' : 'sm:rounded-lg',
                         cell.active
                             ? cell.isToday
                                 ? 'border-brand bg-brand ring-2 ring-brand/25 ring-offset-1 ring-offset-background'
                                 : 'border-brand/30 bg-brand/70'
-                            : 'border-border/15 bg-muted/20'
-                    "
+                            : 'border-border/15 bg-muted/20',
+                    ]"
                 >
                     <!-- Today marker dot -->
                     <span

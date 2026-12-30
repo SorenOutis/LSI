@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
 import {
     Activity,
-    BookOpen,
     CalendarDays,
+    Check,
     Flame,
     Gift,
     Target,
@@ -156,41 +155,50 @@ const handleQuickAction = (
                 </span>
             </button>
 
-            <!-- Primary high-contrast action tile -->
+            <!-- Primary high-contrast Daily XP Gift Box tile (always clickable) -->
             <button
-                v-if="props.canClaimXp"
                 type="button"
                 data-testid="quick-hero-claim-btn"
                 class="group flex cursor-pointer flex-col items-center gap-1.5 text-center"
+                :aria-label="
+                    props.canClaimXp
+                        ? `Claim daily +${props.claimAmount ?? 1} XP reward`
+                        : 'Daily XP already claimed today — view details'
+                "
                 @click="emit('claim')"
             >
                 <span
-                    class="flex h-11 w-full items-center justify-center rounded-2xl bg-foreground text-background shadow-sm transition-all group-hover:-translate-y-0.5 group-hover:opacity-90 motion-reduce:transform-none"
+                    class="relative flex h-11 w-full items-center justify-center rounded-2xl shadow-sm transition-all group-hover:-translate-y-0.5 motion-reduce:transform-none"
+                    :class="
+                        props.canClaimXp
+                            ? 'bg-foreground text-background group-hover:opacity-90'
+                            : 'border border-emerald-500/30 bg-emerald-500/12 text-emerald-600 group-hover:bg-emerald-500/20 dark:border-emerald-400/25 dark:bg-emerald-400/12 dark:text-emerald-300'
+                    "
                 >
                     <Gift class="h-4.5 w-4.5" />
+                    <span
+                        v-if="!props.canClaimXp"
+                        class="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xs dark:bg-emerald-400 dark:text-zinc-950"
+                        aria-hidden="true"
+                    >
+                        <Check class="h-2.5 w-2.5 stroke-[3]" />
+                    </span>
                 </span>
                 <span
-                    class="truncate text-[10.5px] font-semibold text-foreground sm:text-[11px]"
+                    class="truncate text-[10.5px] font-semibold sm:text-[11px]"
+                    :class="
+                        props.canClaimXp
+                            ? 'text-foreground'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                    "
                 >
-                    +{{ props.claimAmount ?? 1 }} XP
+                    {{
+                        props.canClaimXp
+                            ? `+${props.claimAmount ?? 1} XP`
+                            : 'Claimed'
+                    }}
                 </span>
             </button>
-            <Link
-                v-else
-                :href="props.primaryCourseUrl || '/study'"
-                class="group flex flex-col items-center gap-1.5 text-center"
-            >
-                <span
-                    class="flex h-11 w-full items-center justify-center rounded-2xl bg-foreground text-background shadow-sm transition-all group-hover:-translate-y-0.5 group-hover:opacity-90 motion-reduce:transform-none"
-                >
-                    <BookOpen class="h-4.5 w-4.5" />
-                </span>
-                <span
-                    class="truncate text-[10.5px] font-semibold text-foreground sm:text-[11px]"
-                >
-                    Resume
-                </span>
-            </Link>
         </div>
 
         <!-- Dual-tone Level Progress Split Bar -->
