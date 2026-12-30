@@ -39,6 +39,10 @@ const TOOL_DESCRIPTIONS: Record<string, ToolMeta> = {
         label: 'Checking your level, XP & streak',
     },
     LessonsTool: { icon: 'book', label: 'Checking your course lessons' },
+    StudentRecommendationsTool: {
+        icon: 'sparkles',
+        label: 'Building your study recommendations',
+    },
     StudyTool: {
         icon: 'book',
         label: 'Checking your study decks & due cards',
@@ -55,6 +59,10 @@ const TOOL_DESCRIPTIONS: Record<string, ToolMeta> = {
     workspace_overview: {
         icon: 'chart',
         label: 'Reviewing workspace overview',
+    },
+    admin_recommendations: {
+        icon: 'sparkles',
+        label: 'Analyzing workspace priorities',
     },
     students: { icon: 'users', label: 'Looking up enrolled students' },
     exams_admin: {

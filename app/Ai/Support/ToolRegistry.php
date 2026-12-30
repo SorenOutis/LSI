@@ -6,6 +6,7 @@ namespace App\Ai\Support;
 
 use App\Ai\Tools\ActivityTasksAdminTool;
 use App\Ai\Tools\AdminGradesTool;
+use App\Ai\Tools\AdminRecommendationsTool;
 use App\Ai\Tools\AiActionLogTool;
 use App\Ai\Tools\AnnouncementsAdminTool;
 use App\Ai\Tools\AssignCoursesToSectionsTool;
@@ -115,6 +116,7 @@ final class ToolRegistry
         'activity_tasks_admin' => ['class' => ActivityTasksAdminTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'submissions_to_grade' => ['class' => SubmissionsToGradeTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'grades_admin' => ['class' => AdminGradesTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
+        'admin_recommendations' => ['class' => AdminRecommendationsTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'daily_report' => ['class' => DailyReportTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'list_workspaces' => ['class' => ListWorkspacesTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],
         'platform_counts' => ['class' => PlatformCountsTool::class, 'write' => false, 'intents' => [AdminAssistantIntent::ALL]],

@@ -151,10 +151,10 @@ class HandleInertiaRequests extends Middleware
                             ['label' => '📣 Post announcement', 'message' => 'I want to post an announcement for my students'],
                         ]
                         : [
+                            ['label' => '✨ What should I do next?', 'message' => 'What should I study next? Give me prioritized recommendations.'],
                             ['label' => '📋 My Assignments', 'message' => 'What are my upcoming assignments?'],
                             ['label' => '📝 Upcoming Exams', 'message' => 'What exams do I have coming up?'],
                             ['label' => '📊 My Progress', 'message' => 'Show me my learning progress'],
-                            ['label' => '🎯 Claim Daily XP', 'message' => 'Claim my daily XP reward'],
                         ],
                 ];
             },

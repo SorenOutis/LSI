@@ -863,6 +863,12 @@
                                         'icon' => 'heroicon-o-megaphone',
                                         'prompt' => 'Draft an encouraging announcement reminding students about exam dates and rules.',
                                     ],
+                                    [
+                                        'title' => 'Priority Check',
+                                        'category' => 'Advisor',
+                                        'icon' => 'heroicon-o-sparkles',
+                                        'prompt' => 'What needs my attention in my workspace today? Give me prioritized recommendations.',
+                                    ],
                                 ];
                             @endphp
                             <div class="welcome-suggestions mt-6 w-full max-w-xl">

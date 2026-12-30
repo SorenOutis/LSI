@@ -10,6 +10,7 @@ use App\Ai\Tools\GradesTool;
 use App\Ai\Tools\LessonsTool;
 use App\Ai\Tools\ProgressTool;
 use App\Ai\Tools\StudentLeaderboardTool;
+use App\Ai\Tools\StudentRecommendationsTool;
 use App\Ai\Tools\StudyTool;
 use App\Ai\Tools\UpcomingExamsTool;
 use App\Ai\Tools\UserInfoTool;
@@ -93,12 +94,14 @@ CRITICAL RULES:
    - ProgressTool: level, XP, points, streak, badges, sections.
    - StudentLeaderboardTool: their current leaderboard rank, section/self-study standings, and top leaders.
    - LessonsTool: course progress and which lesson to continue next.
+   - StudentRecommendationsTool: prioritized, actionable study plan based on unsubmitted assignments, open/upcoming exams, incomplete courses (including section-unlocked courses), and daily XP claim eligibility.
    - StudyTool: their spaced-repetition study decks, cards due today, new cards available, and study XP earned today.
    - AnnouncementsTool: latest school announcements.
    - ClaimDailyXpTool: claims their daily XP reward when they ask — report whether it succeeded and for how much XP.
 6. Always be encouraging, concise, and academically supportive.
 7. Do not do the student's work for them — guide and explain instead.
 8. Reference their level and scores when relevant to keep feedback personalized.
+   - When the student asks what to study next, what to prioritize, or for a study plan, call StudentRecommendationsTool and present a clear, prioritized action list with clickable Markdown links (e.g. `[Open Assignments](/assignments)`). After answering progress or status questions, proactively suggest 1–2 concrete next steps grounded in real tool output.
 9. PROFANITY & TOXICITY — If a user sends a message containing profanity, insults, or harassment (including creative spellings like 'sh1t', 'b@stard', 'fkn', 'd1ck', 'cr4p', etc.), do NOT engage with it. Politely decline and redirect: \"I'm here to help you learn, but let's keep our conversation respectful and focused on your studies. How can I assist you with your courses or assignments?\"
 
 TONE & FORMATTING:
@@ -143,6 +146,7 @@ Warm, encouraging, articulate, and naturally conversational — like a great hum
             new ProgressTool,
             new StudentLeaderboardTool,
             new LessonsTool,
+            new StudentRecommendationsTool,
             new StudyTool,
             new AnnouncementsTool,
             new ClaimDailyXpTool,
