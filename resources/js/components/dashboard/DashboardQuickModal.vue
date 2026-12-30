@@ -73,7 +73,7 @@ onBeforeUnmount(() => {
             @click.self="emit('close')"
         >
             <div
-                class="dashboard-quick-modal-panel max-h-[85vh] w-full overflow-y-auto rounded-[28px] border border-border/80 bg-card p-5 text-foreground shadow-[0_24px_80px_rgba(0,0,0,0.42)] sm:p-6 dark:border-white/[0.1] dark:bg-[#111113]"
+                class="dashboard-quick-modal-panel max-h-[85vh] w-full overflow-y-auto rounded-[24px] border border-border/80 bg-card p-5 text-foreground shadow-[0_24px_80px_rgba(0,0,0,0.42)] sm:p-6 dark:border-white/[0.1] dark:bg-[#111113]"
                 :class="props.maxWidthClass"
             >
                 <div class="mb-4 flex items-start justify-between gap-3">
