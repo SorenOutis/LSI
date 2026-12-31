@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { Head, Link, usePage, usePoll, router } from '@inertiajs/vue3';
-import { ArrowRight, BookOpen, Sparkles, X } from 'lucide-vue-next';
+import axios from 'axios';
+import {
+    ArrowRight,
+    BookOpen,
+    Check,
+    Clock,
+    Gift,
+    Sparkles,
+    X,
+} from 'lucide-vue-next';
 import {
     onMounted,
     onBeforeUnmount,
@@ -636,7 +645,95 @@ const activePaymentConfirmation = ref<PaymentConfirmationData | null>(null);
 const showPaymentConfirmation = ref(false);
 const showDailyGoalModal = ref(false);
 const showStreakMapModal = ref(false);
-const showActivityModal = ref(false);
+const showProgressModal = ref(false);
+const showDailyClaimModal = ref(false);
+const isClaimingDailyXp = ref(false);
+const dailyClaimError = ref('');
+const dailyClaimSuccess = ref<string | null>(null);
+const dailyClaimCountdown = ref('');
+let dailyClaimTimer: ReturnType<typeof setInterval> | null = null;
+
+const formatDailyClaimCountdown = (): string => {
+    const nextIso = props.claimXp?.nextClaimAt;
+    if (!nextIso) {
+        return '';
+    }
+    const diffMs = new Date(nextIso).getTime() - Date.now();
+    if (Number.isNaN(diffMs) || diffMs <= 0) {
+        return '';
+    }
+    const totalMinutes = Math.floor(diffMs / 60000);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    const seconds = Math.floor((diffMs % 60000) / 1000);
+    if (hours > 0) {
+        return `${hours}h ${minutes}m`;
+    }
+    return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
+};
+
+const syncDailyClaimTimer = (): void => {
+    dailyClaimCountdown.value = formatDailyClaimCountdown();
+    if (dailyClaimTimer) {
+        clearInterval(dailyClaimTimer);
+        dailyClaimTimer = null;
+    }
+    if (showDailyClaimModal.value && !props.claimXp?.canClaim) {
+        dailyClaimTimer = setInterval(() => {
+            dailyClaimCountdown.value = formatDailyClaimCountdown();
+        }, 1000);
+    }
+};
+
+watch([showDailyClaimModal, () => props.claimXp?.canClaim], () => {
+    syncDailyClaimTimer();
+});
+
+onBeforeUnmount(() => {
+    if (dailyClaimTimer) {
+        clearInterval(dailyClaimTimer);
+        dailyClaimTimer = null;
+    }
+});
+
+const openDailyClaimModal = (): void => {
+    dailyClaimError.value = '';
+    dailyClaimSuccess.value = null;
+    showDailyClaimModal.value = true;
+    syncDailyClaimTimer();
+};
+
+const submitDailyClaim = async (): Promise<void> => {
+    if (isClaimingDailyXp.value || !props.claimXp?.canClaim) {
+        return;
+    }
+    isClaimingDailyXp.value = true;
+    dailyClaimError.value = '';
+    dailyClaimSuccess.value = null;
+
+    try {
+        const res = await axios.post('/api/claim-xp');
+        const gained = Number(
+            res.data?.amount ??
+                res.data?.claimed_amount ??
+                props.claimXp.amount,
+        );
+        dailyClaimSuccess.value =
+            res.data?.already_claimed || res.data?.claimed === false
+                ? 'Already claimed today! Come back tomorrow for your next reward.'
+                : `+${gained} XP claimed! Your streak and progress have been updated.`;
+        manualRefresh();
+    } catch (error: unknown) {
+        const msg =
+            axios.isAxiosError(error) &&
+            typeof error.response?.data?.message === 'string'
+                ? error.response.data.message
+                : 'Could not claim your daily XP right now. Please try again.';
+        dailyClaimError.value = msg;
+    } finally {
+        isClaimingDailyXp.value = false;
+    }
+};
 const showYearWrapModal = ref(false);
 const yearWrapDismissedInSession = ref(false);
 const yearWrapTourId = computed(
@@ -1857,10 +1954,10 @@ const handleLogout = () => {
                                 props.courseCatalog?.[0]?.url ??
                                 '/study'
                             "
-                            @claim="manualRefresh"
+                            @claim="openDailyClaimModal"
                             @open-daily-goal="showDailyGoalModal = true"
                             @open-streak-map="showStreakMapModal = true"
-                            @open-activity="showActivityModal = true"
+                            @open-progress="showProgressModal = true"
                             @open-calendar="showStreakCalendar = true"
                         />
 
@@ -2200,49 +2297,146 @@ const handleLogout = () => {
 
         <DashboardQuickModal
             :open="showStreakMapModal"
-            title="Streak Map & Progress"
-            subtitle="Your last 4 weeks of consistency and season progress."
+            title="Streak Map"
+            subtitle="Your last 4 weeks of consistency."
             test-id="streak-map-modal"
-            max-width-class="max-w-2xl"
+            max-width-class="max-w-md"
             @close="showStreakMapModal = false"
         >
-            <div class="space-y-4">
-                <div
-                    class="rounded-2xl border border-border/70 bg-muted/25 p-4 dark:border-white/[0.08] dark:bg-white/[0.03]"
-                >
-                    <StreakHeatmap :login-dates="streak.loginDates" />
-                </div>
-                <ProgressCard
-                    ref="progressCardRef"
-                    class="dashboard-progress"
-                    :user-stats="userStats"
-                    :breakdown="props.statsBreakdown?.xp ?? []"
-                    :xp-history="props.xpHistory ?? []"
-                    :claim-xp="claimXpForPrompt"
-                    :bonus-xp="props.bonusXp"
-                    :login-dates="streak.loginDates"
-                    :streak-restore="props.streakRestore ?? null"
-                    :season-name="activeSeason?.name ?? null"
-                    :season-start-date="activeSeason?.startDate ?? null"
-                    :season-end-date="activeSeason?.endDate ?? null"
-                />
+            <div
+                class="rounded-2xl border border-border/70 bg-muted/25 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03]"
+            >
+                <StreakHeatmap :login-dates="streak.loginDates" compact />
             </div>
         </DashboardQuickModal>
 
         <DashboardQuickModal
-            :open="showActivityModal"
-            title="Activity Ledger"
-            subtitle="Filter your recent XP claims and earned rewards."
-            test-id="activity-modal"
-            @close="showActivityModal = false"
+            :open="showProgressModal"
+            title="Progress & XP"
+            subtitle="Track your level, streak, season, and XP history."
+            test-id="progress-modal"
+            max-width-class="max-w-md"
+            @close="showProgressModal = false"
         >
-            <DashboardActivityLedger
-                :items="props.xpHistory ?? []"
-                @open-calendar="
-                    showActivityModal = false;
-                    showStreakCalendar = true;
-                "
+            <ProgressCard
+                ref="progressCardRef"
+                class="dashboard-progress"
+                :user-stats="userStats"
+                :breakdown="props.statsBreakdown?.xp ?? []"
+                :xp-history="props.xpHistory ?? []"
+                :claim-xp="claimXpForPrompt"
+                :bonus-xp="props.bonusXp"
+                :login-dates="streak.loginDates"
+                :streak-restore="props.streakRestore ?? null"
+                :season-name="activeSeason?.name ?? null"
+                :season-start-date="activeSeason?.startDate ?? null"
+                :season-end-date="activeSeason?.endDate ?? null"
             />
+        </DashboardQuickModal>
+
+        <DashboardQuickModal
+            :open="showDailyClaimModal"
+            title="Daily XP Reward"
+            subtitle="Check in once a day to grow your XP and keep your streak alive."
+            test-id="daily-claim-modal"
+            max-width-class="max-w-sm"
+            @close="showDailyClaimModal = false"
+        >
+            <div class="space-y-4 text-center">
+                <template
+                    v-if="claimXpForPrompt.canClaim && !dailyClaimSuccess"
+                >
+                    <div
+                        class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/25"
+                    >
+                        <Gift class="h-7 w-7" />
+                    </div>
+                    <div class="space-y-1">
+                        <p
+                            class="text-3xl font-bold tracking-tight text-foreground tabular-nums"
+                        >
+                            +{{ claimXpForPrompt.amount }} XP
+                        </p>
+                        <p class="text-xs text-muted-foreground">
+                            <template
+                                v-if="
+                                    (claimXpForPrompt.amount ?? 1) >
+                                    (claimXpForPrompt.baseXp ?? 1)
+                                "
+                            >
+                                {{ claimXpForPrompt.baseXp ?? 1 }} base +
+                                {{
+                                    claimXpForPrompt.amount -
+                                    (claimXpForPrompt.baseXp ?? 1)
+                                }}
+                                streak bonus
+                            </template>
+                            <template v-else>
+                                Ready to claim for your {{ userStats.streak }}d
+                                streak
+                            </template>
+                        </p>
+                    </div>
+                    <p
+                        v-if="dailyClaimError"
+                        class="rounded-xl border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                    >
+                        {{ dailyClaimError }}
+                    </p>
+                    <button
+                        type="button"
+                        data-testid="daily-claim-confirm-btn"
+                        :disabled="isClaimingDailyXp"
+                        class="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-foreground px-4 text-sm font-semibold text-background shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                        @click="submitDailyClaim"
+                    >
+                        <Gift class="h-4 w-4" />
+                        {{
+                            isClaimingDailyXp
+                                ? 'Claiming…'
+                                : `Claim +${claimXpForPrompt.amount} XP`
+                        }}
+                    </button>
+                </template>
+                <template v-else>
+                    <div
+                        class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500 ring-1 ring-emerald-500/25"
+                    >
+                        <Check class="h-7 w-7 stroke-[2.5]" />
+                    </div>
+                    <div class="space-y-1">
+                        <p class="text-lg font-semibold text-foreground">
+                            {{
+                                dailyClaimSuccess
+                                    ? 'Reward claimed!'
+                                    : 'Already claimed today'
+                            }}
+                        </p>
+                        <p
+                            class="text-xs leading-relaxed text-muted-foreground"
+                        >
+                            {{
+                                dailyClaimSuccess ??
+                                'You already picked up today’s daily XP reward. Come back tomorrow to keep your streak growing.'
+                            }}
+                        </p>
+                    </div>
+                    <div
+                        v-if="dailyClaimCountdown"
+                        class="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-3 py-1.5 text-xs font-medium text-muted-foreground tabular-nums"
+                    >
+                        <Clock class="h-3.5 w-3.5" />
+                        Next claim in {{ dailyClaimCountdown }}
+                    </div>
+                    <button
+                        type="button"
+                        class="inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-2xl border border-border/70 bg-muted/40 px-4 text-sm font-medium text-foreground transition hover:bg-muted"
+                        @click="showDailyClaimModal = false"
+                    >
+                        Done
+                    </button>
+                </template>
+            </div>
         </DashboardQuickModal>
 
         <!-- Personalized Year in Review -->
