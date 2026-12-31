@@ -163,7 +163,7 @@ const cycleSlide = (direction: -1 | 1): void => {
                 :class="
                     props.pricing.hasPaidCourseAccess
                         ? 'border-sky-300/35 bg-gradient-to-br from-sky-200 via-sky-300/80 to-indigo-300/80 dark:border-sky-300/20 dark:from-sky-400/35 dark:via-indigo-400/30 dark:to-violet-500/30'
-                        : 'border-rose-300/40 bg-gradient-to-br from-rose-200 via-amber-100 to-orange-200 opacity-50 grayscale-[40%] dark:border-rose-300/20 dark:from-rose-400/35 dark:via-orange-300/25 dark:to-amber-400/25'
+                        : 'border-zinc-500/25 bg-gradient-to-br from-zinc-800 via-zinc-900 to-zinc-950 opacity-85 dark:border-white/10 dark:from-zinc-700/60 dark:via-zinc-800/70 dark:to-zinc-950/90'
                 "
             />
 
@@ -304,54 +304,86 @@ const cycleSlide = (direction: -1 | 1): void => {
                 </div>
             </div>
 
-            <!-- Slide 1: Perks preview card (for free learners only) -->
+            <!-- Slide 1: Enhanced obsidian card-back perks preview (for free learners only) -->
             <div
                 v-else
                 data-testid="dashboard-perks-card"
-                class="relative z-10 flex w-full flex-col justify-between overflow-hidden rounded-[20px] border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black p-4 text-white shadow-[0_14px_30px_rgba(0,0,0,0.3)] sm:p-5"
+                class="lsi-perks-card relative z-10 flex w-full cursor-pointer flex-col overflow-hidden rounded-[20px] border border-white/12 text-white shadow-[0_14px_30px_rgba(0,0,0,0.34)] transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none motion-reduce:transition-none"
                 :class="props.compact ? 'aspect-[1.68/1]' : 'aspect-[1.58/1]'"
+                @click="emit('open-paywall')"
             >
-                <div class="flex items-center justify-between">
-                    <span
-                        class="text-[11px] font-bold tracking-[0.08em] text-amber-300 uppercase"
-                    >
-                        What's Included
-                    </span>
-                    <Sparkles class="h-4 w-4 text-amber-300" />
-                </div>
+                <!-- Authentic card-back magnetic stripe -->
+                <div
+                    class="h-4 w-full shrink-0 border-b border-white/[0.06] bg-black/70"
+                    aria-hidden="true"
+                />
 
-                <ul class="space-y-1.5 text-[11px] leading-snug text-zinc-200">
-                    <li class="flex items-center gap-2">
-                        <CheckCircle2
-                            class="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                        />
-                        <span>All Modules 2+ across every course</span>
-                    </li>
-                    <li class="flex items-center gap-2">
-                        <CheckCircle2
-                            class="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                        />
-                        <span>Future courses &amp; platform upgrades</span>
-                    </li>
-                    <li class="flex items-center gap-2">
-                        <CheckCircle2
-                            class="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                        />
-                        <span>PRO badge on leaderboards &amp; profile</span>
-                    </li>
-                    <li class="flex items-center gap-2">
-                        <CheckCircle2
-                            class="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                        />
-                        <span>Clean verified certificate downloads</span>
-                    </li>
-                </ul>
-
-                <p
-                    class="text-[10px] tracking-[0.06em] text-zinc-400 uppercase"
+                <div
+                    class="flex flex-1 flex-col justify-between px-4 pt-2.5 pb-3 sm:px-5 sm:pb-3.5"
                 >
-                    No recurring fees
-                </p>
+                    <div class="flex items-center justify-between gap-2">
+                        <span
+                            class="text-[10.5px] font-bold tracking-[0.08em] text-amber-300 uppercase"
+                        >
+                            What's Included
+                        </span>
+                        <span
+                            class="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.07] px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.04em] text-zinc-200"
+                        >
+                            <Lock class="h-2.5 w-2.5" />
+                            Locked
+                        </span>
+                    </div>
+
+                    <ul class="grid grid-cols-2 gap-1.5">
+                        <li
+                            class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-100"
+                        >
+                            <CheckCircle2
+                                class="h-3 w-3 shrink-0 text-emerald-400"
+                            />
+                            <span class="truncate">All Modules 2+</span>
+                        </li>
+                        <li
+                            class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-100"
+                        >
+                            <CheckCircle2
+                                class="h-3 w-3 shrink-0 text-emerald-400"
+                            />
+                            <span class="truncate">Future courses</span>
+                        </li>
+                        <li
+                            class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-100"
+                        >
+                            <CheckCircle2
+                                class="h-3 w-3 shrink-0 text-emerald-400"
+                            />
+                            <span class="truncate">PRO badge</span>
+                        </li>
+                        <li
+                            class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-100"
+                        >
+                            <CheckCircle2
+                                class="h-3 w-3 shrink-0 text-emerald-400"
+                            />
+                            <span class="truncate">Verified certs</span>
+                        </li>
+                    </ul>
+
+                    <div class="flex items-center justify-between gap-2">
+                        <p
+                            class="text-[9.5px] font-medium tracking-[0.08em] text-zinc-400 uppercase"
+                        >
+                            No recurring fees
+                        </p>
+                        <span
+                            class="inline-flex items-center gap-0.5 text-[9.5px] font-bold tracking-[0.08em] text-amber-300 uppercase"
+                        >
+                            Unlock
+                            <ArrowRight class="h-2.5 w-2.5" />
+                        </span>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -537,6 +569,17 @@ const cycleSlide = (direction: -1 | 1): void => {
     filter: saturate(0.25) brightness(0.96);
     border-style: dashed;
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+
+.lsi-perks-card {
+    background:
+        radial-gradient(
+            120% 90% at 18% 0%,
+            rgba(255, 255, 255, 0.12) 0%,
+            rgba(24, 24, 27, 0.96) 46%,
+            rgba(9, 9, 11, 1) 100%
+        ),
+        linear-gradient(145deg, #27272a 0%, #09090b 65%, #18181b 100%);
 }
 
 .lsi-metal-sheen {
