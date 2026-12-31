@@ -83,7 +83,7 @@ describe('DashboardPricingCard locked preview state', () => {
         ).toBe(false);
     });
 
-    it('flips to the enhanced obsidian back card with 4 perk tiles, Locked pill, and emits open-paywall on click', async () => {
+    it('flips to the brushed-silver back card with 4 perk tiles, Locked pill, and emits open-paywall on click', async () => {
         const wrapper = mount(DashboardPricingCard, {
             props: {
                 pricing: { ...basePricing, hasPaidCourseAccess: false },
@@ -97,7 +97,7 @@ describe('DashboardPricingCard locked preview state', () => {
 
         const backCard = wrapper.find('[data-testid="dashboard-perks-card"]');
         expect(backCard.exists()).toBe(true);
-        expect(backCard.classes()).toContain('lsi-perks-card');
+        expect(backCard.classes()).toContain('lsi-metal-card');
         expect(backCard.text()).toContain("What's Included");
         expect(backCard.text()).toContain('Locked');
         expect(backCard.text()).toContain('All Modules 2+');

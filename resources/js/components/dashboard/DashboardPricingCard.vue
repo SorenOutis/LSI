@@ -163,7 +163,7 @@ const cycleSlide = (direction: -1 | 1): void => {
                 :class="
                     props.pricing.hasPaidCourseAccess
                         ? 'border-sky-300/35 bg-gradient-to-br from-sky-200 via-sky-300/80 to-indigo-300/80 dark:border-sky-300/20 dark:from-sky-400/35 dark:via-indigo-400/30 dark:to-violet-500/30'
-                        : 'border-zinc-500/25 bg-gradient-to-br from-zinc-800 via-zinc-900 to-zinc-950 opacity-85 dark:border-white/10 dark:from-zinc-700/60 dark:via-zinc-800/70 dark:to-zinc-950/90'
+                        : 'border-zinc-400/45 bg-gradient-to-br from-zinc-200 via-zinc-300 to-zinc-200 opacity-75 dark:border-white/20 dark:from-zinc-400/35 dark:via-zinc-300/30 dark:to-zinc-500/35'
                 "
             />
 
@@ -304,17 +304,17 @@ const cycleSlide = (direction: -1 | 1): void => {
                 </div>
             </div>
 
-            <!-- Slide 1: Enhanced obsidian card-back perks preview (for free learners only) -->
+            <!-- Slide 1: Brushed-silver card-back perks preview (for free learners only) -->
             <div
                 v-else
                 data-testid="dashboard-perks-card"
-                class="lsi-perks-card relative z-10 flex w-full cursor-pointer flex-col overflow-hidden rounded-[20px] border border-white/12 text-white shadow-[0_14px_30px_rgba(0,0,0,0.34)] transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none motion-reduce:transition-none"
+                class="lsi-metal-card lsi-metal-card--locked relative z-10 flex w-full cursor-pointer flex-col overflow-hidden rounded-[20px] border border-white/60 text-zinc-900 transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none motion-reduce:transition-none dark:border-white/30"
                 :class="props.compact ? 'aspect-[1.68/1]' : 'aspect-[1.58/1]'"
                 @click="emit('open-paywall')"
             >
                 <!-- Authentic card-back magnetic stripe -->
                 <div
-                    class="h-4 w-full shrink-0 border-b border-white/[0.06] bg-black/70"
+                    class="h-4 w-full shrink-0 border-b border-zinc-900/15 bg-zinc-900/80"
                     aria-hidden="true"
                 />
 
@@ -323,12 +323,12 @@ const cycleSlide = (direction: -1 | 1): void => {
                 >
                     <div class="flex items-center justify-between gap-2">
                         <span
-                            class="text-[10.5px] font-bold tracking-[0.08em] text-amber-300 uppercase"
+                            class="text-[10.5px] font-bold tracking-[0.08em] text-zinc-900 uppercase"
                         >
                             What's Included
                         </span>
                         <span
-                            class="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.07] px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.04em] text-zinc-200"
+                            class="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.04em] text-white"
                         >
                             <Lock class="h-2.5 w-2.5" />
                             Locked
@@ -337,34 +337,34 @@ const cycleSlide = (direction: -1 | 1): void => {
 
                     <ul class="grid grid-cols-2 gap-1.5">
                         <li
-                            class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-100"
+                            class="flex items-center gap-1.5 rounded-lg border border-zinc-900/12 bg-white/55 px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-900"
                         >
                             <CheckCircle2
-                                class="h-3 w-3 shrink-0 text-emerald-400"
+                                class="h-3 w-3 shrink-0 text-emerald-700"
                             />
                             <span class="truncate">All Modules 2+</span>
                         </li>
                         <li
-                            class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-100"
+                            class="flex items-center gap-1.5 rounded-lg border border-zinc-900/12 bg-white/55 px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-900"
                         >
                             <CheckCircle2
-                                class="h-3 w-3 shrink-0 text-emerald-400"
+                                class="h-3 w-3 shrink-0 text-emerald-700"
                             />
                             <span class="truncate">Future courses</span>
                         </li>
                         <li
-                            class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-100"
+                            class="flex items-center gap-1.5 rounded-lg border border-zinc-900/12 bg-white/55 px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-900"
                         >
                             <CheckCircle2
-                                class="h-3 w-3 shrink-0 text-emerald-400"
+                                class="h-3 w-3 shrink-0 text-emerald-700"
                             />
                             <span class="truncate">PRO badge</span>
                         </li>
                         <li
-                            class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-100"
+                            class="flex items-center gap-1.5 rounded-lg border border-zinc-900/12 bg-white/55 px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-900"
                         >
                             <CheckCircle2
-                                class="h-3 w-3 shrink-0 text-emerald-400"
+                                class="h-3 w-3 shrink-0 text-emerald-700"
                             />
                             <span class="truncate">Verified certs</span>
                         </li>
@@ -372,12 +372,12 @@ const cycleSlide = (direction: -1 | 1): void => {
 
                     <div class="flex items-center justify-between gap-2">
                         <p
-                            class="text-[9.5px] font-medium tracking-[0.08em] text-zinc-400 uppercase"
+                            class="text-[9.5px] font-medium tracking-[0.08em] text-zinc-700 uppercase"
                         >
                             No recurring fees
                         </p>
                         <span
-                            class="inline-flex items-center gap-0.5 text-[9.5px] font-bold tracking-[0.08em] text-amber-300 uppercase"
+                            class="inline-flex items-center gap-0.5 text-[9.5px] font-bold tracking-[0.08em] text-zinc-900 uppercase"
                         >
                             Unlock
                             <ArrowRight class="h-2.5 w-2.5" />
@@ -569,17 +569,6 @@ const cycleSlide = (direction: -1 | 1): void => {
     filter: saturate(0.25) brightness(0.96);
     border-style: dashed;
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
-}
-
-.lsi-perks-card {
-    background:
-        radial-gradient(
-            120% 90% at 18% 0%,
-            rgba(255, 255, 255, 0.12) 0%,
-            rgba(24, 24, 27, 0.96) 46%,
-            rgba(9, 9, 11, 1) 100%
-        ),
-        linear-gradient(145deg, #27272a 0%, #09090b 65%, #18181b 100%);
 }
 
 .lsi-metal-sheen {
