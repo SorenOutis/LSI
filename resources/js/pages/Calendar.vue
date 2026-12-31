@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import {
-    ArrowLeft,
     ArrowRight,
     Check,
     ChevronLeft,
@@ -327,13 +326,6 @@ const eventTooltip = (event: CalendarEvent) => {
                 class="mobile-existing-header calendar-desktop-only flex hidden flex-col justify-between gap-4 sm:flex-row sm:items-end md:flex"
             >
                 <div>
-                    <Link
-                        href="/dashboard"
-                        class="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground transition hover:text-foreground"
-                    >
-                        <ArrowLeft class="h-4 w-4" />
-                        Back to dashboard
-                    </Link>
                     <FoxCompanion
                         v-if="upcomingEvents.length > 0"
                         class="min-w-0"

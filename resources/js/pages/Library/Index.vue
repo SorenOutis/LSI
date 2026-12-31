@@ -227,84 +227,38 @@ onBeforeUnmount(() => {
             <div
                 class="student-ui mobile-ui-page relative flex h-full flex-1 flex-col gap-5 overflow-hidden bg-background p-4 sm:gap-6 sm:p-6 md:gap-8 md:p-8"
             >
-                <!-- Hero — hidden on mobile, mobile heading lives in catalog -->
+                <!-- Compact Editorial Header — hidden on mobile -->
                 <Motion
-                    :initial="{ opacity: 0, y: 20 }"
+                    :initial="{ opacity: 0, y: 12 }"
                     :animate="{ opacity: 1, y: 0 }"
-                    :transition="{ duration: 0.6, easing: [0.16, 1, 0.3, 1] }"
-                    class="surface-card relative z-10 hidden overflow-hidden rounded-[24px] border border-border/80 bg-card p-6 md:block md:p-8 dark:border-white/[0.08] dark:bg-[#111113]"
+                    :transition="{ duration: 0.35, easing: [0.16, 1, 0.3, 1] }"
+                    class="relative z-10 hidden items-end justify-between gap-4 md:flex"
                 >
-                    <div
-                        class="pointer-events-none absolute -top-20 -right-20 h-40 w-40 rounded-full bg-primary/5 blur-[60px]"
-                    ></div>
-                    <div class="relative flex flex-col gap-3">
-                        <FoxCompanion
-                            v-if="filteredMaterials.length > 0"
-                            class="min-w-0"
-                            mascot="library"
-                            :size="120"
-                            message="Let’s find something useful to explore."
-                            label="Show library fox message"
-                            compact
-                            :initially-open="false"
+                    <div class="flex items-center gap-3">
+                        <div
+                            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-border/80 bg-card text-foreground shadow-sm dark:border-white/[0.08] dark:bg-[#111113]"
                         >
-                            <div class="min-w-0">
-                                <div class="flex items-center gap-3">
-                                    <span
-                                        class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary"
-                                        ><Library class="h-5 w-5"
-                                    /></span>
-                                    <span
-                                        class="text-[10px] font-black tracking-[0.3em] text-primary/60 uppercase"
-                                        >Free Resources</span
-                                    >
-                                </div>
-                                <h1
-                                    class="text-2xl font-black tracking-tight md:text-3xl"
-                                >
-                                    Library Hub
-                                </h1>
-                                <p
-                                    class="max-w-2xl text-sm leading-relaxed text-muted-foreground"
-                                >
-                                    Free PDF learning materials curated for your
-                                    sections.
-                                </p>
-                            </div>
-                        </FoxCompanion>
-                        <div v-else>
-                            <div class="flex items-center gap-3">
-                                <span
-                                    class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary"
-                                    ><Library class="h-5 w-5"
-                                /></span>
-                                <span
-                                    class="text-[10px] font-black tracking-[0.3em] text-primary/60 uppercase"
-                                    >Free Resources</span
-                                >
-                            </div>
+                            <Library class="h-5 w-5" />
+                        </div>
+                        <div>
                             <h1
-                                class="text-2xl font-black tracking-tight md:text-3xl"
+                                class="text-3xl leading-tight font-semibold tracking-tight sm:text-4xl"
                             >
                                 Library Hub
                             </h1>
-                            <p
-                                class="max-w-2xl text-sm leading-relaxed text-muted-foreground"
-                            >
+                            <p class="mt-0.5 text-sm text-muted-foreground">
                                 Free PDF learning materials curated for your
                                 sections.
                             </p>
                         </div>
-                        <p
-                            class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums"
-                        >
-                            <span>{{ materials.length }} materials</span>
-                            <span aria-hidden="true" class="text-border"
-                                >·</span
-                            >
-                            <span>{{ categories.length }} categories</span>
-                        </p>
                     </div>
+                    <p
+                        class="inline-flex shrink-0 items-center gap-2 rounded-full border border-border/70 bg-card px-3.5 py-1.5 text-xs font-medium text-muted-foreground tabular-nums shadow-xs dark:border-white/[0.08] dark:bg-[#111113]"
+                    >
+                        <span>{{ materials.length }} materials</span>
+                        <span aria-hidden="true" class="text-border">·</span>
+                        <span>{{ categories.length }} categories</span>
+                    </p>
                 </Motion>
 
                 <!-- Mobile catalog — mirrors Courses mobile -->
@@ -477,20 +431,20 @@ onBeforeUnmount(() => {
                         delay: 0.1,
                         easing: [0.16, 1, 0.3, 1],
                     }"
-                    class="courses-desktop-filter relative z-10 hidden md:block"
+                    class="courses-desktop-filter relative z-10 hidden rounded-[24px] border border-border/80 bg-card p-3 shadow-sm md:block dark:border-white/[0.08] dark:bg-[#111113]"
                 >
                     <div
                         class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
                     >
                         <div class="relative max-w-md flex-1">
                             <Search
-                                class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground/40"
+                                class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground/60"
                             />
                             <input
                                 v-model="searchQuery"
                                 type="text"
                                 placeholder="Search titles, descriptions, filenames..."
-                                class="w-full rounded-xl border border-border/40 bg-background/60 py-2.5 pr-9 pl-10 text-sm outline-none placeholder:text-muted-foreground/40 focus:border-primary/30 focus:ring-2 focus:ring-primary/10"
+                                class="w-full rounded-full border border-border/70 bg-muted/35 py-2 pr-9 pl-10 text-sm outline-none placeholder:text-muted-foreground/60 focus:border-primary/40 focus:ring-2 focus:ring-primary/15"
                             />
                             <button
                                 v-if="searchQuery"
@@ -752,11 +706,12 @@ onBeforeUnmount(() => {
                     v-else
                     :initial="{ opacity: 0 }"
                     :animate="{ opacity: 1 }"
-                    class="courses-desktop-grid relative z-10 hidden w-full flex-col items-center justify-center self-stretch md:flex"
+                    class="courses-desktop-grid relative z-10 hidden w-full flex-col items-center justify-center self-stretch rounded-[24px] border border-border/80 bg-card px-6 py-14 shadow-sm md:flex dark:border-white/[0.08] dark:bg-[#111113]"
                 >
                     <MascotEmptyState
                         class="w-full"
                         mascot="library"
+                        bare
                         title="The library is empty… for now"
                         description="Your teachers haven’t published any learning materials for your section yet. Grab a book and check back soon — new readings will appear here."
                     />
