@@ -178,23 +178,16 @@ describe('Activity Hub workspace tabs', () => {
         ).toBe(false);
     });
 
-    it('switches to the assignments tab when clicked and updates url query', async () => {
+    it('links to the dedicated assignments page from the switcher', async () => {
         const wrapper = mountHub();
         await flushPromises();
 
-        const assignmentsTabBtn = wrapper
-            .findAll('button')
-            .find((b) => b.text().includes('Assignments'));
-        expect(assignmentsTabBtn).toBeTruthy();
-
-        await assignmentsTabBtn!.trigger('click');
-        await nextTick();
-        await flushPromises();
-
-        expect(
-            wrapper.find('[data-test="stubbed-assignments-tab"]').exists(),
-        ).toBe(true);
-        expect(window.location.search).toContain('tab=assignments');
+        const assignmentsLink = wrapper.find(
+            '[data-test="hub-assignments-link"]',
+        );
+        expect(assignmentsLink.exists()).toBe(true);
+        expect(assignmentsLink.attributes('href')).toBe('/assignments');
+        expect(assignmentsLink.text()).toContain('Assignments');
     });
 
     it('opens the activity record sheet when header button is clicked', async () => {
@@ -235,26 +228,15 @@ describe('Activity Hub workspace tabs', () => {
         ).toBe(false);
     });
 
-    it('removes tab query parameter when switching back to exams', async () => {
+    it('renders exams directly even with a stale tab=assignments query', async () => {
         window.history.replaceState({}, '', '/activities?tab=assignments');
         const wrapper = mountHub({ initialTab: 'assignments' });
         await flushPromises();
 
-        expect(
-            wrapper.find('[data-test="stubbed-assignments-tab"]').exists(),
-        ).toBe(true);
-
-        const examsTabBtn = wrapper
-            .findAll('button')
-            .find((b) => b.text().includes('Exams'));
-        expect(examsTabBtn).toBeTruthy();
-
-        await examsTabBtn!.trigger('click');
-        await nextTick();
-        await flushPromises();
-
         expect(wrapper.find('.exam-card').exists()).toBe(true);
-        expect(window.location.search).not.toContain('tab=');
+        expect(
+            wrapper.find('[data-test="hub-assignments-link"]').exists(),
+        ).toBe(true);
     });
 
     it('hides Activity Record header button when activityRecordEnabled is false', async () => {

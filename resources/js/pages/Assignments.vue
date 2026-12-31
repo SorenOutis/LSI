@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { useEcho } from '@laravel/echo-vue';
 import axios from 'axios';
 import gsap from 'gsap';
@@ -26,6 +26,10 @@ import {
     Users,
     UserPlus,
     LogOut,
+    GraduationCap,
+    ClipboardList,
+    SlidersHorizontal,
+    ArrowRight,
 } from 'lucide-vue-next';
 import { onMounted, onBeforeUnmount, ref, computed, watch } from 'vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
@@ -720,6 +724,71 @@ const hasActiveFilters = computed(() => {
     );
 });
 
+const showFilterPopover = ref(false);
+
+const activePopoverFilterCount = computed(() => {
+    let count = 0;
+    if (selectedCourseId.value !== 'all') count++;
+    if (selectedMonth.value !== 'all') count++;
+    if (sortBy.value !== 'due_soon') count++;
+    return count;
+});
+
+const dueNextAssignment = computed<Assignment | null>(() => {
+    const pending = props.assignments.filter(
+        (a) => !a.submission?.submitted && a.status !== 'closed',
+    );
+    if (pending.length === 0) return null;
+
+    return [...pending].sort((a, b) => {
+        if (!a.due_date && !b.due_date) return a.id - b.id;
+        if (!a.due_date) return 1;
+        if (!b.due_date) return -1;
+        return new Date(a.due_date).getTime() - new Date(b.due_date).getTime();
+    })[0];
+});
+
+interface AssignmentUrgencyGroup {
+    key: 'overdue' | 'this_week' | 'later' | 'done';
+    label: string;
+    items: Assignment[];
+}
+
+const assignmentGroups = computed<AssignmentUrgencyGroup[]>(() => {
+    const weekAheadMs = nowMs.value + 7 * 24 * 60 * 60 * 1000;
+    const overdue: Assignment[] = [];
+    const thisWeek: Assignment[] = [];
+    const later: Assignment[] = [];
+    const done: Assignment[] = [];
+
+    for (const assignment of filteredAssignments.value) {
+        if (
+            assignment.submission?.submitted ||
+            assignment.status === 'closed'
+        ) {
+            done.push(assignment);
+        } else if (isOverdue(assignment.due_date)) {
+            overdue.push(assignment);
+        } else if (assignment.due_date) {
+            const dueMs = new Date(assignment.due_date).getTime();
+            if (!Number.isNaN(dueMs) && dueMs <= weekAheadMs) {
+                thisWeek.push(assignment);
+            } else {
+                later.push(assignment);
+            }
+        } else {
+            later.push(assignment);
+        }
+    }
+
+    return [
+        { key: 'overdue' as const, label: 'Overdue', items: overdue },
+        { key: 'this_week' as const, label: 'This week', items: thisWeek },
+        { key: 'later' as const, label: 'Later', items: later },
+        { key: 'done' as const, label: 'Done', items: done },
+    ].filter((group) => group.items.length > 0);
+});
+
 // ─── Instructions Modal State & Logic ───────────────────────────────────────
 // Each card exposes a "View instructions" action; the full instructions open
 // in a modal (bottom sheet on mobile, centered dialog on desktop) so students
@@ -1384,6 +1453,111 @@ onMounted(() => {
                     </div>
                 </div>
 
+                <!-- Workspace link switcher (Exams | Assignments) -->
+                <div
+                    class="no-scrollbar -mx-3 mb-4 flex items-center gap-2 overflow-x-auto border-b border-border/50 px-3 pb-3 sm:-mx-6 sm:mb-6 sm:px-6 lg:-mx-8 lg:px-8"
+                >
+                    <Link
+                        href="/activities"
+                        data-test="assignments-exams-link"
+                        class="dash-btn inline-flex items-center gap-2 rounded-full border border-border/80 bg-card px-4 py-2 text-sm font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground dark:border-white/[0.08] dark:bg-[#111113] dark:hover:bg-white/[0.06]"
+                    >
+                        <GraduationCap class="h-4 w-4" />
+                        <span>Exams</span>
+                    </Link>
+                    <span
+                        class="dash-btn inline-flex items-center gap-2 rounded-full border border-transparent bg-foreground px-4 py-2 text-sm font-semibold text-background shadow-xs"
+                        aria-current="page"
+                    >
+                        <ClipboardList class="h-4 w-4" />
+                        <span>Assignments</span>
+                        <span
+                            class="flex h-5 min-w-5 items-center justify-center rounded-full bg-background/20 px-1.5 text-xs font-semibold text-background tabular-nums"
+                        >
+                            {{ totalCount }}
+                        </span>
+                    </span>
+                </div>
+
+                <!-- Due next focus card -->
+                <div
+                    v-if="
+                        dueNextAssignment &&
+                        (activeTab === 'all' || activeTab === 'pending')
+                    "
+                    data-test="assignment-due-next"
+                    class="animate-section mb-4 flex flex-col gap-3 rounded-[24px] border border-border/80 bg-card p-4 shadow-sm sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:p-5 dark:border-white/[0.08] dark:bg-[#111113]"
+                >
+                    <div class="flex min-w-0 items-start gap-3">
+                        <span
+                            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-11 sm:w-11"
+                            :class="
+                                isOverdue(dueNextAssignment.due_date)
+                                    ? 'bg-destructive/10 text-destructive'
+                                    : 'bg-brand/10 text-brand'
+                            "
+                        >
+                            <AlertTriangle
+                                v-if="isOverdue(dueNextAssignment.due_date)"
+                                class="h-5 w-5"
+                            />
+                            <Clock v-else class="h-5 w-5" />
+                        </span>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span
+                                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                                    :class="
+                                        isOverdue(dueNextAssignment.due_date)
+                                            ? 'bg-destructive/10 text-destructive'
+                                            : 'bg-brand/10 text-brand'
+                                    "
+                                >
+                                    {{
+                                        isOverdue(dueNextAssignment.due_date)
+                                            ? 'Overdue'
+                                            : 'Due next'
+                                    }}
+                                </span>
+                                <span
+                                    v-if="dueNextAssignment.course"
+                                    class="truncate text-xs font-medium text-muted-foreground"
+                                >
+                                    {{ dueNextAssignment.course.name }}
+                                </span>
+                            </div>
+                            <p
+                                class="mt-1 truncate text-[15px] font-semibold text-foreground sm:text-base"
+                            >
+                                {{ dueNextAssignment.title }}
+                            </p>
+                            <p
+                                v-if="dueNextAssignment.due_date"
+                                class="mt-0.5 text-xs text-muted-foreground"
+                            >
+                                {{
+                                    new Date(
+                                        dueNextAssignment.due_date,
+                                    ).toLocaleDateString(undefined, {
+                                        month: 'short',
+                                        day: 'numeric',
+                                        year: 'numeric',
+                                    })
+                                }}
+                            </p>
+                        </div>
+                    </div>
+                    <Button
+                        type="button"
+                        class="dash-btn h-10 shrink-0 gap-1.5 rounded-full bg-brand px-5 text-sm font-semibold text-white shadow-xs hover:bg-brand/90"
+                        @click="openModalForAssignment(dueNextAssignment)"
+                    >
+                        <FileUp class="h-4 w-4" />
+                        <span>Submit</span>
+                        <ArrowRight class="h-4 w-4" />
+                    </Button>
+                </div>
+
                 <!-- Overview — restrained, editorial hierarchy; two columns on small screens -->
                 <section
                     data-tour="assignments-overview"
@@ -1602,7 +1776,7 @@ onMounted(() => {
                             </button>
                         </div>
 
-                        <!-- Search & Dropdowns -->
+                        <!-- Search & Single Filter Popover -->
                         <div
                             class="flex flex-wrap items-center gap-2.5 sm:gap-3"
                         >
@@ -1631,81 +1805,141 @@ onMounted(() => {
                                 </button>
                             </div>
 
-                            <!-- Course Filter (if multiple exist) -->
-                            <div
-                                v-if="availableCourses.length > 1"
-                                class="relative"
-                            >
-                                <select
-                                    v-model="selectedCourseId"
-                                    class="h-10 cursor-pointer appearance-none rounded-full border border-border/60 bg-card py-1.5 pr-8 pl-3.5 text-xs font-medium text-foreground transition-colors outline-none hover:bg-muted/40 focus:border-primary/40 focus:ring-2 focus:ring-primary/20 sm:text-[13px]"
-                                    aria-label="Filter by subject"
-                                >
-                                    <option value="all">All subjects</option>
-                                    <option
-                                        v-for="c in availableCourses"
-                                        :key="c.id"
-                                        :value="String(c.id)"
-                                    >
-                                        {{ c.name }}
-                                    </option>
-                                </select>
-                                <ChevronDown
-                                    class="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60"
-                                />
-                            </div>
-
-                            <!-- Month Filter -->
+                            <!-- Single Filter Button + Popover -->
                             <div class="relative">
-                                <select
-                                    v-model="selectedMonth"
-                                    class="h-10 cursor-pointer appearance-none rounded-full border border-border/60 bg-card py-1.5 pr-8 pl-3.5 text-xs font-medium text-foreground transition-colors outline-none hover:bg-muted/40 focus:border-primary/40 focus:ring-2 focus:ring-primary/20 sm:text-[13px]"
-                                    aria-label="Filter by month"
+                                <button
+                                    type="button"
+                                    data-test="assignments-filter-toggle"
+                                    class="dash-btn inline-flex h-10 items-center gap-2 rounded-full border border-border/60 bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted/40 sm:text-[13px] dark:border-white/[0.08] dark:bg-[#111113]"
+                                    :aria-expanded="showFilterPopover"
+                                    @click="
+                                        showFilterPopover = !showFilterPopover
+                                    "
                                 >
-                                    <option
-                                        v-for="m in months"
-                                        :key="m.value"
-                                        :value="m.value"
+                                    <SlidersHorizontal class="h-3.5 w-3.5" />
+                                    <span>Filter</span>
+                                    <span
+                                        v-if="activePopoverFilterCount > 0"
+                                        class="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[11px] font-semibold text-white tabular-nums"
                                     >
-                                        {{ m.label }}
-                                    </option>
-                                </select>
-                                <Calendar
-                                    class="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60"
-                                />
-                            </div>
+                                        {{ activePopoverFilterCount }}
+                                    </span>
+                                </button>
 
-                            <!-- Sort -->
-                            <div class="relative">
-                                <select
-                                    v-model="sortBy"
-                                    class="h-10 cursor-pointer appearance-none rounded-full border border-border/60 bg-card py-1.5 pr-8 pl-3.5 text-xs font-medium text-foreground transition-colors outline-none hover:bg-muted/40 focus:border-primary/40 focus:ring-2 focus:ring-primary/20 sm:text-[13px]"
-                                    aria-label="Sort assignments"
+                                <div
+                                    v-if="showFilterPopover"
+                                    data-test="assignments-filter-popover"
+                                    class="absolute right-0 z-30 mt-2 w-72 space-y-3 rounded-[24px] border border-border/80 bg-card p-4 shadow-lg dark:border-white/[0.08] dark:bg-[#111113]"
                                 >
-                                    <option value="due_soon">
-                                        Due soonest
-                                    </option>
-                                    <option value="due_late">Due latest</option>
-                                    <option value="title">Title (A–Z)</option>
-                                    <option value="newest">
-                                        Recently added
-                                    </option>
-                                </select>
-                                <Clock
-                                    class="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60"
-                                />
-                            </div>
+                                    <div
+                                        v-if="availableCourses.length > 1"
+                                        class="space-y-1"
+                                    >
+                                        <label
+                                            class="dash-label block text-[11px] font-semibold text-muted-foreground"
+                                            >Subject</label
+                                        >
+                                        <div class="relative">
+                                            <select
+                                                v-model="selectedCourseId"
+                                                class="h-10 w-full cursor-pointer appearance-none rounded-full border border-border/60 bg-background py-1.5 pr-8 pl-3.5 text-xs font-medium text-foreground transition-colors outline-none hover:bg-muted/40 focus:border-primary/40 focus:ring-2 focus:ring-primary/20 sm:text-[13px]"
+                                                aria-label="Filter by subject"
+                                            >
+                                                <option value="all">
+                                                    All subjects
+                                                </option>
+                                                <option
+                                                    v-for="c in availableCourses"
+                                                    :key="c.id"
+                                                    :value="String(c.id)"
+                                                >
+                                                    {{ c.name }}
+                                                </option>
+                                            </select>
+                                            <ChevronDown
+                                                class="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60"
+                                            />
+                                        </div>
+                                    </div>
 
-                            <!-- Clear Filter Button -->
-                            <button
-                                v-if="hasActiveFilters"
-                                @click="clearAllFilters"
-                                type="button"
-                                class="inline-flex h-10 items-center gap-1.5 rounded-full border border-border/60 px-3 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                            >
-                                <RotateCcw class="h-3.5 w-3.5" />
-                                <span>Reset</span>
-                            </button>
+                                    <div class="space-y-1">
+                                        <label
+                                            class="dash-label block text-[11px] font-semibold text-muted-foreground"
+                                            >Month</label
+                                        >
+                                        <div class="relative">
+                                            <select
+                                                v-model="selectedMonth"
+                                                class="h-10 w-full cursor-pointer appearance-none rounded-full border border-border/60 bg-background py-1.5 pr-8 pl-3.5 text-xs font-medium text-foreground transition-colors outline-none hover:bg-muted/40 focus:border-primary/40 focus:ring-2 focus:ring-primary/20 sm:text-[13px]"
+                                                aria-label="Filter by month"
+                                            >
+                                                <option
+                                                    v-for="m in months"
+                                                    :key="m.value"
+                                                    :value="m.value"
+                                                >
+                                                    {{ m.label }}
+                                                </option>
+                                            </select>
+                                            <Calendar
+                                                class="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div class="space-y-1">
+                                        <label
+                                            class="dash-label block text-[11px] font-semibold text-muted-foreground"
+                                            >Sort</label
+                                        >
+                                        <div class="relative">
+                                            <select
+                                                v-model="sortBy"
+                                                class="h-10 w-full cursor-pointer appearance-none rounded-full border border-border/60 bg-background py-1.5 pr-8 pl-3.5 text-xs font-medium text-foreground transition-colors outline-none hover:bg-muted/40 focus:border-primary/40 focus:ring-2 focus:ring-primary/20 sm:text-[13px]"
+                                                aria-label="Sort assignments"
+                                            >
+                                                <option value="due_soon">
+                                                    Due soonest
+                                                </option>
+                                                <option value="due_late">
+                                                    Due latest
+                                                </option>
+                                                <option value="title">
+                                                    Title (A–Z)
+                                                </option>
+                                                <option value="newest">
+                                                    Recently added
+                                                </option>
+                                            </select>
+                                            <Clock
+                                                class="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        class="flex items-center justify-between gap-2 border-t border-border/50 pt-3"
+                                    >
+                                        <button
+                                            v-if="hasActiveFilters"
+                                            type="button"
+                                            class="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                                            @click="clearAllFilters"
+                                        >
+                                            <RotateCcw class="h-3 w-3" />
+                                            Reset
+                                        </button>
+                                        <span v-else></span>
+                                        <button
+                                            type="button"
+                                            class="inline-flex h-8 items-center rounded-full bg-foreground px-3.5 text-xs font-semibold text-background hover:opacity-90"
+                                            @click="showFilterPopover = false"
+                                        >
+                                            Done
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1935,842 +2169,1042 @@ onMounted(() => {
                 >
                     <div
                         v-if="filteredAssignments.length > 0"
-                        class="assignment-desktop-only grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3"
+                        class="assignment-desktop-only space-y-6"
                     >
-                        <Card
-                            v-for="assignment in filteredAssignments"
-                            :key="assignment.id"
-                            class="surface-card group flex flex-col gap-3 overflow-hidden p-3.5 py-3.5 transition-all duration-300 hover:shadow-sm sm:p-4 sm:py-4"
-                            :class="getCardBorderClass(assignment)"
+                        <section
+                            v-for="group in assignmentGroups"
+                            :key="group.key"
+                            :data-test="`assignment-group-${group.key}`"
+                            class="space-y-3"
                         >
-                            <!-- Incoming group invite: accept or decline right on the card -->
-                            <div
-                                v-if="
-                                    assignment.incoming_invite &&
-                                    !isGroupLocked(assignment)
-                                "
-                                class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/[0.06] px-2.5 py-2"
-                            >
-                                <div class="flex min-w-0 items-center gap-2">
-                                    <Avatar class="size-7 shrink-0">
-                                        <AvatarImage
-                                            v-if="
-                                                assignment.incoming_invite
-                                                    .inviter.avatar
-                                            "
-                                            :src="
-                                                assignment.incoming_invite
-                                                    .inviter.avatar
-                                            "
-                                            :alt="
-                                                assignment.incoming_invite
-                                                    .inviter.name ?? 'Inviter'
-                                            "
-                                        />
-                                        <AvatarFallback
-                                            class="bg-primary/10 text-[9px] font-bold text-primary"
-                                        >
-                                            {{
-                                                initials(
-                                                    assignment.incoming_invite
-                                                        .inviter.name,
-                                                )
-                                            }}
-                                        </AvatarFallback>
-                                    </Avatar>
-                                    <p
-                                        class="min-w-0 text-[12px] leading-snug text-foreground sm:text-[13px]"
-                                    >
-                                        <span class="font-semibold">{{
-                                            assignment.incoming_invite.inviter
-                                                .name
-                                        }}</span>
-                                        invited you to their group
-                                    </p>
-                                </div>
-                                <div class="flex shrink-0 items-center gap-1.5">
-                                    <button
-                                        type="button"
-                                        class="inline-flex h-7 items-center gap-1 rounded-full bg-emerald-600 px-3 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-600/90 active:scale-95 disabled:opacity-60 sm:text-xs"
-                                        :disabled="inviteRespondLoading"
-                                        @click="
-                                            respondToIncomingInvite(
-                                                assignment,
-                                                'accept',
-                                            )
-                                        "
-                                    >
-                                        <Loader2
-                                            v-if="inviteRespondLoading"
-                                            class="h-3 w-3 animate-spin"
-                                        />
-                                        <CheckCircle2 v-else class="h-3 w-3" />
-                                        <span>Accept</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="inline-flex h-7 items-center gap-1 rounded-full border border-border/60 bg-card px-3 text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground active:scale-95 disabled:opacity-60 sm:text-xs"
-                                        :disabled="inviteRespondLoading"
-                                        @click="
-                                            respondToIncomingInvite(
-                                                assignment,
-                                                'decline',
-                                            )
-                                        "
-                                    >
-                                        <X class="h-3 w-3" />
-                                        <span>Decline</span>
-                                    </button>
-                                </div>
-                            </div>
-
-                            <!-- Title + status — the only things you need first -->
-                            <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-center gap-2">
                                 <h2
-                                    class="line-clamp-2 min-w-0 text-[15px] font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary sm:text-[16px]"
+                                    class="dash-label text-xs font-semibold tracking-wide text-muted-foreground uppercase"
                                 >
-                                    {{ assignment.title }}
+                                    {{ group.label }}
                                 </h2>
                                 <span
-                                    class="inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:py-0.5 sm:text-xs"
-                                    :class="getStatusBadge(assignment).classes"
-                                >
-                                    {{ getStatusBadge(assignment).label }}
-                                </span>
-                            </div>
-
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span
-                                    v-if="assignment.course?.name"
-                                    class="inline-flex items-center gap-1 text-[12px] font-medium text-muted-foreground"
-                                >
-                                    <BookOpen class="h-3 w-3" />
-                                    {{ assignment.course.name }}
-                                </span>
-
-                                <span
-                                    v-if="
-                                        !assignment.submission?.submitted &&
-                                        pointsPossibleOf(assignment) > 0
+                                    class="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+                                    :class="
+                                        group.key === 'overdue'
+                                            ? 'bg-destructive/10 text-destructive'
+                                            : 'bg-muted text-muted-foreground'
                                     "
-                                    class="inline-flex items-center gap-1 rounded-full border border-amber-500/20 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 sm:text-xs dark:text-amber-400"
                                 >
-                                    <Award class="h-3 w-3" />
-                                    Worth
-                                    {{
-                                        formatNumber(
-                                            pointsPossibleOf(assignment),
-                                        )
-                                    }}
-                                    pts
+                                    {{ group.items.length }}
                                 </span>
                             </div>
-
-                            <!-- Timeline: due, submitted, graded — always visible -->
-                            <dl
-                                class="space-y-1.5 rounded-xl border border-border/50 bg-muted/20 px-3 py-2.5"
+                            <div
+                                class="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3"
                             >
-                                <div
-                                    class="flex items-start justify-between gap-3"
+                                <Card
+                                    v-for="assignment in group.items"
+                                    :key="assignment.id"
+                                    class="surface-card group flex flex-col gap-3 overflow-hidden p-3.5 py-3.5 transition-all duration-300 hover:shadow-sm sm:p-4 sm:py-4"
+                                    :class="getCardBorderClass(assignment)"
                                 >
-                                    <dt
-                                        class="shrink-0 text-[11px] font-medium text-muted-foreground"
-                                    >
-                                        Due
-                                    </dt>
-                                    <dd
-                                        class="min-w-0 text-right text-[12px] leading-snug font-medium sm:text-[13px]"
-                                        :class="
-                                            assignment.submission?.submitted
-                                                ? 'text-foreground'
-                                                : dueMeta(assignment).color
+                                    <!-- Incoming group invite: accept or decline right on the card -->
+                                    <div
+                                        v-if="
+                                            assignment.incoming_invite &&
+                                            !isGroupLocked(assignment)
                                         "
+                                        class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/[0.06] px-2.5 py-2"
                                     >
-                                        <template
-                                            v-if="
-                                                !assignment.submission
-                                                    ?.submitted
+                                        <div
+                                            class="flex min-w-0 items-center gap-2"
+                                        >
+                                            <Avatar class="size-7 shrink-0">
+                                                <AvatarImage
+                                                    v-if="
+                                                        assignment
+                                                            .incoming_invite
+                                                            .inviter.avatar
+                                                    "
+                                                    :src="
+                                                        assignment
+                                                            .incoming_invite
+                                                            .inviter.avatar
+                                                    "
+                                                    :alt="
+                                                        assignment
+                                                            .incoming_invite
+                                                            .inviter.name ??
+                                                        'Inviter'
+                                                    "
+                                                />
+                                                <AvatarFallback
+                                                    class="bg-primary/10 text-[9px] font-bold text-primary"
+                                                >
+                                                    {{
+                                                        initials(
+                                                            assignment
+                                                                .incoming_invite
+                                                                .inviter.name,
+                                                        )
+                                                    }}
+                                                </AvatarFallback>
+                                            </Avatar>
+                                            <p
+                                                class="min-w-0 text-[12px] leading-snug text-foreground sm:text-[13px]"
+                                            >
+                                                <span class="font-semibold">{{
+                                                    assignment.incoming_invite
+                                                        .inviter.name
+                                                }}</span>
+                                                invited you to their group
+                                            </p>
+                                        </div>
+                                        <div
+                                            class="flex shrink-0 items-center gap-1.5"
+                                        >
+                                            <button
+                                                type="button"
+                                                class="inline-flex h-7 items-center gap-1 rounded-full bg-emerald-600 px-3 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-600/90 active:scale-95 disabled:opacity-60 sm:text-xs"
+                                                :disabled="inviteRespondLoading"
+                                                @click="
+                                                    respondToIncomingInvite(
+                                                        assignment,
+                                                        'accept',
+                                                    )
+                                                "
+                                            >
+                                                <Loader2
+                                                    v-if="inviteRespondLoading"
+                                                    class="h-3 w-3 animate-spin"
+                                                />
+                                                <CheckCircle2
+                                                    v-else
+                                                    class="h-3 w-3"
+                                                />
+                                                <span>Accept</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="inline-flex h-7 items-center gap-1 rounded-full border border-border/60 bg-card px-3 text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground active:scale-95 disabled:opacity-60 sm:text-xs"
+                                                :disabled="inviteRespondLoading"
+                                                @click="
+                                                    respondToIncomingInvite(
+                                                        assignment,
+                                                        'decline',
+                                                    )
+                                                "
+                                            >
+                                                <X class="h-3 w-3" />
+                                                <span>Decline</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Title + status — the only things you need first -->
+                                    <div
+                                        class="flex items-start justify-between gap-3"
+                                    >
+                                        <h2
+                                            class="line-clamp-2 min-w-0 text-[15px] font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary sm:text-[16px]"
+                                        >
+                                            {{ assignment.title }}
+                                        </h2>
+                                        <span
+                                            class="inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:py-0.5 sm:text-xs"
+                                            :class="
+                                                getStatusBadge(assignment)
+                                                    .classes
                                             "
                                         >
-                                            {{ dueMeta(assignment).text }}
-                                            <span
-                                                v-if="assignment.due_date"
-                                                class="mt-0.5 block text-[11px] font-normal text-muted-foreground"
+                                            {{
+                                                getStatusBadge(assignment).label
+                                            }}
+                                        </span>
+                                    </div>
+
+                                    <div
+                                        class="flex flex-wrap items-center gap-2"
+                                    >
+                                        <span
+                                            v-if="assignment.course?.name"
+                                            class="inline-flex items-center gap-1 text-[12px] font-medium text-muted-foreground"
+                                        >
+                                            <BookOpen class="h-3 w-3" />
+                                            {{ assignment.course.name }}
+                                        </span>
+
+                                        <span
+                                            v-if="
+                                                !assignment.submission
+                                                    ?.submitted &&
+                                                pointsPossibleOf(assignment) > 0
+                                            "
+                                            class="inline-flex items-center gap-1 rounded-full border border-amber-500/20 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 sm:text-xs dark:text-amber-400"
+                                        >
+                                            <Award class="h-3 w-3" />
+                                            Worth
+                                            {{
+                                                formatNumber(
+                                                    pointsPossibleOf(
+                                                        assignment,
+                                                    ),
+                                                )
+                                            }}
+                                            pts
+                                        </span>
+                                    </div>
+
+                                    <!-- Timeline: due, submitted, graded — always visible -->
+                                    <dl
+                                        class="space-y-1.5 rounded-xl border border-border/50 bg-muted/20 px-3 py-2.5"
+                                    >
+                                        <div
+                                            class="flex items-start justify-between gap-3"
+                                        >
+                                            <dt
+                                                class="shrink-0 text-[11px] font-medium text-muted-foreground"
+                                            >
+                                                Due
+                                            </dt>
+                                            <dd
+                                                class="min-w-0 text-right text-[12px] leading-snug font-medium sm:text-[13px]"
+                                                :class="
+                                                    assignment.submission
+                                                        ?.submitted
+                                                        ? 'text-foreground'
+                                                        : dueMeta(assignment)
+                                                              .color
+                                                "
+                                            >
+                                                <template
+                                                    v-if="
+                                                        !assignment.submission
+                                                            ?.submitted
+                                                    "
+                                                >
+                                                    {{
+                                                        dueMeta(assignment).text
+                                                    }}
+                                                    <span
+                                                        v-if="
+                                                            assignment.due_date
+                                                        "
+                                                        class="mt-0.5 block text-[11px] font-normal text-muted-foreground"
+                                                    >
+                                                        {{
+                                                            formatFullDateTime(
+                                                                assignment.due_date,
+                                                            )
+                                                        }}
+                                                    </span>
+                                                </template>
+                                                <template v-else>
+                                                    {{
+                                                        formatFullDateTime(
+                                                            assignment.due_date,
+                                                        ) || 'No due date'
+                                                    }}
+                                                </template>
+                                            </dd>
+                                        </div>
+
+                                        <div
+                                            v-if="
+                                                assignment.submission?.submitted
+                                            "
+                                            class="flex items-start justify-between gap-3"
+                                        >
+                                            <dt
+                                                class="shrink-0 text-[11px] font-medium text-muted-foreground"
+                                            >
+                                                Submitted
+                                            </dt>
+                                            <dd
+                                                class="min-w-0 text-right text-[12px] leading-snug font-medium text-foreground tabular-nums sm:text-[13px]"
                                             >
                                                 {{
                                                     formatFullDateTime(
-                                                        assignment.due_date,
-                                                    )
-                                                }}
-                                            </span>
-                                        </template>
-                                        <template v-else>
-                                            {{
-                                                formatFullDateTime(
-                                                    assignment.due_date,
-                                                ) || 'No due date'
-                                            }}
-                                        </template>
-                                    </dd>
-                                </div>
-
-                                <div
-                                    v-if="assignment.submission?.submitted"
-                                    class="flex items-start justify-between gap-3"
-                                >
-                                    <dt
-                                        class="shrink-0 text-[11px] font-medium text-muted-foreground"
-                                    >
-                                        Submitted
-                                    </dt>
-                                    <dd
-                                        class="min-w-0 text-right text-[12px] leading-snug font-medium text-foreground tabular-nums sm:text-[13px]"
-                                    >
-                                        {{
-                                            formatFullDateTime(
-                                                assignment.submission
-                                                    .submitted_at,
-                                            ) || '—'
-                                        }}
-                                        <span
-                                            v-if="wasSubmittedLate(assignment)"
-                                            class="mt-0.5 block text-[11px] font-medium text-red-600 dark:text-red-400"
-                                        >
-                                            After the deadline
-                                        </span>
-                                    </dd>
-                                </div>
-
-                                <div
-                                    v-if="
-                                        isGraded(assignment.submission) &&
-                                        assignment.submission?.graded_at
-                                    "
-                                    class="flex items-start justify-between gap-3"
-                                >
-                                    <dt
-                                        class="shrink-0 text-[11px] font-medium text-muted-foreground"
-                                    >
-                                        Graded
-                                    </dt>
-                                    <dd
-                                        class="min-w-0 text-right text-[12px] leading-snug font-medium text-foreground tabular-nums sm:text-[13px]"
-                                    >
-                                        {{
-                                            formatFullDateTime(
-                                                assignment.submission.graded_at,
-                                            )
-                                        }}
-                                    </dd>
-                                </div>
-                            </dl>
-
-                            <!-- View instructions: opens a modal (bottom sheet on
-                                 mobile) with the full assignment instructions. -->
-                            <button
-                                type="button"
-                                class="inline-flex h-8 w-fit max-w-full items-center gap-1.5 self-start rounded-full border border-border/60 bg-card px-3 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted active:scale-95 sm:text-xs"
-                                @click="openInstructions(assignment)"
-                            >
-                                <BookOpen
-                                    class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                                />
-                                <span class="truncate">View instructions</span>
-                            </button>
-
-                            <!-- Group Activity Section: student-formed groups share
-                                 one submission file. Read-only once graded. -->
-                            <div
-                                v-if="
-                                    assignment.group ||
-                                    (!isGroupLocked(assignment) &&
-                                        (assignment.group_rules?.max === null ||
-                                            assignment.group_rules?.max ===
-                                                undefined ||
-                                            assignment.group_rules.max > 1))
-                                "
-                                class="rounded-xl border border-primary/15 bg-primary/[0.04] p-2.5"
-                            >
-                                <!-- Header: a static label when there is no
-                                     group yet, or a disclosure toggle (summary
-                                     + chevron) when a roster exists to hide. -->
-                                <div
-                                    v-if="!assignment.group"
-                                    class="flex flex-wrap items-center gap-1.5"
-                                >
-                                    <Users
-                                        class="h-3.5 w-3.5 shrink-0 text-primary"
-                                    />
-                                    <span
-                                        class="text-[10px] font-bold tracking-wide text-foreground/70 uppercase sm:text-[11px]"
-                                    >
-                                        Group
-                                    </span>
-                                </div>
-                                <button
-                                    v-else
-                                    type="button"
-                                    class="-mx-0.5 flex w-full items-center gap-1.5 rounded-md px-0.5 py-0.5 text-left transition-colors hover:bg-primary/[0.06] focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none"
-                                    :aria-expanded="
-                                        isGroupExpanded(assignment.id)
-                                    "
-                                    :aria-label="
-                                        isGroupExpanded(assignment.id)
-                                            ? 'Hide group members'
-                                            : 'Show group members'
-                                    "
-                                    @click="toggleGroupExpanded(assignment)"
-                                >
-                                    <Users
-                                        class="h-3.5 w-3.5 shrink-0 text-primary"
-                                    />
-                                    <span
-                                        class="text-[10px] font-bold tracking-wide text-foreground/70 uppercase sm:text-[11px]"
-                                    >
-                                        Group
-                                    </span>
-                                    <span
-                                        class="text-[10px] text-muted-foreground"
-                                    >
-                                        {{ groupMembers(assignment).length }}
-                                        member{{
-                                            groupMembers(assignment).length ===
-                                            1
-                                                ? ''
-                                                : 's'
-                                        }}
-                                        <template
-                                            v-if="
-                                                pendingInviteCount(assignment) >
-                                                0
-                                            "
-                                        >
-                                            ·
-                                            {{ pendingInviteCount(assignment) }}
-                                            waiting
-                                        </template>
-                                    </span>
-                                    <ChevronDown
-                                        class="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform"
-                                        :class="
-                                            isGroupExpanded(assignment.id)
-                                                ? 'rotate-180'
-                                                : ''
-                                        "
-                                    />
-                                </button>
-
-                                <!-- Collapsible roster: members + pending
-                                     invitees. Hidden by default so a full
-                                     group doesn't crowd the card. -->
-                                <div
-                                    v-if="
-                                        assignment.group &&
-                                        isGroupExpanded(assignment.id)
-                                    "
-                                    class="mt-1.5 flex flex-wrap items-center gap-1.5"
-                                >
-                                    <span
-                                        v-for="member in groupMembers(
-                                            assignment,
-                                        )"
-                                        :key="member.id"
-                                        class="inline-flex items-center gap-1 rounded-full border border-border/60 bg-card py-0.5 pr-1.5 pl-0.5 text-[11px] font-medium text-foreground"
-                                    >
-                                        <Avatar class="size-5">
-                                            <AvatarImage
-                                                v-if="member.avatar"
-                                                :src="member.avatar"
-                                                :alt="
-                                                    member.name ??
-                                                    'Group member'
-                                                "
-                                            />
-                                            <AvatarFallback
-                                                class="bg-primary/10 text-[8px] font-bold text-primary"
-                                            >
-                                                {{ initials(member.name) }}
-                                            </AvatarFallback>
-                                        </Avatar>
-                                        <span
-                                            class="max-w-24 truncate sm:max-w-32"
-                                            >{{ member.name }}</span
-                                        >
-                                        <span
-                                            v-if="
-                                                member.id ===
-                                                assignment.group.created_by
-                                            "
-                                            class="hidden text-[9px] font-semibold text-primary sm:inline"
-                                        >
-                                            creator
-                                        </span>
-                                        <button
-                                            v-if="
-                                                !isGroupLocked(assignment) &&
-                                                isGroupCreator(assignment) &&
-                                                member.id !== currentUserId
-                                            "
-                                            type="button"
-                                            class="flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                                            :title="`Remove ${member.name}`"
-                                            :aria-label="`Remove ${member.name}`"
-                                            @click.stop="
-                                                requestRemoveMember(
-                                                    assignment,
-                                                    member,
-                                                )
-                                            "
-                                        >
-                                            <X class="h-3 w-3" />
-                                        </button>
-                                    </span>
-                                    <!-- Pending invitees: greyed until they respond -->
-                                    <span
-                                        v-for="invite in assignment.group
-                                            .pending_invites ?? []"
-                                        :key="`invite-${invite.id}`"
-                                        class="inline-flex items-center gap-1 rounded-full border border-dashed border-border/70 bg-muted/40 py-0.5 pr-1.5 pl-0.5 text-[11px] font-medium text-muted-foreground"
-                                    >
-                                        <Avatar class="size-5">
-                                            <AvatarImage
-                                                v-if="invite.user.avatar"
-                                                :src="invite.user.avatar"
-                                                :alt="
-                                                    invite.user.name ??
-                                                    'Invitee'
-                                                "
-                                            />
-                                            <AvatarFallback
-                                                class="bg-muted text-[8px] font-bold text-muted-foreground"
-                                            >
-                                                {{ initials(invite.user.name) }}
-                                            </AvatarFallback>
-                                        </Avatar>
-                                        <span
-                                            class="max-w-24 truncate sm:max-w-32"
-                                            >{{ invite.user.name }}</span
-                                        >
-                                        <span
-                                            class="hidden text-[9px] font-semibold tracking-wide text-muted-foreground/70 uppercase sm:inline"
-                                        >
-                                            waiting
-                                        </span>
-                                        <button
-                                            v-if="isGroupCreator(assignment)"
-                                            type="button"
-                                            class="flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                                            :title="`Cancel invite for ${invite.user.name}`"
-                                            :aria-label="`Cancel invite for ${invite.user.name}`"
-                                            :disabled="groupActionLoading"
-                                            @click.stop="
-                                                cancelPendingInvite(
-                                                    assignment,
-                                                    invite.id,
-                                                )
-                                            "
-                                        >
-                                            <X class="h-3 w-3" />
-                                        </button>
-                                    </span>
-                                </div>
-
-                                <!-- Group actions (locked once graded) -->
-                                <div
-                                    v-if="!isGroupLocked(assignment)"
-                                    class="mt-1.5 flex flex-wrap items-center gap-1.5"
-                                >
-                                    <button
-                                        v-if="!assignment.group"
-                                        type="button"
-                                        class="inline-flex h-6 items-center gap-1 rounded-full bg-primary/10 px-2.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/15"
-                                        :disabled="groupActionLoading"
-                                        @click="openInviteModal(assignment)"
-                                    >
-                                        <UserPlus class="h-3 w-3" />
-                                        <span>Form a group</span>
-                                    </button>
-                                    <template v-else>
-                                        <button
-                                            v-if="
-                                                isGroupCreator(assignment) &&
-                                                canInviteMore(assignment)
-                                            "
-                                            type="button"
-                                            class="inline-flex h-6 items-center gap-1 rounded-full bg-primary/10 px-2.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/15"
-                                            :disabled="groupActionLoading"
-                                            @click="openInviteModal(assignment)"
-                                        >
-                                            <UserPlus class="h-3 w-3" />
-                                            <span>Invite members</span>
-                                        </button>
-                                        <button
-                                            v-if="!isGroupCreator(assignment)"
-                                            type="button"
-                                            class="inline-flex h-6 items-center gap-1 rounded-full border border-border/60 bg-card px-2.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/5 hover:text-destructive"
-                                            :disabled="groupActionLoading"
-                                            @click="
-                                                requestLeaveGroup(assignment)
-                                            "
-                                        >
-                                            <LogOut class="h-3 w-3" />
-                                            <span>Leave group</span>
-                                        </button>
-                                    </template>
-                                    <span
-                                        v-if="groupRulesLabel(assignment)"
-                                        class="text-[10px] text-muted-foreground"
-                                    >
-                                        {{ groupRulesLabel(assignment) }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <!-- Submitted File Block: only when there's a submission.
-                                 Collapsed by default — students tap "View grade"
-                                 to see file, points, feedback, etc. -->
-                            <div
-                                v-if="assignment.submission?.submitted"
-                                class="space-y-2"
-                            >
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <button
-                                        type="button"
-                                        @click="toggleGradeExpanded(assignment)"
-                                        class="inline-flex h-8 items-center gap-1.5 rounded-full border border-border/60 bg-card px-3 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted sm:text-xs"
-                                        :aria-expanded="
-                                            isGradeExpanded(assignment.id)
-                                        "
-                                    >
-                                        <ChevronDown
-                                            class="h-3.5 w-3.5 transition-transform"
-                                            :class="
-                                                isGradeExpanded(assignment.id)
-                                                    ? 'rotate-180'
-                                                    : ''
-                                            "
-                                        />
-                                        <span>{{
-                                            isGradeExpanded(assignment.id)
-                                                ? 'Hide details'
-                                                : 'View grade'
-                                        }}</span>
-                                    </button>
-
-                                    <!-- Unread feedback pulse: clears when the
-                                         student expands the details above. -->
-                                    <span
-                                        v-if="hasUnseenFeedback(assignment)"
-                                        class="inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 text-[11px] font-semibold text-emerald-700 sm:text-xs dark:text-emerald-400"
-                                    >
-                                        <span class="relative flex h-2 w-2">
-                                            <span
-                                                class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden"
-                                            />
-                                            <span
-                                                class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"
-                                            />
-                                        </span>
-                                        New feedback
-                                    </span>
-
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        class="dash-btn h-8 rounded-full border-border/60 px-3 text-[11px] sm:text-xs"
-                                        :disabled="
-                                            isGraded(assignment.submission) ||
-                                            isClosed(assignment)
-                                        "
-                                        :title="
-                                            isGraded(assignment.submission)
-                                                ? 'This assignment has already been graded and cannot be resubmitted.'
-                                                : isClosed(assignment)
-                                                  ? 'This assignment is closed and no longer accepts submissions.'
-                                                  : undefined
-                                        "
-                                        @click="
-                                            openModalForAssignment(assignment)
-                                        "
-                                    >
-                                        <FileUp class="h-3.5 w-3.5" />
-                                        <span>Resubmit</span>
-                                    </Button>
-                                </div>
-
-                                <div
-                                    v-if="isGradeExpanded(assignment.id)"
-                                    class="space-y-2 rounded-xl border border-border/60 bg-muted/20 p-2.5 shadow-xs"
-                                >
-                                    <!-- File Row -->
-                                    <div class="flex gap-2.5">
-                                        <div
-                                            class="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/50 bg-card shadow-sm"
-                                        >
-                                            <img
-                                                v-if="
-                                                    isImageFile(
-                                                        assignment.submission
-                                                            .file_extension,
-                                                    ) &&
-                                                    assignment.submission
-                                                        .file_url
-                                                "
-                                                :src="
-                                                    assignment.submission
-                                                        .file_url
-                                                "
-                                                :alt="
-                                                    getFileName(
-                                                        assignment.submission
-                                                            .file_path,
-                                                    )
-                                                "
-                                                class="h-full w-full object-cover"
-                                                loading="lazy"
-                                            />
-                                            <div
-                                                v-else-if="
-                                                    isPdfFile(
-                                                        assignment.submission
-                                                            .file_extension,
-                                                    )
-                                                "
-                                                class="flex h-full w-full flex-col items-center justify-center gap-1 bg-red-500/10 text-red-600 dark:text-red-400"
-                                            >
-                                                <FileText class="h-5 w-5" />
-                                            </div>
-                                            <div
-                                                v-else
-                                                class="flex h-full w-full flex-col items-center justify-center gap-1 bg-primary/10 text-primary"
-                                            >
-                                                <FileText class="h-5 w-5" />
-                                            </div>
-                                            <span
-                                                class="absolute right-0 bottom-0 left-0 bg-black/70 px-1 py-0.5 text-center text-[8px] font-bold tracking-wide text-white uppercase sm:text-[9px]"
-                                            >
-                                                {{
-                                                    assignment.submission
-                                                        .file_extension ||
-                                                    'FILE'
-                                                }}
-                                            </span>
-                                        </div>
-
-                                        <div class="min-w-0 flex-1">
-                                            <p
-                                                class="truncate text-[12px] leading-tight font-semibold text-foreground sm:text-[13px]"
-                                                :title="
-                                                    getFileName(
-                                                        assignment.submission
-                                                            .file_path,
-                                                    )
-                                                "
-                                            >
-                                                {{
-                                                    getFileName(
-                                                        assignment.submission
-                                                            .file_path,
-                                                    )
-                                                }}
-                                            </p>
-                                            <p
-                                                class="mt-1 text-[10px] leading-tight text-muted-foreground sm:text-[11px]"
-                                            >
-                                                {{
-                                                    formatDateTime(
                                                         assignment.submission
                                                             .submitted_at,
-                                                    )
+                                                    ) || '—'
                                                 }}
                                                 <span
                                                     v-if="
-                                                        assignment.submission
-                                                            .submitted_by_name
-                                                    "
-                                                >
-                                                    · Submitted by
-                                                    {{
-                                                        assignment.submission
-                                                            .submitted_by_name
-                                                    }}
-                                                </span>
-                                            </p>
-
-                                            <!-- Grade / Points / XP Pills -->
-                                            <div
-                                                class="mt-2 flex flex-wrap gap-1 sm:gap-1.5"
-                                            >
-                                                <span
-                                                    v-if="
-                                                        assignment.submission
-                                                            .grade
-                                                    "
-                                                    class="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 sm:px-2.5 sm:text-[11px] dark:text-emerald-400"
-                                                >
-                                                    <Award
-                                                        class="h-3 w-3 shrink-0"
-                                                    />
-                                                    <span class="truncate">{{
-                                                        assignment.submission
-                                                            .grade
-                                                    }}</span>
-                                                </span>
-                                                <span
-                                                    v-if="
-                                                        pointsLabel(
+                                                        wasSubmittedLate(
                                                             assignment,
-                                                        ) !== null
+                                                        )
                                                     "
-                                                    class="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 sm:px-2.5 sm:text-[11px] dark:text-amber-400"
+                                                    class="mt-0.5 block text-[11px] font-medium text-red-600 dark:text-red-400"
                                                 >
-                                                    <TrendingUp
-                                                        class="h-3 w-3 shrink-0"
-                                                    />
-                                                    <span class="truncate">{{
-                                                        pointsLabel(assignment)
-                                                    }}</span>
+                                                    After the deadline
                                                 </span>
-                                                <span
+                                            </dd>
+                                        </div>
+
+                                        <div
+                                            v-if="
+                                                isGraded(
+                                                    assignment.submission,
+                                                ) &&
+                                                assignment.submission?.graded_at
+                                            "
+                                            class="flex items-start justify-between gap-3"
+                                        >
+                                            <dt
+                                                class="shrink-0 text-[11px] font-medium text-muted-foreground"
+                                            >
+                                                Graded
+                                            </dt>
+                                            <dd
+                                                class="min-w-0 text-right text-[12px] leading-snug font-medium text-foreground tabular-nums sm:text-[13px]"
+                                            >
+                                                {{
+                                                    formatFullDateTime(
+                                                        assignment.submission
+                                                            .graded_at,
+                                                    )
+                                                }}
+                                            </dd>
+                                        </div>
+                                    </dl>
+
+                                    <!-- View instructions: opens a modal (bottom sheet on
+                                 mobile) with the full assignment instructions. -->
+                                    <button
+                                        type="button"
+                                        class="inline-flex h-8 w-fit max-w-full items-center gap-1.5 self-start rounded-full border border-border/60 bg-card px-3 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted active:scale-95 sm:text-xs"
+                                        @click="openInstructions(assignment)"
+                                    >
+                                        <BookOpen
+                                            class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                                        />
+                                        <span class="truncate"
+                                            >View instructions</span
+                                        >
+                                    </button>
+
+                                    <!-- Group Activity Section: student-formed groups share
+                                 one submission file. Read-only once graded. -->
+                                    <div
+                                        v-if="
+                                            assignment.group ||
+                                            (!isGroupLocked(assignment) &&
+                                                (assignment.group_rules?.max ===
+                                                    null ||
+                                                    assignment.group_rules
+                                                        ?.max === undefined ||
+                                                    assignment.group_rules.max >
+                                                        1))
+                                        "
+                                        class="rounded-xl border border-primary/15 bg-primary/[0.04] p-2.5"
+                                    >
+                                        <!-- Header: a static label when there is no
+                                     group yet, or a disclosure toggle (summary
+                                     + chevron) when a roster exists to hide. -->
+                                        <div
+                                            v-if="!assignment.group"
+                                            class="flex flex-wrap items-center gap-1.5"
+                                        >
+                                            <Users
+                                                class="h-3.5 w-3.5 shrink-0 text-primary"
+                                            />
+                                            <span
+                                                class="text-[10px] font-bold tracking-wide text-foreground/70 uppercase sm:text-[11px]"
+                                            >
+                                                Group
+                                            </span>
+                                        </div>
+                                        <button
+                                            v-else
+                                            type="button"
+                                            class="-mx-0.5 flex w-full items-center gap-1.5 rounded-md px-0.5 py-0.5 text-left transition-colors hover:bg-primary/[0.06] focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none"
+                                            :aria-expanded="
+                                                isGroupExpanded(assignment.id)
+                                            "
+                                            :aria-label="
+                                                isGroupExpanded(assignment.id)
+                                                    ? 'Hide group members'
+                                                    : 'Show group members'
+                                            "
+                                            @click="
+                                                toggleGroupExpanded(assignment)
+                                            "
+                                        >
+                                            <Users
+                                                class="h-3.5 w-3.5 shrink-0 text-primary"
+                                            />
+                                            <span
+                                                class="text-[10px] font-bold tracking-wide text-foreground/70 uppercase sm:text-[11px]"
+                                            >
+                                                Group
+                                            </span>
+                                            <span
+                                                class="text-[10px] text-muted-foreground"
+                                            >
+                                                {{
+                                                    groupMembers(assignment)
+                                                        .length
+                                                }}
+                                                member{{
+                                                    groupMembers(assignment)
+                                                        .length === 1
+                                                        ? ''
+                                                        : 's'
+                                                }}
+                                                <template
                                                     v-if="
-                                                        Number(
-                                                            assignment
-                                                                .submission
-                                                                .xp_earned,
+                                                        pendingInviteCount(
+                                                            assignment,
                                                         ) > 0
                                                     "
-                                                    class="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-700 sm:px-2.5 sm:text-[11px] dark:text-violet-400"
                                                 >
-                                                    <Zap
-                                                        class="h-3 w-3 shrink-0"
-                                                    />
-                                                    +{{
-                                                        assignment.submission
-                                                            .xp_earned
-                                                    }}
-                                                    XP
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- Teacher Feedback -->
-                                    <div
-                                        v-if="assignment.submission.feedback"
-                                        class="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] p-3"
-                                    >
-                                        <div class="flex items-start gap-2.5">
-                                            <div
-                                                class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 sm:h-6 sm:w-6 dark:text-emerald-400"
-                                            >
-                                                <MessageSquareText
-                                                    class="h-4 w-4 sm:h-3.5 sm:w-3.5"
-                                                />
-                                            </div>
-                                            <div class="min-w-0 flex-1">
-                                                <p
-                                                    class="text-[10px] font-bold tracking-wide text-emerald-800 uppercase sm:text-[11px] dark:text-emerald-300"
-                                                >
-                                                    Teacher Feedback
-                                                </p>
-                                                <p
-                                                    class="mt-1.5 text-[12px] leading-relaxed text-foreground sm:text-[13px]"
-                                                >
+                                                    ·
                                                     {{
-                                                        assignment.submission
-                                                            .feedback
-                                                    }}
-                                                </p>
-                                                <p
-                                                    v-if="
-                                                        assignment.submission
-                                                            .graded_at
-                                                    "
-                                                    class="mt-2 text-[10px] text-muted-foreground sm:text-[11px]"
-                                                >
-                                                    Graded
-                                                    {{
-                                                        formatDateTime(
-                                                            assignment
-                                                                .submission
-                                                                .graded_at,
+                                                        pendingInviteCount(
+                                                            assignment,
                                                         )
                                                     }}
-                                                </p>
+                                                    waiting
+                                                </template>
+                                            </span>
+                                            <ChevronDown
+                                                class="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform"
+                                                :class="
+                                                    isGroupExpanded(
+                                                        assignment.id,
+                                                    )
+                                                        ? 'rotate-180'
+                                                        : ''
+                                                "
+                                            />
+                                        </button>
+
+                                        <!-- Collapsible roster: members + pending
+                                     invitees. Hidden by default so a full
+                                     group doesn't crowd the card. -->
+                                        <div
+                                            v-if="
+                                                assignment.group &&
+                                                isGroupExpanded(assignment.id)
+                                            "
+                                            class="mt-1.5 flex flex-wrap items-center gap-1.5"
+                                        >
+                                            <span
+                                                v-for="member in groupMembers(
+                                                    assignment,
+                                                )"
+                                                :key="member.id"
+                                                class="inline-flex items-center gap-1 rounded-full border border-border/60 bg-card py-0.5 pr-1.5 pl-0.5 text-[11px] font-medium text-foreground"
+                                            >
+                                                <Avatar class="size-5">
+                                                    <AvatarImage
+                                                        v-if="member.avatar"
+                                                        :src="member.avatar"
+                                                        :alt="
+                                                            member.name ??
+                                                            'Group member'
+                                                        "
+                                                    />
+                                                    <AvatarFallback
+                                                        class="bg-primary/10 text-[8px] font-bold text-primary"
+                                                    >
+                                                        {{
+                                                            initials(
+                                                                member.name,
+                                                            )
+                                                        }}
+                                                    </AvatarFallback>
+                                                </Avatar>
+                                                <span
+                                                    class="max-w-24 truncate sm:max-w-32"
+                                                    >{{ member.name }}</span
+                                                >
+                                                <span
+                                                    v-if="
+                                                        member.id ===
+                                                        assignment.group
+                                                            .created_by
+                                                    "
+                                                    class="hidden text-[9px] font-semibold text-primary sm:inline"
+                                                >
+                                                    creator
+                                                </span>
+                                                <button
+                                                    v-if="
+                                                        !isGroupLocked(
+                                                            assignment,
+                                                        ) &&
+                                                        isGroupCreator(
+                                                            assignment,
+                                                        ) &&
+                                                        member.id !==
+                                                            currentUserId
+                                                    "
+                                                    type="button"
+                                                    class="flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                                                    :title="`Remove ${member.name}`"
+                                                    :aria-label="`Remove ${member.name}`"
+                                                    @click.stop="
+                                                        requestRemoveMember(
+                                                            assignment,
+                                                            member,
+                                                        )
+                                                    "
+                                                >
+                                                    <X class="h-3 w-3" />
+                                                </button>
+                                            </span>
+                                            <!-- Pending invitees: greyed until they respond -->
+                                            <span
+                                                v-for="invite in assignment
+                                                    .group.pending_invites ??
+                                                []"
+                                                :key="`invite-${invite.id}`"
+                                                class="inline-flex items-center gap-1 rounded-full border border-dashed border-border/70 bg-muted/40 py-0.5 pr-1.5 pl-0.5 text-[11px] font-medium text-muted-foreground"
+                                            >
+                                                <Avatar class="size-5">
+                                                    <AvatarImage
+                                                        v-if="
+                                                            invite.user.avatar
+                                                        "
+                                                        :src="
+                                                            invite.user.avatar
+                                                        "
+                                                        :alt="
+                                                            invite.user.name ??
+                                                            'Invitee'
+                                                        "
+                                                    />
+                                                    <AvatarFallback
+                                                        class="bg-muted text-[8px] font-bold text-muted-foreground"
+                                                    >
+                                                        {{
+                                                            initials(
+                                                                invite.user
+                                                                    .name,
+                                                            )
+                                                        }}
+                                                    </AvatarFallback>
+                                                </Avatar>
+                                                <span
+                                                    class="max-w-24 truncate sm:max-w-32"
+                                                    >{{
+                                                        invite.user.name
+                                                    }}</span
+                                                >
+                                                <span
+                                                    class="hidden text-[9px] font-semibold tracking-wide text-muted-foreground/70 uppercase sm:inline"
+                                                >
+                                                    waiting
+                                                </span>
+                                                <button
+                                                    v-if="
+                                                        isGroupCreator(
+                                                            assignment,
+                                                        )
+                                                    "
+                                                    type="button"
+                                                    class="flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                                                    :title="`Cancel invite for ${invite.user.name}`"
+                                                    :aria-label="`Cancel invite for ${invite.user.name}`"
+                                                    :disabled="
+                                                        groupActionLoading
+                                                    "
+                                                    @click.stop="
+                                                        cancelPendingInvite(
+                                                            assignment,
+                                                            invite.id,
+                                                        )
+                                                    "
+                                                >
+                                                    <X class="h-3 w-3" />
+                                                </button>
+                                            </span>
+                                        </div>
+
+                                        <!-- Group actions (locked once graded) -->
+                                        <div
+                                            v-if="!isGroupLocked(assignment)"
+                                            class="mt-1.5 flex flex-wrap items-center gap-1.5"
+                                        >
+                                            <button
+                                                v-if="!assignment.group"
+                                                type="button"
+                                                class="inline-flex h-6 items-center gap-1 rounded-full bg-primary/10 px-2.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/15"
+                                                :disabled="groupActionLoading"
+                                                @click="
+                                                    openInviteModal(assignment)
+                                                "
+                                            >
+                                                <UserPlus class="h-3 w-3" />
+                                                <span>Form a group</span>
+                                            </button>
+                                            <template v-else>
+                                                <button
+                                                    v-if="
+                                                        isGroupCreator(
+                                                            assignment,
+                                                        ) &&
+                                                        canInviteMore(
+                                                            assignment,
+                                                        )
+                                                    "
+                                                    type="button"
+                                                    class="inline-flex h-6 items-center gap-1 rounded-full bg-primary/10 px-2.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/15"
+                                                    :disabled="
+                                                        groupActionLoading
+                                                    "
+                                                    @click="
+                                                        openInviteModal(
+                                                            assignment,
+                                                        )
+                                                    "
+                                                >
+                                                    <UserPlus class="h-3 w-3" />
+                                                    <span>Invite members</span>
+                                                </button>
+                                                <button
+                                                    v-if="
+                                                        !isGroupCreator(
+                                                            assignment,
+                                                        )
+                                                    "
+                                                    type="button"
+                                                    class="inline-flex h-6 items-center gap-1 rounded-full border border-border/60 bg-card px-2.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/5 hover:text-destructive"
+                                                    :disabled="
+                                                        groupActionLoading
+                                                    "
+                                                    @click="
+                                                        requestLeaveGroup(
+                                                            assignment,
+                                                        )
+                                                    "
+                                                >
+                                                    <LogOut class="h-3 w-3" />
+                                                    <span>Leave group</span>
+                                                </button>
+                                            </template>
+                                            <span
+                                                v-if="
+                                                    groupRulesLabel(assignment)
+                                                "
+                                                class="text-[10px] text-muted-foreground"
+                                            >
+                                                {{
+                                                    groupRulesLabel(assignment)
+                                                }}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Submitted File Block: only when there's a submission.
+                                 Collapsed by default — students tap "View grade"
+                                 to see file, points, feedback, etc. -->
+                                    <div
+                                        v-if="assignment.submission?.submitted"
+                                        class="space-y-2"
+                                    >
+                                        <div
+                                            class="flex flex-wrap items-center gap-2"
+                                        >
+                                            <button
+                                                type="button"
+                                                @click="
+                                                    toggleGradeExpanded(
+                                                        assignment,
+                                                    )
+                                                "
+                                                class="inline-flex h-8 items-center gap-1.5 rounded-full border border-border/60 bg-card px-3 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted sm:text-xs"
+                                                :aria-expanded="
+                                                    isGradeExpanded(
+                                                        assignment.id,
+                                                    )
+                                                "
+                                            >
+                                                <ChevronDown
+                                                    class="h-3.5 w-3.5 transition-transform"
+                                                    :class="
+                                                        isGradeExpanded(
+                                                            assignment.id,
+                                                        )
+                                                            ? 'rotate-180'
+                                                            : ''
+                                                    "
+                                                />
+                                                <span>{{
+                                                    isGradeExpanded(
+                                                        assignment.id,
+                                                    )
+                                                        ? 'Hide details'
+                                                        : 'View grade'
+                                                }}</span>
+                                            </button>
+
+                                            <!-- Unread feedback pulse: clears when the
+                                         student expands the details above. -->
+                                            <span
+                                                v-if="
+                                                    hasUnseenFeedback(
+                                                        assignment,
+                                                    )
+                                                "
+                                                class="inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 text-[11px] font-semibold text-emerald-700 sm:text-xs dark:text-emerald-400"
+                                            >
+                                                <span
+                                                    class="relative flex h-2 w-2"
+                                                >
+                                                    <span
+                                                        class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden"
+                                                    />
+                                                    <span
+                                                        class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"
+                                                    />
+                                                </span>
+                                                New feedback
+                                            </span>
+
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                class="dash-btn h-8 rounded-full border-border/60 px-3 text-[11px] sm:text-xs"
+                                                :disabled="
+                                                    isGraded(
+                                                        assignment.submission,
+                                                    ) || isClosed(assignment)
+                                                "
+                                                :title="
+                                                    isGraded(
+                                                        assignment.submission,
+                                                    )
+                                                        ? 'This assignment has already been graded and cannot be resubmitted.'
+                                                        : isClosed(assignment)
+                                                          ? 'This assignment is closed and no longer accepts submissions.'
+                                                          : undefined
+                                                "
+                                                @click="
+                                                    openModalForAssignment(
+                                                        assignment,
+                                                    )
+                                                "
+                                            >
+                                                <FileUp class="h-3.5 w-3.5" />
+                                                <span>Resubmit</span>
+                                            </Button>
+                                        </div>
+
+                                        <div
+                                            v-if="
+                                                isGradeExpanded(assignment.id)
+                                            "
+                                            class="space-y-2 rounded-xl border border-border/60 bg-muted/20 p-2.5 shadow-xs"
+                                        >
+                                            <!-- File Row -->
+                                            <div class="flex gap-2.5">
+                                                <div
+                                                    class="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/50 bg-card shadow-sm"
+                                                >
+                                                    <img
+                                                        v-if="
+                                                            isImageFile(
+                                                                assignment
+                                                                    .submission
+                                                                    .file_extension,
+                                                            ) &&
+                                                            assignment
+                                                                .submission
+                                                                .file_url
+                                                        "
+                                                        :src="
+                                                            assignment
+                                                                .submission
+                                                                .file_url
+                                                        "
+                                                        :alt="
+                                                            getFileName(
+                                                                assignment
+                                                                    .submission
+                                                                    .file_path,
+                                                            )
+                                                        "
+                                                        class="h-full w-full object-cover"
+                                                        loading="lazy"
+                                                    />
+                                                    <div
+                                                        v-else-if="
+                                                            isPdfFile(
+                                                                assignment
+                                                                    .submission
+                                                                    .file_extension,
+                                                            )
+                                                        "
+                                                        class="flex h-full w-full flex-col items-center justify-center gap-1 bg-red-500/10 text-red-600 dark:text-red-400"
+                                                    >
+                                                        <FileText
+                                                            class="h-5 w-5"
+                                                        />
+                                                    </div>
+                                                    <div
+                                                        v-else
+                                                        class="flex h-full w-full flex-col items-center justify-center gap-1 bg-primary/10 text-primary"
+                                                    >
+                                                        <FileText
+                                                            class="h-5 w-5"
+                                                        />
+                                                    </div>
+                                                    <span
+                                                        class="absolute right-0 bottom-0 left-0 bg-black/70 px-1 py-0.5 text-center text-[8px] font-bold tracking-wide text-white uppercase sm:text-[9px]"
+                                                    >
+                                                        {{
+                                                            assignment
+                                                                .submission
+                                                                .file_extension ||
+                                                            'FILE'
+                                                        }}
+                                                    </span>
+                                                </div>
+
+                                                <div class="min-w-0 flex-1">
+                                                    <p
+                                                        class="truncate text-[12px] leading-tight font-semibold text-foreground sm:text-[13px]"
+                                                        :title="
+                                                            getFileName(
+                                                                assignment
+                                                                    .submission
+                                                                    .file_path,
+                                                            )
+                                                        "
+                                                    >
+                                                        {{
+                                                            getFileName(
+                                                                assignment
+                                                                    .submission
+                                                                    .file_path,
+                                                            )
+                                                        }}
+                                                    </p>
+                                                    <p
+                                                        class="mt-1 text-[10px] leading-tight text-muted-foreground sm:text-[11px]"
+                                                    >
+                                                        {{
+                                                            formatDateTime(
+                                                                assignment
+                                                                    .submission
+                                                                    .submitted_at,
+                                                            )
+                                                        }}
+                                                        <span
+                                                            v-if="
+                                                                assignment
+                                                                    .submission
+                                                                    .submitted_by_name
+                                                            "
+                                                        >
+                                                            · Submitted by
+                                                            {{
+                                                                assignment
+                                                                    .submission
+                                                                    .submitted_by_name
+                                                            }}
+                                                        </span>
+                                                    </p>
+
+                                                    <!-- Grade / Points / XP Pills -->
+                                                    <div
+                                                        class="mt-2 flex flex-wrap gap-1 sm:gap-1.5"
+                                                    >
+                                                        <span
+                                                            v-if="
+                                                                assignment
+                                                                    .submission
+                                                                    .grade
+                                                            "
+                                                            class="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 sm:px-2.5 sm:text-[11px] dark:text-emerald-400"
+                                                        >
+                                                            <Award
+                                                                class="h-3 w-3 shrink-0"
+                                                            />
+                                                            <span
+                                                                class="truncate"
+                                                                >{{
+                                                                    assignment
+                                                                        .submission
+                                                                        .grade
+                                                                }}</span
+                                                            >
+                                                        </span>
+                                                        <span
+                                                            v-if="
+                                                                pointsLabel(
+                                                                    assignment,
+                                                                ) !== null
+                                                            "
+                                                            class="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 sm:px-2.5 sm:text-[11px] dark:text-amber-400"
+                                                        >
+                                                            <TrendingUp
+                                                                class="h-3 w-3 shrink-0"
+                                                            />
+                                                            <span
+                                                                class="truncate"
+                                                                >{{
+                                                                    pointsLabel(
+                                                                        assignment,
+                                                                    )
+                                                                }}</span
+                                                            >
+                                                        </span>
+                                                        <span
+                                                            v-if="
+                                                                Number(
+                                                                    assignment
+                                                                        .submission
+                                                                        .xp_earned,
+                                                                ) > 0
+                                                            "
+                                                            class="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-700 sm:px-2.5 sm:text-[11px] dark:text-violet-400"
+                                                        >
+                                                            <Zap
+                                                                class="h-3 w-3 shrink-0"
+                                                            />
+                                                            +{{
+                                                                assignment
+                                                                    .submission
+                                                                    .xp_earned
+                                                            }}
+                                                            XP
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <!-- Teacher Feedback -->
+                                            <div
+                                                v-if="
+                                                    assignment.submission
+                                                        .feedback
+                                                "
+                                                class="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] p-3"
+                                            >
+                                                <div
+                                                    class="flex items-start gap-2.5"
+                                                >
+                                                    <div
+                                                        class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 sm:h-6 sm:w-6 dark:text-emerald-400"
+                                                    >
+                                                        <MessageSquareText
+                                                            class="h-4 w-4 sm:h-3.5 sm:w-3.5"
+                                                        />
+                                                    </div>
+                                                    <div class="min-w-0 flex-1">
+                                                        <p
+                                                            class="text-[10px] font-bold tracking-wide text-emerald-800 uppercase sm:text-[11px] dark:text-emerald-300"
+                                                        >
+                                                            Teacher Feedback
+                                                        </p>
+                                                        <p
+                                                            class="mt-1.5 text-[12px] leading-relaxed text-foreground sm:text-[13px]"
+                                                        >
+                                                            {{
+                                                                assignment
+                                                                    .submission
+                                                                    .feedback
+                                                            }}
+                                                        </p>
+                                                        <p
+                                                            v-if="
+                                                                assignment
+                                                                    .submission
+                                                                    .graded_at
+                                                            "
+                                                            class="mt-2 text-[10px] text-muted-foreground sm:text-[11px]"
+                                                        >
+                                                            Graded
+                                                            {{
+                                                                formatDateTime(
+                                                                    assignment
+                                                                        .submission
+                                                                        .graded_at,
+                                                                )
+                                                            }}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <!-- Preview + Download -->
+                                            <div
+                                                class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+                                            >
+                                                <a
+                                                    v-if="
+                                                        assignment.submission
+                                                            .file_url ||
+                                                        assignment.submission
+                                                            .file_path
+                                                    "
+                                                    :href="
+                                                        assignment.submission
+                                                            .file_url ??
+                                                        `/storage/${assignment.submission.file_path}`
+                                                    "
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    class="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3 text-[13px] font-semibold text-foreground shadow-xs transition-all hover:bg-muted active:scale-[0.98] sm:h-9 sm:text-xs"
+                                                >
+                                                    <Eye
+                                                        class="h-4 w-4 sm:h-3.5 sm:w-3.5"
+                                                    />
+                                                    <span>Preview</span>
+                                                </a>
+                                                <a
+                                                    v-if="
+                                                        assignment.submission
+                                                            .file_url ||
+                                                        assignment.submission
+                                                            .file_path
+                                                    "
+                                                    :href="
+                                                        assignment.submission
+                                                            .file_url ??
+                                                        `/storage/${assignment.submission.file_path}`
+                                                    "
+                                                    :download="
+                                                        getFileName(
+                                                            assignment
+                                                                .submission
+                                                                .file_path,
+                                                        )
+                                                    "
+                                                    class="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-foreground px-3 text-[13px] font-semibold text-background shadow-xs transition-all hover:bg-foreground/90 active:scale-[0.98] sm:h-9 sm:text-xs"
+                                                >
+                                                    <Download
+                                                        class="h-4 w-4 sm:h-3.5 sm:w-3.5"
+                                                    />
+                                                    <span>Download</span>
+                                                </a>
                                             </div>
                                         </div>
                                     </div>
 
-                                    <!-- Preview + Download -->
                                     <div
-                                        class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+                                        v-if="
+                                            !assignment.submission?.submitted &&
+                                            !isClosed(assignment)
+                                        "
+                                        class="mt-1 flex items-center justify-end gap-2 border-t border-border/50 pt-2.5"
                                     >
-                                        <a
-                                            v-if="
-                                                assignment.submission
-                                                    .file_url ||
-                                                assignment.submission.file_path
-                                            "
-                                            :href="
-                                                assignment.submission
-                                                    .file_url ??
-                                                `/storage/${assignment.submission.file_path}`
-                                            "
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            class="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3 text-[13px] font-semibold text-foreground shadow-xs transition-all hover:bg-muted active:scale-[0.98] sm:h-9 sm:text-xs"
-                                        >
-                                            <Eye
-                                                class="h-4 w-4 sm:h-3.5 sm:w-3.5"
-                                            />
-                                            <span>Preview</span>
-                                        </a>
-                                        <a
-                                            v-if="
-                                                assignment.submission
-                                                    .file_url ||
-                                                assignment.submission.file_path
-                                            "
-                                            :href="
-                                                assignment.submission
-                                                    .file_url ??
-                                                `/storage/${assignment.submission.file_path}`
-                                            "
-                                            :download="
-                                                getFileName(
-                                                    assignment.submission
-                                                        .file_path,
+                                        <Button
+                                            variant="default"
+                                            size="sm"
+                                            class="dash-btn h-9 gap-1.5 rounded-xl bg-brand px-4 text-xs font-semibold text-white shadow-xs hover:bg-brand/90"
+                                            @click="
+                                                openModalForAssignment(
+                                                    assignment,
                                                 )
                                             "
-                                            class="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-foreground px-3 text-[13px] font-semibold text-background shadow-xs transition-all hover:bg-foreground/90 active:scale-[0.98] sm:h-9 sm:text-xs"
                                         >
-                                            <Download
-                                                class="h-4 w-4 sm:h-3.5 sm:w-3.5"
-                                            />
-                                            <span>Download</span>
-                                        </a>
+                                            <FileUp class="h-3.5 w-3.5" />
+                                            <span>Submit</span>
+                                        </Button>
                                     </div>
-                                </div>
+                                </Card>
                             </div>
-
-                            <div
-                                v-if="
-                                    !assignment.submission?.submitted &&
-                                    !isClosed(assignment)
-                                "
-                                class="mt-1 flex items-center justify-end gap-2 border-t border-border/50 pt-2.5"
-                            >
-                                <Button
-                                    variant="default"
-                                    size="sm"
-                                    class="dash-btn h-9 gap-1.5 rounded-xl bg-brand px-4 text-xs font-semibold text-white shadow-xs hover:bg-brand/90"
-                                    @click="openModalForAssignment(assignment)"
-                                >
-                                    <FileUp class="h-3.5 w-3.5" />
-                                    <span>Submit</span>
-                                </Button>
-                            </div>
-                        </Card>
+                        </section>
                     </div>
 
                     <!-- Empty State: No results found after filters/search -->

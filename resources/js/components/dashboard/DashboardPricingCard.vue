@@ -6,6 +6,7 @@ import {
     CheckCircle2,
     ChevronLeft,
     ChevronRight,
+    Lock,
     ReceiptText,
     Sparkles,
 } from 'lucide-vue-next';
@@ -162,7 +163,7 @@ const cycleSlide = (direction: -1 | 1): void => {
                 :class="
                     props.pricing.hasPaidCourseAccess
                         ? 'border-sky-300/35 bg-gradient-to-br from-sky-200 via-sky-300/80 to-indigo-300/80 dark:border-sky-300/20 dark:from-sky-400/35 dark:via-indigo-400/30 dark:to-violet-500/30'
-                        : 'border-rose-300/40 bg-gradient-to-br from-rose-200 via-amber-100 to-orange-200 dark:border-rose-300/20 dark:from-rose-400/35 dark:via-orange-300/25 dark:to-amber-400/25'
+                        : 'border-zinc-400/45 bg-gradient-to-br from-zinc-200 via-zinc-300 to-zinc-200 opacity-75 dark:border-white/20 dark:from-zinc-400/35 dark:via-zinc-300/30 dark:to-zinc-500/35'
                 "
             />
 
@@ -171,10 +172,37 @@ const cycleSlide = (direction: -1 | 1): void => {
                 v-if="props.pricing.hasPaidCourseAccess || activeSlide === 0"
                 data-testid="dashboard-metal-card"
                 class="lsi-metal-card relative z-10 flex min-h-[156px] w-full flex-col justify-between overflow-hidden rounded-[20px] border border-white/60 p-4 text-zinc-900 shadow-[0_14px_30px_rgba(0,0,0,0.22)] transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none motion-reduce:transition-none sm:p-5 dark:border-white/30"
-                :class="props.compact ? 'aspect-[1.68/1]' : 'aspect-[1.58/1]'"
+                :class="[
+                    props.compact ? 'aspect-[1.68/1]' : 'aspect-[1.58/1]',
+                    {
+                        'lsi-metal-card--locked cursor-pointer':
+                            !props.pricing.hasPaidCourseAccess,
+                    },
+                ]"
+                @click="
+                    !props.pricing.hasPaidCourseAccess && emit('open-paywall')
+                "
             >
                 <!-- Brushed sheen sweep (reduced-motion safe, no fill-mode: both) -->
-                <span class="lsi-metal-sheen" aria-hidden="true" />
+                <span
+                    v-if="props.pricing.hasPaidCourseAccess"
+                    class="lsi-metal-sheen"
+                    aria-hidden="true"
+                />
+
+                <!-- Subtle frosted lock overlay when not yet unlocked -->
+                <div
+                    v-if="!props.pricing.hasPaidCourseAccess"
+                    class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-white/30 backdrop-blur-[1.5px] dark:bg-zinc-950/30"
+                >
+                    <span
+                        data-testid="dashboard-card-locked-badge"
+                        class="inline-flex items-center gap-1.5 rounded-full border border-zinc-900/15 bg-zinc-900/85 px-3 py-1 text-[11px] font-semibold text-white shadow-sm backdrop-blur-md"
+                    >
+                        <Lock class="h-3.5 w-3.5" />
+                        Not yet unlocked
+                    </span>
+                </div>
 
                 <!-- Top row: Wordmark + EMV Chip -->
                 <div class="relative z-10 flex items-center justify-between">
@@ -198,7 +226,12 @@ const cycleSlide = (direction: -1 | 1): void => {
                     <!-- Minimal metallic EMV chip -->
                     <svg
                         viewBox="0 0 36 26"
-                        class="h-6 w-8 opacity-80"
+                        class="h-6 w-8"
+                        :class="
+                            props.pricing.hasPaidCourseAccess
+                                ? 'opacity-80'
+                                : 'opacity-40'
+                        "
                         fill="none"
                         aria-hidden="true"
                     >
@@ -224,6 +257,10 @@ const cycleSlide = (direction: -1 | 1): void => {
                 <div class="relative z-10 space-y-1">
                     <p
                         class="font-mono text-[13px] font-semibold tracking-[0.14em] text-zinc-800 sm:text-[14px]"
+                        :class="{
+                            'opacity-65 blur-[2px] select-none':
+                                !props.pricing.hasPaidCourseAccess,
+                        }"
                     >
                         {{ maskedMemberNumber }}
                     </p>
@@ -255,72 +292,98 @@ const cycleSlide = (direction: -1 | 1): void => {
                         </p>
                     </div>
                     <div class="text-right">
-                        <p class="font-medium opacity-75">
-                            {{
-                                props.pricing.hasPaidCourseAccess
-                                    ? 'Status'
-                                    : 'One-time'
-                            }}
-                        </p>
+                        <p class="font-medium opacity-75">Status</p>
                         <p class="mt-0.5 text-[11px] font-bold text-zinc-900">
                             {{
                                 props.pricing.hasPaidCourseAccess
                                     ? 'UNLOCKED'
-                                    : props.pricing.courseAccessPriceLabel
+                                    : 'LOCKED'
                             }}
                         </p>
                     </div>
                 </div>
             </div>
 
-            <!-- Slide 1: Perks preview card (for free learners only) -->
+            <!-- Slide 1: Brushed-silver card-back perks preview (for free learners only) -->
             <div
                 v-else
                 data-testid="dashboard-perks-card"
-                class="relative z-10 flex w-full flex-col justify-between overflow-hidden rounded-[20px] border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black p-4 text-white shadow-[0_14px_30px_rgba(0,0,0,0.3)] sm:p-5"
+                class="lsi-metal-card lsi-metal-card--locked relative z-10 flex w-full cursor-pointer flex-col overflow-hidden rounded-[20px] border border-white/60 text-zinc-900 transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none motion-reduce:transition-none dark:border-white/30"
                 :class="props.compact ? 'aspect-[1.68/1]' : 'aspect-[1.58/1]'"
+                @click="emit('open-paywall')"
             >
-                <div class="flex items-center justify-between">
-                    <span
-                        class="text-[11px] font-bold tracking-[0.08em] text-amber-300 uppercase"
-                    >
-                        What's Included
-                    </span>
-                    <Sparkles class="h-4 w-4 text-amber-300" />
-                </div>
+                <!-- Authentic card-back magnetic stripe -->
+                <div
+                    class="h-4 w-full shrink-0 border-b border-zinc-900/15 bg-zinc-900/80"
+                    aria-hidden="true"
+                />
 
-                <ul class="space-y-1.5 text-[11px] leading-snug text-zinc-200">
-                    <li class="flex items-center gap-2">
-                        <CheckCircle2
-                            class="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                        />
-                        <span>All Modules 2+ across every course</span>
-                    </li>
-                    <li class="flex items-center gap-2">
-                        <CheckCircle2
-                            class="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                        />
-                        <span>Future courses &amp; platform upgrades</span>
-                    </li>
-                    <li class="flex items-center gap-2">
-                        <CheckCircle2
-                            class="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                        />
-                        <span>PRO badge on leaderboards &amp; profile</span>
-                    </li>
-                    <li class="flex items-center gap-2">
-                        <CheckCircle2
-                            class="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                        />
-                        <span>Clean verified certificate downloads</span>
-                    </li>
-                </ul>
-
-                <p
-                    class="text-[10px] tracking-[0.06em] text-zinc-400 uppercase"
+                <div
+                    class="flex flex-1 flex-col justify-between px-4 pt-2.5 pb-3 sm:px-5 sm:pb-3.5"
                 >
-                    No recurring fees
-                </p>
+                    <div class="flex items-center justify-between gap-2">
+                        <span
+                            class="text-[10.5px] font-bold tracking-[0.08em] text-zinc-900 uppercase"
+                        >
+                            What's Included
+                        </span>
+                        <span
+                            class="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.04em] text-white"
+                        >
+                            <Lock class="h-2.5 w-2.5" />
+                            Locked
+                        </span>
+                    </div>
+
+                    <ul class="grid grid-cols-2 gap-1.5">
+                        <li
+                            class="flex items-center gap-1.5 rounded-lg border border-zinc-900/12 bg-white/55 px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-900"
+                        >
+                            <CheckCircle2
+                                class="h-3 w-3 shrink-0 text-emerald-700"
+                            />
+                            <span class="truncate">All Modules 2+</span>
+                        </li>
+                        <li
+                            class="flex items-center gap-1.5 rounded-lg border border-zinc-900/12 bg-white/55 px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-900"
+                        >
+                            <CheckCircle2
+                                class="h-3 w-3 shrink-0 text-emerald-700"
+                            />
+                            <span class="truncate">Future courses</span>
+                        </li>
+                        <li
+                            class="flex items-center gap-1.5 rounded-lg border border-zinc-900/12 bg-white/55 px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-900"
+                        >
+                            <CheckCircle2
+                                class="h-3 w-3 shrink-0 text-emerald-700"
+                            />
+                            <span class="truncate">PRO badge</span>
+                        </li>
+                        <li
+                            class="flex items-center gap-1.5 rounded-lg border border-zinc-900/12 bg-white/55 px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-900"
+                        >
+                            <CheckCircle2
+                                class="h-3 w-3 shrink-0 text-emerald-700"
+                            />
+                            <span class="truncate">Verified certs</span>
+                        </li>
+                    </ul>
+
+                    <div class="flex items-center justify-between gap-2">
+                        <p
+                            class="text-[9.5px] font-medium tracking-[0.08em] text-zinc-700 uppercase"
+                        >
+                            No recurring fees
+                        </p>
+                        <span
+                            class="inline-flex items-center gap-0.5 text-[9.5px] font-bold tracking-[0.08em] text-zinc-900 uppercase"
+                        >
+                            Unlock
+                            <ArrowRight class="h-2.5 w-2.5" />
+                        </span>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -502,6 +565,12 @@ const cycleSlide = (direction: -1 | 1): void => {
         linear-gradient(135deg, #f4f4f5 0%, #b4b8c0 48%, #f0f1f3 100%);
 }
 
+.lsi-metal-card--locked {
+    filter: saturate(0.25) brightness(0.96);
+    border-style: dashed;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+
 .lsi-metal-sheen {
     position: absolute;
     inset: -30% -60%;
@@ -517,6 +586,12 @@ const cycleSlide = (direction: -1 | 1): void => {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    .lsi-metal-card--locked {
+        filter: saturate(0.25) brightness(0.96);
+        border-style: dashed;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+    }
+
     .lsi-metal-sheen {
         animation: lsi-card-sheen 6s cubic-bezier(0.4, 0, 0.2, 1) 1.2s infinite;
     }

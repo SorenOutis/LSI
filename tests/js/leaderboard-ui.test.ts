@@ -948,4 +948,46 @@ describe('ImprovedLeaderboard controlled section (dashboard band sync)', () => {
         expect(band.text()).toContain('Beta Student 1');
         expect(band.text()).not.toContain('Alpha Student 1');
     });
+
+    it('shows how many XP behind the next rank the current student is', () => {
+        const wrapper = mount(ImprovedLeaderboard, {
+            props: {
+                sectionLeaderboards: [
+                    {
+                        sectionId: 1,
+                        sectionName: 'BSIT 3A',
+                        userRank: 2,
+                        totalPlayers: 2,
+                        users: [
+                            {
+                                id: 1,
+                                name: 'Leader Student',
+                                xp: 250,
+                                xpProgress: 50,
+                                streak: 3,
+                                joinedAt: 'Jan 2026',
+                                weeklyXp: 40,
+                                trend: 'up' as const,
+                            },
+                            {
+                                id: 2,
+                                name: 'Current Student',
+                                xp: 180,
+                                xpProgress: 80,
+                                streak: 2,
+                                joinedAt: 'Jan 2026',
+                                weeklyXp: 20,
+                                trend: 'stable' as const,
+                                isCurrentUser: true,
+                            },
+                        ],
+                    },
+                ],
+            },
+        });
+
+        const chip = wrapper.find('[data-test="leaderboard-xp-behind"]');
+        expect(chip.exists()).toBe(true);
+        expect(chip.text()).toContain('70 XP behind #1');
+    });
 });

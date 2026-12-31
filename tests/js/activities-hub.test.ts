@@ -54,7 +54,7 @@ describe('activity hub', () => {
     });
 
     it('uses immediate animations for cards inside the nested scroll container', () => {
-        const contentStart = page.indexOf('<!-- Exams tab -->');
+        const contentStart = page.indexOf('<!-- Exams content -->');
         const contentEnd = page.indexOf('<OnboardingTour', contentStart);
         const examContent = page.slice(contentStart, contentEnd);
 

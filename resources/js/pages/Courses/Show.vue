@@ -592,7 +592,7 @@ const nextLessonUrl = computed(() => {
                             <div
                                 v-if="paywall?.locked"
                                 data-testid="course-paywall-banner"
-                                class="flex flex-col gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"
+                                class="flex flex-col gap-3 rounded-[24px] border border-amber-500/35 bg-amber-500/10 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between"
                             >
                                 <div class="flex items-start gap-3">
                                     <span
@@ -620,7 +620,7 @@ const nextLessonUrl = computed(() => {
                                     <button
                                         type="button"
                                         data-testid="paywall-banner-unlock"
-                                        class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-3.5 text-xs font-semibold text-background transition-opacity hover:opacity-90"
+                                        class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-foreground px-4 text-xs font-semibold text-background transition-opacity hover:opacity-90"
                                         @click="openPaywallModal('checkout')"
                                     >
                                         Unlock full access
@@ -628,7 +628,7 @@ const nextLessonUrl = computed(() => {
                                     <button
                                         type="button"
                                         data-testid="paywall-banner-join"
-                                        class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+                                        class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
                                         @click="openPaywallModal('section')"
                                     >
                                         Join section (Free)
@@ -640,7 +640,7 @@ const nextLessonUrl = computed(() => {
                                 <div
                                     v-for="(mod, mIdx) in modules"
                                     :key="mod.id"
-                                    class="surface-card overflow-hidden"
+                                    class="surface-card overflow-hidden rounded-[24px] border border-border/80 bg-card shadow-sm dark:border-white/[0.08] dark:bg-[#111113]"
                                 >
                                     <button
                                         type="button"

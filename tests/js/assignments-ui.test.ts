@@ -53,6 +53,15 @@ const sampleAssignments = [
 
 vi.mock('@inertiajs/vue3', () => ({
     Head: defineComponent({ render: () => null }),
+    Link: defineComponent({
+        props: ['href'],
+        setup(
+            props: { href: string },
+            { slots }: { slots: { default?: () => any } },
+        ) {
+            return () => h('a', { href: props.href }, slots.default?.());
+        },
+    }),
     router: {
         post: vi.fn(),
         delete: vi.fn(),
@@ -882,5 +891,56 @@ describe('assignments student shell and UI revamp', () => {
         expect(card.text()).toContain('Form a group');
         // The teacher's size guidance surfaces on the card.
         expect(card.text()).toContain('Groups of 2–4');
+    });
+
+    it('renders a Due next focus card, urgency groups, and a single Filter popover', async () => {
+        const wrapper = mountPage([
+            {
+                id: 10,
+                title: 'Overdue worksheet',
+                due_date: '2020-01-01T23:59:59Z',
+                course: { id: 1, name: 'Algebra' },
+                sections: [],
+                submission: null,
+            },
+            {
+                id: 11,
+                title: 'Completed lab',
+                due_date: '2020-01-02T23:59:59Z',
+                course: { id: 2, name: 'Physics' },
+                sections: [],
+                submission: {
+                    submitted: true,
+                    status: 'Submitted',
+                    grade: null,
+                    file_path: 'a.pdf',
+                    submitted_at: '2020-01-01T12:00:00Z',
+                },
+            },
+        ]);
+        await flushPromises();
+
+        const dueNext = wrapper.find('[data-test="assignment-due-next"]');
+        expect(dueNext.exists()).toBe(true);
+        expect(dueNext.text()).toContain('Overdue worksheet');
+        expect(dueNext.text()).toContain('Overdue');
+
+        expect(
+            wrapper.find('[data-test="assignment-group-overdue"]').exists(),
+        ).toBe(true);
+        expect(
+            wrapper.find('[data-test="assignment-group-done"]').exists(),
+        ).toBe(true);
+
+        expect(
+            wrapper.find('[data-test="assignments-filter-popover"]').exists(),
+        ).toBe(false);
+        await wrapper
+            .find('[data-test="assignments-filter-toggle"]')
+            .trigger('click');
+        await flushPromises();
+        expect(
+            wrapper.find('[data-test="assignments-filter-popover"]').exists(),
+        ).toBe(true);
     });
 });
