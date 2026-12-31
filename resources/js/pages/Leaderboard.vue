@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { ArrowLeft, Trophy } from 'lucide-vue-next';
+import { Head } from '@inertiajs/vue3';
+import { Trophy } from 'lucide-vue-next';
 import FoxCompanion from '@/components/FoxCompanion.vue';
 import ImprovedLeaderboard from '@/components/ImprovedLeaderboard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -45,7 +45,12 @@ defineProps<{
 <template>
     <Head title="Leaderboard" />
 
-    <AppLayout :breadcrumbs="[{ title: 'Leaderboard', href: '/leaderboard' }]">
+    <AppLayout
+        :breadcrumbs="[
+            { title: 'Dashboard', href: '/dashboard' },
+            { title: 'Leaderboard', href: '/leaderboard' },
+        ]"
+    >
         <div
             class="student-ui mobile-ui-page w-full space-y-6 p-4 sm:p-6 lg:p-8"
         >
@@ -109,13 +114,6 @@ defineProps<{
                     :initially-open="false"
                 >
                     <div class="min-w-0">
-                        <Link
-                            href="/dashboard"
-                            class="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground transition hover:text-foreground"
-                        >
-                            <ArrowLeft class="h-4 w-4" />
-                            Back to dashboard
-                        </Link>
                         <div class="flex items-center gap-3">
                             <div
                                 class="flex h-11 w-11 items-center justify-center rounded-2xl border border-border/80 bg-card text-foreground dark:border-white/[0.08] dark:bg-[#111113]"
@@ -148,6 +146,7 @@ defineProps<{
                     :section-leaderboards="sectionLeaderboards"
                     :active-season-name="activeSeasonName"
                     :available-seasons="availableSeasons"
+                    hide-title
                 />
             </section>
         </div>

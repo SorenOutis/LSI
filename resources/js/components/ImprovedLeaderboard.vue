@@ -107,6 +107,8 @@ interface Props {
      * (e.g. the standalone /leaderboard page).
      */
     activeSectionId?: number | null;
+    /** Hide the inner "Leaderboard" heading when the hosting page renders its own h1. */
+    hideTitle?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -117,6 +119,7 @@ const props = withDefaults(defineProps<Props>(), {
     compact: false,
     hidePodium: false,
     activeSectionId: null,
+    hideTitle: false,
 });
 
 const emit = defineEmits<{
@@ -766,6 +769,7 @@ const changeSeason = async (seasonId: number) => {
                     </span>
                 </div>
                 <h2
+                    v-if="!hideTitle"
                     class="text-[28px] font-semibold tracking-tight sm:text-[34px]"
                 >
                     Leaderboard
@@ -776,7 +780,7 @@ const changeSeason = async (seasonId: number) => {
             >
                 <!-- Ranking period: all-time vs this week (client-side re-rank) -->
                 <div
-                    class="flex w-full items-center gap-1 rounded-lg border border-border/50 bg-card p-1 sm:w-auto"
+                    class="flex w-full items-center gap-1 rounded-full border border-border/50 bg-card p-1 sm:w-auto"
                     role="tablist"
                     aria-label="Ranking period"
                 >
@@ -784,7 +788,7 @@ const changeSeason = async (seasonId: number) => {
                         type="button"
                         role="tab"
                         :aria-selected="rankMode === 'alltime'"
-                        class="flex-1 cursor-pointer rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors sm:flex-none"
+                        class="flex-1 cursor-pointer rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors sm:flex-none"
                         :class="
                             rankMode === 'alltime'
                                 ? 'bg-muted text-foreground'
@@ -798,7 +802,7 @@ const changeSeason = async (seasonId: number) => {
                         type="button"
                         role="tab"
                         :aria-selected="rankMode === 'weekly'"
-                        class="flex-1 cursor-pointer rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors sm:flex-none"
+                        class="flex-1 cursor-pointer rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors sm:flex-none"
                         :class="
                             rankMode === 'weekly'
                                 ? 'bg-muted text-foreground'

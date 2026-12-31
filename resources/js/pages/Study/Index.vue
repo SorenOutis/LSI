@@ -473,26 +473,28 @@ const hasCourseFilterVariety = computed(
                     </div>
                 </header>
 
-                <p
-                    v-if="planSummary"
-                    class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
-                >
-                    <span
-                        class="font-semibold whitespace-nowrap text-foreground"
-                        >Plan</span
+                <div v-if="planSummary" class="mt-1 flex">
+                    <p
+                        class="inline-flex max-w-full flex-wrap items-center gap-2 rounded-full border border-border/70 bg-card/80 px-3.5 py-1.5 text-xs text-muted-foreground shadow-xs dark:border-white/[0.08] dark:bg-[#111113]"
                     >
-                    <span aria-hidden="true" class="text-border">·</span>
-                    <span class="max-w-full min-w-0 truncate">{{
-                        planSummary
-                    }}</span>
-                    <button
-                        type="button"
-                        class="cursor-pointer whitespace-nowrap underline decoration-border underline-offset-2 hover:text-foreground"
-                        @click="openSetup"
-                    >
-                        Change
-                    </button>
-                </p>
+                        <span
+                            class="font-semibold whitespace-nowrap text-foreground"
+                            >Plan</span
+                        >
+                        <span aria-hidden="true" class="text-border">·</span>
+                        <span class="max-w-full min-w-0 truncate">{{
+                            planSummary
+                        }}</span>
+                        <span aria-hidden="true" class="text-border">·</span>
+                        <button
+                            type="button"
+                            class="cursor-pointer font-medium whitespace-nowrap text-foreground underline decoration-border underline-offset-2 hover:text-brand"
+                            @click="openSetup"
+                        >
+                            Change
+                        </button>
+                    </p>
+                </div>
 
                 <!-- Hero Stage: Continue Learning Path + Today's Spaced Recall -->
                 <section

@@ -1940,7 +1940,7 @@ onMounted(() => {
                         <Card
                             v-for="assignment in filteredAssignments"
                             :key="assignment.id"
-                            class="surface-card group flex flex-col gap-3 overflow-hidden p-3.5 py-3.5 transition-all duration-300 hover:shadow-md sm:p-4 sm:py-4"
+                            class="surface-card group flex flex-col gap-3 overflow-hidden p-3.5 py-3.5 transition-all duration-300 hover:shadow-sm sm:p-4 sm:py-4"
                             :class="getCardBorderClass(assignment)"
                         >
                             <!-- Incoming group invite: accept or decline right on the card -->

@@ -378,44 +378,50 @@ useIntervalFn(
         <Head title="Support" />
 
         <div
-            class="flex h-[calc(100dvh-7.25rem)] min-h-0 w-full flex-col md:h-[calc(100dvh-4.5rem)]"
+            class="student-ui mobile-ui-page flex min-h-[calc(100dvh-7.25rem)] w-full flex-col gap-5 p-3 sm:p-6 md:min-h-[calc(100dvh-4.5rem)] md:p-8"
         >
-            <div
-                class="mb-2 flex shrink-0 items-center gap-2.5 px-4 pt-3 sm:px-6"
-            >
-                <div
-                    class="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-primary/10 text-primary"
-                >
-                    <img
-                        v-if="schoolLogoUrl"
-                        :src="schoolLogoUrl"
-                        alt="School logo"
-                        class="h-7 w-7 object-contain"
-                    />
-                    <LifeBuoy v-else class="h-4 w-4" />
-                </div>
-                <div>
-                    <h1 class="text-xl leading-tight font-bold tracking-tight">
-                        Support
-                    </h1>
-                    <p class="text-xs text-muted-foreground">
-                        Submit a concern and track replies from our team.
-                    </p>
+            <div class="flex shrink-0 items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div
+                        class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-2xl border border-border/80 bg-card text-primary shadow-sm dark:border-white/[0.08] dark:bg-[#111113]"
+                    >
+                        <img
+                            v-if="schoolLogoUrl"
+                            :src="schoolLogoUrl"
+                            alt="School logo"
+                            class="h-7 w-7 object-contain"
+                        />
+                        <LifeBuoy v-else class="h-4.5 w-4.5" />
+                    </div>
+                    <div>
+                        <h1
+                            class="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl"
+                        >
+                            Support
+                        </h1>
+                        <p class="text-xs text-muted-foreground sm:text-sm">
+                            Submit a concern and track replies from our team.
+                        </p>
+                    </div>
                 </div>
             </div>
 
-            <div class="flex min-h-0 flex-1 border-t border-border/60">
+            <div
+                class="flex min-h-[520px] flex-1 overflow-hidden rounded-[24px] border border-border/80 bg-card shadow-sm dark:border-white/[0.08] dark:bg-[#111113]"
+            >
                 <!-- ─── Ticket sidebar ─── -->
                 <aside
                     :class="[
                         showList ? 'flex' : 'hidden',
-                        'min-h-0 w-full flex-col border-border/60 md:flex md:w-72 md:shrink-0 md:border-r',
+                        'min-h-0 w-full flex-col border-border/60 md:flex md:w-76 md:shrink-0 md:border-r dark:border-white/[0.07]',
                     ]"
                 >
-                    <div class="border-b border-border/60 p-3">
+                    <div
+                        class="border-b border-border/60 p-3.5 dark:border-white/[0.07]"
+                    >
                         <Button
-                            variant="outline"
-                            class="w-full"
+                            class="w-full rounded-full"
+                            :disabled="!canSubmitTicket"
                             @click="startCompose"
                         >
                             <Plus class="mr-2 h-4 w-4" />
@@ -917,14 +923,6 @@ useIntervalFn(
                                         conversation from the list.
                                     </p>
                                 </div>
-                                <Button
-                                    size="lg"
-                                    :disabled="!canSubmitTicket"
-                                    @click="startCompose"
-                                >
-                                    <Plus class="mr-2 h-4 w-4" />
-                                    Create a ticket
-                                </Button>
                                 <p
                                     v-if="!canSubmitTicket"
                                     class="text-xs text-muted-foreground"
@@ -935,20 +933,20 @@ useIntervalFn(
 
                                 <div
                                     v-if="tickets.length > 0"
-                                    class="grid w-full max-w-md grid-cols-3 gap-2"
+                                    class="grid w-full max-w-md grid-cols-3 gap-2.5"
                                 >
                                     <button
                                         type="button"
-                                        class="rounded-xl border p-3 transition-colors hover:bg-muted/60"
+                                        class="cursor-pointer rounded-2xl border p-3 transition-colors hover:bg-muted/60"
                                         :class="
                                             statusFilter === 'open'
                                                 ? 'border-brand bg-brand/10'
-                                                : 'border-border/60'
+                                                : 'border-border/70 bg-muted/25 dark:border-white/[0.08] dark:bg-white/[0.03]'
                                         "
                                         @click="toggleStatusFilter('open')"
                                     >
                                         <span
-                                            class="block text-2xl font-black tabular-nums"
+                                            class="block text-2xl font-bold tabular-nums"
                                         >
                                             {{ statusCounts.open }}
                                         </span>
@@ -960,18 +958,18 @@ useIntervalFn(
                                     </button>
                                     <button
                                         type="button"
-                                        class="rounded-xl border p-3 transition-colors hover:bg-muted/60"
+                                        class="cursor-pointer rounded-2xl border p-3 transition-colors hover:bg-muted/60"
                                         :class="
                                             statusFilter === 'in_progress'
                                                 ? 'border-brand bg-brand/10'
-                                                : 'border-border/60'
+                                                : 'border-border/70 bg-muted/25 dark:border-white/[0.08] dark:bg-white/[0.03]'
                                         "
                                         @click="
                                             toggleStatusFilter('in_progress')
                                         "
                                     >
                                         <span
-                                            class="block text-2xl font-black tabular-nums"
+                                            class="block text-2xl font-bold tabular-nums"
                                         >
                                             {{ statusCounts.in_progress }}
                                         </span>
@@ -983,16 +981,16 @@ useIntervalFn(
                                     </button>
                                     <button
                                         type="button"
-                                        class="rounded-xl border p-3 transition-colors hover:bg-muted/60"
+                                        class="cursor-pointer rounded-2xl border p-3 transition-colors hover:bg-muted/60"
                                         :class="
                                             statusFilter === 'resolved'
                                                 ? 'border-brand bg-brand/10'
-                                                : 'border-border/60'
+                                                : 'border-border/70 bg-muted/25 dark:border-white/[0.08] dark:bg-white/[0.03]'
                                         "
                                         @click="toggleStatusFilter('resolved')"
                                     >
                                         <span
-                                            class="block text-2xl font-black tabular-nums"
+                                            class="block text-2xl font-bold tabular-nums"
                                         >
                                             {{ statusCounts.resolved }}
                                         </span>
