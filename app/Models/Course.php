@@ -240,6 +240,20 @@ class Course extends Model
             return true;
         }
 
+        if (CourseCertificate::withoutGlobalScope('workspace')
+            ->where('user_id', $user->id)
+            ->where('course_id', $this->id)
+            ->exists()) {
+            return true;
+        }
+
+        if (LessonUserProgress::query()
+            ->where('user_id', $user->id)
+            ->whereHas('lesson.module', fn ($query) => $query->where('course_id', $this->id))
+            ->exists()) {
+            return true;
+        }
+
         $sectionIds = $user->sections()->pluck('sections.id')->all();
 
         $assignedSectionIds = $this->sections()->pluck('sections.id')->all();

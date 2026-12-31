@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
 import {
+    Award,
     Check,
     Copy,
     Download,
@@ -34,6 +35,9 @@ export interface PaymentConfirmationData {
     receiptEmail?: string | null;
     courseName?: string | null;
     message: string;
+    certificateRenderUrl?: string | null;
+    certificateDownloadUrl?: string | null;
+    certificateCode?: string | null;
 }
 
 const props = defineProps<{
@@ -50,6 +54,8 @@ const page = usePage();
 const dialogEl = ref<HTMLDialogElement | null>(null);
 const copiedReference = ref(false);
 const downloadingPdf = ref(false);
+const certImageLoaded = ref(false);
+const certImageError = ref(false);
 const animationKey = ref(0);
 const badgeUid = useId();
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -58,6 +64,21 @@ const isCertificateConfirmation = computed(() =>
     Boolean(
         props.confirmation?.badgeLabel?.toUpperCase().includes('CERTIFICATE'),
     ),
+);
+
+const showCertificateImage = computed(
+    () =>
+        isCertificateConfirmation.value &&
+        Boolean(props.confirmation?.certificateRenderUrl) &&
+        !certImageError.value,
+);
+
+watch(
+    () => props.confirmation?.certificateRenderUrl,
+    () => {
+        certImageLoaded.value = false;
+        certImageError.value = false;
+    },
 );
 
 const resolvedReceiptEmail = computed(() => {
@@ -217,23 +238,100 @@ const close = (): void => {
     <dialog
         ref="dialogEl"
         data-testid="payment-confirmation-modal"
-        class="payment-confirmation-dialog m-auto w-[min(calc(100vw-1.5rem),28rem)] overflow-hidden rounded-[28px] border border-border/70 bg-card p-0 text-foreground shadow-[0_24px_64px_-16px_rgb(0_0_0/0.28)]"
+        data-lenis-prevent
+        class="payment-confirmation-dialog m-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-2xl border border-border/80 bg-card p-0 text-foreground shadow-[0_20px_50px_-12px_rgba(0,0,0,0.55)] dark:border-white/[0.08] dark:bg-[#111113]"
+        :class="
+            showCertificateImage
+                ? 'w-[min(calc(100vw-1rem),26rem)] md:w-[min(calc(100vw-2rem),46rem)]'
+                : 'w-[min(calc(100vw-1.5rem),26rem)]'
+        "
         aria-labelledby="payment-confirmation-title"
         @cancel.prevent="close"
         @click="handleBackdropClick"
         @close="close"
+        @wheel.stop
     >
-        <div v-if="confirmation" class="relative p-6 sm:p-7">
+        <div
+            v-if="confirmation"
+            class="relative p-4 sm:p-5 md:p-6"
+            :class="
+                showCertificateImage
+                    ? 'md:grid md:grid-cols-[1.12fr_1fr] md:items-center md:gap-6'
+                    : ''
+            "
+        >
             <button
                 type="button"
                 aria-label="Close payment confirmation"
-                class="absolute top-4 right-4 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                class="absolute top-3.5 right-3.5 z-10 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                 @click="close"
             >
-                <X class="h-4.5 w-4.5" />
+                <X class="h-4 w-4" />
             </button>
 
-            <div class="pt-2 text-center">
+            <!-- Certificate release hero (distinct from LSI Pro crest) -->
+            <div v-if="isCertificateConfirmation" class="pt-1 text-center">
+                <div class="flex justify-center">
+                    <span
+                        class="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-emerald-700 uppercase dark:border-emerald-400/30 dark:bg-emerald-500/12 dark:text-emerald-300"
+                    >
+                        <Award class="h-3 w-3" />
+                        {{ confirmation.badgeLabel || 'CERTIFICATE RELEASED' }}
+                    </span>
+                </div>
+
+                <h2
+                    id="payment-confirmation-title"
+                    class="mt-2 text-lg font-bold tracking-tight text-foreground"
+                >
+                    {{
+                        confirmation.title ||
+                        'Congratulations! Certificate Released'
+                    }}
+                </h2>
+                <p
+                    class="mx-auto mt-1 max-w-[36ch] text-xs leading-relaxed text-muted-foreground"
+                >
+                    {{ confirmation.message }}
+                </p>
+
+                <!-- Actual unlocked (unwatermarked) certificate preview -->
+                <div
+                    v-if="showCertificateImage"
+                    class="relative mt-3 overflow-hidden rounded-xl border border-border/70 bg-zinc-950 shadow-sm select-none"
+                    @contextmenu.prevent
+                    @dragstart.prevent
+                >
+                    <div
+                        v-if="!certImageLoaded"
+                        class="flex aspect-[1600/1130] max-h-[200px] w-full animate-pulse items-center justify-center bg-muted/40 text-xs text-muted-foreground sm:max-h-[230px] md:max-h-[270px]"
+                    >
+                        Loading your certificate…
+                    </div>
+                    <img
+                        :src="confirmation.certificateRenderUrl!"
+                        :alt="
+                            resolvedCourseName
+                                ? `${resolvedCourseName} certificate`
+                                : 'Released certificate'
+                        "
+                        data-testid="payment-confirmation-certificate-image"
+                        class="mx-auto block h-auto max-h-[200px] w-full object-contain sm:max-h-[230px] md:max-h-[270px]"
+                        :class="certImageLoaded ? 'opacity-100' : 'opacity-0 absolute inset-0'"
+                        @load="certImageLoaded = true"
+                        @error="certImageError = true"
+                    />
+                </div>
+                <div
+                    v-else
+                    class="mx-auto mt-3 flex h-16 w-16 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                >
+                    <Award class="h-8 w-8" />
+                </div>
+            </div>
+
+            <!-- LSI Pro crest hero -->
+            <div v-else class="pt-2 text-center">
                 <div
                     :key="animationKey"
                     class="payment-pro-wrap relative mx-auto flex h-20 w-20 items-center justify-center"
@@ -472,148 +570,242 @@ const close = (): void => {
                 </p>
             </div>
 
-            <dl
-                class="mt-6 divide-y divide-border/60 rounded-2xl border border-border/70 bg-muted/35 text-xs sm:text-[13px]"
-            >
-                <div class="flex items-center justify-between gap-4 px-4 py-3">
-                    <dt class="text-muted-foreground">Plan</dt>
-                    <dd class="font-semibold text-foreground">
-                        {{ confirmation.planLabel || 'LSI Pro · Lifetime' }}
-                    </dd>
-                </div>
-                <div class="flex items-center justify-between gap-4 px-4 py-3">
-                    <dt class="text-muted-foreground">Access</dt>
-                    <dd class="font-medium text-foreground">
-                        {{
-                            confirmation.accessLabel ||
-                            'All Modules & Certificates'
-                        }}
-                    </dd>
-                </div>
-                <div class="flex items-center justify-between gap-4 px-4 py-3">
-                    <dt class="text-muted-foreground">Amount</dt>
-                    <dd class="font-semibold text-foreground tabular-nums">
-                        {{ confirmation.amountLabel }}
-                    </dd>
-                </div>
-                <div class="flex items-center justify-between gap-4 px-4 py-3">
-                    <dt class="text-muted-foreground">Method</dt>
-                    <dd class="font-medium text-foreground">
-                        {{ confirmation.provider }}
-                    </dd>
-                </div>
-                <div class="flex items-center justify-between gap-4 px-4 py-3">
-                    <dt class="text-muted-foreground">Status</dt>
-                    <dd>
-                        <span
-                            class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
-                        >
-                            <Check class="h-3 w-3" />
-                            Paid
-                        </span>
-                    </dd>
-                </div>
-                <div
-                    v-if="confirmation.invoiceNumber"
-                    class="flex items-center justify-between gap-4 px-4 py-3"
+            <div :class="showCertificateImage ? 'mt-4 md:mt-0 md:pt-4' : ''">
+                <dl
+                    class="divide-y divide-border/60 rounded-2xl border border-border/70 bg-muted/35 text-xs"
+                    :class="showCertificateImage ? '' : 'mt-4'"
                 >
-                    <dt class="text-muted-foreground">Invoice</dt>
-                    <dd
-                        class="font-mono text-[11px] font-medium text-foreground sm:text-xs"
-                    >
-                        {{ confirmation.invoiceNumber }}
-                    </dd>
-                </div>
-                <div class="flex items-center justify-between gap-4 px-4 py-3">
-                    <dt class="text-muted-foreground">Reference</dt>
-                    <dd class="flex min-w-0 items-center gap-1.5">
-                        <span
-                            class="max-w-[11rem] truncate font-mono text-[11px] font-medium text-foreground sm:text-xs"
-                            :title="confirmation.reference"
+                    <template v-if="isCertificateConfirmation">
+                        <div
+                            v-if="resolvedCourseName"
+                            class="flex items-center justify-between gap-3 px-3.5 py-2"
                         >
-                            {{ confirmation.reference }}
-                        </span>
+                            <dt class="shrink-0 text-muted-foreground">
+                                Course
+                            </dt>
+                            <dd
+                                class="truncate text-right font-semibold text-foreground"
+                                :title="resolvedCourseName"
+                            >
+                                {{ resolvedCourseName }}
+                            </dd>
+                        </div>
+                        <div
+                            v-if="confirmation.certificateCode"
+                            class="flex items-center justify-between gap-3 px-3.5 py-2"
+                        >
+                            <dt class="shrink-0 text-muted-foreground">
+                                Certificate ID
+                            </dt>
+                            <dd
+                                class="font-mono text-[11px] font-semibold text-foreground"
+                            >
+                                {{ confirmation.certificateCode }}
+                            </dd>
+                        </div>
+                    </template>
+                    <template v-else>
+                        <div
+                            class="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                        >
+                            <dt class="text-muted-foreground">Plan</dt>
+                            <dd class="font-semibold text-foreground">
+                                {{
+                                    confirmation.planLabel ||
+                                    'LSI Pro · Lifetime'
+                                }}
+                            </dd>
+                        </div>
+                        <div
+                            class="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                        >
+                            <dt class="text-muted-foreground">Access</dt>
+                            <dd class="font-medium text-foreground">
+                                {{
+                                    confirmation.accessLabel ||
+                                    'All Modules & Certificates'
+                                }}
+                            </dd>
+                        </div>
+                    </template>
+                    <div
+                        class="flex items-center justify-between gap-3 px-3.5 py-2"
+                    >
+                        <dt class="text-muted-foreground">Amount</dt>
+                        <dd class="flex items-center gap-2">
+                            <span
+                                class="font-semibold text-foreground tabular-nums"
+                            >
+                                {{ confirmation.amountLabel }}
+                            </span>
+                            <span
+                                class="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
+                            >
+                                <Check class="h-2.5 w-2.5" />
+                                Paid
+                            </span>
+                        </dd>
+                    </div>
+                    <div
+                        class="flex items-center justify-between gap-3 px-3.5 py-2"
+                    >
+                        <dt class="text-muted-foreground">Method</dt>
+                        <dd class="font-medium text-foreground">
+                            {{ confirmation.provider }}
+                        </dd>
+                    </div>
+                    <div
+                        v-if="confirmation.invoiceNumber"
+                        class="flex items-center justify-between gap-3 px-3.5 py-2"
+                    >
+                        <dt class="text-muted-foreground">Invoice</dt>
+                        <dd class="font-mono text-[11px] font-medium text-foreground">
+                            {{ confirmation.invoiceNumber }}
+                        </dd>
+                    </div>
+                    <div
+                        class="flex items-center justify-between gap-3 px-3.5 py-2"
+                    >
+                        <dt class="shrink-0 text-muted-foreground">
+                            Reference
+                        </dt>
+                        <dd class="flex min-w-0 items-center gap-1.5">
+                            <span
+                                class="max-w-[9rem] truncate font-mono text-[11px] font-medium text-foreground"
+                                :title="confirmation.reference"
+                            >
+                                {{ confirmation.reference }}
+                            </span>
+                            <button
+                                type="button"
+                                data-testid="payment-confirmation-copy-ref"
+                                class="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/70 bg-background px-2 text-[10px] font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                                :aria-label="
+                                    copiedReference
+                                        ? 'Reference copied'
+                                        : 'Copy reference'
+                                "
+                                @click="copyReference"
+                            >
+                                <Check
+                                    v-if="copiedReference"
+                                    class="h-2.5 w-2.5 text-emerald-600 dark:text-emerald-400"
+                                />
+                                <Copy v-else class="h-2.5 w-2.5" />
+                                <span>{{
+                                    copiedReference ? 'Copied' : 'Copy'
+                                }}</span>
+                            </button>
+                        </dd>
+                    </div>
+                    <div
+                        v-if="formattedDate"
+                        class="flex items-center justify-between gap-3 px-3.5 py-2"
+                    >
+                        <dt class="text-muted-foreground">Date</dt>
+                        <dd class="font-medium text-foreground tabular-nums">
+                            {{ formattedDate }}
+                        </dd>
+                    </div>
+                </dl>
+
+                <div class="mt-3.5 flex flex-col gap-2">
+                    <template
+                        v-if="
+                            isCertificateConfirmation &&
+                            confirmation.certificateDownloadUrl
+                        "
+                    >
+                        <a
+                            :href="confirmation.certificateDownloadUrl"
+                            download
+                            data-testid="payment-confirmation-download-cert"
+                            class="inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-opacity hover:opacity-92 focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:outline-none sm:min-h-11"
+                        >
+                            <Download class="h-4 w-4" />
+                            Download Certificate (PNG)
+                        </a>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                data-testid="payment-confirmation-download-pdf"
+                                :disabled="downloadingPdf"
+                                class="inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-border/80 bg-muted/40 px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                                @click="downloadPdf"
+                            >
+                                <Loader2
+                                    v-if="downloadingPdf"
+                                    class="h-3.5 w-3.5 animate-spin"
+                                />
+                                <Download v-else class="h-3.5 w-3.5" />
+                                {{
+                                    downloadingPdf
+                                        ? 'Preparing…'
+                                        : 'Receipt (PDF)'
+                                }}
+                            </button>
+
+                            <button
+                                type="button"
+                                data-testid="payment-confirmation-continue"
+                                class="inline-flex min-h-10 w-full cursor-pointer items-center justify-center rounded-2xl border border-border/80 bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                                @click="close"
+                            >
+                                Done
+                            </button>
+                        </div>
+                    </template>
+                    <template v-else>
                         <button
                             type="button"
-                            data-testid="payment-confirmation-copy-ref"
-                            class="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/70 bg-background px-2 text-[10px] font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-                            :aria-label="
-                                copiedReference
-                                    ? 'Reference copied'
-                                    : 'Copy reference'
-                            "
-                            @click="copyReference"
+                            data-testid="payment-confirmation-continue"
+                            class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-92 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                            @click="close"
                         >
-                            <Check
-                                v-if="copiedReference"
-                                class="h-3 w-3 text-emerald-600 dark:text-emerald-400"
-                            />
-                            <Copy v-else class="h-3 w-3" />
-                            <span>{{
-                                copiedReference ? 'Copied' : 'Copy'
-                            }}</span>
+                            {{
+                                isCertificateConfirmation
+                                    ? 'View Certificate'
+                                    : 'Start Learning'
+                            }}
                         </button>
-                    </dd>
-                </div>
-                <div
-                    v-if="formattedDate"
-                    class="flex items-center justify-between gap-4 px-4 py-3"
-                >
-                    <dt class="text-muted-foreground">Date</dt>
-                    <dd class="font-medium text-foreground tabular-nums">
-                        {{ formattedDate }}
-                    </dd>
-                </div>
-            </dl>
 
-            <div class="mt-6 flex flex-col gap-2.5">
-                <button
-                    type="button"
-                    data-testid="payment-confirmation-continue"
-                    class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-92 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-                    @click="close"
-                >
-                    {{
-                        isCertificateConfirmation
-                            ? 'View Certificate'
-                            : 'Start Learning'
-                    }}
-                </button>
+                        <button
+                            type="button"
+                            data-testid="payment-confirmation-download-pdf"
+                            :disabled="downloadingPdf"
+                            class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-border/80 bg-muted/40 px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                            @click="downloadPdf"
+                        >
+                            <Loader2
+                                v-if="downloadingPdf"
+                                class="h-4 w-4 animate-spin"
+                            />
+                            <Download v-else class="h-4 w-4" />
+                            {{
+                                downloadingPdf
+                                    ? 'Preparing PDF…'
+                                    : 'Download Receipt (PDF)'
+                            }}
+                        </button>
+                    </template>
+                </div>
 
-                <button
-                    type="button"
-                    data-testid="payment-confirmation-download-pdf"
-                    :disabled="downloadingPdf"
-                    class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-border/80 bg-muted/40 px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                    @click="downloadPdf"
+                <p
+                    data-testid="payment-confirmation-email-footer"
+                    class="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 text-center text-[11px] text-muted-foreground"
                 >
-                    <Loader2
-                        v-if="downloadingPdf"
-                        class="h-4 w-4 animate-spin"
-                    />
-                    <Download v-else class="h-4 w-4" />
-                    {{
-                        downloadingPdf
-                            ? 'Preparing PDF…'
-                            : 'Download Receipt (PDF)'
-                    }}
-                </button>
+                    <ShieldCheck class="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <span>
+                        {{
+                            resolvedReceiptEmail
+                                ? `Receipt sent to ${resolvedReceiptEmail}`
+                                : 'Receipt sent to your email'
+                        }}
+                        &middot; One-time payment
+                    </span>
+                </p>
             </div>
-
-            <p
-                data-testid="payment-confirmation-email-footer"
-                class="mt-3 flex flex-wrap items-center justify-center gap-1.5 text-center text-[11px] text-muted-foreground"
-            >
-                <ShieldCheck class="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                <span>
-                    {{
-                        resolvedReceiptEmail
-                            ? `Receipt sent to ${resolvedReceiptEmail}`
-                            : 'Receipt sent to your email'
-                    }}
-                    &middot; One-time payment &middot; No recurring charges
-                </span>
-            </p>
         </div>
     </dialog>
 </template>
@@ -626,8 +818,8 @@ const close = (): void => {
 .payment-confirmation-dialog::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
-    background: rgb(0 0 0 / 0.45);
-    backdrop-filter: blur(12px);
+    background: rgb(0 0 0 / 0.6);
+    backdrop-filter: blur(4px);
 }
 
 .payment-pro-wrap {

@@ -184,6 +184,7 @@ const releaseCertificate = (): void => {
             onError: (errors) => {
                 releaseError.value =
                     (errors.voucher_code as string) ||
+                    (errors.checkout as string) ||
                     'Could not start certificate checkout. Please try again.';
             },
             onFinish: () => {

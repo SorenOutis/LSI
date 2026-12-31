@@ -162,7 +162,10 @@ it('creates Stripe checkout session for certificate release, verifies success, h
         ->assertRedirect(route('study.certificates', ['preview' => $cert->id]))
         ->assertSessionHas('paymentConfirmation', fn (array $c): bool => $c['badgeLabel'] === 'CERTIFICATE RELEASED'
             && $c['reference'] === 'chk_cert_paid'
-            && $c['amountLabel'] === '₱199');
+            && $c['amountLabel'] === '₱199'
+            && $c['certificateCode'] === $cert->certificate_code
+            && str_contains((string) ($c['certificateRenderUrl'] ?? ''), '/study/certificates/'.$cert->uuid.'/render')
+            && str_contains((string) ($c['certificateDownloadUrl'] ?? ''), '/study/certificates/'.$cert->uuid.'/download'));
 
     $cert->refresh();
     $firstPaidAt = $cert->paid_at;

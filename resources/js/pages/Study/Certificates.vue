@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     ArrowRight,
@@ -139,8 +139,10 @@ watch(selectedCertificate, (cert) => {
     syncPreviewDialog(cert);
 });
 
+const page = usePage();
+
 onMounted(() => {
-    if (props.previewCertificateId) {
+    if (props.previewCertificateId && !page.props.paymentConfirmation) {
         const match = props.certificates.find(
             (cert) =>
                 cert.id === props.previewCertificateId &&

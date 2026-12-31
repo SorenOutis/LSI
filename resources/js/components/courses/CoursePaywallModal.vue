@@ -16,7 +16,7 @@ import {
     Ticket,
     X,
 } from 'lucide-vue-next';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 export interface CoursePaywallState {
     locked: boolean;
@@ -187,38 +187,41 @@ const methods = computed(() => [
     },
 ]);
 
-watch(
-    () => props.open,
-    (isOpen) => {
-        const dialog = dialogEl.value;
-        if (!dialog) {
-            return;
-        }
+const syncDialog = (isOpen: boolean): void => {
+    const dialog = dialogEl.value;
+    if (!dialog) {
+        return;
+    }
 
-        if (isOpen) {
-            activeTab.value = props.initialTab ?? 'checkout';
-            showPerksBack.value = false;
-            checkoutError.value = '';
-            joinError.value = '';
-            successMessage.value = '';
-            voucherError.value = '';
+    if (isOpen) {
+        activeTab.value = props.initialTab ?? 'checkout';
+        showPerksBack.value = false;
+        checkoutError.value = '';
+        joinError.value = '';
+        successMessage.value = '';
+        voucherError.value = '';
 
-            if (!dialog.open) {
-                if (typeof dialog.showModal === 'function') {
-                    dialog.showModal();
-                } else {
-                    dialog.setAttribute('open', '');
-                }
-            }
-        } else if (dialog.open) {
-            if (typeof dialog.close === 'function') {
-                dialog.close();
+        if (!dialog.open) {
+            if (typeof dialog.showModal === 'function') {
+                dialog.showModal();
             } else {
-                dialog.removeAttribute('open');
+                dialog.setAttribute('open', '');
             }
         }
-    },
-);
+    } else if (dialog.open) {
+        if (typeof dialog.close === 'function') {
+            dialog.close();
+        } else {
+            dialog.removeAttribute('open');
+        }
+    }
+};
+
+watch(() => props.open, syncDialog);
+
+onMounted(() => {
+    syncDialog(props.open);
+});
 
 watch(
     () => props.initialTab,
@@ -358,7 +361,7 @@ const submitJoinSection = async (): Promise<void> => {
     joinLoading.value = true;
 
     try {
-        await axios.post(props.paywall.joinSectionUrl, { join_code: code });
+        await axios.post(props.paywall.joinSectionUrl, { code });
         successMessage.value = 'Section joined! Unlocking all modules...';
         router.reload({
             onFinish: () => {
@@ -383,10 +386,12 @@ const submitJoinSection = async (): Promise<void> => {
     <dialog
         ref="dialogEl"
         data-testid="course-paywall-modal"
-        class="paywall-dialog m-auto w-[min(calc(100vw-1.5rem),30rem)] overflow-hidden rounded-[24px] border border-border/80 bg-card p-0 text-foreground shadow-2xl"
+        data-lenis-prevent
+        class="paywall-dialog m-auto max-h-[calc(100dvh-2rem)] w-[min(calc(100vw-1.5rem),30rem)] overflow-y-auto overscroll-contain rounded-2xl border border-border/80 bg-card p-0 text-foreground shadow-[0_20px_50px_-12px_rgba(0,0,0,0.55)] dark:border-white/[0.08] dark:bg-[#111113]"
         aria-labelledby="course-paywall-title"
         @cancel.prevent="close"
         @close="close"
+        @wheel.stop
     >
         <div class="p-5 sm:p-6">
             <div class="flex items-start justify-between gap-3">
@@ -413,10 +418,10 @@ const submitJoinSection = async (): Promise<void> => {
                 <button
                     type="button"
                     aria-label="Close unlock dialog"
-                    class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                    class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                     @click="close"
                 >
-                    <X class="h-4.5 w-4.5" />
+                    <X class="h-4 w-4" />
                 </button>
             </div>
 
@@ -977,7 +982,7 @@ const submitJoinSection = async (): Promise<void> => {
     overflow: hidden;
     overscroll-behavior: contain;
     background: rgb(0 0 0 / 0.6);
-    backdrop-filter: blur(6px);
+    backdrop-filter: blur(4px);
 }
 
 .paywall-metal-card {

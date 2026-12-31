@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { X } from 'lucide-vue-next';
 import { onBeforeUnmount, onMounted, watch } from 'vue';
+import { getLenis } from '@/composables/useLenis';
 
 const props = withDefaults(
     defineProps<{
@@ -44,6 +45,11 @@ watch(
     (isOpen) => {
         if (typeof document !== 'undefined') {
             document.body.style.overflow = isOpen ? 'hidden' : '';
+            if (isOpen) {
+                getLenis()?.stop();
+            } else {
+                getLenis()?.start();
+            }
         }
     },
     { immediate: true },
@@ -57,6 +63,9 @@ onBeforeUnmount(() => {
     window.removeEventListener('keydown', handleKeydown);
     if (typeof document !== 'undefined') {
         document.body.style.overflow = '';
+        if (props.open) {
+            getLenis()?.start();
+        }
     }
 });
 </script>
@@ -66,14 +75,17 @@ onBeforeUnmount(() => {
         <div
             v-if="props.open"
             :data-testid="props.testId"
+            data-lenis-prevent
             role="dialog"
             aria-modal="true"
             :aria-label="props.title"
-            class="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+            class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[4px]"
             @click.self="emit('close')"
         >
             <div
-                class="dashboard-quick-modal-panel max-h-[85vh] w-full overflow-y-auto rounded-[24px] border border-border/80 bg-card p-5 text-foreground shadow-[0_24px_80px_rgba(0,0,0,0.42)] sm:p-6 dark:border-white/[0.1] dark:bg-[#111113]"
+                data-lenis-prevent
+                @wheel.stop
+                class="dashboard-quick-modal-panel max-h-[85vh] w-full overflow-y-auto overscroll-contain rounded-2xl border border-border/80 bg-card p-5 text-foreground shadow-[0_20px_50px_-12px_rgba(0,0,0,0.55)] sm:p-6 dark:border-white/[0.08] dark:bg-[#111113]"
                 :class="props.maxWidthClass"
             >
                 <div class="mb-4 flex items-start justify-between gap-3">
@@ -94,7 +106,7 @@ onBeforeUnmount(() => {
                         type="button"
                         aria-label="Close modal"
                         :data-testid="`${props.testId}-close`"
-                        class="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/70 bg-background/70 text-muted-foreground transition hover:bg-muted hover:text-foreground dark:border-white/10 dark:bg-white/[0.05]"
+                        class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         @click="emit('close')"
                     >
                         <X class="h-4 w-4" />
