@@ -112,10 +112,12 @@ onBeforeUnmount(() => {
         closedby="any"
         aria-labelledby="lesson-intro-title"
         data-testid="lesson-intro-modal"
-        class="lesson-intro-dialog m-auto max-h-[90dvh] w-[min(calc(100vw-1.5rem),34rem)] rounded-3xl border border-border/80 bg-card p-0 text-foreground shadow-2xl"
+        data-lenis-prevent
+        class="lesson-intro-dialog m-auto max-h-[90dvh] w-[min(calc(100vw-1.5rem),34rem)] overflow-y-auto overscroll-contain rounded-2xl border border-border/80 bg-card p-0 text-foreground shadow-[0_20px_50px_-12px_rgba(0,0,0,0.55)] dark:border-white/[0.08] dark:bg-[#111113]"
         @close="handleClose"
         @pointerdown="handlePointerDown"
         @pointerup="handlePointerUp"
+        @wheel.stop
     >
         <div class="flex max-h-[90dvh] flex-col overflow-hidden">
             <!-- Header -->
@@ -255,8 +257,8 @@ onBeforeUnmount(() => {
 .lesson-intro-dialog::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
-    background: rgb(0 0 0 / 0.55);
-    backdrop-filter: blur(8px);
+    background: rgb(0 0 0 / 0.6);
+    backdrop-filter: blur(4px);
 }
 
 @media (prefers-reduced-transparency: reduce) {

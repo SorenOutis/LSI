@@ -102,6 +102,20 @@ const steps = computed<StepId[]>(() => {
     return list;
 });
 
+const isEditMode = computed(() => props.cancelable);
+
+const canSaveEdit = computed(() => {
+    if (submitting.value || goals.value.length === 0) {
+        return false;
+    }
+
+    if (props.subjects.length > 0 && selectedSubjects.value.length === 0) {
+        return false;
+    }
+
+    return true;
+});
+
 const currentStep = computed<StepId>(
     () => steps.value[stepIndex.value] ?? 'plan',
 );
@@ -247,15 +261,202 @@ onBeforeUnmount(() => {
         class="fixed inset-0 z-[140] flex items-center justify-center p-3 sm:p-6"
         :class="
             cancelable
-                ? 'bg-background/95 backdrop-blur-sm'
+                ? 'bg-black/60 backdrop-blur-[4px]'
                 : 'bg-[#F7F6F3] dark:bg-zinc-950'
         "
         role="dialog"
         aria-modal="true"
         aria-labelledby="study-setup-title"
+        data-lenis-prevent
     >
         <div
-            class="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[520px] flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-[0_24px_60px_-24px_rgb(0_0_0/0.35)] sm:max-h-[min(680px,calc(100dvh-3rem))]"
+            v-if="isEditMode"
+            class="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-border/80 bg-card shadow-[0_20px_50px_-12px_rgba(0,0,0,0.55)] sm:max-h-[min(720px,calc(100dvh-3rem))] dark:border-white/[0.08] dark:bg-[#111113]"
+        >
+            <!-- Edit mode header -->
+            <div
+                class="flex items-start gap-3 border-b border-border/60 px-5 py-4 sm:px-7 sm:py-5"
+            >
+                <div class="min-w-0 flex-1">
+                    <p
+                        class="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase"
+                    >
+                        Study plan
+                    </p>
+                    <h2
+                        id="study-setup-title"
+                        class="mt-0.5 text-xl font-semibold tracking-tight"
+                    >
+                        Update your plan
+                    </h2>
+                </div>
+                <button
+                    type="button"
+                    aria-label="Close study plan"
+                    data-testid="study-setup-close"
+                    class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                    :disabled="submitting"
+                    @click="close"
+                >
+                    <X class="h-4 w-4" />
+                </button>
+            </div>
+
+            <!-- Edit mode body -->
+            <div
+                data-lenis-prevent
+                @wheel.stop
+                class="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-7"
+            >
+                <section v-if="props.subjects.length > 0">
+                    <h3
+                        class="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase"
+                    >
+                        Subjects
+                    </h3>
+                    <div class="mt-2.5 flex flex-wrap gap-2">
+                        <button
+                            v-for="subject in props.subjects"
+                            :key="subject"
+                            type="button"
+                            :aria-pressed="selectedSubjects.includes(subject)"
+                            class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors"
+                            :class="
+                                selectedSubjects.includes(subject)
+                                    ? 'border-brand bg-brand/10 text-foreground'
+                                    : 'border-border bg-background text-muted-foreground hover:border-brand/40 hover:text-foreground'
+                            "
+                            @click="toggleSubject(subject)"
+                        >
+                            <Check
+                                v-if="selectedSubjects.includes(subject)"
+                                class="h-3.5 w-3.5 text-brand"
+                            />
+                            {{ subject }}
+                        </button>
+                    </div>
+                </section>
+
+                <section>
+                    <h3
+                        class="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase"
+                    >
+                        Daily pace
+                    </h3>
+                    <div class="mt-2.5 grid grid-cols-3 gap-2">
+                        <button
+                            v-for="option in TIME_OPTIONS"
+                            :key="option.value"
+                            type="button"
+                            :aria-pressed="dailyMinutes === option.value"
+                            class="flex min-h-12 cursor-pointer flex-col items-center justify-center rounded-2xl border px-3 py-2 text-center transition-colors"
+                            :class="
+                                dailyMinutes === option.value
+                                    ? 'border-brand bg-brand/10 text-foreground'
+                                    : 'border-border bg-background text-muted-foreground hover:border-brand/40 hover:text-foreground'
+                            "
+                            @click="dailyMinutes = option.value"
+                        >
+                            <span class="text-sm font-semibold">
+                                {{ option.value }} min
+                            </span>
+                            <span class="text-[11px] opacity-80">
+                                {{ option.label }}
+                            </span>
+                        </button>
+                    </div>
+                </section>
+
+                <section>
+                    <h3
+                        class="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase"
+                    >
+                        Level
+                    </h3>
+                    <div class="mt-2.5 grid gap-2 sm:grid-cols-3">
+                        <button
+                            v-for="option in LEVEL_OPTIONS"
+                            :key="option.value"
+                            type="button"
+                            :aria-pressed="level === option.value"
+                            class="flex min-h-11 cursor-pointer items-center justify-center rounded-2xl border px-3 text-center text-xs font-semibold transition-colors"
+                            :class="
+                                level === option.value
+                                    ? 'border-brand bg-brand/10 text-foreground'
+                                    : 'border-border bg-background text-muted-foreground hover:border-brand/40 hover:text-foreground'
+                            "
+                            @click="level = option.value"
+                        >
+                            {{ option.label }}
+                        </button>
+                    </div>
+                </section>
+
+                <section>
+                    <h3
+                        class="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase"
+                    >
+                        Goals
+                    </h3>
+                    <div class="mt-2.5 flex flex-wrap gap-2">
+                        <button
+                            v-for="option in GOAL_OPTIONS"
+                            :key="option.value"
+                            type="button"
+                            :aria-pressed="goals.includes(option.value)"
+                            class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors"
+                            :class="
+                                goals.includes(option.value)
+                                    ? 'border-brand bg-brand/10 text-foreground'
+                                    : 'border-border bg-background text-muted-foreground hover:border-brand/40 hover:text-foreground'
+                            "
+                            @click="toggleGoal(option.value)"
+                        >
+                            <Check
+                                v-if="goals.includes(option.value)"
+                                class="h-3.5 w-3.5 text-brand"
+                            />
+                            {{ option.label }}
+                        </button>
+                    </div>
+                </section>
+
+                <p
+                    v-if="error"
+                    class="text-xs font-semibold text-destructive"
+                    role="alert"
+                >
+                    {{ error }}
+                </p>
+            </div>
+
+            <!-- Edit mode footer -->
+            <div
+                class="flex items-center justify-between gap-2 border-t border-border/60 px-5 py-4 sm:px-7"
+            >
+                <button
+                    type="button"
+                    class="inline-flex min-h-11 cursor-pointer items-center rounded-full px-4 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                    :disabled="submitting"
+                    @click="close"
+                >
+                    Cancel
+                </button>
+                <button
+                    type="button"
+                    data-testid="study-setup-save"
+                    class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-foreground px-5 text-sm font-semibold text-background transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
+                    :disabled="!canSaveEdit"
+                    @click="finish"
+                >
+                    {{ submitting ? 'Saving…' : 'Save changes' }}
+                </button>
+            </div>
+        </div>
+
+        <div
+            v-else
+            class="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[520px] flex-col overflow-hidden rounded-2xl border border-border/80 bg-card shadow-[0_20px_50px_-12px_rgba(0,0,0,0.55)] sm:max-h-[min(680px,calc(100dvh-3rem))] dark:border-white/[0.08] dark:bg-[#111113]"
         >
             <!-- Top bar -->
             <div class="flex items-center gap-3 px-5 pt-5 sm:px-7 sm:pt-6">
@@ -274,7 +475,7 @@ onBeforeUnmount(() => {
                     type="button"
                     aria-label="Close study setup"
                     data-testid="study-setup-close"
-                    class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                    class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                     :disabled="submitting"
                     @click="close"
                 >
@@ -295,7 +496,11 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Body -->
-            <div class="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-2 sm:px-7">
+            <div
+                data-lenis-prevent
+                @wheel.stop
+                class="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-2 sm:px-7"
+            >
                 <div :key="currentStep" class="setup-step">
                     <!-- 1. Goals -->
                     <div v-if="currentStep === 'goals'">

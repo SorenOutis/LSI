@@ -1,8 +1,10 @@
 <?php
 
 use App\Models\Course;
+use App\Models\CourseCertificate;
 use App\Models\CourseModule;
 use App\Models\Lesson;
+use App\Models\LessonUserProgress;
 use App\Models\Season;
 use App\Models\Section;
 use App\Models\StudyDeck;
@@ -184,4 +186,38 @@ it('skips the SHS IT courses opt-in, hides unchosen global-deck courses, and all
             ->where('courseCatalog.0.name', 'SQL Engineering')
             ->has('studyToday.courses', 1)
             ->where('studyToday.courses.0.title', 'SQL Engineering'));
+});
+
+it('keeps started or certified courses visible on /study even when an SHS student skipped opt-in', function (): void {
+    $lesson = Lesson::withoutGlobalScopes()
+        ->whereHas('module', fn ($query) => $query->withoutGlobalScopes()->where('course_id', $this->publishedCourseA->id))
+        ->firstOrFail();
+
+    LessonUserProgress::create([
+        'user_id' => $this->shsStudent->id,
+        'lesson_id' => $lesson->id,
+        'completed' => true,
+        'completed_at' => now(),
+    ]);
+
+    $certificate = CourseCertificate::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'user_id' => $this->shsStudent->id,
+        'course_id' => $this->publishedCourseA->id,
+    ]);
+
+    $this->actingAs($this->shsStudent)
+        ->post(route('dashboard.shs-courses.store'), [
+            'action' => 'skip',
+        ])
+        ->assertRedirect();
+
+    $this->actingAs($this->shsStudent)
+        ->get(route('study.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('courses', 1)
+            ->where('courses.0.id', $this->publishedCourseA->id)
+            ->where('courses.0.progress', 100)
+            ->where('courses.0.certificateId', $certificate->id));
 });

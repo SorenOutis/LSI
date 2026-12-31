@@ -341,6 +341,9 @@ class CertificateReleaseCheckoutController extends Controller
             'receiptEmail' => $record->user?->email,
             'courseName' => $courseName,
             'message' => "Your verified certificate for {$courseName} is now released and ready to download.",
+            'certificateRenderUrl' => route('study.certificates.render', ['certificate' => $record->uuid]).'?v=released',
+            'certificateDownloadUrl' => route('study.certificates.download', ['certificate' => $record->uuid]),
+            'certificateCode' => (string) $record->certificate_code,
         ];
     }
 

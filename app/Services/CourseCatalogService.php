@@ -31,6 +31,7 @@ class CourseCatalogService
     public function visibleCourseIds(User $user): Collection
     {
         $enrolledIds = $user->courses()->pluck('courses.id');
+        $activityCourseIds = $this->activityCourseIds($user);
 
         $sectionIds = $user->sections()->pluck('sections.id')->all();
         $workspaceIds = $user->workspaces()
@@ -49,6 +50,7 @@ class CourseCatalogService
 
         if ($workspaceIds === []) {
             return $enrolledIds
+                ->merge($activityCourseIds)
                 ->merge($globalCourseIds)
                 ->map(fn ($id): int => (int) $id)
                 ->unique()
@@ -79,6 +81,7 @@ class CourseCatalogService
                 : collect();
 
             return $enrolledIds
+                ->merge($activityCourseIds)
                 ->merge($sectionCourseIds)
                 ->merge($sharedDeckCourseIds)
                 ->map(fn ($id): int => (int) $id)
@@ -99,12 +102,58 @@ class CourseCatalogService
             ->filter();
 
         return $this->filterByPreferredSubjects($user, $enrolledIds
+            ->merge($activityCourseIds)
             ->merge($globalCourseIds)
             ->merge($sectionCourseIds)
             ->merge($deckCourseIds)
             ->map(fn ($id): int => (int) $id)
             ->unique()
             ->values());
+    }
+
+    /**
+     * Published courses the user has already started or earned a certificate for.
+     *
+     * @return Collection<int, int>
+     */
+    private function activityCourseIds(User $user): Collection
+    {
+        $certificateCourseIds = CourseCertificate::withoutGlobalScope('workspace')
+            ->where('user_id', $user->id)
+            ->pluck('course_id');
+
+        $progressLessonIds = LessonUserProgress::query()
+            ->where('user_id', $user->id)
+            ->pluck('lesson_id');
+
+        $progressCourseIds = $progressLessonIds->isNotEmpty()
+            ? Lesson::withoutGlobalScopes()
+                ->whereIn('id', $progressLessonIds)
+                ->with('module:id,course_id')
+                ->get()
+                ->map(fn (Lesson $lesson): ?int => $lesson->module?->course_id !== null
+                    ? (int) $lesson->module->course_id
+                    : null)
+                ->filter()
+            : collect();
+
+        $candidateIds = $certificateCourseIds
+            ->merge($progressCourseIds)
+            ->map(fn ($id): int => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($candidateIds->isEmpty()) {
+            return collect();
+        }
+
+        return Course::withoutGlobalScope('workspace')
+            ->whereIn('id', $candidateIds->all())
+            ->where('is_published', true)
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->values();
     }
 
     /**
@@ -138,6 +187,7 @@ class CourseCatalogService
 
         $enrolledIds = $user->courses()->pluck('courses.id')
             ->map(fn ($id): int => (int) $id);
+        $activityCourseIds = $this->activityCourseIds($user);
 
         $matchingIds = StudyDeck::query()
             ->published()
@@ -162,7 +212,7 @@ class CourseCatalogService
         }
 
         return $courseIds
-            ->filter(fn (int $id): bool => $enrolledIds->contains($id) || $matchingIds->contains($id))
+            ->filter(fn (int $id): bool => $enrolledIds->contains($id) || $activityCourseIds->contains($id) || $matchingIds->contains($id))
             ->values();
     }
 

@@ -235,14 +235,16 @@ onBeforeUnmount(() => {
             <div
                 v-if="props.open"
                 data-testid="study-xp-summary-modal"
-                class="fixed inset-0 z-[85] flex items-end justify-center bg-black/45 px-2.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:items-center sm:p-6"
+                data-lenis-prevent
+                class="fixed inset-0 z-[85] flex items-end justify-center bg-black/60 px-2.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[4px] sm:items-center sm:p-6"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="study-xp-modal-title"
                 @click.self="emit('close')"
             >
                 <div
-                    class="xp-modal-card relative flex max-h-[90dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-[24px] border border-black/[0.06] bg-card p-5 text-card-foreground shadow-[0_24px_80px_-16px_rgba(0,0,0,0.28)] sm:rounded-[28px] sm:p-6 dark:border-white/[0.08]"
+                    @wheel.stop
+                    class="xp-modal-card relative flex max-h-[90dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-2xl border border-border/80 bg-card p-5 text-card-foreground shadow-[0_20px_50px_-12px_rgba(0,0,0,0.55)] sm:p-6 dark:border-white/[0.08] dark:bg-[#111113]"
                 >
                     <button
                         type="button"

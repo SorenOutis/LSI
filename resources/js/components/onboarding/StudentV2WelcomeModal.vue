@@ -446,7 +446,8 @@ onBeforeUnmount(() => {
         <Transition name="v2-modal" :css="!reducedChrome">
             <div
                 v-if="open"
-                class="fixed inset-0 z-[85] flex items-end justify-center bg-black/45 px-2.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:items-center sm:p-6"
+                data-lenis-prevent
+                class="fixed inset-0 z-[85] flex items-end justify-center bg-black/60 px-2.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[4px] sm:items-center sm:p-6"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="v2-welcome-title"
@@ -456,12 +457,13 @@ onBeforeUnmount(() => {
                 @touchend.passive="onTouchEnd"
             >
                 <div
-                    class="v2-modal-card relative flex max-h-[90dvh] w-full max-w-[540px] flex-col overflow-hidden rounded-[24px] border border-black/[0.06] bg-card text-card-foreground shadow-[0_24px_80px_-16px_rgba(0,0,0,0.28)] sm:rounded-[28px] dark:border-white/[0.08]"
+                    @wheel.stop
+                    class="v2-modal-card relative flex max-h-[90dvh] w-full max-w-[540px] flex-col overflow-hidden rounded-2xl border border-border/80 bg-card text-card-foreground shadow-[0_20px_50px_-12px_rgba(0,0,0,0.55)] dark:border-white/[0.08] dark:bg-[#111113]"
                 >
                     <!-- Quiet floating close button -->
                     <button
                         type="button"
-                        class="absolute top-3.5 right-3.5 z-30 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-card/80 text-muted-foreground/80 backdrop-blur-xs transition-[background-color,color,transform] duration-150 ease-out hover:bg-muted hover:text-foreground active:scale-[0.95] sm:top-4 sm:right-4"
+                        class="absolute top-3.5 right-3.5 z-30 flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:top-4 sm:right-4"
                         aria-label="Close onboarding showcase"
                         data-testid="v2-welcome-close"
                         @click="emit('skip')"
