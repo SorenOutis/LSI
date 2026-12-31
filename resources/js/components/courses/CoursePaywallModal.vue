@@ -3,13 +3,13 @@ import { router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import {
     AlertCircle,
-    Check,
     CheckCircle2,
     CreditCard,
     Info,
     KeyRound,
     Loader2,
     Lock,
+    RotateCw,
     ShieldCheck,
     Sparkles,
     Smartphone,
@@ -56,6 +56,38 @@ const emit = defineEmits<{
 const page = usePage();
 const dialogEl = ref<HTMLDialogElement | null>(null);
 const activeTab = ref<'checkout' | 'section'>(props.initialTab ?? 'checkout');
+const showPerksBack = ref(false);
+
+const authUser = computed(() => {
+    const raw = (
+        page?.props?.auth as
+            | {
+                  user?: {
+                      name?: string;
+                      public_id?: string;
+                  };
+              }
+            | undefined
+    )?.user;
+
+    return {
+        name: raw?.name?.trim() || 'LSI LEARNER',
+        publicId: raw?.public_id?.trim() || '',
+    };
+});
+
+const maskedMemberNumber = computed(() => {
+    const clean = authUser.value.publicId
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .toUpperCase();
+    const tail = clean.length >= 4 ? clean.slice(-4) : '0001';
+
+    return `LSI •••• ${tail}`;
+});
+
+const cardHolderName = computed(() =>
+    authUser.value.name.slice(0, 26).toUpperCase(),
+);
 
 const paymentMethod = ref<'gcash' | 'maya' | 'card'>('gcash');
 const billingName = ref(
@@ -165,6 +197,7 @@ watch(
 
         if (isOpen) {
             activeTab.value = props.initialTab ?? 'checkout';
+            showPerksBack.value = false;
             checkoutError.value = '';
             joinError.value = '';
             successMessage.value = '';
@@ -350,7 +383,7 @@ const submitJoinSection = async (): Promise<void> => {
     <dialog
         ref="dialogEl"
         data-testid="course-paywall-modal"
-        class="paywall-dialog m-auto w-[min(calc(100vw-1.5rem),30rem)] overflow-hidden rounded-3xl border border-border/80 bg-card p-0 text-foreground shadow-2xl"
+        class="paywall-dialog m-auto w-[min(calc(100vw-1.5rem),30rem)] overflow-hidden rounded-[24px] border border-border/80 bg-card p-0 text-foreground shadow-2xl"
         aria-labelledby="course-paywall-title"
         @cancel.prevent="close"
         @close="close"
@@ -373,36 +406,8 @@ const submitJoinSection = async (): Promise<void> => {
                             id="course-paywall-title"
                             class="mt-0.5 text-lg font-semibold tracking-tight"
                         >
-                            Continue beyond Module 1
+                            Activate your LSI Pro Pass
                         </h2>
-                        <p
-                            class="mt-1 text-xs leading-relaxed text-muted-foreground"
-                        >
-                            <template v-if="paywall.lockedModulesCount > 0">
-                                You have free access to Module 1 of
-                                <span class="font-medium text-foreground">{{
-                                    courseName
-                                }}</span
-                                >. Upgrade to LSI Pro to unlock all
-                                {{ paywall.lockedModulesCount }} remaining
-                                {{
-                                    paywall.lockedModulesCount === 1
-                                        ? 'module'
-                                        : 'modules'
-                                }}
-                                and verified certificates — or join a class
-                                section to unlock course modules for free.
-                            </template>
-                            <template v-else>
-                                You have free access to Module 1 across
-                                <span class="font-medium text-foreground">{{
-                                    courseName
-                                }}</span
-                                >. Upgrade to LSI Pro to unlock every module and
-                                verified certificates — or join a class section
-                                to unlock course modules for free.
-                            </template>
-                        </p>
                     </div>
                 </div>
                 <button
@@ -413,6 +418,195 @@ const submitJoinSection = async (): Promise<void> => {
                 >
                     <X class="h-4.5 w-4.5" />
                 </button>
+            </div>
+
+            <!-- Flippable Front / Back LSI Pro Pass Card Preview -->
+            <div class="mx-auto mt-4 w-full max-w-[280px]">
+                <!-- Front: Gleaming Brushed-Titanium Card -->
+                <div
+                    v-if="!showPerksBack"
+                    data-testid="paywall-card-front"
+                    class="paywall-metal-card relative flex aspect-[1.62/1] w-full cursor-pointer flex-col justify-between overflow-hidden rounded-[20px] border border-white/60 p-4 text-zinc-900 shadow-[0_14px_30px_rgba(0,0,0,0.22)] transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none motion-reduce:transition-none sm:p-5 dark:border-white/30"
+                    @click="showPerksBack = true"
+                >
+                    <span class="paywall-metal-sheen" aria-hidden="true" />
+
+                    <div
+                        class="relative z-10 flex items-center justify-between"
+                    >
+                        <div class="flex items-center gap-1.5">
+                            <span
+                                class="text-[15px] font-black tracking-[0.06em] text-zinc-900"
+                            >
+                                LSI
+                            </span>
+                            <span
+                                class="rounded-full bg-zinc-900 px-2 py-0.5 text-[9.5px] font-bold tracking-[0.08em] text-white uppercase"
+                            >
+                                {{
+                                    activeTab === 'section' ? 'SECTION' : 'PRO'
+                                }}
+                            </span>
+                        </div>
+                        <svg
+                            viewBox="0 0 36 26"
+                            class="h-6 w-8 opacity-80"
+                            fill="none"
+                            aria-hidden="true"
+                        >
+                            <rect
+                                x="1"
+                                y="1"
+                                width="34"
+                                height="24"
+                                rx="5"
+                                stroke="rgba(24,24,27,0.5)"
+                                stroke-width="1.5"
+                                fill="rgba(255,255,255,0.35)"
+                            />
+                            <path
+                                d="M1 10H35M1 16H35M12 1V25M24 1V25"
+                                stroke="rgba(24,24,27,0.35)"
+                                stroke-width="1.2"
+                            />
+                        </svg>
+                    </div>
+
+                    <div class="relative z-10 space-y-0.5">
+                        <p
+                            class="font-mono text-[13px] font-semibold tracking-[0.14em] text-zinc-800"
+                        >
+                            {{ maskedMemberNumber }}
+                        </p>
+                        <p
+                            class="truncate text-[11px] font-bold tracking-[0.08em] text-zinc-900/90 uppercase"
+                        >
+                            {{ cardHolderName }}
+                        </p>
+                    </div>
+
+                    <div
+                        class="relative z-10 flex items-end justify-between text-[9.5px] tracking-[0.08em] text-zinc-700 uppercase"
+                    >
+                        <div>
+                            <p class="font-medium opacity-75">Plan Type</p>
+                            <p
+                                class="mt-0.5 text-[11px] font-bold text-zinc-900"
+                            >
+                                {{
+                                    activeTab === 'section'
+                                        ? 'CLASS ACCESS'
+                                        : 'LIFETIME'
+                                }}
+                            </p>
+                        </div>
+                        <div class="text-right">
+                            <p class="font-medium opacity-75">
+                                {{
+                                    activeTab === 'section'
+                                        ? 'Cost'
+                                        : 'One-time'
+                                }}
+                            </p>
+                            <p
+                                class="mt-0.5 text-[11px] font-bold text-zinc-900"
+                            >
+                                {{
+                                    activeTab === 'section'
+                                        ? 'INCLUDED FREE'
+                                        : effectivePriceLabel
+                                }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Back: Obsidian Metallic Perks Card -->
+                <div
+                    v-else
+                    data-testid="paywall-card-back"
+                    class="paywall-perks-card relative flex aspect-[1.62/1] w-full cursor-pointer flex-col overflow-hidden rounded-[20px] border border-white/12 text-white shadow-[0_14px_30px_rgba(0,0,0,0.34)] transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none motion-reduce:transition-none"
+                    @click="showPerksBack = false"
+                >
+                    <div
+                        class="h-4 w-full shrink-0 border-b border-white/[0.06] bg-black/70"
+                        aria-hidden="true"
+                    />
+                    <div
+                        class="flex flex-1 flex-col justify-between px-4 pt-2.5 pb-3"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <span
+                                class="text-[10.5px] font-bold tracking-[0.08em] text-amber-300 uppercase"
+                            >
+                                What's Included
+                            </span>
+                            <span
+                                class="rounded-full border border-white/12 bg-white/[0.07] px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.04em] text-zinc-200 uppercase"
+                            >
+                                Lifetime
+                            </span>
+                        </div>
+
+                        <ul class="grid grid-cols-2 gap-1.5">
+                            <li
+                                class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-100"
+                            >
+                                <CheckCircle2
+                                    class="h-3 w-3 shrink-0 text-emerald-400"
+                                />
+                                <span class="truncate">All Modules 2+</span>
+                            </li>
+                            <li
+                                class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-100"
+                            >
+                                <CheckCircle2
+                                    class="h-3 w-3 shrink-0 text-emerald-400"
+                                />
+                                <span class="truncate">Future courses</span>
+                            </li>
+                            <li
+                                class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-100"
+                            >
+                                <CheckCircle2
+                                    class="h-3 w-3 shrink-0 text-emerald-400"
+                                />
+                                <span class="truncate">PRO badge</span>
+                            </li>
+                            <li
+                                class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-100"
+                            >
+                                <CheckCircle2
+                                    class="h-3 w-3 shrink-0 text-emerald-400"
+                                />
+                                <span class="truncate">Verified certs</span>
+                            </li>
+                        </ul>
+
+                        <p
+                            class="text-[9.5px] font-medium tracking-[0.08em] text-zinc-400 uppercase"
+                        >
+                            No recurring fees
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Flip Toggle -->
+                <div class="mt-2.5 flex justify-center">
+                    <button
+                        type="button"
+                        data-testid="paywall-card-flip-btn"
+                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-3 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:border-white/10 dark:bg-white/[0.04]"
+                        @click="showPerksBack = !showPerksBack"
+                    >
+                        <RotateCw class="h-3 w-3" />
+                        <span>{{
+                            showPerksBack
+                                ? 'View pass front'
+                                : 'View included perks'
+                        }}</span>
+                    </button>
+                </div>
             </div>
 
             <div
@@ -494,64 +688,21 @@ const submitJoinSection = async (): Promise<void> => {
             >
                 <template v-if="isStripeEnabled">
                     <div
-                        class="overflow-hidden rounded-2xl border border-border/70 bg-muted/35"
+                        class="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/35 px-4 py-3"
                     >
-                        <div
-                            class="flex items-center justify-between gap-3 border-b border-border/60 px-4 py-3.5"
-                        >
-                            <div>
-                                <p
-                                    class="text-sm font-semibold text-foreground"
-                                >
-                                    LSI Full Course Access
-                                </p>
-                                <p class="text-[11px] text-muted-foreground">
-                                    One-time &middot; All courses
-                                </p>
-                            </div>
-                            <span
-                                class="text-lg font-bold tracking-tight text-foreground tabular-nums"
-                            >
-                                {{ effectivePriceLabel }}
-                            </span>
+                        <div>
+                            <p class="text-sm font-semibold text-foreground">
+                                LSI Full Course Access
+                            </p>
+                            <p class="text-[11px] text-muted-foreground">
+                                One-time &middot; All courses
+                            </p>
                         </div>
-                        <ul
-                            class="divide-y divide-border/50 text-xs text-foreground/90"
+                        <span
+                            class="text-lg font-bold tracking-tight text-foreground tabular-nums"
                         >
-                            <li class="flex items-center gap-2.5 px-4 py-2.5">
-                                <span
-                                    class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                                >
-                                    <Check class="h-3 w-3 stroke-[2.5]" />
-                                </span>
-                                All remaining modules unlocked immediately
-                            </li>
-                            <li class="flex items-center gap-2.5 px-4 py-2.5">
-                                <span
-                                    class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                                >
-                                    <Check class="h-3 w-3 stroke-[2.5]" />
-                                </span>
-                                Interactive practice labs &amp; mastery decks
-                            </li>
-                            <li class="flex items-center gap-2.5 px-4 py-2.5">
-                                <span
-                                    class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                                >
-                                    <Check class="h-3 w-3 stroke-[2.5]" />
-                                </span>
-                                Verified QR-coded completion certificates
-                            </li>
-                            <li class="flex items-center gap-2.5 px-4 py-2.5">
-                                <span
-                                    class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                                >
-                                    <Check class="h-3 w-3 stroke-[2.5]" />
-                                </span>
-                                Future courses &amp; upcoming platform upgrades
-                                included
-                            </li>
-                        </ul>
+                            {{ effectivePriceLabel }}
+                        </span>
                     </div>
 
                     <p
@@ -823,5 +974,64 @@ const submitJoinSection = async (): Promise<void> => {
     overscroll-behavior: contain;
     background: rgb(0 0 0 / 0.6);
     backdrop-filter: blur(6px);
+}
+
+.paywall-metal-card {
+    background:
+        radial-gradient(
+            120% 90% at 15% 10%,
+            rgba(255, 255, 255, 0.96) 0%,
+            rgba(218, 220, 226, 0.92) 38%,
+            rgba(166, 170, 178, 0.9) 70%,
+            rgba(228, 230, 235, 0.95) 100%
+        ),
+        linear-gradient(135deg, #f4f4f5 0%, #b4b8c0 48%, #f0f1f3 100%);
+}
+
+.paywall-metal-sheen {
+    position: absolute;
+    inset: -30% -60%;
+    pointer-events: none;
+    background: linear-gradient(
+        110deg,
+        transparent 35%,
+        rgba(255, 255, 255, 0.52) 50%,
+        transparent 65%
+    );
+    transform: translateX(-40%) skewX(-18deg);
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .paywall-metal-sheen {
+        animation: paywall-sheen-sweep 5.5s ease-in-out infinite;
+    }
+}
+
+@keyframes paywall-sheen-sweep {
+    0%,
+    60% {
+        transform: translateX(-45%) skewX(-18deg);
+        opacity: 0;
+    }
+    74% {
+        opacity: 0.7;
+    }
+    90%,
+    100% {
+        transform: translateX(45%) skewX(-18deg);
+        opacity: 0;
+    }
+}
+
+.paywall-perks-card {
+    background:
+        radial-gradient(
+            120% 90% at 18% 0%,
+            rgba(255, 255, 255, 0.12) 0%,
+            rgba(24, 24, 27, 0.96) 46%,
+            rgba(9, 9, 11, 1) 100%
+        ),
+        linear-gradient(145deg, #27272a 0%, #09090b 65%, #18181b 100%);
 }
 </style>
