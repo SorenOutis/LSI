@@ -303,6 +303,24 @@ const userRank = computed(() => {
     return trueRankById.value[currentUser.value.id] ?? 0;
 });
 
+const xpBehindNext = computed<{ delta: number; targetRank: number } | null>(
+    () => {
+        if (!currentUser.value || userRank.value <= 1) return null;
+
+        const higher = users.value.filter((u) => u.xp > currentUser.value!.xp);
+        if (higher.length === 0) return null;
+
+        const closest = higher.reduce((min, u) => (u.xp < min.xp ? u : min));
+        const delta = closest.xp - currentUser.value.xp;
+        if (delta <= 0) return null;
+
+        return {
+            delta,
+            targetRank: trueRankById.value[closest.id] ?? userRank.value - 1,
+        };
+    },
+);
+
 // Group filtered users by XP score so tied students share a single rank card.
 // The group's rank comes from its members' true rank (not the filtered index),
 // so a searched user keeps their actual placement.
@@ -957,6 +975,21 @@ const changeSeason = async (seasonId: number) => {
                                 class="text-[13px] font-medium text-muted-foreground"
                                 >of {{ totalPlayers }} students</span
                             >
+                            <span
+                                v-if="xpBehindNext"
+                                data-test="leaderboard-xp-behind"
+                                class="inline-flex items-center rounded-full border border-brand/25 bg-brand/10 px-2.5 py-0.5 text-[11px] font-semibold text-brand tabular-nums"
+                            >
+                                {{ xpBehindNext.delta.toLocaleString() }} XP
+                                behind #{{ xpBehindNext.targetRank }}
+                            </span>
+                            <span
+                                v-else-if="userRank === 1 && totalPlayers > 1"
+                                data-test="leaderboard-leading"
+                                class="inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                            >
+                                Leading the section
+                            </span>
                         </div>
                         <p class="mt-1 truncate text-xs text-muted-foreground">
                             {{

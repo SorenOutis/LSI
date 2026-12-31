@@ -4,7 +4,6 @@ import { Motion } from '@motionone/vue';
 import {
     BookOpen,
     ChevronRight,
-    Clock,
     Download,
     ExternalLink,
     Eye,
@@ -102,20 +101,6 @@ function formatFileSize(bytes: number | null): string {
     const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-}
-
-function formatDate(dateStr: string | null): string {
-    if (!dateStr) return '';
-    try {
-        const d = new Date(dateStr);
-        return d.toLocaleDateString(undefined, {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-        });
-    } catch {
-        return '';
-    }
 }
 
 function previewUrl(material: Material): string {
@@ -493,7 +478,7 @@ onBeforeUnmount(() => {
                         }"
                     >
                         <div
-                            class="group/card flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card transition-colors duration-150 hover:border-foreground/25"
+                            class="group/card flex h-full flex-col overflow-hidden rounded-[24px] border border-border/80 bg-card shadow-sm transition-colors duration-150 hover:border-foreground/25 dark:border-white/[0.08] dark:bg-[#111113]"
                         >
                             <!-- Cover -->
                             <div
@@ -542,28 +527,15 @@ onBeforeUnmount(() => {
                                 </template>
                             </div>
 
-                            <!-- Content -->
-                            <div class="flex flex-1 flex-col p-3.5">
-                                <p
-                                    class="mb-1 flex items-center gap-1.5 truncate text-[11px] font-medium text-muted-foreground"
+                            <!-- Content (minimal: category pill, title, Preview/Download) -->
+                            <div class="flex flex-1 flex-col p-4">
+                                <span
+                                    v-if="material.category"
+                                    class="mb-2 inline-flex w-fit items-center rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground"
+                                    :title="material.category.name"
                                 >
-                                    <span
-                                        v-if="material.category"
-                                        class="truncate"
-                                        :title="material.category.name"
-                                    >
-                                        {{ material.category.name }}
-                                    </span>
-                                    <span
-                                        v-if="material.category"
-                                        aria-hidden="true"
-                                        class="text-muted-foreground/40"
-                                        >·</span
-                                    >
-                                    <span class="shrink-0 uppercase">
-                                        {{ material.file_extension || 'PDF' }}
-                                    </span>
-                                </p>
+                                    {{ material.category.name }}
+                                </span>
 
                                 <h3
                                     class="line-clamp-2 cursor-pointer text-sm leading-snug font-semibold tracking-tight text-foreground transition-colors group-hover/card:text-brand"
@@ -573,94 +545,27 @@ onBeforeUnmount(() => {
                                     {{ material.title }}
                                 </h3>
 
-                                <p
-                                    v-if="material.description"
-                                    class="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground"
-                                >
-                                    {{ material.description }}
-                                </p>
-
-                                <!-- Section metadata -->
-                                <p
-                                    v-if="material.sections?.length"
-                                    class="mt-2 truncate text-[11px] text-muted-foreground"
-                                >
-                                    {{
-                                        material.sections
-                                            .map((sec) => sec.name)
-                                            .join(' · ')
-                                    }}
-                                </p>
-
-                                <!-- File Name & Size -->
-                                <div
-                                    class="mt-2 flex items-center gap-1.5 text-[10px] text-muted-foreground"
-                                >
-                                    <span
-                                        class="inline-flex min-w-0 items-center gap-1 truncate"
-                                    >
-                                        <FileText class="h-3 w-3 shrink-0" />
-                                        <span class="truncate">{{
-                                            material.file_name || 'document'
-                                        }}</span>
-                                    </span>
-                                    <span class="shrink-0 opacity-40">·</span>
-                                    <span class="shrink-0 font-medium">{{
-                                        formatFileSize(material.file_size)
-                                    }}</span>
-                                </div>
-
-                                <!-- Footer: Date & Counters -->
-                                <div
-                                    class="mt-2 flex items-center justify-between text-[10px] text-muted-foreground/60"
-                                >
-                                    <span
-                                        v-if="material.created_at"
-                                        class="inline-flex items-center gap-1"
-                                    >
-                                        <Clock class="h-2.5 w-2.5" />
-                                        {{ formatDate(material.created_at) }}
-                                    </span>
-                                    <span
-                                        class="ml-auto inline-flex items-center gap-1"
-                                    >
-                                        <span
-                                            class="inline-flex items-center gap-0.5"
-                                        >
-                                            <Eye class="h-2.5 w-2.5" />
-                                            {{ material.view_count }}
-                                        </span>
-                                        <span class="opacity-40">·</span>
-                                        <span
-                                            class="inline-flex items-center gap-0.5"
-                                        >
-                                            <Download class="h-2.5 w-2.5" />
-                                            {{ material.download_count }}
-                                        </span>
-                                    </span>
-                                </div>
-
                                 <!-- Action Buttons -->
                                 <div
-                                    class="mt-2.5 flex items-center gap-1.5 border-t border-border/40 pt-2"
+                                    class="mt-auto flex items-center gap-2 pt-4"
                                 >
                                     <button
                                         @click="openPreview(material)"
-                                        class="flex flex-1 items-center justify-center gap-1 rounded-lg bg-primary px-2 py-1.5 text-xs font-bold text-primary-foreground shadow-xs transition hover:bg-primary/90"
+                                        class="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground shadow-xs transition hover:bg-primary/90"
                                     >
                                         <Eye class="h-3.5 w-3.5" /> Preview
                                     </button>
                                     <a
                                         v-if="material.is_downloadable"
                                         :href="downloadUrl(material)"
-                                        class="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-border/50 bg-background px-2 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted"
+                                        class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-border/70 bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
                                     >
                                         <Download class="h-3.5 w-3.5" />
                                         Download
                                     </a>
                                     <span
                                         v-else
-                                        class="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-dashed border-border/40 bg-muted/30 px-2 py-1.5 text-[11px] font-medium text-muted-foreground"
+                                        class="inline-flex flex-1 items-center justify-center gap-1 rounded-full border border-dashed border-border/50 bg-muted/30 px-3 py-2 text-[11px] font-medium text-muted-foreground"
                                         title="Download disabled by teacher"
                                     >
                                         <Download

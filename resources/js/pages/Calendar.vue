@@ -608,7 +608,9 @@ const eventTooltip = (event: CalendarEvent) => {
                     </CardContent>
                 </Card>
 
-                <Card class="border-border/60 bg-card/40">
+                <Card
+                    class="order-first rounded-[24px] border-border/80 bg-card shadow-sm xl:order-last dark:border-white/[0.08] dark:bg-[#111113]"
+                >
                     <CardHeader>
                         <CardTitle class="text-lg">Coming up</CardTitle>
                         <CardDescription>

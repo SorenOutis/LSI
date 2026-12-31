@@ -16,10 +16,41 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: 'v6.4.1',
+        title: 'Action-First Student Pages Revamp',
+        date: 'December 2026',
+        isCurrent: true,
+        summary:
+            'Every core student page now leads with what matters next, one clear action, and a calmer list below.',
+        features: [
+            {
+                title: 'Assignments Due Next & Urgency Groups',
+                description:
+                    'See your next due task on top, browse Overdue, This week, Later, and Done groups, and filter from a single popover.',
+                tag: 'Improved',
+                icon: 'ClipboardList',
+            },
+            {
+                title: 'Exams & Assignments Link Switcher',
+                description:
+                    'Jump cleanly between Activity Hub exams and Assignments while keeping your Continue where you left off card up front.',
+                tag: 'Improved',
+                icon: 'GraduationCap',
+            },
+            {
+                title: 'Focused Grades, Library & Leaderboard',
+                description:
+                    'Grades lead with subjects needing attention and compact stats, Library cards keep just category, title, and actions, and Leaderboard shows how much XP you need for the next rank.',
+                tag: 'Improved',
+                icon: 'Sparkles',
+            },
+        ],
+    },
+    {
         version: 'v6.4.0',
         title: 'Obsidian Bento Redesign & Metallic LSI Pro Card',
         date: 'December 2026',
-        isCurrent: true,
+        isCurrent: false,
         summary:
             'A unified obsidian bento look across Dashboard, Grades, Calendar, Activity Hub, Study, Library, Leaderboard, Chats, and Billing.',
         features: [

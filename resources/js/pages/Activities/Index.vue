@@ -31,7 +31,6 @@ import {
     nextTick,
     onMounted,
     onBeforeUnmount,
-    defineAsyncComponent,
 } from 'vue';
 import FoxCompanion from '@/components/FoxCompanion.vue';
 import MascotEmptyState from '@/components/MascotEmptyState.vue';
@@ -48,10 +47,6 @@ import { hasPageMountedBefore } from '@/lib/page-mount-state';
 import { show as examsShow } from '@/routes/exams';
 import type { BreadcrumbItem } from '@/types';
 import ActivityRecordSheet from './Partials/ActivityRecordSheet.vue';
-
-const AssignmentsTab = defineAsyncComponent(
-    () => import('./Partials/AssignmentsTab.vue'),
-);
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 interface ExamSubmission {
@@ -388,19 +383,6 @@ type TabKey = 'exams' | 'assignments';
 const initialTab: TabKey =
     props.initialTab === 'assignments' ? props.initialTab : 'exams';
 const activeTab = ref<TabKey>(initialTab);
-
-const setTab = (tab: TabKey) => {
-    activeTab.value = tab;
-    if (typeof window !== 'undefined') {
-        const url = new URL(window.location.href);
-        if (tab === 'exams') {
-            url.searchParams.delete('tab');
-        } else {
-            url.searchParams.set('tab', tab);
-        }
-        window.history.replaceState({}, '', url.toString());
-    }
-};
 
 const isExamLoaded = (id: number) =>
     examGroups.value.some((group) =>
@@ -1330,64 +1312,43 @@ const activitiesTourSteps: TourStep[] = [
                 </div>
             </Motion>
 
-            <!-- ─── Workspace Tabs ───────────────────────────────────────────── -->
+            <!-- ─── Workspace Link Switcher (Exams | Assignments) ───────────── -->
             <div
                 class="no-scrollbar -mx-3 flex items-center gap-2 overflow-x-auto border-b border-border/50 px-3 pb-3 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8"
             >
-                <button
-                    type="button"
-                    @click="setTab('exams')"
-                    class="dash-btn inline-flex items-center gap-2 border px-4 py-2 text-sm font-semibold transition"
-                    :class="
-                        activeTab === 'exams'
-                            ? 'border-transparent bg-foreground text-background shadow-xs'
-                            : 'border-border/80 bg-card text-muted-foreground hover:bg-muted hover:text-foreground dark:border-white/[0.08] dark:bg-[#111113] dark:hover:bg-white/[0.06]'
-                    "
+                <span
+                    aria-current="page"
+                    class="dash-btn inline-flex items-center gap-2 rounded-full border border-transparent bg-foreground px-4 py-2 text-sm font-semibold text-background shadow-xs"
                 >
                     <GraduationCap class="h-4 w-4" />
                     <span>Exams</span>
                     <span
-                        class="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums"
-                        :class="
-                            activeTab === 'exams'
-                                ? 'bg-background/20 text-background'
-                                : 'bg-muted text-muted-foreground dark:bg-white/[0.08]'
-                        "
+                        class="flex h-5 min-w-5 items-center justify-center rounded-full bg-background/20 px-1.5 text-xs font-semibold text-background tabular-nums"
                     >
                         {{ props.hubStats.exams.total }}
                     </span>
-                </button>
+                </span>
 
-                <button
-                    type="button"
-                    @click="setTab('assignments')"
-                    class="dash-btn inline-flex items-center gap-2 border px-4 py-2 text-sm font-semibold transition"
-                    :class="
-                        activeTab === 'assignments'
-                            ? 'border-transparent bg-foreground text-background shadow-xs'
-                            : 'border-border/80 bg-card text-muted-foreground hover:bg-muted hover:text-foreground dark:border-white/[0.08] dark:bg-[#111113] dark:hover:bg-white/[0.06]'
-                    "
+                <Link
+                    href="/assignments"
+                    data-test="hub-assignments-link"
+                    class="dash-btn inline-flex items-center gap-2 rounded-full border border-border/80 bg-card px-4 py-2 text-sm font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground dark:border-white/[0.08] dark:bg-[#111113] dark:hover:bg-white/[0.06]"
                 >
                     <ClipboardList class="h-4 w-4" />
                     <span>Assignments</span>
                     <span
                         v-if="assignments && assignments.length > 0"
-                        class="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums"
-                        :class="
-                            activeTab === 'assignments'
-                                ? 'bg-background/20 text-background'
-                                : 'bg-muted text-muted-foreground dark:bg-white/[0.08]'
-                        "
+                        class="flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-semibold text-muted-foreground tabular-nums dark:bg-white/[0.08]"
                     >
                         {{ assignments.length }}
                     </span>
-                </button>
+                </Link>
             </div>
 
             <!-- ─── Content ──────────────────────────────────────────────────── -->
 
-            <!-- Exams tab -->
-            <div v-show="activeTab === 'exams'" class="space-y-3 sm:space-y-5">
+            <!-- Exams content -->
+            <div class="space-y-3 sm:space-y-5">
                 <!-- Overview -->
                 <section
                     data-test="exam-overview-stats"
@@ -1464,7 +1425,7 @@ const activitiesTourSteps: TourStep[] = [
                     v-if="nextExam"
                     type="button"
                     data-test="exam-continue-card"
-                    class="group relative w-full overflow-hidden rounded-2xl border border-border/70 bg-card p-4 text-left transition-colors hover:border-foreground/25 sm:p-5"
+                    class="group relative w-full overflow-hidden rounded-[24px] border border-border/80 bg-card p-4 text-left shadow-sm transition-colors hover:border-foreground/25 sm:p-5 dark:border-white/[0.08] dark:bg-[#111113]"
                     @click="openExam(nextExam)"
                 >
                     <div class="flex items-start gap-3">
@@ -1515,13 +1476,13 @@ const activitiesTourSteps: TourStep[] = [
                             </div>
                         </div>
                         <span
-                            class="hidden shrink-0 items-center gap-1 self-center rounded-xl bg-brand px-3.5 py-2 text-xs font-bold text-white sm:inline-flex"
+                            class="hidden shrink-0 items-center gap-1 self-center rounded-full bg-brand px-4 py-2 text-xs font-bold text-white sm:inline-flex"
                         >
                             {{ getExamActionLabel(nextExam) }}
                             <ArrowRight class="h-3.5 w-3.5" />
                         </span>
                         <span
-                            class="inline-flex shrink-0 items-center gap-1 self-center rounded-xl bg-brand px-3 py-1.5 text-xs font-bold text-white sm:hidden"
+                            class="inline-flex shrink-0 items-center gap-1 self-center rounded-full bg-brand px-3.5 py-1.5 text-xs font-bold text-white sm:hidden"
                         >
                             {{
                                 (nextExam.submitted_parts_count ?? 0) > 0
@@ -1533,61 +1494,66 @@ const activitiesTourSteps: TourStep[] = [
                     </div>
                 </button>
 
-                <!-- Search -->
+                <!-- Compact Filter Toolbar -->
                 <div
-                    class="activities-mobile-search relative"
-                    data-tour="hub-search"
+                    class="flex flex-col gap-3 rounded-[24px] border border-border/80 bg-card p-3 shadow-sm lg:flex-row lg:items-center lg:justify-between dark:border-white/[0.08] dark:bg-[#111113]"
                 >
-                    <Search
-                        class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground/50 sm:left-4 sm:h-5 sm:w-5"
-                    />
-                    <input
-                        v-model="searchQuery"
-                        type="text"
-                        placeholder="Search exams..."
-                        class="min-h-11 w-full rounded-full border border-border/50 bg-card py-2 pr-4 pl-10 text-[16px] outline-none placeholder:text-muted-foreground/50 focus:border-brand/40 focus:ring-2 focus:ring-brand/20 sm:py-3 sm:pl-12"
-                    />
-                    <button
-                        v-if="searchQuery"
-                        @click="searchQuery = ''"
-                        class="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-muted-foreground/60 hover:bg-muted hover:text-foreground sm:right-4"
+                    <!-- Search -->
+                    <div
+                        class="activities-mobile-search relative min-w-0 flex-1 lg:max-w-sm"
+                        data-tour="hub-search"
                     >
-                        <X class="h-4 w-4" />
-                    </button>
-                </div>
+                        <Search
+                            class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground/50"
+                        />
+                        <input
+                            v-model="searchQuery"
+                            type="text"
+                            placeholder="Search exams..."
+                            class="min-h-10 w-full rounded-full border border-border/60 bg-muted/35 py-2 pr-9 pl-10 text-sm outline-none placeholder:text-muted-foreground/50 focus:border-brand/40 focus:ring-2 focus:ring-brand/20"
+                        />
+                        <button
+                            v-if="searchQuery"
+                            @click="searchQuery = ''"
+                            class="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-muted-foreground/60 hover:bg-muted hover:text-foreground"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
 
-                <!-- Status Filter Pills -->
-                <div
-                    v-if="statusFilterCounts.all > 0"
-                    class="grid grid-cols-2 gap-1.5 sm:inline-flex sm:flex-wrap sm:items-center sm:gap-2"
-                    role="group"
-                    aria-label="Filter exams by status"
-                >
-                    <button
-                        v-for="opt in statusFilterOptions"
-                        :key="opt.key"
-                        type="button"
-                        :aria-pressed="activeStatus === opt.key"
-                        @click="activeStatus = opt.key"
-                        class="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors sm:justify-start"
-                        :class="
-                            activeStatus === opt.key
-                                ? 'border-foreground bg-foreground text-background'
-                                : 'border-border/60 bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
-                        "
+                    <!-- Status Filter Pills -->
+                    <div
+                        v-if="statusFilterCounts.all > 0"
+                        class="grid grid-cols-2 gap-1.5 sm:inline-flex sm:flex-wrap sm:items-center sm:gap-2"
+                        role="group"
+                        aria-label="Filter exams by status"
                     >
-                        <span>{{ opt.label }}</span>
-                        <span
-                            class="rounded-full px-1.5 py-0.5 text-[11px] tabular-nums"
+                        <button
+                            v-for="opt in statusFilterOptions"
+                            :key="opt.key"
+                            type="button"
+                            :aria-pressed="activeStatus === opt.key"
+                            @click="activeStatus = opt.key"
+                            class="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors sm:justify-start"
                             :class="
                                 activeStatus === opt.key
-                                    ? 'bg-background/20 text-background'
-                                    : 'bg-muted text-muted-foreground'
+                                    ? 'border-foreground bg-foreground text-background'
+                                    : 'border-border/60 bg-background/60 text-muted-foreground hover:bg-muted hover:text-foreground'
                             "
                         >
-                            {{ opt.count }}
-                        </span>
-                    </button>
+                            <span>{{ opt.label }}</span>
+                            <span
+                                class="rounded-full px-1.5 py-0.5 text-[11px] tabular-nums"
+                                :class="
+                                    activeStatus === opt.key
+                                        ? 'bg-background/20 text-background'
+                                        : 'bg-muted text-muted-foreground'
+                                "
+                            >
+                                {{ opt.count }}
+                            </span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Section Tabs -->
@@ -2023,11 +1989,6 @@ const activitiesTourSteps: TourStep[] = [
                         </Button>
                     </div>
                 </div>
-            </div>
-
-            <!-- Assignments tab -->
-            <div v-if="activeTab === 'assignments'">
-                <AssignmentsTab :assignments="assignments" />
             </div>
         </div>
 

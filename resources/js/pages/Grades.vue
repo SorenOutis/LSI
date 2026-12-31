@@ -215,6 +215,15 @@ const completedCount = computed(
 
 const totalSubjectCount = computed(() => allSubjectGrades.value.length);
 
+const attentionSubjects = computed(() =>
+    allSubjectGrades.value
+        .filter((subject) => {
+            const grade = currentGrade(subject);
+            return grade !== null && grade < 80;
+        })
+        .sort((a, b) => (currentGrade(a) ?? 100) - (currentGrade(b) ?? 100)),
+);
+
 const latestGradeUpdate = computed(() => {
     const updates = allSubjectGrades.value
         .flatMap((subject) => subject.periodGrades)
@@ -850,18 +859,18 @@ onMounted(() => {
                 </Card>
             </div>
 
-            <!-- Overview strip: desktop-only summary (hidden on phones) -->
+            <!-- Overview strip: compact single-row metrics (chart moved below tables) -->
             <div
                 v-show="!isLoading && !fetchError && totalSubjectCount > 0"
                 data-tour="grades-overview"
                 class="grades-desktop-overview grades-overview-strip mb-4 sm:mb-6"
             >
                 <Card
-                    class="animate-card rounded-[24px] border-border/80 py-4 sm:py-5 dark:border-white/[0.08] dark:bg-[#111113]"
+                    class="animate-card rounded-[24px] border-border/80 py-3.5 shadow-sm sm:py-4 dark:border-white/[0.08] dark:bg-[#111113]"
                 >
                     <CardContent class="px-4 sm:px-6">
                         <div
-                            class="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-center lg:gap-6"
+                            class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:items-center lg:gap-6"
                         >
                             <div class="min-w-0">
                                 <p class="dash-label flex items-center gap-1.5">
@@ -872,7 +881,7 @@ onMounted(() => {
                                     Overall average
                                 </p>
                                 <p
-                                    class="dash-metric mt-1 text-[26px] leading-none sm:text-[32px]"
+                                    class="dash-metric mt-1 text-[24px] leading-none sm:text-[28px]"
                                     :class="gradeColor(averageSemesterGrade)"
                                 >
                                     {{
@@ -882,7 +891,7 @@ onMounted(() => {
                                     }}
                                 </p>
                                 <p
-                                    class="mt-1 text-[12px] text-muted-foreground sm:text-[13px]"
+                                    class="mt-1 truncate text-[12px] text-muted-foreground sm:text-[13px]"
                                 >
                                     {{
                                         averageSemesterGrade === null
@@ -901,12 +910,12 @@ onMounted(() => {
                                     Subjects
                                 </p>
                                 <p
-                                    class="dash-metric mt-1 text-[26px] leading-none sm:text-[32px]"
+                                    class="dash-metric mt-1 text-[24px] leading-none sm:text-[28px]"
                                 >
                                     {{ totalSubjectCount }}
                                 </p>
                                 <p
-                                    class="mt-1 text-[12px] text-muted-foreground sm:text-[13px]"
+                                    class="mt-1 truncate text-[12px] text-muted-foreground sm:text-[13px]"
                                 >
                                     Enrolled this term
                                 </p>
@@ -921,11 +930,11 @@ onMounted(() => {
                                     Completed
                                 </p>
                                 <p
-                                    class="dash-metric mt-1 text-[26px] leading-none sm:text-[32px]"
+                                    class="dash-metric mt-1 text-[24px] leading-none sm:text-[28px]"
                                 >
                                     {{ completedCount
                                     }}<span
-                                        class="text-[15px] font-medium text-muted-foreground"
+                                        class="text-[14px] font-medium text-muted-foreground"
                                         >/{{ totalSubjectCount }}</span
                                     >
                                 </p>
@@ -940,33 +949,53 @@ onMounted(() => {
                                     class="mt-2 h-1.5 w-full max-w-32"
                                 />
                                 <p
-                                    class="mt-1 text-[12px] text-muted-foreground sm:text-[13px]"
+                                    class="mt-1 truncate text-[12px] text-muted-foreground sm:text-[13px]"
                                 >
                                     With a final grade
                                 </p>
                             </div>
-
-                            <div
-                                class="col-span-2 border-t border-border/60 pt-3 lg:col-span-1 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6 dark:border-white/[0.08]"
-                            >
-                                <p
-                                    class="dash-label mb-2 flex items-center gap-1.5"
-                                >
-                                    <BarChart3
-                                        class="h-3.5 w-3.5 text-muted-foreground"
-                                        aria-hidden="true"
-                                    />
-                                    Distribution
-                                </p>
-                                <GradeDistributionChart
-                                    :segments="distributionData.segments"
-                                    :total="distributionData.total"
-                                    compact
-                                />
-                            </div>
                         </div>
                     </CardContent>
                 </Card>
+            </div>
+
+            <!-- Needs attention callout -->
+            <div
+                v-if="!isLoading && !fetchError && attentionSubjects.length > 0"
+                data-test="grades-needs-attention"
+                class="animate-section mb-4 rounded-[24px] border border-amber-500/30 bg-amber-500/5 p-4 shadow-sm sm:mb-6 sm:p-5 dark:border-amber-400/25 dark:bg-amber-500/[0.06]"
+            >
+                <div class="flex items-center gap-2">
+                    <AlertCircle
+                        class="h-4 w-4 text-amber-600 dark:text-amber-400"
+                        aria-hidden="true"
+                    />
+                    <h2
+                        class="text-sm font-semibold tracking-tight text-foreground"
+                    >
+                        Needs attention
+                    </h2>
+                    <span
+                        class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 tabular-nums dark:text-amber-300"
+                    >
+                        {{ attentionSubjects.length }}
+                    </span>
+                </div>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <span
+                        v-for="subject in attentionSubjects"
+                        :key="`attn-${subject.section?.id ?? subject.subject}`"
+                        class="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card px-3 py-1.5 text-xs font-medium text-foreground dark:border-white/[0.08] dark:bg-[#111113]"
+                    >
+                        <span class="truncate">{{ subject.subject }}</span>
+                        <span
+                            class="font-semibold tabular-nums"
+                            :class="gradeColor(currentGrade(subject))"
+                        >
+                            {{ formatGrade(currentGrade(subject)) }}
+                        </span>
+                    </span>
+                </div>
             </div>
 
             <div
@@ -1030,7 +1059,7 @@ onMounted(() => {
                     v-for="(group, groupIdx) in gradeGroups"
                     :key="group.key"
                     :data-tour="groupIdx === 0 ? 'grades-table' : undefined"
-                    class="animate-group mb-4 sm:mb-6"
+                    class="animate-group mb-4 rounded-[24px] border-border/80 shadow-sm sm:mb-6 dark:border-white/[0.08] dark:bg-[#111113]"
                 >
                     <CardHeader>
                         <div class="flex items-start justify-between gap-4">
@@ -1905,6 +1934,34 @@ onMounted(() => {
                                 </table>
                             </div>
                         </div>
+                    </CardContent>
+                </Card>
+
+                <!-- Grade distribution moved below subject tables -->
+                <Card
+                    v-if="!isLoading && !fetchError && totalSubjectCount > 0"
+                    data-test="grades-distribution-card"
+                    class="animate-section mb-4 rounded-[24px] border-border/80 shadow-sm sm:mb-6 dark:border-white/[0.08] dark:bg-[#111113]"
+                >
+                    <CardHeader class="pb-3">
+                        <CardTitle
+                            class="flex items-center gap-2 text-base font-semibold"
+                        >
+                            <BarChart3
+                                class="h-4 w-4 text-muted-foreground"
+                                aria-hidden="true"
+                            />
+                            Distribution
+                        </CardTitle>
+                        <CardDescription>
+                            How your grades are spread across enrolled subjects.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <GradeDistributionChart
+                            :segments="distributionData.segments"
+                            :total="distributionData.total"
+                        />
                     </CardContent>
                 </Card>
             </template>
